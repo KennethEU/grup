@@ -472,7 +472,6 @@ function onEscapeCancelPick(e) {
     // Vinduerne spørges gennem `isModalOpen()` og ikke med et klasse-opslag:
     // Undgåelser-vinduet hedder ikke `.modal-overlay`.
     if (isModalOpen()) return;
-    if (document.querySelector('.rule-drawer-popover, .topic-drawer-popover')) return;
     cancelPickUp();
 }
 onMounted(() => document.addEventListener('keydown', onEscapeCancelPick));
@@ -794,8 +793,8 @@ function onTrashDrop(e) {
 }
 
 .bar-sep {
-    width: 1px;
-    height: 16px;
+    inline-size: 1px;
+    block-size: 16px;
 }
 
 /* Højde, hjørner, farve og skrift: BetaGroupsTab.vue og BetaStyles.vue. */

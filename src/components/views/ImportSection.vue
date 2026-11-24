@@ -930,7 +930,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 }
 
 /* ── Hovedet ── */
-.description { margin-bottom: 16px; }
+.description { margin-block-end: 16px; }
 
 .toggle-mode {
     border-radius: 10px;
@@ -952,16 +952,16 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 
 .drop-zone h3 { font-size: 14px; margin: 0 0 6px 0; }
 
-.drop-icon { margin-bottom: 10px; }
+.drop-icon { margin-block-end: 10px; }
 
-.drop-hint { margin-bottom: 16px; font-size: 12px; }
+.drop-hint { margin-block-end: 16px; font-size: 12px; }
 
 /* ── Fillisten ── */
 .file-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 10px;
+    margin-block-end: 10px;
     font-size: 13px;
     font-weight: 600;
 }
@@ -978,7 +978,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 .files-preview {
     display: flex;
     flex-direction: column;
-    margin-bottom: 14px;
+    margin-block-end: 14px;
 }
 
 .file-item {
@@ -986,16 +986,16 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 }
 
 /* ── Felterne ── */
-.form-group { margin-bottom: 16px; }
+.form-group { margin-block-end: 16px; }
 .form-group label {
     display: block;
-    margin-bottom: 5px;
+    margin-block-end: 5px;
     text-transform: uppercase;
 }
 
 .input-full {
-    width: 100%;
-    height: 34px;
+    inline-size: 100%;
+    block-size: 34px;
     padding: 0 12px;
     border-radius: 8px;
     font-size: 13px;
@@ -1006,7 +1006,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 .input-full:focus { outline: none; }
 
 .textarea-data {
-    height: 180px;
+    block-size: 180px;
     padding: 10px 12px;
     font-family: 'SF Mono', monospace;
     font-size: 12px;
@@ -1015,7 +1015,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 
 .data-hint {
     font-size: 11px;
-    margin-bottom: 6px;
+    margin-block-end: 6px;
     border-radius: 8px;
     line-height: 1.5;
 }
@@ -1032,12 +1032,12 @@ code {
     align-items: center;
     cursor: pointer;
 }
-.checkbox-label input { width: 15px; height: 15px; flex: none; }
+.checkbox-label input { inline-size: 15px; block-size: 15px; flex: none; }
 /* ".form-group label" er en lille versaletiket (display: block); et
    afkrydsningsfelts tekst står på linje med fluebenet */
 .form-group label.checkbox-label {
     display: flex;
-    margin-bottom: 0;
+    margin-block-end: 0;
 }
 
 /* ── Knapperne nederst ── */
@@ -1045,8 +1045,8 @@ code {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 20px;
-    padding-top: 16px;
+    margin-block-start: 20px;
+    padding-block-start: 16px;
     gap: 16px;
 }
 
@@ -1055,13 +1055,13 @@ code {
 .template-section a {
     font-weight: 600;
     text-decoration: none;
-    margin-left: 4px;
+    margin-inline-start: 4px;
 }
 .template-section a:hover { text-decoration: underline; }
 
 /* ── Knapper ── */
 .btn {
-    height: 36px;
+    block-size: 36px;
     padding: 0 20px;
     font-weight: 600;
     cursor: pointer;
@@ -1072,10 +1072,10 @@ code {
 
 .btn.primary:disabled { cursor: not-allowed; }
 
-.btn.large { height: 38px; padding: 0 28px; font-size: 13px; width: auto; flex-shrink: 0; }
+.btn.large { block-size: 38px; padding: 0 28px; font-size: 13px; inline-size: auto; flex-shrink: 0; }
 
 .error-msg {
-    margin-top: 16px;
+    margin-block-start: 16px;
     padding: 10px 14px;
     font-size: 12px;
     font-weight: 600;
@@ -1131,7 +1131,7 @@ code {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 14px;
+    margin-block-start: 14px;
 }
 .collision-actions .btn {
     inline-size: 100%;
@@ -1165,7 +1165,7 @@ code {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 6px;
+    margin-block-start: 6px;
     padding-block: 6px;
     font-size: 11px;
     line-height: 1.4;

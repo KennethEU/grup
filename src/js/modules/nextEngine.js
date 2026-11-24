@@ -242,7 +242,10 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         // indstilling — opskriften tillader det ikke) sendes, som det er:
         // motoren svarer "invalid-input", og læreren får dens besked om, hvad
         // der skal rettes.
-        size = { mode: 'perGroup', target: parseInt(target || 3, 10) || 3, adjust: mod === '-' ? 'minus' : 'plus' };
+        // Kun et tomt eller ulæseligt felt bliver til 3. Før 24/11 2026 blev
+        // også 0 tavst til 3 (`|| 3`), stik imod det, der står ovenfor.
+        const perGroup = parseInt(target, 10);
+        size = { mode: 'perGroup', target: Number.isNaN(perGroup) ? 3 : perGroup, adjust: mod === '-' ? 'minus' : 'plus' };
     }
 
     let matrix = null;

@@ -110,7 +110,7 @@ test('Escape lukker Kategori-vinduet', async ({ page }) => {
     await expect(catBtn).toBeVisible({ timeout: 5000 });
     await catBtn.click();
 
-    const catHeader = page.getByRole('heading', { name: 'Kategorisér Data' });
+    const catHeader = page.getByRole('heading', { name: 'Kategorisér data' });
     await expect(catHeader).toBeVisible();
 
     // Vinduets overlay skal have ARIA-attributter

@@ -167,7 +167,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <label for="rg-col">Kolonne</label>
           <select v-if="candidates.length" id="rg-col" v-model="column" class="full-width">
             <option v-for="c in candidates" :key="c.column" :value="c.column">
-              {{ c.column }} — {{ c.groups }} grupper, {{ c.students }} elever ({{ c.sample.join(', ') }} …)
+              {{ c.column }} — {{ c.groups }} {{ c.groups === 1 ? 'gruppe' : 'grupper' }}, {{ c.students }} {{ c.students === 1 ? 'elev' : 'elever' }} ({{ c.sample.join(', ') }} …)
             </option>
           </select>
           <p v-if="selectedCandidate && selectedCandidate.blank > 0" class="section-note">
@@ -205,7 +205,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
           <p v-if="plan.mostlyUnknown" class="error-box">
             {{ plan.newStudents.length }} af {{ plan.memberCount }} navne står
-            ikke i "{{ state.currentClass?.filename }}". Er det den rigtige
+            ikke i "{{ state.currentClass?.name || state.currentClass?.filename }}". Er det den rigtige
             klasse? Trykker du videre, oprettes de som nye elever, og resten af
             klassen markeres fraværende.
           </p>
@@ -332,46 +332,46 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
   background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
   z-index: 2000; backdrop-filter: blur(6px);
 }
 .modal-content {
   background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy);
   box-sizing: border-box; padding: 32px; border-radius: var(--radius-lg);
-  width: 90%; max-width: 560px; position: relative;
+  inline-size: 90%; max-inline-size: 560px; position: relative;
   box-shadow: var(--shadow-float), var(--glass-inset);
-  max-height: 88vh; display: flex; flex-direction: column;
+  max-block-size: 88vh; display: flex; flex-direction: column;
   border: 1px solid var(--border-medium); color: var(--text-main);
 }
 h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .subtitle { margin: 0 0 16px 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 
 /* Kun indholdet ruller — overskrift, faner og knappen bliver stående. */
-.scroll-body { overflow-y: auto; flex: 1; min-height: 0; margin-bottom: 16px; }
+.scroll-body { overflow-y: auto; flex: 1; min-block-size: 0; margin-block-end: 16px; }
 /* Resten må ikke krympe. Uden det blev "Gendan grupper"-knappen klemt til
    20 px (14 px ved 360 px) på en lav skærm eller med 150 % zoom, mens
    listen ovenover stadig havde plads at rulle af. */
 .modal-content > :not(.scroll-body) { flex-shrink: 0; }
 
-.tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.tabs { display: flex; gap: 6px; margin-block-end: 16px; }
 .tabs button {
-  flex: 1; height: 32px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+  flex: 1; block-size: 32px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
   background: var(--bg-surface); color: var(--text-muted);
   border: 1px solid var(--border-subtle); transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
 .tabs button:hover { border-color: var(--border-strong); color: var(--text-main); }
 .tabs button.active { background: var(--primary); border-color: var(--primary); color: var(--text-on-primary); }
 
-.form-group { margin-bottom: 16px; }
+.form-group { margin-block-end: 16px; }
 .form-group > label, .section > label,
 .form-group > .field-heading, .section > .field-heading {
     margin-block: 0;
-  display: block; font-weight: 700; margin-bottom: 5px; color: var(--text-muted);
+  display: block; font-weight: 700; margin-block-end: 5px; color: var(--text-muted);
   font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
 }
 .full-width {
-  width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border-subtle);
+  inline-size: 100%; block-size: 34px; padding: 0 10px; border: 1px solid var(--border-subtle);
   border-radius: 8px; font-size: 12px; font-weight: 600; box-sizing: border-box;
   background: var(--bg-select-option); color: var(--text-main); transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
@@ -379,32 +379,32 @@ h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 
 .paste-area {
-  width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px;
+  inline-size: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px;
   border: 1px solid var(--border-subtle); background: var(--bg-select-option);
   color: var(--text-main); font-size: 12px; line-height: 1.5; resize: vertical;
-  margin-bottom: 8px; font-family: inherit;
+  margin-block-end: 8px; font-family: inherit;
 }
 .paste-area:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 
 .preview-head {
   padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.6;
-  background: var(--bg-surface); border: 1px solid var(--border-subtle); margin-bottom: 12px;
+  background: var(--bg-surface); border: 1px solid var(--border-subtle); margin-block-end: 12px;
 }
-.section { margin-bottom: 16px; }
+.section { margin-block-end: 16px; }
 .section-note { margin: 4px 0 8px 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
 
 .row {
-  padding: 10px 12px; border-radius: 8px; margin-bottom: 6px;
+  padding: 10px 12px; border-radius: 8px; margin-block-end: 6px;
   background: var(--bg-surface); border: 1px solid var(--border-subtle);
 }
-.row-name { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+.row-name { font-size: 12px; font-weight: 700; margin-block-end: 6px; }
 .muted { color: var(--text-muted); font-weight: 500; }
 .choices { display: flex; flex-direction: column; gap: 4px; }
 .choice, .checkline {
   display: flex; align-items: center; gap: 8px; cursor: pointer;
   font-size: 12px; font-weight: 600; color: var(--text-main);
 }
-.choice input, .checkline input { accent-color: var(--primary); width: 15px; height: 15px; }
+.choice input, .checkline input { accent-color: var(--primary); inline-size: 15px; block-size: 15px; }
 .skip-line { margin-block-start: 6px; }
 select:disabled { opacity: 0.5; }
 
@@ -421,7 +421,7 @@ select:disabled { opacity: 0.5; }
 }
 
 .btn {
-  height: 34px; padding: 0 18px; border-radius: 8px; border: none;
+  block-size: 34px; padding: 0 18px; border-radius: 8px; border: none;
   font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
 .btn.primary { background: var(--primary); color: var(--text-on-primary); }
@@ -434,5 +434,5 @@ select:disabled { opacity: 0.5; }
 /* Annuller står ved siden af hovedknappen: lille og stille, mens hovedknappen
    tager resten af bredden. (I beta overtager vinduer.css bunden.) */
 .modal-single-action { display: flex; align-items: center; gap: 8px; }
-.modal-single-action .btn.primary { flex: 1; width: auto; }
+.modal-single-action .btn.primary { flex: 1; inline-size: auto; }
 </style>

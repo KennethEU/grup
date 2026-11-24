@@ -93,5 +93,5 @@ onUnmounted(() => clearTimeout(timer));
             {{ confirming ? 'Klik igen for at fjerne alle' : 'Fjern alle' }}
         </button>
     </RecipeToken>
-    <template v-if="topics.length"> som emner.</template><span v-else class="recipe__punct">.</span>
+    <template v-if="topics.length"> som {{ topics.length === 1 ? 'emne' : 'emner' }}.</template><span v-else class="recipe__punct">.</span>
 </template>

@@ -51,7 +51,7 @@ const perGroup = computed(() => {
     const sizes = groups.value.map(g => g.names.length).filter(Boolean);
     if (!sizes.length) return '';
     const min = Math.min(...sizes), max = Math.max(...sizes);
-    return min === max ? `${min} elever` : `${min}–${max} elever`;
+    return min === max ? `${min} ${min === 1 ? 'elev' : 'elever'}` : `${min}–${max} elever`;
 });
 // Kolonner: bredere ark med færre grupper, så navnene kan blive store.
 const columns = computed(() => {

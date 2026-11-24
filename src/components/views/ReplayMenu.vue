@@ -174,7 +174,7 @@ watch(() => !!rp.value, (running) => {
       <p v-if="attemptsText" class="attempts">{{ attemptsText }}</p>
       <p v-if="blockedReason" id="replay-menu-intro" class="warning">{{ blockedReason }}</p>
       <p v-else-if="!canReplay" id="replay-menu-intro" class="help">
-        Der er ingen kørsel at vise endnu. Tryk {{ UI_NAMES.generate }}, så optages den
+        Der er ingen kørsel at vise endnu. Tryk {{ reactiveState.activeView === 'matrix' ? UI_NAMES.generateMatrix : UI_NAMES.generate }}, så optages den
         automatisk — og her kan du bagefter se, hvordan grupperne blev til.
       </p>
       <p v-else id="replay-menu-intro" class="help">

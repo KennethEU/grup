@@ -239,7 +239,7 @@ describe('tallene i appens besked er motorens', () => {
             expect(Boolean(own), JSON.stringify({ setup, own, note })).toBe(Boolean(note));
             if (!note) continue;
             compared++;
-            const engineNew = Number(note.text.match(/Der dannes (\d+) nye/)[1]);
+            const engineNew = Number(note.text.match(/Der dannes (\d+) nye?/)[1]);
             const appTotal = Number(own.text.match(/Der dannes højst (\d+) grupp/)[1]);
             expect(appTotal, JSON.stringify({ setup, app: own.text, engine: note.text })).toBe(engineNew + setup.locked.length);
         }
@@ -398,7 +398,7 @@ describe('matrix: motorens skjulte beskeder har altid en af appens egne i stedet
                     expect(ids, context()).toContain('hint:too-many-groups');
                     // Tallet i appens besked er motorens (plus de låste).
                     const own = hints.find(h => h.id === 'hint:too-many-groups');
-                    const engineNew = Number(m.text.match(/Der dannes (\d+) nye/)[1]);
+                    const engineNew = Number(m.text.match(/Der dannes (\d+) nye?/)[1]);
                     const appTotal = Number(own.text.match(/Der dannes højst (\d+) grupp/)[1]);
                     expect(appTotal, context()).toBe(engineNew + setup.lockedMatrix.length);
                 }

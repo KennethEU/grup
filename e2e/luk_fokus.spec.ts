@@ -112,9 +112,9 @@ test('beskedens knap åbner et vindue: efter Escape står fokus, hvor læreren k
     });
     await toast(page, 'Fejl med vindue').getByRole('button', { name: 'Kategorisér' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Kategorisér Data' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kategorisér data' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('heading', { name: 'Kategorisér Data' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Kategorisér data' })).toHaveCount(0);
     await expect.poll(() => focused(page)).toMatch(/^Slet Bob\|/);
 });
 

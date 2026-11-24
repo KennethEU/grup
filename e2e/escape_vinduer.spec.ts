@@ -21,7 +21,7 @@ test('Escape lukker vinduerne i elevlisten — og lægger fokus tilbage', async 
 
     // Fire vinduer fra værktøjslinjen, hver med sin egen luk-vej.
     const openDialogs = [
-        { selector: '#cat-btn', heading: 'Kategorisér Data' },
+        { selector: '#cat-btn', heading: 'Kategorisér data' },
         { selector: '#rank-btn', heading: 'Ranger værdier' },
         { selector: '#col-layout-btn', heading: 'Flyt kolonner' },
     ];

@@ -206,10 +206,10 @@ html[data-theme="rolig"] th {
     letter-spacing: 0.1em;
     color: var(--ink-3);
     background: var(--paper-2);
-    border-right: none;
+    border-inline-end: none;
 }
 html[data-theme="rolig"] td {
-    border-right: none;
+    border-inline-end: none;
 }
 html[data-theme="rolig"] table {
     font-variant-numeric: tabular-nums;
@@ -230,7 +230,7 @@ html[data-theme="rolig"] p {
 html[data-theme="rolig"] .students-header-sticky,
 html[data-theme="rolig"] .groups-header-sticky {
     background: var(--paper);
-    border-bottom: 1px solid var(--rule);
+    border-block-end: 1px solid var(--rule);
     box-shadow: none;
 }
 
@@ -293,7 +293,7 @@ html[data-theme="rolig"] input:not([type]),
 html[data-theme="rolig"] select,
 html[data-theme="rolig"] textarea {
     box-shadow: none;
-    border-top: 1px solid var(--rule-2);
+    border-block-start: 1px solid var(--rule-2);
 }
 html[data-theme="rolig"] input:focus,
 html[data-theme="rolig"] select:focus,
@@ -399,8 +399,6 @@ html[data-theme="rolig"] .feature-box--blue {
 /* Tom-tilstande: ingen stiplet ramme rundt om en hel side eller i en menu.
    (Slip-felter, hvor man skal slippe en fil eller en elev, beholder den.) */
 html[data-theme="rolig"] .content-view.empty-state,
-html[data-theme="rolig"] .rule-drawer-popover .empty-state,
-html[data-theme="rolig"] .topic-drawer-popover .empty-state,
 html[data-theme="rolig"] [class*="popover"] .empty-state {
     border: none;
     background: transparent;

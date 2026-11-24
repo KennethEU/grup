@@ -44,8 +44,8 @@ function confirmDelete() {
 
     if (res.rulesRemoved > 0) {
         window.notifyInfo?.(
-            `Kolonnen "${colName}" blev slettet. ${res.rulesRemoved} regel${res.rulesRemoved === 1 ? '' : 'er'} ` +
-            `der brugte kolonnen blev også fjernet.`
+            `Kolonnen "${colName}" blev slettet. ${res.rulesRemoved} ${res.rulesRemoved === 1 ? 'regel' : 'regler'}, ` +
+            `der brugte kolonnen, blev også fjernet.`
         );
     }
 
@@ -82,20 +82,20 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
   background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
   z-index: 2000; backdrop-filter: blur(6px);
 }
 .modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: 16px; width: 90%; max-width: 450px;
+  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: 16px; inline-size: 90%; max-inline-size: 450px;
   position: relative; box-shadow: var(--shadow-float), var(--glass-inset);
   border: 1px solid var(--border-medium); color: var(--text-main);
 }
 h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
-.form-group { margin-bottom: 16px; }
-.form-group label { display: block; font-weight: 700; margin-bottom: 5px; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+.form-group { margin-block-end: 16px; }
+.form-group label { display: block; font-weight: 700; margin-block-end: 5px; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 .full-width {
-  width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
+  inline-size: 100%; block-size: 34px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
   font-size: 12px; font-weight: 600; box-sizing: border-box; background: var(--bg-select-option); color: var(--text-main);
   transition-property: var(--ctl-transition);
   transition-duration: 0.2s;
@@ -103,7 +103,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .full-width:hover { border-color: var(--primary); background: var(--bg-surface); }
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
-.btn { height: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
+.btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
 .btn.danger { background: var(--color-error); color: white; }
 .btn.danger:hover { background: var(--color-error); filter: brightness(0.9); }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }

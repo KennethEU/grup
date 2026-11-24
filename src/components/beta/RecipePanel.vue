@@ -130,7 +130,7 @@ const estimate = computed(() => {
         lockedGroups: locked.length, topicCount: topicCount.value,
     });
     const groups = Math.max(1, fresh + locked.length);
-    return `ca. ${groups} ${groups === 1 ? 'gruppe' : 'grupper'} af ${n} elever`;
+    return `ca. ${groups} ${groups === 1 ? 'gruppe' : 'grupper'} af ${n} ${n === 1 ? 'elev' : 'elever'}`;
 });
 
 function goToStudents() { state.classViewTab = 'students'; }

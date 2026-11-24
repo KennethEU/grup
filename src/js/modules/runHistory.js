@@ -28,6 +28,7 @@ import {
 import { cancelPickUp } from '../../composables/useDragDrop.js';
 import * as replay from './replay.js';
 import { forgetRunResults } from './setupNotices.js';
+import { ruleTypeLabel } from './recipe.js';
 
 // Sidste dannelses noter og mærker (forslag 88). nextEngine.js leverer de to
 // funktioner (captureLastRun/restoreLastRun), fordi nextEngine.js selv
@@ -384,33 +385,46 @@ export function listRuns() {
             matrixStale: r.matrixStale === true,
             presentCount: r.presentCount,
             rulesLabel: describeRules(r),
+            // Matrix-rundens egne regler og størrelse: i matrixvisningen er
+            // det dem, kørslen blev dannet med (RunHistoryMenu vælger).
+            matrixRulesLabel: describeRules(r, { matrix: true }),
             // Hvad kørslen ændrer i HVERT sæt — se runChanges().
             changes: runChanges(i),
         }));
 }
 
-/** Kort menneskelig opsummering af hvad kørslen blev dannet med. */
-export function describeRules(run) {
+/**
+ * Kort menneskelig opsummering af hvad kørslen blev dannet med.
+ *
+ * Regelnavnene kommer fra ruleTypeLabel(), det samme ord som i opskriften.
+ * Før 24/11 2026 havde filen sin egen liste, der manglede Opdel, Ensartede og
+ * Adskil altid, så læreren så motorens kodenavne ("aggregate Hold").
+ *
+ * Med `{ matrix: true }` er det Matrix-rundens regler og størrelse; ellers
+ * stod der stamgruppernes regler, når læreren kiggede på matrixen.
+ */
+export function describeRules(run, { matrix = false } = {}) {
     const parts = [];
-    const RULE_LABELS = {
-        distribute: 'Fordel', cluster: 'Klyng', separate: 'Adskil',
-        group_sort: 'Saml', split: 'Opdel', balance: 'Balancér',
-    };
-    (run.rules || []).forEach(r => {
+    ((matrix ? run.matrixRules : run.rules) || []).forEach(r => {
         if (!r || !r.column) return;
-        const name = RULE_LABELS[r.type] || r.type || 'Regel';
-        parts.push(`${name} ${r.column}`);
+        parts.push(`${ruleTypeLabel(r.type)} ${r.column}`);
     });
 
-    const s = run.settings || {};
-    if (run.groupMode === 'number' && s.groupTarget) {
-        parts.push(groupCountText(s.groupTarget));
+    const s = (matrix ? run.matrixSettings : run.settings) || {};
+    // Samme valg som buildEngineInput() i nextEngine.js: matrixen har sine
+    // egne tre (Én fra hver, Pr. gruppe, Antal), stamgrupperne følger groupMode.
+    const strategy = s.matrixStrategy === 'full' || s.matrixStrategy === 'full_flex' ? 'full_strict' : (s.matrixStrategy || 'full_strict');
+    if (matrix && strategy === 'full_strict') {
+        parts.push('Én fra hver stamgruppe');
+    } else if ((matrix ? strategy === 'count' : run.groupMode === 'number') && s.groupTarget) {
+        parts.push(groupCountText(Number(s.groupTarget)));
     } else if (s.groupTarget) {
         parts.push(`${s.groupTarget} pr. gruppe`);
     }
 
-    if ((run.classTopics || []).length > 0) {
-        parts.push(`${run.classTopics.length} emner`);
+    const topicCount = (run.classTopics || []).length;
+    if (!matrix && topicCount > 0) {
+        parts.push(`${topicCount} ${topicCount === 1 ? 'emne' : 'emner'}`);
     }
     return parts.length > 0 ? parts.join(' · ') : 'Ingen regler';
 }

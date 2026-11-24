@@ -152,7 +152,9 @@ import RuleMark from './beta/RuleMark.vue';
                         <strong>Elever pr. gruppe</strong> = "cirka 4 i hver" — antallet af grupper regnes ud.
                         <strong>Antal grupper</strong> = "præcis 6 grupper" — størrelsen regnes ud.
                         Har du emner på, rundes antallet, så hvert emne får lige mange grupper,
-                        men kun når størrelsen stadig holder. Der er altid mindst én gruppe pr. emne.
+                        men kun når størrelsen stadig holder. Er der flere emner end grupper, får hvert
+                        emne én gruppe med "én elev mindre". Med "én elev ekstra" kan et emne stå uden
+                        gruppe, og det står i advarslerne, når grupperne er dannet.
                     </p>
                 </div>
             </div>
@@ -200,10 +202,10 @@ import RuleMark from './beta/RuleMark.vue';
                 <div class="recipe-card__body">
                     <ul class="step-list">
                         <li><strong>Stamgrupper:</strong> Skriv emnerne i linjen <strong>"Grupperne får …"</strong> i gruppeopskriften — så fordeles de automatisk til grupperne, når du trykker <strong>"{{ UI_NAMES.generate }}"</strong>.</li>
-                        <li><strong>Matrixgrupper:</strong> Tryk <strong>"{{ UI_NAMES.matrix }}"</strong>. Systemet splitter eksperterne ad, så hver matrixgruppe får én fra hvert emne.</li>
+                        <li><strong>Matrixgrupper:</strong> Tryk <strong>"{{ UI_NAMES.matrix }}"</strong> og derefter <strong>"{{ UI_NAMES.generateMatrix }}"</strong>. Systemet splitter eksperterne ad, så hver matrixgruppe får én fra hvert emne.</li>
                     </ul>
                     <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
-                        <em>Har dine elever selv valgt et emne? Lav en kolonne med deres ønsker (fx "Emneønske") i Elevliste, og brug reglen <strong>Ensartede... (Emneønske)</strong> i stedet.</em>
+                        <em>Har dine elever selv valgt et emne? Lav en kolonne med deres ønsker (fx "Emneønske") i Elevliste, og brug reglen <strong>Opdel (Emneønske)</strong> i stedet. Så dannes grupperne inden for hvert ønske.</em>
                     </p>
                 </div>
             </div>
@@ -474,8 +476,8 @@ import RuleMark from './beta/RuleMark.vue';
                     <li><RuleMark :mark="{ state: 'fix', label: 'Skal rettes' }" /> <strong>Rødt kryds:</strong> noget, du kan rette i opskriften, fx en regel, der ikke kan gå op.</li>
                 </ul>
                 <p class="muted-text muted-text--tight">
-                    Ved aftalerne står "alle holdt" eller fx "1 brudt". Under opskriften står
-                    <strong>Sidste dannelse</strong>: det, systemet fandt ud af om din opsætning, fx
+                    Ved aftalerne står "alle holdt" eller fx "1 brudt". Øverst i opskriften står
+                    advarslerne: også det, systemet fandt ud af om din opsætning ved sidste dannelse, fx
                     hvorfor en regel ikke kunne gå helt op. Mærkerne og teksten bliver stående til næste
                     dannelse — ændrer du opskriften, forsvinder de, for så passer de ikke længere.
                 </p>
@@ -499,7 +501,7 @@ import RuleMark from './beta/RuleMark.vue';
                         <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En matrix der er blevet skæv:</strong> Flytter du en elev i hånden, efter matrixen er dannet, passer den ikke længere til stamgrupperne. Du får et hint med en knap, der danner den igen — men du bestemmer, om den skal trykkes.</li>
                         <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En Skal sammen-aftale er brudt:</strong> Det kan ske, hvis du flytter en elev manuelt eller henter gamle grupper frem. Saml eleverne igen, dan stamgrupperne på ny, eller fjern aftalen — knappen <strong>"Vis aftalen"</strong> i advarslen åbner den direkte.</li>
                         <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En aftale kan ikke gå op:</strong> For små grupper, låste grupper, Opdel eller en Undgå hinanden-aftale kan gøre en Skal sammen-aftale umulig. Programmet forklarer problemet og lader de eksisterende grupper stå. Advarslen har to knapper: <strong>"Vis aftalen"</strong>, og — når en Undgå hinanden-aftale, en Adskil-regel eller en låst gruppe står i vejen — <strong>"Dan grupper uden aftalen"</strong>, der springer aftalen over denne ene gang. Aftalen bliver liggende.</li>
-                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> Skal sammen og Adskil på samme elever:</strong> Skal to elever være sammen, men holder en Adskil-regel dem adskilt, stopper programmet kun, hvis parret virkelig giver flere par i samme gruppe, end klassen alligevel er nødt til. Ellers dannes grupperne: opskriften nævner parret med en blå note før dannelsen og under Sidste dannelse bagefter.</li>
+                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> Skal sammen og Adskil på samme elever:</strong> Skal to elever være sammen, men holder en Adskil-regel dem adskilt, stopper programmet kun, hvis parret virkelig giver flere par i samme gruppe, end klassen alligevel er nødt til. Ellers dannes grupperne: opskriften nævner parret med en blå note før dannelsen og blandt advarslerne øverst i opskriften bagefter.</li>
                     </ul>
                 </div>
             </div>
@@ -590,7 +592,7 @@ import RuleMark from './beta/RuleMark.vue';
 .recipes-grid {
     display: grid;
     gap: 30px;
-    margin-bottom: 50px;
+    margin-block-end: 50px;
 }
 .recipe-card {
     overflow: hidden;
@@ -617,28 +619,28 @@ import RuleMark from './beta/RuleMark.vue';
 /* Trin */
 .step-label {
     display: block;
-    margin-bottom: 8px;
+    margin-block-end: 8px;
     font-weight: 600;
 }
 .step-label--teal { color: var(--color-success); }
 .step-label--purple { color: var(--primary); }
 .step-list {
-    padding-left: 20px;
+    padding-inline-start: 20px;
     margin: 0;
     font-size: 0.95em;
     color: var(--text-main);
 }
 
-.info-panel__intro { margin-top: 0; }
+.info-panel__intro { margin-block-start: 0; }
 
 /* To spalter */
 .two-col-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 30px;
-    margin-top: 20px;
+    margin-block-start: 20px;
 }
-.two-col-grid--spaced { margin-bottom: 40px; }
+.two-col-grid--spaced { margin-block-end: 40px; }
 @media (max-width: 600px) {
     .two-col-grid { grid-template-columns: 1fr; }
 }
@@ -651,8 +653,8 @@ import RuleMark from './beta/RuleMark.vue';
 .tip-box__desc {
     font-size: 0.9em;
     color: var(--text-muted);
-    margin-top: 5px;
-    margin-bottom: 0;
+    margin-block-start: 5px;
+    margin-block-end: 0;
 }
 
 /* Resultater */
@@ -660,7 +662,7 @@ import RuleMark from './beta/RuleMark.vue';
     display: grid;
     grid-template-columns: 1fr;
     gap: 15px;
-    margin-top: 15px;
+    margin-block-start: 15px;
 }
 
 /* Diverse */
@@ -668,7 +670,7 @@ import RuleMark from './beta/RuleMark.vue';
 .muted-text--tight { margin: 5px 0 0; }
 .muted-list { font-size: 0.88em; color: var(--text-muted); margin: 8px 0 0 16px; padding: 0; }
 .tip-note {
-    margin-top: 15px;
+    margin-block-start: 15px;
     font-style: italic;
     font-size: 0.9em;
     color: var(--text-muted);

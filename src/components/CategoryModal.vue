@@ -215,7 +215,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
     <div class="modal-content">
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">&times;</button>
       
-      <h2 id="dlg-kategoriser">Kategorisér Data</h2>
+      <h2 id="dlg-kategoriser">Kategorisér data</h2>
       <p class="subtitle">Opret en ny kolonne baseret på værdier i en eksisterende.</p>
       
       <div class="row">
@@ -228,7 +228,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           </div>
 
           <div class="form-group half">
-              <label for="kat-navn">Ny kolonne navn</label>
+              <label for="kat-navn">Navn på den nye kolonne</label>
               <input
                 id="kat-navn"
                 v-model="newColName"
@@ -243,7 +243,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       <div class="mappings-section">
           <!-- Overskrift, ikke etiket: en <label> uden en kontrol at pege på
                er tom luft for en skærmlæser. -->
-          <p class="field-heading">Regler (Værdier &rarr; Ny Kategori)</p>
+          <p class="field-heading">Regler (værdier &rarr; ny kategori)</p>
           <p class="field-hint">Klik de værdier, der skal samles under ét navn. Alt du ikke vælger, bliver til "Andet" — tomme celler forbliver tomme.</p>
           <div class="mapping-list">
               <div v-for="(map, index) in mappings" :key="map.id" class="mapping-row">
@@ -316,10 +316,10 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 100%;
+  block-size: 100%;
   background: var(--bg-modal-overlay);
   display: flex;
   justify-content: center;
@@ -333,11 +333,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   backdrop-filter: var(--glass-blur-heavy);
   padding: 32px;
   border-radius: var(--radius-lg);
-  width: 90%;
-  max-width: 600px;
+  inline-size: 90%;
+  max-inline-size: 600px;
   position: relative;
   box-shadow: var(--shadow-float), var(--glass-inset);
-  max-height: 90vh;
+  max-block-size: 90vh;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-medium);
@@ -363,15 +363,15 @@ h2 {
 .row {
     display: flex;
     gap: 12px;
-    margin-bottom: 14px;
+    margin-block-end: 14px;
 }
 .half { flex: 1; }
 
-.form-group { margin-bottom: 0; }
+.form-group { margin-block-end: 0; }
 .form-group label {
     display: block;
     font-weight: 700;
-    margin-bottom: 5px;
+    margin-block-end: 5px;
     color: var(--text-muted);
     font-size: 10px;
     letter-spacing: 0.1em;
@@ -380,8 +380,8 @@ h2 {
 
 /* ── Felter og rullelister ── */
 .full-width {
-    width: 100%;
-    height: 34px;
+    inline-size: 100%;
+    block-size: 34px;
     padding: 0 10px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
@@ -408,7 +408,7 @@ h2 {
     background: transparent;
     border: none;
     padding: 0;
-    margin-bottom: 16px;
+    margin-block-end: 16px;
     overflow-y: auto;
     flex: 1;
 }
@@ -426,11 +426,11 @@ h2 {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 6px;
+    margin-block-end: 6px;
 }
 
 .map-input {
-    height: 34px;
+    block-size: 34px;
     padding: 0 10px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
@@ -458,8 +458,8 @@ h2 {
     flex-wrap: wrap;
     align-content: flex-start;
     gap: 4px;
-    min-height: 34px;
-    max-height: 96px;
+    min-block-size: 34px;
+    max-block-size: 96px;
     overflow-y: auto;
     padding: 4px;
     border: 1px solid var(--border-subtle);
@@ -478,7 +478,7 @@ h2 {
     cursor: pointer;
     transition-property: var(--ctl-transition);
     transition-duration: 0.15s;
-    max-width: 100%;
+    max-inline-size: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -524,8 +524,8 @@ h2 {
     color: var(--text-subtle);
     font-size: 1rem;
     cursor: pointer;
-    width: 24px;
-    height: 24px;
+    inline-size: 24px;
+    block-size: 24px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -543,8 +543,8 @@ h2 {
     background: none;
     border: none;
     color: var(--text-muted);
-    width: 100%;
-    margin-top: 2px;
+    inline-size: 100%;
+    margin-block-start: 2px;
     font-size: 11px;
     font-weight: 600;
     padding: 6px;
@@ -562,12 +562,12 @@ h2 {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: auto;
-    padding-top: 4px;
+    margin-block-start: auto;
+    padding-block-start: 4px;
 }
 
 .btn {
-    height: 34px;
+    block-size: 34px;
     padding: 0 18px;
     border-radius: 8px;
     border: none;

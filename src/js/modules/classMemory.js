@@ -37,6 +37,7 @@ import * as replay from './replay.js';
 import { cancelPickUp } from '../../composables/useDragDrop.js';
 import { clearSetupNotices } from './setupNotices.js';
 import { lastRunStatus } from './nextEngine.js';
+import { clearDismissedHints } from './dismissedHints.js';
 
 /**
  * Ryd al hukommelses-tilstand, der hører til den klasse, vi forlader.
@@ -101,6 +102,11 @@ export function clearClassMemory() {
     // Hvilke beskeder om opsætningen læreren har set — de handlede om den
     // FORRIGE klasse. Den nye skal have sine egne første gang (setupNotices.js).
     clearSetupNotices();
+
+    // Advarsler, læreren har lukket med krydset. Mange har samme id i alle
+    // klasser ("hint:too-many-groups"), så uden rydningen var en advarsel,
+    // der blev lukket i 2.a, også skjult i 3.b (dismissedHints.js).
+    clearDismissedHints();
 
     // Mærkerne i opskriften fra sidste dannelse (flueben pr. regel) og
     // aftrykket af det, motoren fik. En KOPI af en klasse har de samme

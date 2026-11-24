@@ -143,7 +143,7 @@ watch(() => state.isGenerating, async (running) => {
     classBeforeGeneration = null;
     const count = Array.isArray(groups) ? groups.length : 0;
     generationDone.value = replaced && count > 0
-        ? `${count} ${state.activeView === 'matrix' ? 'matrixgrupper' : 'grupper'} dannet.`
+        ? `${count} ${state.activeView === 'matrix' ? (count === 1 ? 'matrixgruppe' : 'matrixgrupper') : (count === 1 ? 'gruppe' : 'grupper')} dannet.`
         : '';
 
     await nextTick();
@@ -323,7 +323,7 @@ const currentViewComponent = computed(() => {
 .cancel-generation:disabled { opacity: 0.6; cursor: default; }
 
 .processing-text {
-    margin-top: 20px;
+    margin-block-start: 20px;
     font-size: 14px;
     font-weight: 700;
     color: var(--primary);
@@ -338,11 +338,11 @@ const currentViewComponent = computed(() => {
 }
 
 .spinner {
-    width: 48px;
-    height: 48px;
+    inline-size: 48px;
+    block-size: 48px;
     border: 3px solid var(--primary-light);
-    border-top: 3px solid var(--primary);
-    border-right: 3px solid var(--primary);
+    border-block-start: 3px solid var(--primary);
+    border-inline-end: 3px solid var(--primary);
     border-radius: 50%;
     animation: spin-premium 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     box-shadow: 0 0 15px var(--primary-border);
@@ -361,12 +361,12 @@ const currentViewComponent = computed(() => {
        Under bjælken i stedet for oven på den, så klassevælger og menuer
        stadig kan nås, mens beskeden står. Modaler (2000) ligger stadig over. */
     position: fixed;
-    top: var(--header-height);
-    left: 0;
-    right: 0;
+    inset-block-start: var(--header-height);
+    inset-inline-start: 0;
+    inset-inline-end: 0;
     z-index: 1001;
     background: var(--color-error-bg);
-    border-bottom: 2px solid var(--color-error-border);
+    border-block-end: 2px solid var(--color-error-border);
     color: var(--color-error);
     padding: 10px 16px;
     font-size: 13px;

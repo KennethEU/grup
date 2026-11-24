@@ -65,7 +65,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
   background: var(--bg-modal-overlay);
   display: flex; justify-content: center; align-items: center;
   z-index: 2000; backdrop-filter: blur(6px);
@@ -73,7 +73,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
 .modal-content {
   background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy);
   padding: 32px; border-radius: 16px;
-  width: 90%; max-width: 420px; position: relative;
+  inline-size: 90%; max-inline-size: 420px; position: relative;
   box-shadow: var(--shadow-float), var(--glass-inset);
   border: 1px solid var(--border-medium); color: var(--text-main);
   animation: modalPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -86,7 +86,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
 h2 { margin: 0 0 8px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .message { margin: 0 0 12px 0; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
 .input-field {
-  width: 100%; height: 34px; padding: 0 12px; margin-bottom: 16px;
+  inline-size: 100%; block-size: 34px; padding: 0 12px; margin-block-end: 16px;
   border: 1px solid var(--border-subtle); border-radius: 8px;
   font-size: 13px; font-weight: 600; background: var(--bg-surface); color: var(--text-main);
   box-sizing: border-box; transition-property: var(--ctl-transition); transition-duration: 0.2s;
@@ -98,7 +98,7 @@ h2 { margin: 0 0 8px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
 }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .btn {
-  height: 34px; padding: 0 18px; border-radius: 8px; border: none;
+  block-size: 34px; padding: 0 18px; border-radius: 8px; border: none;
   font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
 .btn.primary { background: var(--primary); color: white; }

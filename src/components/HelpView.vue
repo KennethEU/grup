@@ -78,18 +78,18 @@ const lastUpdated = computed(() => {
 /* Afsnitsoverskrifter, Credits-boksen og farverne står i infosidernes ark
    (beta/screens/info-sider.css), som vinder over de scoped regler. */
 .content-text--spaced {
-    margin-bottom: 30px;
+    margin-block-end: 30px;
 }
 
 .ai-credit {
-    margin-top: 15px;
+    margin-block-start: 15px;
     font-style: italic;
     color: var(--text-muted);
     font-size: 0.95em;
 }
 
 .repo-info {
-    margin-top: 20px;
+    margin-block-start: 20px;
     font-size: 0.9em;
     color: var(--text-main);
 }
@@ -97,7 +97,7 @@ const lastUpdated = computed(() => {
 .repo-info__line--last { margin: 0; }
 
 .version-footer {
-    margin-top: 30px;
-    padding-top: 20px;
+    margin-block-start: 30px;
+    padding-block-start: 20px;
 }
 </style>

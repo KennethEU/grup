@@ -111,7 +111,7 @@ test('klassemenuen: efter Slet, Annuller og valg står fokus på klassepillen', 
 test('Kategoriser: Fjern regel giver fokus til næste regels kryds, ikke <body>', async ({ page }) => {
     await createClass(page, '7o', CSV);
     await page.locator('#cat-btn').click();
-    await expect(page.getByRole('heading', { name: 'Kategorisér Data' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kategorisér data' })).toBeVisible();
     await page.getByRole('button', { name: '+ Tilføj regel' }).click();
     await page.getByRole('button', { name: '+ Tilføj regel' }).click();
     // Tre regler nu; fjern den første.

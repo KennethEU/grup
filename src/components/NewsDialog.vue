@@ -234,7 +234,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 6px;
+    margin-block-end: 6px;
 }
 .news-tag {
     display: inline-flex;

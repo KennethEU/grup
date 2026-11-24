@@ -286,7 +286,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                     <button v-for="v in valueOptions(rule)" :key="v" type="button" class="recipe-opt recipe-opt--plain"
                             :class="{ on: isCurrentValue(rule, v) }" :disabled="valueTaken(rule, v, index)"
                             @click="setField(index, 'value', v, close, $event)">{{ v }}<small v-if="valueTaken(rule, v, index)" class="recipe-opt__why">står i en anden linje</small></button>
-                    <span v-if="!valueOptions(rule).length" class="recipe-pop-note">Vælg først en kolonne.</span>
+                    <span v-if="!valueOptions(rule).length" class="recipe-pop-note">{{ rule.column ? 'Ingen elever har en værdi i kolonnen endnu.' : 'Vælg først en kolonne.' }}</span>
                 </RecipeToken>
                 <span v-else-if="p.punct" class="recipe__punct">{{ p.text }}</span>
                             <template v-else>{{ p.text }}</template>

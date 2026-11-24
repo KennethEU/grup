@@ -36,8 +36,9 @@ function groupsWord(count) {
   return count === 1 ? '1 gruppe' : `${count} grupper`;
 }
 
-function number(x) {
-  return Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100).replace('.', ',');
+// "1 elev" / "3 elever" — samme slags rettelse (24/11 2026).
+function studentsWord(count) {
+  return count === 1 ? '1 elev' : `${count} elever`;
 }
 
 function spelling(rule, valueId) {
@@ -173,7 +174,7 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
   // Antal grupper (4): færre/flere end bedt om, emner.
   for (const note of layout.notes) {
     if (note.code === 'fewer-groups-than-asked') {
-      out.push(message(task, { type: 'note', code: note.code }, `Der blev bedt om ${task.size.count} grupper, men der er kun ${task.n} elever at fordele. Der dannes ${layout.total} nye grupper.`));
+      out.push(message(task, { type: 'note', code: note.code }, `Der blev bedt om ${task.size.count} grupper, men der er kun ${studentsWord(task.n)} at fordele. Der dannes ${layout.total === 1 ? '1 ny gruppe' : `${layout.total} nye grupper`}.`));
     } else if (note.code === 'fewer-groups-than-pools') {
       out.push(
         message(
@@ -189,7 +190,7 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
           task,
           { type: 'note', code: note.code },
           note.smaller
-            ? `Der er ${T} emner, så der dannes ${note.to} grupper i alt (én pr. emne), selvom grupperne så kun får ${note.smallest} elever. Vil du hellere have større grupper, bliver der færre grupper, og et emne udgår.`
+            ? `Der er ${T} emner, så der dannes ${note.to} grupper i alt (én pr. emne), selvom grupperne så kun får ${studentsWord(note.smallest)}. Vil du hellere have større grupper, bliver der færre grupper, og et emne udgår.`
             : `Antallet af grupper er rundet fra ${note.from} til ${note.to}, så det går op med de ${T} emner.`,
         ),
       );

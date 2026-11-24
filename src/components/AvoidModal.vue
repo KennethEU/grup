@@ -137,7 +137,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
     align-items: center;
     justify-content: space-between;
     padding: 16px 20px;
-    border-bottom: 1px solid var(--border-subtle);
+    border-block-end: 1px solid var(--border-subtle);
 }
 
 .avoid-modal-title {

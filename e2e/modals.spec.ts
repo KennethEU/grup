@@ -13,7 +13,7 @@ test('Vinduerne Kategori og Gem session', async ({ page }) => {
 
     // 2. Åbn Kategorisér-vinduet
     await page.locator('#cat-btn').click();
-    const catModalHeader = page.getByRole('heading', { name: 'Kategorisér Data' });
+    const catModalHeader = page.getByRole('heading', { name: 'Kategorisér data' });
     await expect(catModalHeader).toBeVisible();
 
     // 3. Sæt omsætningen op

@@ -32,7 +32,7 @@
 /* Sidens titel, undertitel og links — ens på Hjælp, guiden og GDPR.
    Stod før ord for ord i alle tre sider (scoped, så de ikke kunne dele). */
 :deep(.view-title) {
-    margin-top: 0;
+    margin-block-start: 0;
     color: var(--text-heading);
     display: flex;
     align-items: center;
@@ -43,7 +43,7 @@
 :deep(.view-subtitle) {
     font-size: 1.1em;
     color: var(--text-muted);
-    margin-bottom: 30px;
+    margin-block-end: 30px;
 }
 
 :deep(.content-link) {

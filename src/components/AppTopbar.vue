@@ -921,7 +921,7 @@ onUnmounted(() => {
 .topbar {
     /* Samme token som toasts'ene måler sig efter (NotificationManager.vue),
        så de to ikke kan drive fra hinanden og lægge sig oven i hinanden. */
-    height: var(--header-height);
+    block-size: var(--header-height);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -931,9 +931,9 @@ onUnmounted(() => {
     padding-block: 0;
     padding-inline: 32px 24px;
     background: var(--bg-topbar);
-    border-bottom: 1px solid var(--surface-tint); /* En streg, der lige kan ses */
+    border-block-end: 1px solid var(--surface-tint); /* En streg, der lige kan ses */
     position: sticky;
-    top: 0;
+    inset-block-start: 0;
     z-index: 1000;
 }
 
@@ -952,8 +952,8 @@ onUnmounted(() => {
 }
 
 .brand-icon {
-    width: 20px;
-    height: 20px;
+    inline-size: 20px;
+    block-size: 20px;
     flex-shrink: 0;
     color: oklch(0.50 0.19 264);  /* firkanterne bruger currentColor */
 }
@@ -972,10 +972,10 @@ onUnmounted(() => {
 }
 
 .brand-sep {
-    width: 1px;
-    height: 24px;
+    inline-size: 1px;
+    block-size: 24px;
     background: var(--border-medium);
-    margin-left: 20px;
+    margin-inline-start: 20px;
 }
 
 .nav-center {
@@ -986,14 +986,14 @@ onUnmounted(() => {
     /* Lader klassepillen skrumpe (se .class-context), i stedet for at et
        langt klassenavn skubber ikonerne til højre ud over skærmkanten. */
     min-inline-size: 0;
-    padding-left: 10px;
+    padding-inline-start: 10px;
 }
 
 .main-nav {
     display: flex;
     align-items: center;
     gap: 0;
-    height: 64px;
+    block-size: 64px;
     /* Fanerne skrumper ikke — klassepillen gør (den har "…"). Før brød
        "Import & backup" over tre linjer ved 1.024-1.180 px med et langt
        klassenavn (målt 9/11 2026). */
@@ -1003,7 +1003,7 @@ onUnmounted(() => {
 .nav-tab {
     background: transparent;
     border: none;
-    height: 100%;
+    block-size: 100%;
     padding: 0 16px;
     font-size: 13px;
     font-weight: 600;
@@ -1053,10 +1053,10 @@ onUnmounted(() => {
 .nav-tab.active::after {
     content: '';
     position: absolute;
-    bottom: 0px;
-    left: 0;
-    right: 0;
-    height: 2px;
+    inset-block-end: 0px;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
+    block-size: 2px;
     background: var(--primary);
     box-shadow: 0 -2px 10px var(--primary-light);
 }
@@ -1141,10 +1141,10 @@ onUnmounted(() => {
 /* Klassemenuen */
 .glass-dropdown {
     position: absolute;
-    top: calc(100% + 8px);
-    left: 50%;
+    inset-block-start: calc(100% + 8px);
+    inset-inline-start: 50%;
     transform: translateX(-50%);
-    width: 280px;
+    inline-size: 280px;
     background: var(--bg-modal);
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
@@ -1158,8 +1158,8 @@ onUnmounted(() => {
     justify-content: space-between;
     align-items: center;
     padding: 8px 12px;
-    border-bottom: 1px solid var(--border-medium);
-    margin-bottom: 8px;
+    border-block-end: 1px solid var(--border-medium);
+    margin-block-end: 8px;
 }
 
 .dropdown-title {
@@ -1171,7 +1171,7 @@ onUnmounted(() => {
 }
 
 .class-list {
-    max-height: 300px;
+    max-block-size: 300px;
     overflow-y: auto;
 }
 
@@ -1279,8 +1279,8 @@ onUnmounted(() => {
 .topbar-guide.is-unused { visibility: hidden; }
 
 .topbar-icon {
-    width: 36px;
-    height: 36px;
+    inline-size: 36px;
+    block-size: 36px;
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -1398,9 +1398,9 @@ onUnmounted(() => {
     .nav-right { order: 2; }
     /* Klassemenuen centreret under pillen gik ud over venstre kant */
     .glass-dropdown {
-        left: 0;
+        inset-inline-start: 0;
         transform: none;
-        width: min(280px, calc(100vw - 24px));
+        inline-size: min(280px, calc(100vw - 24px));
     }
     .main-nav {
         order: 3;
@@ -1440,7 +1440,7 @@ onUnmounted(() => {
         position: fixed;
         inset-block-start: 56px;
         inset-inline: 12px;
-        width: auto;
+        inline-size: auto;
     }
 }
 </style>

@@ -385,7 +385,7 @@ html.beta .export-container .action-group .btn {
     grid-column: 2;
     grid-row: 1 / span 2;
     inline-size: 260px;
-    height: 36px;
+    block-size: 36px;
     display: inline-flex;
     align-items: center;
     justify-content: center;

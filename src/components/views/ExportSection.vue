@@ -349,11 +349,11 @@ async function exportSelected(format = 'json') {
 }
 
 /* ── Hovedet ── */
-.header-section { margin-bottom: 20px; }
+.header-section { margin-block-end: 20px; }
 
 /* ── Klasselisten ── */
 .list-container {
-    margin-bottom: 20px;
+    margin-block-end: 20px;
 }
 
 .list-header {
@@ -377,7 +377,7 @@ async function exportSelected(format = 'json') {
 .toggle-link:hover { text-decoration: underline; }
 
 .class-list {
-    max-height: 260px;
+    max-block-size: 260px;
     overflow-y: auto;
 }
 
@@ -390,9 +390,9 @@ async function exportSelected(format = 'json') {
 }
 
 .class-item input {
-    margin-right: 10px;
-    width: 15px;
-    height: 15px;
+    margin-inline-end: 10px;
+    inline-size: 15px;
+    block-size: 15px;
 }
 
 .class-name {

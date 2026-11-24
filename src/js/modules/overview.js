@@ -143,7 +143,7 @@ export function openOverview() {
     }
     // Siger vi ikke hvorfor, ligner en udskrift uden matrix en fejl.
     if (!matrixGroups && state.storedMatrixGroups && state.storedMatrixGroups.length) {
-        window.notifyInfo('Matrixgrupperne er ikke med på oversigten: de er dannet ud fra dine forrige stamgrupper. Åbn "Matrix", så dannes de forfra.');
+        window.notifyInfo(`Matrixgrupperne er ikke med på oversigten: de er dannet ud fra dine forrige stamgrupper. Gå til ${UI_NAMES.matrix}, og tryk ${UI_NAMES.generateMatrix}.`);
     }
     const title = esc(state.currentClass ? state.currentClass.name : 'Klasse');
     // "Runde 1/2" giver kun mening, når der ER to runder på papiret.

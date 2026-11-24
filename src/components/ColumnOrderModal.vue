@@ -265,13 +265,13 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 /* Kun her: kolonnevælgeren, rangtallene, pilenes hover og "Fjern rangering". */
-.form-group { margin-bottom: 16px; }
+.form-group { margin-block-end: 16px; }
 .form-group label,
 .order-section > .field-heading {
     margin-block: 0;
   display: block;
   font-weight: 700;
-  margin-bottom: 5px;
+  margin-block-end: 5px;
   color: var(--text-muted);
   font-size: 10px;
   letter-spacing: 0.1em;
@@ -279,8 +279,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 
 .full-width {
-  width: 100%;
-  height: 34px;
+  inline-size: 100%;
+  block-size: 34px;
   padding: 0 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -302,12 +302,12 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 .rank {
   font: 700 10px var(--mono, ui-monospace, monospace);
   color: var(--text-muted);
-  min-width: 14px;
+  min-inline-size: 14px;
   text-align: center;
   flex-shrink: 0;
 }
 
 .step:hover:not(:disabled) { color: var(--primary); background: var(--primary-light); }
-.btn.ghost { background: transparent; color: var(--text-muted); margin-right: auto; padding-inline: 0; }
+.btn.ghost { background: transparent; color: var(--text-muted); margin-inline-end: auto; padding-inline: 0; }
 .btn.ghost:hover { color: var(--color-error); }
 </style>

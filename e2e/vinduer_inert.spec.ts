@@ -24,7 +24,7 @@ test('Vinduerne i elevlisten gør siden bagved inert — og levende igen ved luk
 
     const windows = [
         // I ModalsRoot (inde i #app)
-        { opener: '#cat-btn', heading: 'Kategorisér Data' },
+        { opener: '#cat-btn', heading: 'Kategorisér data' },
         { opener: '#rank-btn', heading: 'Ranger værdier' },
         { opener: '#col-layout-btn', heading: 'Flyt kolonner' },
         // Teleporteret til <body> (PromptModal)
@@ -55,7 +55,7 @@ test('Vinduerne i elevlisten gør siden bagved inert — og levende igen ved luk
 test('Lukket med musen på overlayet: siden er levende igen og kan klikkes', async ({ page }) => {
     await createClass(page, 'Inert Klik');
     await page.locator('#cat-btn').click();
-    const heading = page.getByRole('heading', { name: 'Kategorisér Data' });
+    const heading = page.getByRole('heading', { name: 'Kategorisér data' });
     await expect(heading).toBeVisible();
     await expect.poll(() => inInert(page, '#add-col-btn')).toBe(true);
 

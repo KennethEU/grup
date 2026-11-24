@@ -64,8 +64,10 @@ function countLabel(run) {
     if (!run.hasMatrix) return 'Ingen matrix i denne kørsel';
     // En forældet matrix hører til andre stamgrupper og kommer tilbage som
     // "skal dannes forfra" — kortene viser den, men den må ikke ligne en gyldig.
-    if (run.matrixStale) return `${run.matrixGroupCount} matrixgrupper (forældet)`;
-    return `${run.matrixGroupCount} matrixgrupper`;
+    const n = run.matrixGroupCount;
+    const word = `${n} ${n === 1 ? 'matrixgruppe' : 'matrixgrupper'}`;
+    if (run.matrixStale) return `${word} (forældet)`;
+    return word;
 }
 
 // ─── Hvad kørslen ændrer ────────────────────────────────────────────────────
@@ -81,6 +83,9 @@ const SET_LABELS = { standard: 'stamgrupperne', matrix: 'matrixen' };
 /** Hvilket sæt kortene viser lige nu, og hvilket der er skjult. */
 const activeSet = computed(() => reactiveState.activeView === 'matrix' ? 'matrix' : 'standard');
 const hiddenSet = computed(() => activeSet.value === 'matrix' ? 'standard' : 'matrix');
+// Reglerne for det sæt, læreren kigger på: i matrixvisningen er det
+// Matrix-rundens egne regler, ikke stamgruppernes.
+const rulesLabelFor = (run) => activeSet.value === 'matrix' ? run.matrixRulesLabel : run.rulesLabel;
 
 const touches = (state) => state === 'changed' || state === 'removed' || state === 'added';
 
@@ -193,6 +198,10 @@ function back() {
 }
 
 function restore(index, alsoSettings) {
+    // Det, der blev spurgt om, læses før menuen nulstilles: kvitteringen skal
+    // nævne det samme (før 24/11 2026 sagde den altid "reglerne og
+    // indstillingerne", også når det kun var aftalerne).
+    const restoredText = changedText(changedKinds.value, false);
     // Ryd forhåndsvisningen FØR gendannelsen, ellers ville kortene et kort
     // øjeblik vise et snapshot der er skubbet én plads ned i stakken.
     reactiveState.previewRunIndex = null;
@@ -221,7 +230,7 @@ function restore(index, alsoSettings) {
             );
         } else {
             window.notifySuccess?.(alsoSettings
-                ? 'Kørslen er hentet frem — også reglerne og indstillingerne.'
+                ? `Kørslen er hentet frem — også ${restoredText || 'reglerne og indstillingerne'}.`
                 : 'Kørslen er hentet frem.');
         }
     }
@@ -334,7 +343,7 @@ onUnmounted(() => {
           :key="run.id"
           class="chip"
           :class="{ active: reactiveState.previewRunIndex === run.index }"
-          :aria-label="`Kørsel ${run.index + 1}: ${countLabel(run)}, ${run.rulesLabel}. ${changeLabel(run)}`"
+          :aria-label="`Kørsel ${run.index + 1}: ${countLabel(run)}, ${rulesLabelFor(run)}. ${changeLabel(run)}`"
           @mouseenter="preview(run.index)"
           @focus="preview(run.index)"
           @click="select(run.index)">{{ run.index + 1 }}<span
@@ -345,7 +354,7 @@ onUnmounted(() => {
            tooltip — se pegetRun i scriptet for hvorfor. -->
       <p class="info">
         <template v-if="hoveredRun">
-          {{ countLabel(hoveredRun) }} · {{ hoveredRun.presentCount }} elever · {{ hoveredRun.rulesLabel }}
+          {{ countLabel(hoveredRun) }} · {{ hoveredRun.presentCount }} {{ hoveredRun.presentCount === 1 ? 'elev' : 'elever' }} · {{ rulesLabelFor(hoveredRun) }}
         </template>
         <template v-else>Peg på et tal for at se kørslen i kortene</template>
       </p>

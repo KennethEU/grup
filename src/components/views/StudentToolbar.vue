@@ -335,17 +335,17 @@ function onColumnLayout() {
     align-items: center;
     padding: 0;
     margin: 0;
-    min-height: 44px;
+    min-block-size: 44px;
     background: transparent;
-    width: 100%;
+    inline-size: 100%;
 }
 
 .ribbon-content {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    width: 100%;
-    max-width: 1400px;
+    inline-size: 100%;
+    max-inline-size: 1400px;
     margin: 0 auto;
     padding: 0;
 }
@@ -367,8 +367,8 @@ function onColumnLayout() {
 
 /* Skillestreg */
 .inline-sep {
-    width: 1px;
-    height: 16px;
+    inline-size: 1px;
+    block-size: 16px;
     background: var(--border-subtle);
     margin: 0 4px;
     opacity: 0.3;
@@ -382,7 +382,7 @@ function onColumnLayout() {
     border: 1px solid var(--border-subtle);
     border-radius: 100px;
     padding: 2px;
-    height: 32px;
+    block-size: 32px;
     box-sizing: border-box;
     gap: 2px;
 }
@@ -394,7 +394,7 @@ function onColumnLayout() {
 }
 
 .id-drawer-btn {
-    height: 30px;
+    block-size: 30px;
     box-sizing: border-box;
     display: inline-flex;
     align-items: center;
@@ -444,8 +444,8 @@ function onColumnLayout() {
 .id-native-select {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
+    inline-size: 100%;
+    block-size: 100%;
     opacity: 0;
     cursor: pointer;
     font-size: 13px;
@@ -454,7 +454,7 @@ function onColumnLayout() {
 /* === Knapperne i en pillegruppe === */
 .pill-btn {
     flex: 1;
-    height: 100%;
+    block-size: 100%;
     padding: 0 14px;
     border: none;
     background: transparent;
@@ -484,7 +484,7 @@ function onColumnLayout() {
     align-items: center;
     gap: 6px;
     padding: 0 14px;
-    height: 32px;
+    block-size: 32px;
     border: 1px solid transparent;
     border-radius: 100px;
     background: transparent;
@@ -611,8 +611,8 @@ function onColumnLayout() {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 16px;
-    height: 16px;
+    min-inline-size: 16px;
+    block-size: 16px;
     padding: 0 4px;
     border-radius: 9999px;
     background: var(--color-warning-light, oklch(0.80 0.16 75 / 15%));

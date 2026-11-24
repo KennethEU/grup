@@ -131,13 +131,13 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
   background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
   z-index: 2000; backdrop-filter: blur(6px);
 }
 .preview-modal {
   background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg);
-  width: 90vw; max-width: 1200px; max-height: 85vh;
+  inline-size: 90vw; max-inline-size: 1200px; max-block-size: 85vh;
   display: flex; flex-direction: column;
   position: relative; box-shadow: var(--shadow-float), var(--glass-inset);
   border: 1px solid var(--border-medium); color: var(--text-main);
@@ -146,12 +146,12 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 .preview-body {
   flex: 1; overflow-y: auto; padding: 10px;
   background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: 8px;
-  margin-bottom: 20px;
+  margin-block-end: 20px;
 }
 
-.section { margin-bottom: 25px; }
+.section { margin-block-end: 25px; }
 .section h3 {
-  border-bottom: 1px solid var(--border-medium); padding-bottom: 8px; margin-bottom: 12px;
+  border-block-end: 1px solid var(--border-medium); padding-block-end: 8px; margin-block-end: 12px;
 }
 
 .group-grid {
@@ -167,7 +167,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 .card-header {
   display: flex; align-items: center; justify-content: space-between;
-  background: var(--bg-surface); border-bottom: 1px solid var(--border-medium);
+  background: var(--bg-surface); border-block-end: 1px solid var(--border-medium);
   padding: 6px 10px;
 }
 
@@ -177,7 +177,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 
 .topic-badge {
-  font-size: 0.75rem; color: var(--text-muted); margin-left: auto;
+  font-size: 0.75rem; color: var(--text-muted); margin-inline-start: auto;
   background: var(--bg-surface-hover); padding: 2px 6px; border-radius: 4px;
 }
 
@@ -196,7 +196,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 /* Dæmpet "(ikke i klassen)" ved elever, der ikke findes i klassen længere (ingen emoji, jf. projektets regel) */
 .ghost-tag {
-  margin-left: 6px; font-size: 0.7rem; font-style: italic; color: var(--text-muted);
+  margin-inline-start: 6px; font-size: 0.7rem; font-style: italic; color: var(--text-muted);
   flex-shrink: 0;
 }
 
@@ -205,7 +205,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 
 .actions { display: flex; justify-content: flex-end; gap: 10px; }
-.btn { height: 34px; padding: 0 20px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; }
+.btn { block-size: 34px; padding: 0 20px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; }
 .btn.primary { background: var(--primary); color: white; }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); }

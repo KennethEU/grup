@@ -603,7 +603,7 @@ dialog[open] > .notification-container.in-dialog[data-modal-room="under"] {
 .toast-message {
     white-space: pre-wrap;
     word-break: break-word;
-    min-width: 0;
+    min-inline-size: 0;
 }
 
 .toast-body {

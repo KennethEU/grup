@@ -13,6 +13,7 @@ import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule,
 import { fullMatrixInfo } from '../../js/modules/matrixInfo.js';
 import { getTopic } from '../../js/modules/storage.js';
 import { registerPendingWrite } from '../../js/modules/classActions.js';
+import { modalActions } from '../../js/modules/modalState.js';
 import { hintsFor, ANCHOR_TARGET, bannerHints } from '../../js/modules/hints.js';
 import { useGenerateShortcut, GENERATE_SHORTCUT } from '../../composables/useGenerateShortcut.js';
 import RecipeToken from './RecipeToken.vue';
@@ -43,6 +44,15 @@ const hasHomeGroups = computed(() => homeGroups.value.length > 0);
 const groupMode = ref('size');
 const groupTarget = ref(4);
 const groupMod = ref('+');
+// Aftaler om at undgå hinanden: kun antallet, navnene står i Aftaler-vinduet.
+const separationCount = computed(() => (state.currentClass?.separations || []).length);
+function openSeparations() {
+    // Opskriften lukkes først: den står i browserens øverste lag (showModal),
+    // og Aftaler-vinduet åbnede ellers usynligt bag den (som i RecipePanel).
+    window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
+    modalActions.openAgreements('separate', [], true);
+}
+
 const strategy = ref('full_strict');
 const repType = ref('topic');
 
@@ -277,10 +287,20 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
                             </template>
                         </span>
                         <span v-if="estimate" class="recipe__hints recipe__note" :class="{ 'is-warning': estimate.numGroups <= 0 }">
-                            → {{ estimate.numGroups }} {{ estimate.numGroups === 1 ? 'matrixgruppe' : 'matrixgrupper' }}<template v-if="estimate.numGroups > 0"> · ca. {{ estimate.avgSize }} elever</template>
+                            → {{ estimate.numGroups }} {{ estimate.numGroups === 1 ? 'matrixgruppe' : 'matrixgrupper' }}<template v-if="estimate.numGroups > 0"> · ca. {{ estimate.avgSize }} {{ String(estimate.avgSize) === '1' ? 'elev' : 'elever' }}</template>
                         </span>
                         <span v-if="targetHints.length" class="recipe__hints">
                             <span v-for="h in targetHints" :key="h.id">{{ recipeHintText(h.text) }}</span>
+                        </span>
+                    </li>
+                    <!-- Undgå hinanden gælder også i matrixen (buildEngineInput sender
+                         dem med); Skal sammen gør ikke. Linjen stod kun i stamgruppernes
+                         opskrift, så læreren kunne tro, de var glemt her (24/11 2026). -->
+                    <li v-if="separationCount" class="recipe__line recipe__line--agreements">
+                        <span class="recipe__no"></span>
+                        <span class="recipe__text">
+                            Der tages først hensyn til
+                            <button type="button" class="recipe-tokenlike" @click="openSeparations">{{ separationCount }} {{ separationCount === 1 ? 'aftale' : 'aftaler' }} om at undgå hinanden</button>.
                         </span>
                     </li>
                     <RecipeRules :rules="rules" :is-matrix="true" :id-column="idColumn" @changed="emit('rulesChanged')" />

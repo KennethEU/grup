@@ -293,12 +293,12 @@ async function confirmDelete() {
 }
 
 /* Kolonnebredder */
-.col-date { width: 100px; }
-.col-time { width: 60px; }
+.col-date { inline-size: 100px; }
+.col-time { inline-size: 60px; }
 .col-name { flex: 1; }
-.col-type { width: 180px; }
-.col-count { width: 80px; text-align: right; }
-.col-actions { width: 140px; text-align: right; }
+.col-type { inline-size: 180px; }
+.col-count { inline-size: 80px; text-align: right; }
+.col-actions { inline-size: 140px; text-align: right; }
 
 /* Rækkerne */
 .history-item-row {
@@ -315,7 +315,7 @@ async function confirmDelete() {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding-right: 10px;
+    padding-inline-end: 10px;
 }
 .cell-actions { display: flex; justify-content: flex-end; }
 </style>

@@ -19,6 +19,12 @@
 // kort og konkret: "Hvad er nyt?" + "Hvornår er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-11-24',
+        title: 'Rettelser: advarsler du har lukket, Matrix-runden, Tidligere kørsler, Pædagogisk guide og mange små tekster',
+        type: 'fix',
+        body: 'En advarsel, du lukker med krydset, gælder nu kun den klasse, du står i. Før var fx "for mange grupper" også væk i den næste klasse, til du genindlæste siden.\nUdskriften og Gem session siger nu rigtigt, hvad du skal gøre, når matrixen er dannet ud fra de forrige stamgrupper: gå til Matrix-runde, og tryk Dan matrixgrupper.\nTidligere kørsler viser reglerne med deres danske navne (Opdel, Ensartede, Adskil altid), og i Matrix-runden står matrixreglerne.\nI Matrix-opskriften står det nu, at aftaler om at undgå hinanden også gælder dér.\nÆndrer du antallet af grupper, så det ikke går op med emnerne, kommer advarslen med det samme og ikke først efter næste dannelse.\nPædagogisk guide anbefaler nu Opdel, når eleverne selv har valgt emne.\nGenvejen "Indsæt klasseliste" åbner altid fanen Importér.\nOg små tekster: "1 elev" og "1 gruppe" i ental, "2 regler", "Anna, Bo og Clara", Dan matrixgrupper i Matrix-runden, og elevrækkerne i et gruppekort skifter farve, når musen er over dem.'
+    },
+    {
         date: '2026-11-16',
         title: 'Antallet af elever står på fanen Elevliste',
         type: 'feature',

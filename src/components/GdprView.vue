@@ -95,7 +95,7 @@ import { UI_NAMES } from '../js/modules/beta.js';
 }
 
 .feature-box__title {
-    margin-top: 0;
+    margin-block-start: 0;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -108,14 +108,14 @@ import { UI_NAMES } from '../js/modules/beta.js';
 }
 
 .content-list {
-    margin-bottom: 20px;
-    padding-left: 20px;
+    margin-block-end: 20px;
+    padding-inline-start: 20px;
 }
-.content-list li { margin-bottom: 6px; }
+.content-list li { margin-block-end: 6px; }
 
 .legal-note {
-    margin-top: 30px;
-    padding-top: 20px;
+    margin-block-start: 30px;
+    padding-block-start: 20px;
     font-style: italic;
     color: var(--text-muted);
     font-size: 0.9em;

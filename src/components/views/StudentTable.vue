@@ -159,6 +159,8 @@ const displayData = computed(() => {
 // "Indsæt fra Excel / Google Sheets" i den tomme liste: land direkte på
 // fanen, hvor man indsætter (se ImportSection).
 function goToPasteImport() {
+    // Også fanen Importér, ellers kunne genvejen lande på Eksportér (24/11 2026).
+    reactiveState.importViewTab = 'import';
     reactiveState.importModeRequest = 'paste';
     reactiveState.navView = 'import';
 }
@@ -688,9 +690,9 @@ async function confirmDeleteRow() {
     padding: 48px 20px;
     color: var(--text-muted);
 }
-.empty-icon { font-size: 2.5rem; margin-bottom: 12px; }
+.empty-icon { font-size: 2.5rem; margin-block-end: 12px; }
 .empty-title { font-size: 16px; font-weight: 600; color: var(--text-main); margin: 0 0 8px; }
-.empty-desc { font-size: 13px; max-width: 340px; margin: 0 auto 16px; line-height: 1.5; }
+.empty-desc { font-size: 13px; max-inline-size: 340px; margin: 0 auto 16px; line-height: 1.5; }
 .empty-import-btn {
     display: inline-flex;
     align-items: center;
@@ -711,7 +713,7 @@ async function confirmDeleteRow() {
     transition: opacity 0.15s, transform 0.15s;
 }
 .empty-import-btn:hover { opacity: 0.88; transform: translateY(-1px); }
-.empty-import-btn .hi { width: 15px; height: 15px; flex-shrink: 0; }
+.empty-import-btn .hi { inline-size: 15px; block-size: 15px; flex-shrink: 0; }
 
 /* Erstatter inline :style-objekter pr. celle — Vue oprettede før ca. 240
    style-objekter pr. rendering i en tabel på 30×8. CSS-klasser overlader

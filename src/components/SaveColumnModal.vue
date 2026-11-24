@@ -215,12 +215,12 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
   background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
   z-index: 2000; backdrop-filter: blur(6px);
 }
 .modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg); width: 90%;
+  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg); inline-size: 90%;
   position: relative; box-shadow: var(--shadow-float), var(--glass-inset);
   border: 1px solid var(--border-medium); color: var(--text-main);
 }
@@ -230,32 +230,32 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
   background: var(--color-warning-bg); border: 1px solid var(--color-warning-border);
   color: var(--text-main); font-size: 12px; line-height: 1.5;
 }
-.form-group { margin-bottom: 16px; }
-.form-group label { display: block; font-weight: 700; margin-bottom: 5px; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+.form-group { margin-block-end: 16px; }
+.form-group label { display: block; font-weight: 700; margin-block-end: 5px; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 .full-width {
-  width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
+  inline-size: 100%; block-size: 34px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
   font-size: 12px; font-weight: 600; box-sizing: border-box; background: var(--bg-select-option); color: var(--text-main);
   transition-property: var(--ctl-transition);
   transition-duration: 0.2s;
 }
 .full-width:hover { border-color: var(--primary); background: var(--bg-surface); }
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
-.format-section { margin-bottom: 16px; }
-.format-label { display: block; margin-block-start: 0; margin-bottom: 6px; font-weight: 700; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+.format-section { margin-block-end: 16px; }
+.format-label { display: block; margin-block-start: 0; margin-block-end: 6px; font-weight: 700; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 .radio-option {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 6px; cursor: pointer;
+  display: flex; align-items: center; gap: 10px; margin-block-end: 6px; cursor: pointer;
   padding: 8px 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;
   transition-property: var(--ctl-transition);
   transition-duration: 0.2s;
 }
 .radio-option:hover { background: var(--bg-select-option); border-color: var(--border-strong); box-shadow: var(--shadow-float); }
-.radio-option input[type="radio"] { accent-color: var(--primary); width: 15px; height: 15px; }
+.radio-option input[type="radio"] { accent-color: var(--primary); inline-size: 15px; block-size: 15px; }
 .radio-option span { font-size: 12px; font-weight: 600; color: var(--text-main); }
-.btn { height: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
+.btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
 .btn.primary { background: var(--primary); color: white; }
 .btn.primary:hover { background: var(--primary-hover); }
 /* Annuller står ved siden af hovedknappen: lille og stille, mens hovedknappen
    tager resten af bredden. (I beta overtager vinduer.css bunden.) */
 .modal-single-action { display: flex; align-items: center; gap: 8px; }
-.modal-single-action .btn.primary { flex: 1; width: auto; }
+.modal-single-action .btn.primary { flex: 1; inline-size: auto; }
 </style>

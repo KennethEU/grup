@@ -16,7 +16,7 @@ import { brokenTogether, togetherComponents } from './together.js';
 // ad gangen, og alle computeds læser den samme reactiveState. En funktion
 // ville lave et nyt sæt pr. kaldsted — altså flere kilder igen.
 
-import { computed, ref, toRaw, watch } from 'vue';
+import { computed, toRaw, watch } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
 import { modalActions } from './modalState.js';
 import { computeTopicAdjustedTarget, plannedNewGroups, poolSizesFor, suggestTopicMultiple, splitByLockedGroups, matrixOriginDrift, columnIsNumeric, cellNumber,
@@ -27,14 +27,12 @@ import { trialNotes } from './trialRun.js';
 import { studentById } from './lookups.js';
 import { generateMatrixGroups, generateWithoutTogether } from './generation.js';
 import { autoSave } from './classActions.js';
-import { engineRowSplit, engineTogetherStop, togetherStopApplies, provideRecipeHintIds, engineCheck, coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleSources, shownLastNotes } from './nextEngine.js';
+import { dismissedIds, dismiss } from './dismissedHints.js';
+import { engineRowSplit, engineTogetherStop, togetherStopApplies, provideRecipeHintIds, engineCheck, coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleSources, shownLastNotes, lastRunApplies } from './nextEngine.js';
 
 
-// Hvilke beskeder læreren selv har klikket væk i denne session.
-const dismissedIds = ref(new Set());
-function dismiss(id) {
-    dismissedIds.value = new Set([...dismissedIds.value, id]);
-}
+// Hvilke beskeder læreren selv har klikket væk i denne klasse. Listen bor i
+// dismissedHints.js, så et klasseskift kan rydde den (classMemory.js).
 
 // Vis Skal sammen-advarslen igen, også hvis læreren har lukket den: når Dan
 // grupper stopper på en aftale, ER advarslen forklaringen og har knapperne, så
@@ -366,9 +364,12 @@ const topicCountMismatchHint = computed(() => {
     const locked = (state.storedStandardGroups || []).filter(g => g.locked);
 
     // Ti stille, når læreren selv har tilføjet eller fjernet grupper, så det
-    // faktiske antal allerede går op (fx "+ Gruppe" i bundbjælken).
+    // faktiske antal allerede går op (fx "+ Gruppe" i bundbjælken) — men kun
+    // mens opskriften er den, grupperne blev dannet med (lastRunApplies). Før
+    // 24/11 2026 tav den også, når læreren bagefter ændrede tallet: 6 grupper
+    // med 3 emner, tallet sat til 5, og ingen advarsel før næste dannelse.
     const actualTotal = (state.storedStandardGroups || []).length;
-    if (actualTotal > 0 && actualTotal % t === 0) return null;
+    if (actualTotal > 0 && actualTotal % t === 0 && lastRunApplies(false)) return null;
 
     // Færre grupper end emner har sin egen, tydeligere besked (topicsFewHint).
     if (total < t) return null;

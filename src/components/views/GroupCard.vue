@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch, nextTick, onUnmounted } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { getColorForString, memberDisplayName, isMemberAbsent, groupDisplayName, groupShortName, debounce, cellNumber, rankingAffectsColumn } from '../../js/modules/utils.js';
+import { getColorForString, memberDisplayName, isMemberAbsent, groupDisplayName, groupShortName, debounce, cellNumber, rankingAffectsColumn, ownCell } from '../../js/modules/utils.js';
 import { studentById, homeGroupOriginById, avoidConflictIds } from '../../js/modules/lookups.js';
 import { getTopic, saveTopic, saveGroupsToStorage, refreshTopicDatalistSoon } from '../../js/modules/storage.js';
 import {
@@ -341,8 +341,10 @@ function describeMember(m, byId, origins, ruleCols) {
     // hele kolonnenavnet lægges i title — ellers er "17-" ikke at gætte.
     if (student && ruleCols.length > 0) {
         for (const col of ruleCols) {
-            const val = student[col];
-            if (val) {
+            // ownCell: et kolonnenavn som "constructor" må ikke læse en
+            // indbygget funktion, og et tal 0 fra en backup er også en værdi.
+            const val = ownCell(student, col);
+            if (val !== null && val !== undefined && String(val).trim() !== '') {
                 info.ruleTags.push({
                     key: col.substring(0, 3).toLowerCase(),
                     value: String(val),
@@ -1202,7 +1204,7 @@ function onDrop(e) {
 
 /* --- Elevlisten --- */
 .group-members-list {
-    min-height: 40px;
+    min-block-size: 40px;
     margin: 0;
     list-style: none;
     position: relative;
@@ -1391,7 +1393,7 @@ function onDrop(e) {
 /* Emnefeltet i kortets hoved */
 /* Kant, flade og farve står i BetaGroupsTab.vue (emnet som tekst). */
 .compact-input {
-    height: 28px;
+    block-size: 28px;
     padding: 0 10px;
     font-size: 11px;
     transition-property: var(--ctl-transition);

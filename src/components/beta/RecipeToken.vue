@@ -247,7 +247,7 @@ onUnmounted(() => {
     color: var(--ink);
     background: color-mix(in oklch, var(--primary) 8%, transparent);
     border: none;
-    border-bottom: 2px solid var(--primary);
+    border-block-end: 2px solid var(--primary);
     border-radius: 5px 5px 0 0;
     padding: 0 6px;
     margin: 0 1px;
@@ -291,8 +291,8 @@ onUnmounted(() => {
 .rtok__btn.is-missing {
     color: var(--color-warning);
     background: color-mix(in oklch, var(--color-warning) 9%, transparent);
-    border-bottom-style: dashed;
-    border-bottom-color: var(--color-warning);
+    border-block-end-style: dashed;
+    border-block-end-color: var(--color-warning);
     font-weight: 500;
 }
 .rtok__pop {

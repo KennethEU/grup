@@ -72,28 +72,28 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
   background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
   z-index: 2000; backdrop-filter: blur(6px);
 }
 .modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg); width: 90%;
+  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg); inline-size: 90%;
   position: relative; box-shadow: var(--shadow-float), var(--glass-inset);
   border: 1px solid var(--border-medium); color: var(--text-main);
 }
 h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .subtitle { margin: 0 0 16px 0; color: var(--text-muted); font-size: 12px; }
 .option-box {
-  margin-bottom: 20px; padding: 10px 14px; background: var(--bg-surface);
+  margin-block-end: 20px; padding: 10px 14px; background: var(--bg-surface);
   border-radius: 8px; border: 1px solid var(--border-subtle); transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
 .option-box:hover { background: var(--bg-select-option); border-color: var(--border-strong); box-shadow: var(--shadow-float); }
 .checkbox-label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.checkbox-label input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); }
+.checkbox-label input[type="checkbox"] { inline-size: 15px; block-size: 15px; accent-color: var(--primary); }
 .checkbox-text { font-weight: 600; font-size: 12px; color: var(--text-main); }
-.option-hint { margin-left: 25px; margin-top: 4px; font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.option-hint { margin-inline-start: 25px; margin-block-start: 4px; font-size: 11px; color: var(--text-muted); line-height: 1.4; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
-.btn { height: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
+.btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
 .btn.primary { background: var(--primary); color: white; }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }

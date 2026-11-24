@@ -18,7 +18,7 @@ test('Kategoriser rammer en værdi med komma i', async ({ page }) => {
     await createClass(page, 'Kategori-komma E2E', CSV);
 
     await page.locator('#cat-btn').click();
-    await expect(page.getByRole('heading', { name: 'Kategorisér Data' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kategorisér data' })).toBeVisible();
 
     await page.locator('#kat-kilde').selectOption('Snit');
 
@@ -81,7 +81,7 @@ test('Kategoriser siger fra, når en regel mangler sit navn', async ({ page }) =
 
     // Vinduet bliver stående, beskeden forklarer, og kolonnen findes ikke.
     await expect(page.getByText('Regel 1 mangler et navn på kategorien')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Kategorisér Data' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kategorisér data' })).toBeVisible();
     const columns = await page.evaluate(() =>
         (window as any).appDebug?.state?.currentClass?.columns || []);
     expect(columns).not.toContain('Niveau');

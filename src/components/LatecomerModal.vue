@@ -6,6 +6,7 @@ import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { pushUndo } from '../js/modules/state.js';
 import * as storage from '../js/modules/storage.js';
 import { autoSave } from '../js/modules/classActions.js';
+import { namesText } from '../js/modules/recipe.js';
 // Selve placerings-logikken (aftaler > Opdel > emne > "Adskil altid" >
 // stamgrupper > undgåelser og Adskil > størrelse > de bløde regler) bor i
 // placement.js, hvor den er dækket af unit-tests — se placement.test.js.
@@ -25,7 +26,7 @@ onMounted(() => {
 
     const groups = isMatrixMode.value ? state.storedMatrixGroups : state.storedStandardGroups;
     if (!groups || groups.length === 0) {
-        window.notifyInfo?.(`Tryk ${UI_NAMES.generate} først, så der er grupper at placere en efternøler i.`);
+        window.notifyInfo?.(`Tryk ${isMatrixMode.value ? UI_NAMES.generateMatrix : UI_NAMES.generate} først, så der er grupper at placere en efternøler i.`);
         emit('close');
         return;
     }
@@ -154,7 +155,7 @@ function confirmAdd() {
     // Grupperne kan være skiftet ud, mens vinduet stod åbent (se chosenIds) —
     // også med et sæt uden grupper i netop denne visning.
     if (!Array.isArray(groups) || groups.length === 0) {
-        window.notifyInfo?.(`Der er ingen grupper at placere en efternøler i. Tryk ${UI_NAMES.generate} først.`);
+        window.notifyInfo?.(`Der er ingen grupper at placere en efternøler i. Tryk ${isMatrixMode.value ? UI_NAMES.generateMatrix : UI_NAMES.generate} først.`);
         emit('close');
         return;
     }
@@ -246,7 +247,7 @@ function confirmAdd() {
             placed.push({ student, target });
             if (conflictNames.length > 0) {
                 warnings.push(
-                    `${getLabel(student)} er sat sammen med ${conflictNames.join(' og ')} i ` +
+                    `${getLabel(student)} er sat sammen med ${namesText(conflictNames)} i ` +
                     `${groupDisplayName(target.name)}, selvom de helst skal undgå hinanden — ` +
                     `der var ingen bedre plads. Byt manuelt, hvis det er et problem.`
                 );
@@ -265,7 +266,7 @@ function confirmAdd() {
                 const names = brokenSplit.ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
                 const byAgreement = partnersInGroup(student, target, ctx).length > 0;
                 warnings.push(
-                    `${getLabel(student)} er sat sammen med ${names.join(' og ')} i ` +
+                    `${getLabel(student)} er sat sammen med ${namesText(names)} i ` +
                     `${groupDisplayName(target.name)}, selvom "Opdel" på "${brokenSplit.column}" ` +
                     `skal holde dem i hver sin gruppe — ` +
                     (byAgreement
@@ -282,7 +283,7 @@ function confirmAdd() {
             brokenRules.forEach(({ column, strict, ids }) => {
                 const names = ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
                 warnings.push(
-                    `${getLabel(student)} er sat sammen med ${names.join(' og ')} i ` +
+                    `${getLabel(student)} er sat sammen med ${namesText(names)} i ` +
                     `${groupDisplayName(target.name)}, selvom "${strict ? 'Adskil altid' : 'Adskil'}" på ` +
                     `"${column}" skal holde dem fra hinanden — der var ingen bedre plads. ` +
                     `Byt manuelt, hvis det er et problem.`
@@ -356,7 +357,7 @@ function confirmAdd() {
                 .map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
             if (missingPartners.length > 0) {
                 warnings.push(
-                    `${getLabel(student)} skulle sammen med ${missingPartners.join(' og ')}, ` +
+                    `${getLabel(student)} skulle sammen med ${namesText(missingPartners)}, ` +
                     `men er sat i ${groupDisplayName(target.name)} — de sidder i en anden ` +
                     `(eller låst) gruppe. Flyt manuelt, eller dan stamgrupper igen.`
                 );

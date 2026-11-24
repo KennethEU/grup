@@ -66,6 +66,9 @@ async function importFromWww() {
 
 function goToImport() {
     // Genvejen siger "Indsæt" — så skal læreren lande på fanen, hvor man indsætter.
+    // Også fanen Importér: stod læreren sidst på Eksportér, landede genvejen
+    // ellers dér (rettet 24/11 2026).
+    state.importViewTab = 'import';
     state.importModeRequest = 'paste';
     state.navView = 'import';
 }
@@ -213,7 +216,7 @@ async function writeTestData() {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100%;
+  min-block-size: 100%;
   text-align: center;
   color: var(--text-muted);
   padding-block: 40px;
@@ -222,35 +225,35 @@ async function writeTestData() {
 
 .icon {
   font-size: 4rem;
-  margin-bottom: 12px;
+  margin-block-end: 12px;
   filter: drop-shadow(0 0 20px var(--primary-glow));
 }
 
 h2 {
   font-size: 2rem;
   color: var(--text-main);
-  margin-bottom: 6px;
+  margin-block-end: 6px;
 }
 
 h3 {
   font-size: 1.5rem;
   color: var(--text-muted);
   font-weight: normal;
-  margin-top: 0;
+  margin-block-start: 0;
 }
 
 p {
-  max-width: 400px;
+  max-inline-size: 400px;
   line-height: 1.6;
-  margin-top: 12px;
+  margin-block-start: 12px;
 }
 
 .import-shortcut-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 24px;
-  margin-bottom: 6px;
+  margin-block-start: 24px;
+  margin-block-end: 6px;
   padding: 10px 20px;
   background: var(--primary);
   color: white;
@@ -303,7 +306,7 @@ p {
 .import-hint {
   font-size: 0.82em;
   color: var(--text-muted);
-  max-width: 340px;
+  max-inline-size: 340px;
   margin-block: 0 18px;
   line-height: 1.4;
 }
@@ -312,8 +315,8 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 0;
-  margin-bottom: 16px;
+  margin-block-start: 0;
+  margin-block-end: 16px;
   padding: 10px 20px;
   background: var(--primary);
   color: white;

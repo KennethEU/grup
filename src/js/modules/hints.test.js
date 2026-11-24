@@ -645,3 +645,27 @@ describe('hints — en forældet matrix', () => {
         expect(avoidBroken()).toHaveLength(1);
     });
 });
+
+describe('hints — emnerne går ikke op med et nyt antal grupper', () => {
+    beforeEach(() => {
+        state.currentClass = {
+            filename: 'emner', data: students(18), columns: ['Navn'], rules: [],
+            settings: { groupTarget: '5', groupMod: '+' },
+            separations: [], togetherGroups: [], topics: ['EU', 'FN', 'NATO'],
+        };
+        // 6 grupper står på skærmen (dannet med det gamle tal 6).
+        state.storedStandardGroups = Array.from({ length: 6 }, (_, i) => ({ name: `Group ${i + 1}`, members: [] }));
+        state.storedMatrixGroups = [];
+        state.groupMode = 'number';
+        state.activeView = 'standard';
+        state.idColumn = '_rowId';
+        state.displayColumn = 'Navn';
+    });
+
+    it('advarer, når tallet er ændret siden dannelsen, selv om grupperne på skærmen går op', () => {
+        // Ingen kørsel gælder for det, der står nu (tallet er 5): så handler
+        // advarslen om næste dannelse, og den skal stå der.
+        const ids = allHints.value.map(h => h.id);
+        expect(ids).toContain('hint:topic-count-mismatch');
+    });
+});

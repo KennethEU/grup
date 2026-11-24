@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { state, pushUndo, canUndo } from './state.js';
 import { clearClassMemory } from './classMemory.js';
 import * as replay from './replay.js';
+import { dismissedIds, dismiss } from './dismissedHints.js';
 import { lastRunStatus, lastRunInputIsCurrent, inputFingerprint, buildEngineInput } from './nextEngine.js';
 
 // storage.js rører localStorage gennem py_bridge; her handler testene kun om
@@ -138,5 +139,16 @@ describe('clearClassMemory', () => {
 
         expect(lastRunStatus).toEqual({ standard: null, matrix: null });
         expect(lastRunInputIsCurrent(false)).toBe(false);
+    });
+
+    it('viser lukkede advarsler igen i den næste klasse', () => {
+        // Læreren lukker "for mange grupper" i 2a. Id'et er det samme i alle
+        // klasser, så uden rydningen var advarslen også skjult i 3b.
+        dismiss('hint:too-many-groups');
+        expect(dismissedIds.value.has('hint:too-many-groups')).toBe(true);
+
+        clearClassMemory();
+
+        expect(dismissedIds.value.size).toBe(0);
     });
 });

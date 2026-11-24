@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import * as history from '../js/modules/history.js';
+import { UI_NAMES } from '../js/modules/beta.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 
 const emit = defineEmits(['close']);
@@ -118,7 +119,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                       <strong>Matrixgrupper</strong> (Runde 2)
                       <span v-if="!matrixAvailable" id="gs-matrix-note" class="radio-note">
                           {{ matrixStale
-                              ? 'Matrixen er dannet ud fra dine forrige stamgrupper. Åbn "Matrix", så dannes den forfra.'
+                              ? `Matrixen er dannet ud fra dine forrige stamgrupper. Gå til ${UI_NAMES.matrix}, og tryk ${UI_NAMES.generateMatrix}.`
                               : 'Der er ingen matrixgrupper endnu.' }}
                       </span>
                   </span>
@@ -138,10 +139,10 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 <style scoped>
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 100%;
+  block-size: 100%;
   background: var(--bg-modal-overlay);
   display: flex;
   justify-content: center;
@@ -155,8 +156,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   backdrop-filter: var(--glass-blur-heavy);
   padding: 32px;
   border-radius: var(--radius-lg);
-  width: 90%;
-  max-width: 450px;
+  inline-size: 90%;
+  max-inline-size: 450px;
   position: relative;
   box-shadow: var(--shadow-float), var(--glass-inset);
   border: 1px solid var(--border-medium);
@@ -166,7 +167,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 
 .form-group {
-    margin-bottom: 16px;
+    margin-block-end: 16px;
 }
 
 .form-group > label,
@@ -174,7 +175,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
     margin-block: 0;
     display: block;
     font-weight: 700;
-    margin-bottom: 5px;
+    margin-block-end: 5px;
     color: var(--text-muted);
     font-size: 10px;
     letter-spacing: 0.1em;
@@ -182,8 +183,8 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 }
 
 .full-width {
-    width: 100%;
-    height: 34px;
+    inline-size: 100%;
+    block-size: 34px;
     padding: 0 10px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
@@ -229,8 +230,8 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 
 .radio-option input[type="radio"] {
     accent-color: var(--primary);
-    width: 15px;
-    height: 15px;
+    inline-size: 15px;
+    block-size: 15px;
 }
 
 .radio-label { font-size: 12px; font-weight: 600; color: var(--text-main); }
@@ -257,11 +258,11 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 20px;
+    margin-block-start: 20px;
 }
 
 .btn {
-    height: 34px;
+    block-size: 34px;
     padding: 0 18px;
     border-radius: 8px;
     border: none;

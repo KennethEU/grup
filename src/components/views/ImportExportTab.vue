@@ -91,16 +91,16 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
 /* ── Hovedet, der bliver stående øverst ── */
 .ie-header-sticky {
     position: sticky;
-    top: 0;
+    inset-block-start: 0;
     z-index: 100;
     background: var(--bg-surface-glass);
     backdrop-filter: blur(20px) saturate(200%);
-    border-bottom: 1px solid var(--border-subtle);
+    border-block-end: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-subtle);
 }
 
 .header-inner {
-    max-width: 1400px;
+    max-inline-size: 1400px;
     margin: 0 auto;
     display: flex;
     justify-content: center;
@@ -111,7 +111,7 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
 .settings-panel {
     display: flex;
     justify-content: center;
-    min-height: 44px;
+    min-block-size: 44px;
     margin: 0;
     padding: 0;
 }
@@ -120,7 +120,7 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
+    inline-size: 100%;
     gap: 12px;
 }
 
@@ -142,15 +142,15 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
     border: 1px solid var(--border-subtle);
     border-radius: 100px;
     padding: 2px;
-    height: 32px;
+    block-size: 32px;
     box-sizing: border-box;
     background: var(--bg-pill);
 }
 
 .slide-indicator {
     position: absolute;
-    top: 2px;
-    left: 2px;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
     background: var(--primary);
     border-radius: 100px;
     box-shadow: 0 2px 8px var(--primary-glow);
@@ -198,7 +198,7 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
 }
 
 .tab-content {
-    max-width: 900px;
+    max-inline-size: 900px;
     margin: 0 auto;
     background: transparent;
     box-shadow: none;
