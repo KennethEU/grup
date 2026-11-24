@@ -66,13 +66,12 @@ npm test            # e2e-tests (Playwright)
 npm run build
 ```
 
-grup.dk er en del af projektet dida.dk, og nogle dele forudsætter mappen
-omkring den: bygget lægges i `../public/grupper/`, og et par tests læser
-dida.dk's serverkode. Den udførlige dokumentation ligger i dida.dk (ikke i
-dette repository).
+grup.dk er et selvstændigt projekt. Bygget lægges i `dist/`, og serveren
+viser den mappe direkte. Et par tests prøver også koden til flytningen fra
+dida.dk/grupper. De læser dida.dk's mappe ved siden af og springes over,
+hvis den ikke findes.
 
-Dette repository opdateres fra dida.dk, så koden her er den, der kører på
-grup.dk.
+Koden her er den, der kører på grup.dk.
 
 ---
 
@@ -139,10 +138,9 @@ npm test            # end-to-end tests (Playwright)
 npm run build
 ```
 
-grup.dk is part of the dida.dk project, and some parts assume the folder
-around it: the build is written to `../public/grupper/`, and a few tests read
-dida.dk's server code. The detailed documentation lives in dida.dk (not in
-this repository).
+grup.dk is a standalone project. The build is written to `dist/`, and the
+server serves that folder directly. A few tests also check the code for the
+move from dida.dk/grupper. They read the dida.dk folder next to this one and
+are skipped when it is missing.
 
-This repository is updated from dida.dk, so the code here is the code that
-runs on grup.dk.
+The code here is the code that runs on grup.dk.

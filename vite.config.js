@@ -2,25 +2,29 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { brotliCompressSync, constants as zlibConstants } from 'node:zlib'
+import { gzipSync, constants as zlibConstants } from 'node:zlib'
 import { join, resolve } from 'node:path'
 
-// Brotli-udgaver af de store JS/CSS-filer, lagt ved siden af de rå
-// (index-XXXX.js → index-XXXX.js.br). routes/grupper-assets.js sender dem,
-// når browseren tager imod brotli — ellers går alt som før.
+// gzip-udgaver af de store JS/CSS-filer, lagt ved siden af de rå
+// (index-XXXX.js → index-XXXX.js.gz). Nginx på serveren sender dem selv
+// (`gzip_static on`), når browseren tager imod gzip — ellers den rå fil.
 //
-// Pakningen sker HER og ikke på webhotellet: brotli på højeste niveau tager
-// ~0,5 sek. for index.js, og Node har ÉN tråd, som alle dida.dk's værktøjer
-// deler.
+// HVORFOR gzip og ikke brotli (24/11 2026, da grup.dk flyttede ud af
+// dida.dk): Nginx på serveren har ikke brotli-modulet, men gzip_static er
+// indbygget. Brotli sparede ~35 KB ved første besøg; derefter ligger filerne
+// i browserens cache for evigt (hash i filnavnet).
 //
-// Kun filer over MIN_BYTES: på de små sparer brotli under 200 bytes, og hver
-// fil er en fil mere i git og i FTP-uploaden. Målt 24/9 giver det 7 filer.
+// Pakningen sker HER ved bygget på højeste niveau, så serveren ikke skal
+// pakke de store filer, hver gang de hentes.
+//
+// Kun filer over MIN_BYTES: på de små sparer pakningen næsten intet, og hver
+// fil er en fil mere i git og i uploaden. Nginx pakker de små undervejs.
 const MIN_BYTES = 10_000
 
 //
 // Mappen tages fra Vites egen opsætning (build.outDir), ikke skrevet ind her:
 // `vite build --outDir X` lagde før de rå filer i X, men pakkede (og
-// overskrev .br-filerne i) public/grupper — og X fik ingen .br-filer.
+// overskrev de pakkede filer i) den faste mappe — og X fik ingen.
 function precompressAssets() {
     let outDir
     return {
@@ -37,13 +41,8 @@ function precompressAssets() {
                 if (!/\.(js|css)$/.test(name)) continue
                 const raw = readFileSync(join(dir, name))
                 if (raw.length < MIN_BYTES) continue
-                const br = brotliCompressSync(raw, {
-                    params: {
-                        [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
-                        [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length,
-                    },
-                })
-                writeFileSync(join(dir, name + '.br'), br)
+                const gz = gzipSync(raw, { level: zlibConstants.Z_BEST_COMPRESSION })
+                writeFileSync(join(dir, name + '.gz'), gz)
             }
         }
     }
@@ -66,7 +65,7 @@ export default defineConfig({
         open: false
     },
     build: {
-        outDir: '../public/grupper',
+        outDir: 'dist',
         emptyOutDir: true,
         target: 'esnext',
         // HVILKE BROWSERE STILARKET SKRIVES TIL. Uden et mål går minifieren

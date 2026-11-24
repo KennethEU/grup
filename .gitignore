@@ -1,6 +1,5 @@
-# Build & dependencies
+# Dependencies (dist/ committes: det er den udgave, der ligger på serveren)
 node_modules/
-dist/
 
 # Playwright
 /test-results/

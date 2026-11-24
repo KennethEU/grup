@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 
-const root = new URL('../../../../public/grupper/', import.meta.url);
+const root = new URL('../../../dist/', import.meta.url);
 const dir = new URL('assets/', root);
 const files = new Set(readdirSync(dir));
 const scripts = [...files].filter(name => name.endsWith('.js'));

@@ -18,7 +18,7 @@ import { skipGuides } from './helpers';
 // Byg (npm run build), før testen køres efter en ændring i src/.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-const BUILD = resolve(import.meta.dirname, '..', '..', 'public', 'grupper');
+const BUILD = resolve(import.meta.dirname, '..', 'dist');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const NEW_BUILD = 'grup.dk er blevet opdateret, mens siden stod åben';
 

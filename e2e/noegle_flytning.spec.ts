@@ -1,8 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
-import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join, extname } from 'node:path';
-import { tmpdir } from 'node:os';
-import { execSync } from 'node:child_process';
 import { createClass, goToGroups, generateGroups, addTopics, openSaveSession, addRecipeRule, closeRecipe } from './helpers';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -364,14 +362,11 @@ test('en rå skrivning under det gamle navn til den RIGTIGE klasses grupper over
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // En RIGTIG gammel fane: den byggede Grupper fra 1dfb70c1 — den sidste med de
 // gamle nøglenavne, altså den kode lærerne har åben, når navneskiftet deployes —
-// hentet med git archive og serveret på /gammel/ på samme adresse. Fast commit,
-// ikke "main": efter merge ville main være den NYE kode. Intet lægges i repoet.
+// serveret på /gammel/ på samme adresse. Den ligger i
+// testdata/gammel-udgave-1dfb70c1/ (taget fra dida.dk's historik 24/11 2026,
+// da grup.dk fik sit eget repo; uden .br-filerne, som testen ikke bruger).
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-const OLD_BUILD = (() => {
-    const dir = mkdtempSync(join(tmpdir(), 'grupper-main-'));
-    execSync(`git -C ${JSON.stringify(resolve(import.meta.dirname, '..', '..'))} archive 1dfb70c1 public/grupper | tar -x -C ${JSON.stringify(dir)}`);
-    return join(dir, 'public', 'grupper');
-})();
+const OLD_BUILD = resolve(import.meta.dirname, '..', 'testdata', 'gammel-udgave-1dfb70c1');
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 async function serveOldBuild(context) {

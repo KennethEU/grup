@@ -1,31 +1,24 @@
 import { test, expect } from '@playwright/test';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import express from 'express';
+import compression from 'compression';
 import { DEFAULT_CSV, skipGuides } from './helpers';
+import { BUILD, gzipStatic } from './som-nginx';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// Det BYGGEDE program (public/grupper) bag den rigtige server-kæde: Express
-// med compression, routes/grupper-assets.js (de færdigpakkede .br-filer) og
-// express.static — som grup.dk i app.js. Byg først (npm run build).
+// Det BYGGEDE program (dist/) bag en server, der gør som Nginx på serveren:
+// de færdigpakkede .gz-filer (gzip_static), ellers den rå fil pakket
+// undervejs (gzip). Byg først (npm run build).
 //
 // Det, der kun kan gå galt her: motorens trådfiler (engine-worker-XXXX.js og
-// worker-XXXX.js) hentes med brotli af en tråd, ikke af siden. Kan en
+// worker-XXXX.js) hentes pakket af en tråd, ikke af siden. Kan en
 // forsøgs-tråd ikke starte, regner motoren STILLE videre på én kerne — samme
 // grupper, ingen fejl, bare langsommere. Derfor tjekker testen, at kørslen
 // faktisk brugte flere kerner, og hvad serveren sendte.
+// (Før 24/11 2026 var det dida.dk's Node-program og .br-filer.)
 // (`cores > 1` er ikke tidsafhængigt: kun en fejl fra en tråd — onerror eller
 // en fejlbesked i solve.js' runPool — giver én kerne; en langsom tråd ventes på,
 // så længe den melder sig mindst hver 20. sek. (WORKER_SILENCE_MS).)
-//
-// Chromium og Firefox beder om brotli også over http og får .br-filen;
-// WebKit (Safari) beder kun om brotli over https og får reservevejen (gzip,
-// pakket undervejs) — målt 4/11 2026. Begge veje prøves altså.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const ROOT = resolve(import.meta.dirname, '..', '..');
-const require = createRequire(resolve(ROOT, 'routes', 'grupper-assets.js'));
-const express = require('express');
-const compression = require('compression');
 
 /** Hvad serveren sendte med status 200: filnavn → Content-Encoding ('' = upakket). */
 let served: Map<string, string>;
@@ -46,11 +39,10 @@ test.beforeEach(async () => {
         next();
     });
     app.use(compression());
-    // Samme rækkefølge som grup.dk i app.js: .br-routen, så de rå filer.
-    app.use('/assets', require(resolve(ROOT, 'routes', 'grupper-assets.js'))());
-    app.use(express.static(resolve(ROOT, 'public', 'grupper')));
-    // Skrifttyperne kommer fra dida.dk's fælles public/.
-    app.use(express.static(resolve(ROOT, 'public')));
+    // Som Nginx: den pakkede .gz-fil, ellers den rå fil (skrifttyperne ligger
+    // også i dist/, siden 24/11 2026).
+    app.use(gzipStatic(BUILD));
+    app.use(express.static(BUILD));
     app.use((req: any, res: any) => res.status(404).type('text/plain').send('Not found'));
     server = await new Promise((done, fail) => {
         const listening = app.listen(0, '127.0.0.1', () => done(listening));
@@ -63,7 +55,7 @@ test.afterEach(async () => {
     if (server) await new Promise(done => server.close(done));
 });
 
-test('det byggede program danner grupper på flere kerner med de pakkede trådfiler', async ({ page, browserName }) => {
+test('det byggede program danner grupper på flere kerner med de pakkede trådfiler', async ({ page }) => {
     test.setTimeout(120000);
     const failed: string[] = [];
     page.on('requestfailed', r => failed.push(r.url()));
@@ -98,7 +90,8 @@ test('det byggede program danner grupper på flere kerner med de pakkede trådfi
     const trialWorker = [...served.keys()].find(name => /^worker-.*\.js$/.test(name));
     expect(engineWorker, 'engine-worker blev ikke hentet').toBeTruthy();
     expect(trialWorker, 'forsøgs-trådens fil blev ikke hentet').toBeTruthy();
-    const expected = browserName === 'webkit' ? 'gzip' : 'br';
+    // Alle browsere får den færdigpakkede .gz-fil (som gzip_static i Nginx).
+    const expected = 'gzip';
     expect(served.get(engineWorker!)).toBe(expected);
     expect(served.get(trialWorker!)).toBe(expected);
     expect(failed).toEqual([]);

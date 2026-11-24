@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="da" class="beta" data-theme="rolig">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grupper</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/fonts/fonts.css">
+
+    <!-- Fælles stilark -->
+    <!-- Rolig-temaet: det eneste tema (data-theme="rolig" står på <html> ovenfor) -->
+
+    <!-- Overførsel fra dida.dk hvis ?migrate=<token> er i URL -->
+    <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var token = params.get('migrate');
+        if (token && /^[0-9a-f]{32}$/.test(token)) {
+          var xhr = new XMLHttpRequest();
+          xhr.open('GET', '/api/grupper-transfer/' + encodeURIComponent(token), false);
+          xhr.send(null);
+          if (xhr.status === 200) {
+            var res = JSON.parse(xhr.responseText);
+            if (res && res.entries && typeof res.entries === 'object') {
+              for (var k in res.entries) {
+                if (Object.prototype.hasOwnProperty.call(res.entries, k)) {
+                  if (localStorage.getItem(k) === null) {
+                    localStorage.setItem(k, res.entries[k]);
+                  }
+                }
+              }
+            }
+          }
+          params.delete('migrate');
+          var newSearch = params.toString();
+          var newUrl = window.location.pathname + (newSearch ? '?' + newSearch : '') + window.location.hash;
+          window.history.replaceState(null, '', newUrl);
+        }
+      } catch (e) {
+        console.warn('[migration] Fejl under modtagelse:', e);
+      }
+    })();
+    </script>
+
+    <!-- Appens indgang -->
+  <script type="module" crossorigin src="./assets/index-XS4W2oKw.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-pP25SEvz.js">
+  <link rel="modulepreload" crossorigin href="./assets/runtime-core.esm-bundler-MPgZnAvU.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-DMklN91v.css">
+</head>
+
+<body>
+    <div id="app"></div>
+    <script src="/privacy-link.js"></script>
+</body>
+
+</html>

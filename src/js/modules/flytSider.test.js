@@ -8,10 +8,16 @@
 // Siderne er rene inline-scripts. Her køres netop dét script med et falsk
 // vindue, så det er sidernes egen kode, der prøves.
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const PUBLIC = resolve(import.meta.dirname, '..', '..', '..', '..', 'public');
+// dida.dk ligger ved siden af grup.dk (~/Documents/AI/dida.dk), og det er
+// dida.dk's kode, der prøves her (flytningen fra dida.dk/grupper til grup.dk).
+// Mangler mappen (fx i en kopi fra GitHub), springes testen over.
+// (En sti og ikke en URL: happy-dom har sin egen URL, som node:fs ikke kender.)
+const DIDA = resolve(import.meta.dirname, '..', '..', '..', '..', 'dida.dk');
+const HAS_DIDA = existsSync(DIDA);
+const PUBLIC = resolve(DIDA, 'public');
 
 function inlineScript(file) {
     const html = readFileSync(resolve(PUBLIC, file), 'utf8');
@@ -58,7 +64,7 @@ const NEW = {
     grupdk_classes: '[{"filename":"3a.csv"}]', 'grupdk_groups_3a.csv': '{}', teacherId: 'abc',
 };
 
-describe('flyt-send.html (www svarer dida.dk med Grupper-nøglerne)', () => {
+describe.skipIf(!HAS_DIDA)('flyt-send.html (www svarer dida.dk med Grupper-nøglerne)', () => {
     for (const [label, store, keys] of [
         ['de gamle navne', OLD, ['groupeng_classes', 'GroupEng_Groups_3a.csv']],
         ['de nye navne', NEW, ['grupdk_classes', 'grupdk_groups_3a.csv']],
@@ -72,7 +78,7 @@ describe('flyt-send.html (www svarer dida.dk med Grupper-nøglerne)', () => {
     }
 });
 
-describe('flyt-modtag.html (dida.dk tager imod fra www)', () => {
+describe.skipIf(!HAS_DIDA)('flyt-modtag.html (dida.dk tager imod fra www)', () => {
     for (const [label, entries, classesKey] of [
         ['de gamle navne', OLD, 'groupeng_classes'],
         ['de nye navne', NEW, 'grupdk_classes'],
@@ -92,7 +98,7 @@ describe('flyt-modtag.html (dida.dk tager imod fra www)', () => {
     }
 });
 
-describe('flyt-til-grup.html (dida.dk/grupper → grup.dk)', () => {
+describe.skipIf(!HAS_DIDA)('flyt-til-grup.html (dida.dk/grupper → grup.dk)', () => {
     for (const [label, store] of [['de gamle navne', OLD], ['de nye navne', NEW]]) {
         it(`sender klasserne med ${label} til serveren`, async () => {
             let body = null;

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 
-const dir = new URL('../../../../public/grupper/assets/', import.meta.url);
+const dir = new URL('../../../dist/assets/', import.meta.url);
 const sheets = readdirSync(dir)
     .filter(name => name.endsWith('.css'))
     .map(name => ({ name, css: readFileSync(new URL(name, dir), 'utf8') }));

@@ -31,7 +31,7 @@ import { gotoAppReady, createClass, goToGroups, generateGroups } from './helpers
 test.use({ launchOptions: { firefoxUserPrefs: { 'browser.sessionhistory.max_total_viewers': 8, 'fission.bfcacheInParent': true } } });
 
 // E2E_BUILD_DIR: kør testen mod en anden udgave (fx den udgivne, for at se den rød)
-const BUILD = process.env.E2E_BUILD_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'grupper');
+const BUILD = process.env.E2E_BUILD_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const TYPES: Record<string, string> = {
     '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
     '.json': 'application/json', '.woff2': 'font/woff2',

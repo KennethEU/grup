@@ -1,0 +1,1 @@
+import{E as e,O as t,u as n}from"./runtime-core.esm-bundler-MPgZnAvU.js";import{A as r}from"./index-XS4W2oKw.js";var i={},a={class:`page-container`};function o(r,i){return e(),n(`div`,a,[t(r.$slots,`default`,{},void 0,!0)])}var s=r(i,[[`render`,o],[`__scopeId`,`data-v-6980c6f7`]]);export{s as t};

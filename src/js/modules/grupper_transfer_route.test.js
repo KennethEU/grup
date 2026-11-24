@@ -6,16 +6,22 @@
 // der var intet samlet loft over 10 MB-pakkerne.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { Buffer } from 'node:buffer';
 
-const routeURL = new URL('../../../../routes/grupper-transfer.js', import.meta.url);
+// dida.dk ligger ved siden af grup.dk (~/Documents/AI/dida.dk), og det er
+// dida.dk's kode, der prøves her (flytningen fra dida.dk/grupper til grup.dk).
+// Mangler mappen (fx i en kopi fra GitHub), springes testen over.
+const DIDA = new URL('../../../../dida.dk/', import.meta.url);
+const HAS_DIDA = existsSync(DIDA);
+const routeURL = new URL('routes/grupper-transfer.js', DIDA);
 const require = createRequire(routeURL);
-const express = require('express');
-const grupperTransferRoutes = require(routeURL.pathname);
+const express = HAS_DIDA ? require('express') : null;
+const grupperTransferRoutes = HAS_DIDA ? require(routeURL.pathname) : {};
 const { createTransferStore, cleanEntries } = grupperTransferRoutes;
 
-describe('lageret', () => {
+describe.skipIf(!HAS_DIDA)('lageret', () => {
     it('et token kan kun hentes én gang', () => {
         const store = createTransferStore();
         const token = store.put({ grupdk_classes: '[]' });
@@ -77,7 +83,7 @@ describe('lageret', () => {
     });
 });
 
-describe('over HTTP', () => {
+describe.skipIf(!HAS_DIDA)('over HTTP', () => {
     let server, origin;
 
     function call(method, path, body) {
@@ -137,7 +143,7 @@ describe('over HTTP', () => {
 // Flyttesiderne må ikke kunne nås på grup.dk (147. gennemsyn, 15/11 2026):
 // grup.dk/flyt-send.html gav dida.dk alle grup.dk's klasser, og
 // grup.dk/flyt-modtag.html tog imod en klassepakke fra http://dida.dk.
-describe('flyttesiderne på grup.dk', () => {
+describe.skipIf(!HAS_DIDA)('flyttesiderne på grup.dk', () => {
     const { flytPageGuard } = grupperTransferRoutes;
     let server, origin;
 

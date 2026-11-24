@@ -48,10 +48,18 @@ test('opskriftens bjælke: handlingerne brydes samlet og står til højre', asyn
         await expect.poll(() => actionRows(page), { message: `${width} px` })
             .toEqual({ sameRow: true, goAtRight: true });
     }
-    // Sonden skal faktisk have ramt to rækker ved 1.024 px
-    await page.setViewportSize({ width: 1024, height: 800 });
-    await expect.poll(async () => (await page.locator('.recipe-bar').boundingBox())!.height)
-        .toBeGreaterThan(80);
+    // Sonden skal faktisk have ramt to rækker ved mindst én af de smalle
+    // bredder. Før 24/11 2026 var det altid 1.024 px, men dér fik testen ikke
+    // de rigtige skrifttyper (Vite sendte index.html i stedet for
+    // /fonts/fonts.css). Med Plus Jakarta Sans kan bjælken være på én række
+    // ved 1.024 px i WebKit.
+    let tallest = 0;
+    for (const width of [1024, 960, 800]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForTimeout(100);
+        tallest = Math.max(tallest, (await page.locator('.recipe-bar').boundingBox())!.height);
+    }
+    expect(tallest).toBeGreaterThan(80);
 });
 
 function topbar(page) {

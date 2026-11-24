@@ -2,7 +2,7 @@
 // routes/grupper-assets.js med den rigtige Express, compression-middleware og
 // express.static bag sig — præcis rækkefølgen i app.js. Filerne ligger i /tmp.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Buffer } from 'node:buffer';
 import { join } from 'node:path';
@@ -11,11 +11,16 @@ import { runInNewContext } from 'node:vm';
 import { request } from 'node:http';
 import { brotliCompressSync, brotliDecompressSync, gunzipSync } from 'node:zlib';
 
-const routeURL = new URL('../../../../routes/grupper-assets.js', import.meta.url);
+// dida.dk ligger ved siden af grup.dk (~/Documents/AI/dida.dk), og det er
+// dida.dk's kode, der prøves her (flytningen fra dida.dk/grupper til grup.dk).
+// Mangler mappen (fx i en kopi fra GitHub), springes testen over.
+const DIDA = new URL('../../../../dida.dk/', import.meta.url);
+const HAS_DIDA = existsSync(DIDA);
+const routeURL = new URL('routes/grupper-assets.js', DIDA);
 const require = createRequire(routeURL);
-const express = require('express');
-const compression = require('compression');
-const source = readFileSync(routeURL, 'utf8');
+const express = HAS_DIDA ? require('express') : null;
+const compression = HAS_DIDA ? require('compression') : null;
+const source = HAS_DIDA ? readFileSync(routeURL, 'utf8') : '';
 const body = Buffer.from('console.log("Grupper");\n'.repeat(400));
 const packed = brotliCompressSync(body);
 let directory, server, origin;
@@ -62,7 +67,7 @@ afterEach(async () => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-describe('Grupper-assets: færdigpakket brotli', () => {
+describe.skipIf(!HAS_DIDA)('Grupper-assets: færdigpakket brotli', () => {
     it('sender .br-filen, når browseren tager brotli', async () => {
         const res = await fetchAsset('index-abc.js', { 'Accept-Encoding': 'gzip, deflate, br, zstd' });
         expect(res.status).toBe(200);

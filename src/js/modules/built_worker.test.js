@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 
-const dir = new URL('../../../../public/grupper/assets/', import.meta.url);
+const dir = new URL('../../../dist/assets/', import.meta.url);
 const files = new Set(readdirSync(dir));
 const engineWorkers = [...files].filter(name => /^engine-worker-.*\.js$/.test(name));
 

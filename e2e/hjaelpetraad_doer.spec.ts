@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import express from 'express';
 import { DEFAULT_CSV, skipGuides } from './helpers';
+import { BUILD } from './som-nginx';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // EN AF MOTORENS HJÆLPETRÅDE DØR MIDT I ET FORSØG (172. gennemsyn, (204)).
@@ -14,14 +14,10 @@ import { DEFAULT_CSV, skipGuides } from './helpers';
 // dannes"). Målt 16/11 2026 i chromium, firefox og webkit: nej, grupperne
 // lander på én kerne, uden fejlbesked. Testen holder det sådan.
 //
-// Den BYGGEDE udgave (public/grupper) serveres af en lille Express-server i
+// Den BYGGEDE udgave (dist/) serveres af en lille Express-server i
 // testen, fordi Playwrights route ikke ser hjælpetrådenes egne hentninger.
 // "ingen" er kontrollen: uden fejl bruges flere kerner.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const ROOT = resolve(import.meta.dirname, '..', '..');
-const require = createRequire(resolve(ROOT, 'routes', 'grupper-assets.js'));
-const express = require('express');
 
 for (const mode of ['async', 'sync', 'ingen']) test(`en hjælpetråd kaster (${mode}): grupperne lander alligevel`, async ({ page }) => {
     test.setTimeout(120000);
@@ -38,8 +34,7 @@ for (const mode of ['async', 'sync', 'ingen']) test(`en hjælpetråd kaster (${m
         if (/^\/assets\/worker-.*\.js$/.test(req.path)) helperHits++;
         next();
     });
-    app.use(express.static(resolve(ROOT, 'public', 'grupper')));
-    app.use(express.static(resolve(ROOT, 'public')));
+    app.use(express.static(BUILD));
     const server: any = await new Promise((done) => { const l = app.listen(0, '127.0.0.1', () => done(l)); });
     const origin = `http://127.0.0.1:${server.address().port}`;
     await skipGuides(page);
