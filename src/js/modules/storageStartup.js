@@ -201,22 +201,24 @@ export function reportStorageMigration() {
             + 'Din klasse er urørt, og begge udgaver er gemt — slet den, du ikke skal bruge.');
     }
     if (problems.wwwStash) {
-        // Samme udvej som adoptWww.js' BACKUP_HINT.
+        // Før 26/11 2026 pegede beskeden på www.dida.dk/grupper/?bliv=1, hvor
+        // læreren kunne tage en backup. Den frosne udgave dér er fjernet
+        // (Kenneths valg), så der er ingen vej tilbage til klasserne.
         window.notifyError('Dine klasser fra www.dida.dk kunne ikke gemmes her, fordi browserens lager er fuldt. '
-            + 'De ligger stadig dér: åbn www.dida.dk/grupper/?bliv=1 og tag en backup under "Import & backup".');
+            + 'De ligger stadig i browseren på www.dida.dk, men kan ikke hentes herover.');
         problems.wwwStash = false;
     }
     if (problems.transferSkipped) {
         // Pakken fra dida.dk/grupper blev ikke lagt ind, fordi der allerede
         // var klasser her (adoptTransferEntries: hele klasser eller intet).
-        // Backuppen kan gendannes her. Vinduet ved sammenfald har "Overskriv
-        // mine" som den fremhævede knap — derfor nævnes "Importér som kopi".
+        // Før 26/11 2026 kunne læreren hente dem med en backup fra
+        // dida.dk/grupper/?bliv=1. Den frosne udgave dér er fjernet (Kenneths
+        // valg), så beskeden siger nu ærligt, at de ikke kan hentes.
         const n = problems.transferSkippedCount;
         const which = n === 1 ? '1 klasse' : n > 1 ? `${n} klasser` : 'Klasserne';
         window.notifyError(`${which} fra dida.dk/grupper er ikke hentet hertil, `
-            + 'fordi du allerede har klasser på grup.dk (eller lageret er fuldt). Intet er slettet: '
-            + 'åbn dida.dk/grupper/?bliv=1, tag en backup under "Import & backup", og gendan den her. '
-            + 'Spørger Grupper, om klasser skal overskrives, så vælg "Importér som kopi".');
+            + 'fordi du allerede har klasser på grup.dk (eller lageret er fuldt). Dine klasser her er urørte. '
+            + 'De gamle ligger stadig i browseren på dida.dk, men kan ikke hentes herover.');
         problems.transferSkipped = false;
         problems.transferSkippedCount = 0;
     }

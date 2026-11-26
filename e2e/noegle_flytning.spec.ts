@@ -335,7 +335,7 @@ test('lærerens klasser fra dida.dk/grupper lægges ikke løst ind hos en lærer
     await page.goto(`/?migrate=${token}`, { waitUntil: 'commit' });
 
     await expect.poll(() => saidSoFar(page), { timeout: 15000 })
-        .toMatch(/notifyError: 1 klasse fra dida\.dk\/grupper er ikke hentet hertil.*dida\.dk\/grupper\/\?bliv=1/);
+        .toMatch(/notifyError: 1 klasse fra dida\.dk\/grupper er ikke hentet hertil.*kan ikke hentes herover/);
     const after = await grupdkKeys(page);
     expect(after.grupdk_classes).toBe(saved.grupdk_classes);
     expect(after[`grupdk_groups_${file}`]).toBeUndefined();

@@ -68,7 +68,7 @@ describe('receiveTransfer (?migrate=<token> fra dida.dk/grupper)', () => {
         const mod = await import('./storageStartup.js');
         window.notifyError = vi.fn();
         mod.reportStorageMigration();
-        expect(window.notifyError).toHaveBeenCalledWith(expect.stringContaining('www.dida.dk/grupper/?bliv=1'));
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringContaining('ligger stadig i browseren på www.dida.dk'));
         expect(localStorage.getItem('dida_grupper_from_www')).toBeNull();
         delete window.notifyError;
     });
@@ -89,7 +89,7 @@ describe('receiveTransfer (?migrate=<token> fra dida.dk/grupper)', () => {
         expect(localStorage.getItem('grupdk_groups_3b.csv')).toBeNull();
         window.notifyError = vi.fn();
         mod.reportStorageMigration();
-        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/^2 klasser fra dida\.dk\/grupper .*dida\.dk\/grupper\/\?bliv=1.*"Importér som kopi"/));
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/^2 klasser fra dida\.dk\/grupper .*Dine klasser her er urørte.*kan ikke hentes herover/));
         // Siges én gang.
         window.notifyError.mockClear();
         mod.reportStorageMigration();

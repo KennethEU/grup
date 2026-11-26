@@ -633,7 +633,9 @@ function hasNoClassesHere(storage) {
  * gemte sessioner. Resten blev forældreløst og ryddet ved næste opstart, og
  * læreren hørte intet. Nu svarer funktionen, hvor mange klasser der ikke kom
  * med, og opstarten siger det (storageStartup.js). Klasserne ligger stadig
- * på dida.dk/grupper/?bliv=1.
+ * i browserens lager på dida.dk, men den frosne udgave på
+ * dida.dk/grupper/?bliv=1, der kunne tage en backup af dem, er fjernet
+ * 26/11 2026.
  *
  * @returns {{ written: number, skipped: boolean, skippedClasses: number }}
  *   written: antal nøgler skrevet; skipped: pakkens klasser er IKKE lagt
