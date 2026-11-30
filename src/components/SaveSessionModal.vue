@@ -11,30 +11,27 @@ const sessionName = ref('');
 const sessionType = ref('standard');
 
 // "Matrixgrupper" kan kun vælges, når der ER en matrix, og den passer til
-// stamgrupperne. Før stod valget altid åbent: uden matrix kastede gemningen
-// en fejl og vinduet blev bare stående, og med en forældet matrix blev den
-// gemt med og kom senere tilbage som gyldig. saveCurrentSession() tjekker
-// det samme — dér er beslutningen, her er det bare knappen.
+// stamgrupperne. En forældet matrix må ikke gemmes og senere komme tilbage
+// som gyldig. saveCurrentSession() tjekker det samme: dér er beslutningen,
+// her er det bare knappen.
 //
 // Flaget alene siger ikke, at der ER en gammel matrix: en stam-generering
-// sætter det altid — også i en klasse, der aldrig har haft en. Uden tjekket
-// fik den lærer at vide, at "matrixen er dannet ud fra dine forrige
-// stamgrupper", om en matrix, der ikke fandtes.
+// sætter det altid, også i en klasse, der aldrig har haft en. Uden tjekket
+// ville læreren få at vide, at "matrixen er dannet ud fra dine forrige
+// stamgrupper", om en matrix, der ikke findes.
 const hasMatrix = computed(() =>
     Array.isArray(state.storedMatrixGroups) && state.storedMatrixGroups.length > 0);
 const matrixStale = computed(() => hasMatrix.value && !!state.matrixGroupsStale);
 const matrixAvailable = computed(() => hasMatrix.value && !state.matrixGroupsStale);
 
-// Start med et standardnavn
+// Et standardnavn at starte med
 onMounted(() => {
     const date = new Date().toLocaleDateString('da-DK', { day: 'numeric', month: 'long' });
     const className = state.currentClass ? state.currentClass.name : 'Session';
     sessionName.value = `${className} - ${date}`;
     // Står læreren i Matrix, er det matrixen, hun kigger på og vil gemme.
-    // Før stod valget altid på "Stamgrupper", og så kom sessionen i historikken
-    // uden den matrix, der stod på skærmen; det opdagede hun først, når hun
-    // gendannede den. "Matrixgrupper" gemmer stamgrupperne med, så intet går
-    // tabt ved at vælge den. Kun når matrixen kan gemmes (matrixAvailable).
+    // "Matrixgrupper" gemmer stamgrupperne med, så intet går tabt ved at
+    // vælge den. Kun når matrixen kan gemmes (matrixAvailable).
     if (state.activeView === 'matrix' && matrixAvailable.value) {
         sessionType.value = 'matrix';
     }
@@ -44,7 +41,7 @@ const save = () => {
     const name = sessionName.value.trim() || "Uden navn";
     const isMatrix = sessionType.value === 'matrix';
 
-    // Giver null, når gemningen fejlede (fx fuldt lager) — så har history.js
+    // Giver null, når gemningen fejlede (fx fuldt lager). Så har history.js
     // allerede vist en fejlbesked, og vi må hverken melde succes eller gå til
     // en session, der ikke blev gemt.
     const saved = history.saveCurrentSession(name, isMatrix);
@@ -54,8 +51,8 @@ const save = () => {
 
     // Gå til historik-fanen, så læreren kan se den gemte session. FØR
     // kvitteringen: et faneskift rydder de beskeder, der allerede står
-    // (NotificationManager.vue), så kom kvitteringen først, forsvandt den
-    // i samme øjeblik.
+    // (NotificationManager.vue), så kom kvitteringen først, ville den
+    // forsvinde i samme øjeblik.
     state.classViewTab = 'history';
 
     // `saved.name`, ikke det skrevne navn: findes navnet i forvejen, får
@@ -69,7 +66,7 @@ const save = () => {
 };
 
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
-// til den knap der åbnede det ved luk — se useModalFocus.js.
+// til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('close') });
 </script>
@@ -93,9 +90,9 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       </div>
 
       <div class="form-group">
-          <!-- role=radiogroup + aria-labelledby: nu hører man spørgsmålet, når
+          <!-- role=radiogroup + aria-labelledby: man hører spørgsmålet, når
                man lander på den første valgmulighed. En løs <label> uden en
-               kontrol at pege på blev sprunget over. -->
+               kontrol at pege på springes over. -->
           <p id="gs-type" class="field-heading">Hvilket hold grupper vil du gemme?</p>
 
           <div class="radio-group" role="radiogroup" aria-labelledby="gs-type">
@@ -143,25 +140,16 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   inset-inline-start: 0;
   inline-size: 100%;
   block-size: 100%;
-  background: var(--bg-modal-overlay);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 2000;
-  backdrop-filter: blur(6px);
 }
 
 .modal-content {
-  background: var(--bg-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  padding: 32px;
-  border-radius: var(--radius-lg);
   inline-size: 90%;
   max-inline-size: 450px;
   position: relative;
-  box-shadow: var(--shadow-float), var(--glass-inset);
-  border: 1px solid var(--border-medium);
-  color: var(--text-main);
 }
 
 h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
@@ -237,11 +225,11 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .radio-label { font-size: 12px; font-weight: 600; color: var(--text-main); }
 .radio-label strong { font-weight: 700; }
 
-/* Et valg der ikke kan tages, skal se sådan ud — og sige hvorfor lige under. */
+/* Et valg, der ikke kan tages, skal se sådan ud og sige hvorfor lige under. */
 .radio-option.disabled { cursor: not-allowed; }
 .radio-option.disabled:hover { background: var(--bg-surface); border-color: var(--border-subtle); box-shadow: none; }
 .radio-option.disabled strong { opacity: 0.55; }
-/* Appens label-stil sætter versaler og spærring på alt i en label — fint til
+/* Appens label-stil sætter versaler og spærring på alt i en label: fint til
    "STAMGRUPPER", ulæseligt til en hel sætning. Forklaringen skrives normalt. */
 .radio-note {
     display: block;

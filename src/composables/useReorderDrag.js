@@ -1,49 +1,35 @@
-// useReorderDrag.js — træk-og-slip i en liste der skal SKUBBE undervejs.
+// useReorderDrag.js: træk-og-slip i en liste, der skubber undervejs.
 //
-// HVORFOR DEN FINDES: Grupper havde tre lister man kan trække i, og de gav
-// tre forskellige svar på "hvor lander det her?".
+// Giver omarrangeringslisterne (regler, kolonner) samme opførsel som
+// gruppekortene: de andre elementer skubbes til side, mens man trækker, så
+// læreren ser, hvor elementet lander.
 //
-//   gruppekortene    en pladsholder med elevens navn glider ind, og de andre
-//                    skubbes til side (GroupCard.membersWithPreview)
-//   reglerne         en tynd streg viste pladsen (RuleBuilder)
-//   kolonnelisterne  INTET — målt: listen stod helt stille under trækket,
-//                    og det eneste tegn på liv var at det trukne blev
-//                    halvgennemsigtigt
+// Gruppekortene flytter en elev mellem to lister og har brug for en
+// pladsholder (GroupCard.membersWithPreview). Her omarrangeres inden for én
+// liste, så elementet flyttes rigtigt med det samme. Med en <TransitionGroup>
+// om listen skubber de øvrige sig selv på plads.
 //
-// Den sidste er den værste: man trækker i blinde og opdager først ved at
-// slippe, om man ramte rigtigt. Composable'en her giver omarrangerings-
-// listerne samme opførsel som gruppekortene.
-//
-// FORSKELLEN PÅ DE TO SLAGS TRÆK: gruppekortene flytter en elev MELLEM to
-// lister, og dér SKAL der en pladsholder til — eleven findes jo ikke i
-// mållisten endnu. Her omarrangerer vi INDEN FOR én liste, og så er den rene
-// løsning at flytte elementet rigtigt med det samme. Med en <TransitionGroup>
-// om listen skubber de øvrige sig på plads af sig selv, og hele
-// drop-bogholderiet ("flytter man nedad, skal der trækkes én fra") forsvinder.
-//
-// AFBRUDTE TRÆK: fordi listen ændrer sig undervejs, gemmes udgangspunktet ved
-// dragstart. Slipper man uden for listen, lægges den oprindelige rækkefølge
-// tilbage. Uden det ville et fortrudt træk efterlade rækkefølgen, hvor man
-// tilfældigvis holdt musen.
+// Afbrudte træk: udgangspunktet gemmes ved dragstart. Slipper man uden for
+// listen, lægges den oprindelige rækkefølge tilbage.
 import { nextTick, ref } from 'vue';
 
 /**
- * MUTERER listen frem for at erstatte den. To grunde: RuleBuilder giver os en
- * `computed`, der peger direkte på `currentClass.rules` — den kan ikke tildeles
- * — og selv hvor det er en almindelig `ref`, er det arrayets INDHOLD der skal
- * ændres, ikke referencen. Vue fanger `splice` på begge slags.
+ * Muterer listen frem for at erstatte den. RuleBuilder giver en `computed`,
+ * der peger direkte på `currentClass.rules` og ikke kan tildeles. Også ved en
+ * almindelig `ref` er det arrayets indhold, der skal ændres, ikke referencen.
+ * Vue fanger `splice` på begge slags.
  *
  * @param {import('vue').Ref<Array>} list  arbejdslisten der omarrangeres
  * @param {object} [options]
- * @param {() => void} [options.onCommit]  kaldes KUN når trækket faktisk
- *        slippes i listen — ikke ved hvert lille ryk. Det er her man gemmer.
+ * @param {() => void} [options.onCommit]  kaldes kun, når trækket faktisk
+ *        slippes i listen, ikke ved hvert lille ryk. Det er her, man gemmer.
  * @param {() => boolean} [options.canDrag]  returnér false for at slå trækket
  *        fra (fx en låst liste).
  */
 export function useReorderDrag(list, options = {}) {
     const { onCommit, canDrag } = options;
 
-    // Elementets NUVÆRENDE plads i listen — den flytter sig, mens man trækker.
+    // Elementets nuværende plads i listen. Den flytter sig, mens man trækker.
     const draggedIndex = ref(-1);
 
     let originalOrder = null;   // rækkefølgen før trækket begyndte
@@ -56,12 +42,8 @@ export function useReorderDrag(list, options = {}) {
         wasDropped = false;
         if (e?.dataTransfer) {
             e.dataTransfer.effectAllowed = 'move';
-            // Sat for at alle tre lister opfører sig ens. Kommentaren her sagde
-            // før, at Firefox slet ikke starter et træk uden data — det holder
-            // ikke længere: efterprøvet i Playwrights Firefox, hvor både
-            // regelrækken og elevkortet startede og landede uden setData.
-            // Reglen stammer fra ældre Firefox-versioner. Data koster
-            // ingenting og gør trækket læsbart uden for appen.
+            // Sat, så alle lister opfører sig ens. Data koster ingenting og gør
+            // trækket læsbart uden for appen.
             try { e.dataTransfer.setData('text/plain', String(index)); } catch (_) { /* ligegyldigt */ }
         }
     }
@@ -69,11 +51,10 @@ export function useReorderDrag(list, options = {}) {
     /**
      * Flyt elementet med det samme, mens markøren er over række `index`.
      *
-     * Midtpunkts-testen er ikke bare pynt. Byttede vi, så snart markøren rørte
-     * naboen, ville de to elementer vippe frem og tilbage under musen: det
-     * flyttede element lander jo dér hvor markøren er, og så peger markøren
-     * straks på naboen igen. Derfor kræves det, at markøren er kommet FORBI
-     * midten i den retning man trækker — så er der en hel elementhøjde mellem
+     * Midtpunkts-testen forhindrer, at to elementer vipper frem og tilbage
+     * under musen: det flyttede element lander dér, hvor markøren er, og så
+     * peger markøren straks på naboen igen. Derfor skal markøren være forbi
+     * midten i den retning, man trækker. Så er der en hel elementhøjde mellem
      * de to skift.
      */
     function onDragOver(index, e) {
@@ -104,9 +85,9 @@ export function useReorderDrag(list, options = {}) {
     }
 
     /**
-     * Slap man uden for listen, fyrer `drop` aldrig — kun `dragend`. Så skal
+     * Slipper man uden for listen, fyrer kun `dragend`, ikke `drop`. Så skal
      * rækkefølgen tilbage, som den var: læreren har trukket elementet ud af
-     * listen for netop IKKE at flytte det.
+     * listen for netop ikke at flytte det.
      */
     function onDragEnd() {
         if (!wasDropped && originalOrder) {
@@ -128,22 +109,22 @@ export function useReorderDrag(list, options = {}) {
  * Flyt med pilene: pil op/ned på trækhåndtaget og knapperne ▲/▼ i hver række.
  *
  * Bruges af "Flyt kolonner" (ColumnLayoutModal) og "Ranger værdier"
- * (ColumnOrderModal), der før havde hver sin kopi ord for ord. Rækkerne skal
+ * (ColumnOrderModal). Rækkerne skal
  * have klassen `.order-row`, trækhåndtaget `.drag-handle` og pilene `.step`
  * (i rækkefølgen [op, ned]).
  *
- * @param {import('vue').Ref<Array>} list  arbejdslisten (en almindelig ref —
- *        den erstattes med en ny liste ved hvert flyt)
+ * @param {import('vue').Ref<Array>} list  arbejdslisten (en almindelig ref,
+ *        der erstattes med en ny liste ved hvert flyt)
  * @param {import('vue').Ref<HTMLElement|null>} containerRef  vinduet, rækkerne
- *        står i — fokus findes igen herinde efter flytningen
+ *        står i. Fokus findes igen herinde efter flytningen
  */
 export function useReorderKeys(list, containerRef) {
     /**
-     * Hvilken knap flyttede rækken — trækhåndtaget eller en af de to pile?
+     * Hvilken knap flyttede rækken: trækhåndtaget eller en af de to pile?
      *
      * Svaret bruges til at give fokus tilbage bagefter. `null` betyder "ingen af
-     * dem", fx et museklik i Safari, der ikke flytter fokus til knappen — og så
-     * skal vi heller ikke flytte den.
+     * dem", fx et museklik i Safari, der ikke flytter fokus til knappen. Så
+     * flyttes fokus heller ikke.
      */
     function usedControl(el) {
         if (!el || !el.classList) return null;
@@ -161,19 +142,13 @@ export function useReorderKeys(list, containerRef) {
         [items[index], items[target]] = [items[target], items[index]];
         list.value = items;
 
-        // ─── Fokus følger rækken (gennemsynet 9/9) ──────────────────────────
-        // Rækken bliver FLYTTET i DOM'en (TransitionGroup sætter <li> ind på
-        // ny), og et element der sættes ind igen, taber fokus — også når det
-        // ikke bliver deaktiveret. Målt: ét tryk på pil op flyttede kolonnen,
-        // og `document.activeElement` var BODY bagefter. Andet tryk gjorde
-        // derfor ingenting, og listen kunne i praksis kun betjenes ÉN gang med
-        // tastaturet. Rettelsen 27/8 fangede kun det tilfælde, hvor rækken
-        // landede i en ENDE og knappen blev deaktiveret; i midten faldt
-        // markøren hver eneste gang.
+        // Fokus følger rækken. Rækken flyttes i DOM'en (TransitionGroup sætter
+        // <li> ind på ny), og et element, der sættes ind igen, taber fokus.
+        // Uden dette kan listen kun betjenes én gang med tastaturet.
         //
-        // Vi noterer derfor hvilken knap der blev brugt, og giver fokus
-        // tilbage til den samme knap på rækkens nye plads. Rammer rækken
-        // enden, er den pil slået fra, og den modsatte tager over.
+        // Derfor noteres, hvilken knap der blev brugt, og fokus gives tilbage
+        // til samme knap på rækkens nye plads. Rammer rækken enden, er den pil
+        // slået fra, og den modsatte tager over.
         if (!used) return;
         nextTick(() => {
             // :not(.pinned-row): en låst række (VIS-kolonnen øverst i Flyt) er
@@ -188,7 +163,7 @@ export function useReorderKeys(list, containerRef) {
         });
     }
 
-    // Pil op/ned på trækhåndtaget — trækket selv virker ikke med tastaturet.
+    // Pil op/ned på trækhåndtaget. Trækket selv virker ikke med tastaturet.
     function onHandleKey(i, e) {
         if (e.key === 'ArrowUp') { e.preventDefault(); move(i, -1); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); move(i, 1); }

@@ -12,7 +12,7 @@
 // computeLayout. Vejen på appens side er den, RecipePanel.vue og hints.js går:
 // splitByLockedGroups → poolSizesFor → expectedNewGroups.
 import { it, expect } from 'vitest';
-import { buildEngineInput } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
 import { expectedNewGroups } from './recipe.js';
 import { splitByLockedGroups, poolSizesFor } from './groups.js';
 import { computeTopicAdjustedTarget } from './topics.js';

@@ -1,5 +1,5 @@
 <script setup>
-// OPSKRIFTEN — skærmen til at sætte gruppedannelsen op.
+// OPSKRIFTEN: skærmen til at sætte gruppedannelsen op.
 //
 // Hele opsætningen står som korte, nummererede danske sætninger. De
 // fremhævede ord kan klikkes og ændres. Linjens nummer ER prioriteten:
@@ -36,7 +36,7 @@ const props = defineProps({
 const emit = defineEmits(['generate', 'settingsChanged', 'rulesChanged', 'switchView', 'showClass']);
 
 // ─── Størrelse ──────────────────────────────────────────────────────────────
-// Tallet må stå tomt et øjeblik, mens læreren taster, men det der gemmes og dannes på er altid
+// Tallet må stå tomt et øjeblik, mens læreren taster, men det, der gemmes og dannes på, er altid
 // et helt tal mellem 1 og 999.
 const groupMode = computed({
     get: () => state.groupMode || 'size',
@@ -69,7 +69,7 @@ const saveSettingsSoon = debounce(() => {
 }, 300);
 const unregisterPending = registerPendingWrite(saveSettingsSoon.flush);
 
-// Sender kun noget, når en værdi faktisk ændres — et klik på det valgte
+// Sender kun noget, når en værdi faktisk ændres. Et klik på det valgte
 // eller i feltet og videre må ikke gemme klassen (to faner, se
 // MatrixRecipePanel.vue og sameSettings() i GroupsTab.vue).
 function setMode(mode) {
@@ -84,7 +84,7 @@ function stepTarget(delta) {
     saveSettingsSoon();
 }
 // Det indtastede er allerede sendt (@input). Blur retter kun et tal uden for
-// grænserne — og sender kun, hvis det faktisk blev rettet.
+// grænserne, og sender kun, hvis det faktisk blev rettet.
 function onTargetBlur() {
     const clamped = clampedTarget();
     if (clamped === groupTarget.value) return;
@@ -101,23 +101,22 @@ const rows = computed(() => state.currentClass?.data || []);
 const presentCount = computed(() => rows.value.filter(r => !r._excluded).length);
 const absentCount = computed(() => rows.value.length - presentCount.value);
 
-/** Ca. hvor mange grupper giver størrelsen — kun som hjælp i menuen. */
+/** Ca. hvor mange grupper giver størrelsen? Kun som hjælp i menuen. */
 const estimate = computed(() => {
     const n = presentCount.value;
     const t = clampedTarget();
     if (!n) return '';
-    // Samme regnestykke som motoren (og emnernes afrunding) — se expectedNewGroups.
+    // Samme regnestykke som motoren (og emnernes afrunding). Se expectedNewGroups.
     // Låste grupper bliver stående og tæller med i totalen.
     const locked = (state.storedStandardGroups || []).filter(g => g.locked);
     // Med en "Opdel" regner motoren pr. pulje, så skønnet får puljerne med.
     const split = splitByLockedGroups(state.currentClass?.data, locked, state.idColumn);
     if (groupMode.value === 'number') {
-        // Det antal, motoren faktisk danner — ikke altid det tastede: der
+        // Det antal, motoren faktisk danner, ikke altid det tastede: der
         // bliver aldrig flere grupper end elever, og en "Opdel" giver mindst
-        // én gruppe pr. pulje. Før stod der "ca. 0,3 elever pr. gruppe" ved
-        // 30 grupper til 8 elever (der dannes 8 med én i hver). Kan motoren
-        // slet ikke kaldes (alle låst, eller tallet er ikke over de låste),
-        // regnes der på det tastede; den sag har sin egen besked.
+        // én gruppe pr. pulje. Kan motoren slet ikke kaldes (alle låst, eller
+        // tallet er ikke over de låste), regnes der på det tastede. Den sag
+        // har sin egen besked.
         const fresh = t > locked.length ? expectedNewGroups({
             mode: 'number', target: t, students: split.freeCount,
             poolSizes: poolSizesFor(split.free, state.currentClass?.rules),
@@ -151,26 +150,25 @@ async function onAddRule() {
 }
 
 // ─── Aftaler om bestemte elever ─────────────────────────────────────────────
-// Kun antallet står i opskriften. Med navnene fyldte aftalerne mere end selve
-// opskriften (fire elever med lange navne brød over tre linjer); navnene står
-// i Aftaler-vinduet, som ordet åbner.
+// Kun antallet står i opskriften, for med navnene ville aftalerne fylde mere
+// end selve opskriften. Navnene står i Aftaler-vinduet, som ordet åbner.
 const togetherCount = computed(() => (state.currentClass?.togetherGroups || []).length);
 const separationCount = computed(() => (state.currentClass?.separations || []).length);
 const agreementCount = computed(() => togetherCount.value + separationCount.value);
 function openAgreements() {
     // Opskriften lukkes først: den står i browserens øverste lag (showModal),
-    // og Aftaler-vinduet er et almindeligt lag — det åbnede usynligt BAG den.
+    // og Aftaler-vinduet er et almindeligt lag, der ellers ville åbne usynligt BAG den.
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
     modalActions.openAgreements(togetherCount.value ? 'together' : 'separate', [], true);
 }
 
 // Holdt aftalerne ved sidste kørsel? (null, når opskriften, klassen eller
-// grupperne er ændret siden — runStatusFor). Kun Undgå hinanden kan brydes i
-// et svar med grupper; Skal sammen holder altid.
+// grupperne er ændret siden, se runStatusFor). Kun Undgå hinanden kan brydes
+// i et svar med grupper. Skal sammen holder altid.
 //
 // Uden tal for "af hvor mange": sætningen tæller de aftaler, læreren har lavet,
 // mens motoren får dem renset (fraværende ud, Skal sammen-blokke, der deler en
-// elev, lagt sammen) — "3 aftaler … 2 af 2 holdt" ville modsige sig selv.
+// elev, lagt sammen), så "3 aftaler … 2 af 2 holdt" ville modsige sig selv.
 // Mærket følger samme regel som reglernes (ruleMarks.js).
 const agreementStatus = computed(() => {
     // Uden et rigtigt resultat: prøvekørslen i baggrunden (trialRun.js).
@@ -204,17 +202,17 @@ function generate() {
     saveSettingsSoon.flush();
     emit('generate', { mode: groupMode.value, target: clampedTarget(), mod: groupMod.value });
 }
-// ⌘/Ctrl + Enter danner grupper — se useGenerateShortcut.js.
+// ⌘/Ctrl + Enter danner grupper. Se useGenerateShortcut.js.
 useGenerateShortcut(generate);
 const shortcut = GENERATE_SHORTCUT;
 // Forlader læreren Grupper-fanen (Elevliste, Historik, Import) inden for
 // 0,3 sek., skal ændringen med. I onBeforeUnmount, ikke onUnmounted: Vue
-// sender ikke et emit fra en komponent, der allerede er væk (117. gennemsyn).
+// sender ikke et emit fra en komponent, der allerede er væk.
 onBeforeUnmount(() => { saveSettingsSoon.flush(); });
 onUnmounted(unregisterPending);
 
 // Advarsler om opsætningen (regler, aftaler, hvad der kan gå op) står her i
-// opskriften — før man danner grupper — og tælles i bjælken.
+// opskriften, før man danner grupper, og tælles i bjælken.
 // Noterne fra sidste dannelse er med i stakken (lastRunHints i hints.js).
 const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).length);
 </script>
@@ -279,20 +277,20 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
 
                 <!-- 2. Aftaler om bestemte elever: kun antallet (navnene i vinduet). De står
                      FØR reglerne, fordi motoren tager dem først: Skal sammen
-                     brydes aldrig, og Undgå vejer lige efter Adskil altid — over Klyng og Adskil. -->
+                     brydes aldrig, og Undgå vejer lige efter Adskil altid, over Klyng og Adskil. -->
                 <li v-if="agreementCount" class="recipe__line recipe__line--agreements">
                     <span class="recipe__no"><RuleMark v-if="agreementStatus" :mark="agreementStatus.mark" :trial="agreementStatus.trial" /></span>
                     <span class="recipe__text">
                         Der tages først hensyn til
                         <button type="button" class="recipe-tokenlike" @click="openAgreements">{{ agreementCount }} {{ agreementCount === 1 ? 'aftale' : 'aftaler' }} om bestemte elever</button>.
-                        <!-- Den nye motor: hvordan det gik ved sidste kørsel -->
+                        <!-- Hvordan det gik ved sidste kørsel -->
                         <span v-if="agreementStatus" class="recipe__agreed">{{ agreementStatus.text }}<template
                             v-if="agreementStatus.broken">.
                             <button type="button" class="recipe__hintbtn" @click="openBrokenAgreements">{{ agreementStatus.broken === 1 ? 'Vis den brudte' : `Vis de ${agreementStatus.broken} brudte` }}</button></template></span>
                     </span>
                 </li>
 
-                <!-- 3. Reglerne — én linje pr. regel, i prioriteret rækkefølge -->
+                <!-- 3. Reglerne: én linje pr. regel, i prioriteret rækkefølge -->
                 <RecipeRules :rules="rules" :id-column="idColumn" @changed="emit('rulesChanged')" />
 
                 <!-- 4. Emner -->
@@ -303,12 +301,12 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
             </ol>
 
             <!-- Det, motoren sagde ved sidste dannelse, står i stakken øverst
-                 (lastRunHints i hints.js) — ikke længere under "Sidste dannelse" her. -->
+                 (lastRunHints i hints.js). -->
         </template>
 
         <template #footer="{ close }">
             <button type="button" class="recipe__textbtn" @click="close">Luk</button>
-            <!-- I bunden, så den altid kan ses — også med mange regler -->
+            <!-- I bunden, så den altid kan ses, også med mange regler -->
             <span class="recipe__add"><button type="button" class="recipe__textbtn recipe__textbtn--accent" @click="onAddRule">+ Tilføj regel</button></span>
             <span class="recipe__spacer"></span>
             <button type="button" class="recipe__go" :disabled="state.isGenerating" @click="generate">

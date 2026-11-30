@@ -1,13 +1,13 @@
 <script setup>
 // Et ord i opskriften, man kan klikke på. Ordet er en rigtig knap (Tab når
 // den), og klikket åbner en lille menu lige under ordet. Kun én menu er åben
-// ad gangen; Escape og et klik ved siden af lukker den.
+// ad gangen. Escape og et klik ved siden af lukker den.
 //
 // Menuen står med `position: fixed` ud fra ordets plads på skærmen. Inde i
-// opskriftens vindue ruller kroppen, og en almindelig absolut menu blev klippet
-// af kanten — de øverste valg i regel-menuen kunne slet ikke ses. Fast placeret
-// er det kun skærmens kant, der tæller: menuen åbner nedad, hvis den kan være
-// der, ellers opad, og ellers dér hvor der er mest plads (og ruller selv).
+// opskriftens vindue ruller kroppen, og en almindelig absolut menu ville blive
+// klippet af kanten. Fast placeret er det kun skærmens kant, der tæller: menuen
+// åbner nedad, hvis den kan være der, ellers opad, og ellers dér, hvor der er
+// mest plads (og ruller selv).
 // Ruller siden bagved, lukker menuen, så den ikke svæver væk fra ordet.
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 
@@ -15,7 +15,7 @@ const props = defineProps({
     text: { type: String, required: true },
     /** Ordet er en pladsholder (fx "vælg kolonne"): reglen gør ikke noget endnu. */
     missing: { type: Boolean, default: false },
-    /** Hvad ordet ændrer — læses op sammen med ordet ("Kolonne: Køn"). */
+    /** Hvad ordet ændrer. Læses op sammen med ordet ("Kolonne: Køn"). */
     label: { type: String, default: '' },
     /** En bred menu (fx regeltyperne i to spalter). */
     wide: { type: Boolean, default: false },
@@ -61,7 +61,7 @@ function focusFirst() {
 }
 
 // `viaHover`: musen åbnede menuen. Så må den ikke tage tastaturfokus fra det,
-// man er i gang med at skrive i — kun et klik eller Enter/Mellemrum flytter
+// man er i gang med at skrive i. Kun et klik eller Enter/Mellemrum flytter
 // fokus ind.
 async function toggle(viaHover = false) {
     open.value = !open.value;
@@ -72,8 +72,8 @@ async function toggle(viaHover = false) {
         place();
         follow();
         // place() fjerner `visibility: hidden`. Menuen er først synlig, når
-        // Vue har skrevet stilen ind i DOM'en — og en skjult knap kan ikke få
-        // fokus (kaldet gjorde før ingenting, når man åbnede med tastaturet).
+        // Vue har skrevet stilen ind i DOM'en, og en skjult knap kan ikke få
+        // fokus.
         await nextTick();
         if (!viaHover) focusFirst();
     }
@@ -81,9 +81,8 @@ async function toggle(viaHover = false) {
 // Menuen følger ordet, mens den står åben. Ordet kan flytte sig, uden at
 // noget ruller: en advarsel øverst i opskriften kommer eller går, mens
 // læreren taster i størrelsesfeltet (fx "Adskil på Køn: … kun 2 grupper",
-// som tjekket først svarer på lidt efter). Målt 15/11: ordet rykkede 25 px
-// ned under menuen og 48 px op væk fra den (148, 141. gennemsyn). Én gang pr.
-// billede ses der efter, om ordet står et nyt sted — kun mens en menu er åben.
+// som tjekket først svarer på lidt efter). Én gang pr. billede ses der efter,
+// om ordet står et nyt sted, kun mens en menu er åben.
 let followFrame = 0;
 let lastAt = '';
 function follow() {
@@ -116,7 +115,7 @@ function onPopKey(e) {
     items[next].focus({ preventScroll: false });
 }
 // Den stille forklaring åbner allerede, når musen holdes over ordet, og
-// lukker igen, når musen går væk — men kun hvis det var musen, der åbnede den.
+// lukker igen, når musen går væk, men kun hvis det var musen, der åbnede den.
 // Et klik (eller Enter) åbner den, så den bliver stående.
 let openedByHover = false;
 let hoverTimer = null;
@@ -151,15 +150,14 @@ function onDocClick(e) {
 function onOtherOpen(e) {
     if (e.detail !== root.value) open.value = false;
 }
-// Ruller noget bagved (fx opskriftens krop), lukker menuen — men ikke når det
+// Ruller noget bagved (fx opskriftens krop), lukker menuen, men ikke når det
 // er menuen selv, der ruller.
 function onScroll(e) {
     if (open.value && !pop.value?.contains(e.target)) open.value = false;
 }
 // Skifter vinduet størrelse (eller zoomes der), står ordet et andet sted, og
-// menuen lukker. Egen funktion: før delte den onScroll, men ved `resize` er
-// e.target selve vinduet, og `contains(window)` kaster en fejl — så menuen
-// blev stående på den gamle plads, løsrevet fra ordet (140. gennemsyn).
+// menuen lukker. Egen funktion og ikke onScroll: ved `resize` er e.target
+// selve vinduet, og `contains(window)` kaster en fejl.
 function onResize() {
     if (open.value) open.value = false;
 }
@@ -167,25 +165,24 @@ function onKey(e) {
     if (e.key === 'Escape' && open.value) {
         // preventDefault, ikke kun stopPropagation: browseren lukker selv et
         // åbent <dialog> på Escape (opskriftens vindue), og det stoppes kun af
-        // preventDefault. Ellers lukkede ét tryk både menuen og vinduet.
+        // preventDefault. Ellers lukker ét tryk både menuen og vinduet.
         e.preventDefault();
         e.stopPropagation();
-        // Fokus tilbage på ordet — men kun hvis fokus var i menuen (eller
+        // Fokus tilbage på ordet, men kun hvis fokus var i menuen (eller
         // ingen steder). Står læreren i et andet felt, mens musen har åbnet
         // en forklaring, skal Escape ikke trække hende væk derfra.
         const a = document.activeElement;
         close(!a || a === document.body || !!root.value?.contains(a));
     }
 }
-// Tab ud af menuen lukker den. Ellers blev den stående og svævede over den
-// næste linje, mens fokus var gået videre — og et senere Escape hev fokus
-// tilbage hertil. `relatedTarget` er tom, når et klik rammer noget, der ikke
-// kan få fokus (fx menuens baggrund, eller Safari, der ikke giver knapper
-// fokus ved klik), eller når den fokuserede knap forsvinder; så bliver menuen
+// Tab ud af menuen lukker den, så den ikke svæver over den næste linje, mens
+// fokus er gået videre. `relatedTarget` er tom, når et klik rammer noget, der
+// ikke kan få fokus (fx menuens baggrund, eller Safari, der ikke giver knapper
+// fokus ved klik), eller når den fokuserede knap forsvinder. Så bliver menuen
 // stående, og klik udenfor (onDocClick) klarer resten. Det samme, når fokus
 // går til noget, der OMSLUTTER ordet: Safari giver ved et klik på en knap i
-// menuen fokus til opskriftens vindue — og lukkede menuen her, før klikket
-// nåede frem, så valget aldrig blev truffet.
+// menuen fokus til opskriftens vindue, og lukkede menuen her, ville valget
+// aldrig blive truffet.
 function onFocusOut(e) {
     const to = e.relatedTarget;
     if (!open.value || !to || !root.value) return;
@@ -194,9 +191,9 @@ function onFocusOut(e) {
 }
 // Lukker menuen, mens fokus står i et felt i den (scroll, resize, en anden
 // menu åbner), forsvinder feltet med fokus. Chrome sender så blur, men
-// Safari og Firefox gør ikke — og blur er dér, panelerne retter et tomt
-// størrelsesfelt til 1 (onTargetBlur). Uden den stod feltet tomt næste gang,
-// mens sætningen sagde "1 elev" (149, 141. gennemsyn). Watcheren kører FØR
+// Safari og Firefox gør ikke, og blur er dér, panelerne retter et tomt
+// størrelsesfelt til 1 (onTargetBlur). Uden den ville feltet stå tomt næste
+// gang, mens sætningen siger "1 elev". Watcheren kører FØR
 // Vue fjerner menuen, så feltet kan nå at slippe fokus selv. Ved Escape er
 // fokus allerede flyttet til ordet, og så sker der intet her.
 watch(open, (isOpen) => {

@@ -10,7 +10,8 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { nextTick } from 'vue';
-import { tryEngine, abortEngine, engineCheck, engineTogetherStop, dropIdleEngineWorker } from './engineRun.js';
+import { tryEngine, abortEngine, engineTogetherStop, dropIdleEngineWorker } from './engineRun.js';
+import { engineCheck } from './engineCheck.js';
 import { cancelGeneration } from './generation.js';
 import { state } from './state.js';
 import { clearRuns } from './runHistory.js';

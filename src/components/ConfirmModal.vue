@@ -13,7 +13,7 @@ const props = defineProps({
 const emit = defineEmits(['confirm', 'cancel']);
 
 // Fokus ind ved åbning, fanget mens vinduet er åbent, tilbage til knappen
-// ved luk — og Escape lukker. Alle fire bor i useModalFocus.js.
+// ved luk, og Escape lukker. Alle fire bor i useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cancel') });
 </script>
@@ -38,16 +38,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
 <style scoped>
 .modal-overlay {
   position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  background: var(--bg-modal-overlay);
   display: flex; justify-content: center; align-items: center;
-  z-index: 2000; backdrop-filter: blur(6px);
+  z-index: 2000;
 }
 .modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy);
-  padding: 32px; border-radius: 16px;
   inline-size: 90%; max-inline-size: 420px; position: relative;
-  box-shadow: var(--shadow-float), var(--glass-inset);
-  border: 1px solid var(--border-medium); color: var(--text-main);
   animation: modalPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes modalPop {

@@ -254,13 +254,13 @@ describe('migration — klasser gemt før _rowId', () => {
 });
 
 describe('migration — gruppedannelse på en urørt legacy-klasse', () => {
-    // Det, motoren får (appDebug.nextInput), læses, mens kørslen står og
+    // Det, motoren får (appDebug.engineInput), læses, mens kørslen står og
     // venter på en tråd, der aldrig svarer — så afbrydes den.
     const inputFor = async () => {
         vi.stubGlobal('Worker', function FakeWorker() { this.postMessage = () => {}; this.terminate = () => {}; });
         window.appDebug = {};
         const run = executeGeneration(false);
-        const input = window.appDebug.nextInput;
+        const input = window.appDebug.engineInput;
         abortEngine();
         await run;
         vi.unstubAllGlobals();

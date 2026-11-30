@@ -11,7 +11,8 @@ import { describe, it, expect } from 'vitest';
 import KLASSE from '../../../testdata/realistisk_klasse.json';
 import { seatingAt, frameCount, start, stop, seek, ruleLabel, withCardOrder, KIND_IMPROVE, KIND_UPHILL } from './replay.js';
 import { state } from './state.js';
-import { buildEngineInput, playbackToRecording } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
+import { playbackToRecording } from './engineRun.js';
 import { run as runEngine } from '../../../motor/engine/engine.js';
 
 describe('seatingAt — rækkefølgen inde i gruppen', () => {

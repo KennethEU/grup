@@ -1,9 +1,9 @@
 <script setup>
-// Gendan grupper — to indgange, én forhåndsvisning, én anvend-knap.
+// Gendan grupper: to indgange, én forhåndsvisning, én anvend-knap.
 //
 // Al logikken bor i restoreGroups.js, hvor den er dækket af unit-tests.
 // Det her vindue tegner planen og lader læreren rette de steder, hvor
-// programmet ikke må gætte: et navn der passer på to elever, og et navn der
+// programmet ikke må gætte: et navn, der passer på to elever, og et navn, der
 // ikke findes i klassen.
 import { ref, computed, watch, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
@@ -20,7 +20,7 @@ const tab = ref('text');
 const rawText = ref('');
 const textError = ref('');
 const orphans = ref([]);
-// Udskriftens matrixgrupper stod under stamgrupperne og er ikke læst.
+// Udskriftens matrixgrupper står under stamgrupperne og læses ikke.
 const skippedMatrix = ref(false);
 const column = ref('');
 const markAbsent = ref(true);
@@ -71,7 +71,7 @@ function flatten(pred) {
 
 const absentNames = computed(() => (plan.value?.willBeAbsent || []).map(nameOf));
 const presentNames = computed(() => (plan.value?.willBePresent || []).map(nameOf));
-// Står på listen med "(fraværende)" — placeres i gruppen, men forbliver væk.
+// Står på listen med "(fraværende)": placeres i gruppen, men forbliver væk.
 const stayAbsentNames = computed(() => (plan.value?.willStayAbsent || []).map(nameOf));
 
 const canRestore = computed(() => !!plan.value && plan.value.blocking.length === 0);
@@ -101,10 +101,9 @@ function readColumn() {
     resolution.value = rg.parseGroupsColumn(column.value, data.value);
 }
 
-// Kun når kolonne-fanen faktisk er fremme. Uden vagten læste `onMounted`s
-// forvalg af kolonnen en hel forhåndsvisning frem, mens læreren stod på
-// tekst-fanen med et tomt felt — og der stod "2 grupper med 28 elever",
-// fordi den bedste kandidat tilfældigvis var en kategori-kolonne.
+// Kun når kolonne-fanen faktisk er fremme. Ellers ville `onMounted`s forvalg
+// af kolonnen vise en forhåndsvisning, mens læreren står på tekst-fanen med
+// et tomt felt.
 watch(column, () => { if (tab.value === 'column') readColumn(); });
 
 watch(tab, (t) => {
@@ -147,7 +146,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         kopieret, eller fra en kolonne du har gemt i elevlisten.
       </p>
 
-      <!-- aria-pressed: hvilken af de to kilder der er valgt, lå kun i farven. -->
+      <!-- aria-pressed: hvilken af de to kilder der er valgt, ses ikke kun i farven. -->
       <div class="tabs" role="group" aria-label="Hent grupperne fra">
         <button :class="{ active: tab === 'text' }" :aria-pressed="tab === 'text'" @click="tab = 'text'">Fra tekst</button>
         <button :class="{ active: tab === 'column' }" :aria-pressed="tab === 'column'" @click="tab = 'column'">Fra kolonne</button>
@@ -247,8 +246,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                   {{ c.label }} ({{ c.rowId }})
                 </option>
               </select>
-              <!-- Uden den her var knappen død for altid, hvis ingen af de to
-                   elever var den rigtige. -->
+              <!-- Uden den her ville knappen være død, hvis ingen af de to
+                   elever er den rigtige. -->
               <label class="choice skip-line">
                 <input type="checkbox"
                        :checked="row.it.action === 'skip'"
@@ -258,7 +257,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             </div>
           </section>
 
-          <!-- Navne der ikke findes i klassen -->
+          <!-- Navne, der ikke findes i klassen -->
           <section v-if="unmatchedItems.length" class="section">
             <p class="field-heading">Se efter her</p>
             <p class="section-note">
@@ -332,26 +331,21 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
-  z-index: 2000; backdrop-filter: blur(6px);
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%; display: flex; justify-content: center; align-items: center;
+  z-index: 2000;
 }
 .modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy);
-  box-sizing: border-box; padding: 32px; border-radius: var(--radius-lg);
+  box-sizing: border-box;
   inline-size: 90%; max-inline-size: 560px; position: relative;
-  box-shadow: var(--shadow-float), var(--glass-inset);
   max-block-size: 88vh; display: flex; flex-direction: column;
-  border: 1px solid var(--border-medium); color: var(--text-main);
 }
 h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .subtitle { margin: 0 0 16px 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 
-/* Kun indholdet ruller — overskrift, faner og knappen bliver stående. */
+/* Kun indholdet ruller. Overskrift, faner og knappen bliver stående. */
 .scroll-body { overflow-y: auto; flex: 1; min-block-size: 0; margin-block-end: 16px; }
-/* Resten må ikke krympe. Uden det blev "Gendan grupper"-knappen klemt til
-   20 px (14 px ved 360 px) på en lav skærm eller med 150 % zoom, mens
-   listen ovenover stadig havde plads at rulle af. */
+/* Resten må ikke krympe. Ellers klemmes "Gendan grupper"-knappen på en lav
+   skærm eller med 150 % zoom, mens listen ovenover har plads at rulle af. */
 .modal-content > :not(.scroll-body) { flex-shrink: 0; }
 
 .tabs { display: flex; gap: 6px; margin-block-end: 16px; }

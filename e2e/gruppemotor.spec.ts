@@ -11,12 +11,7 @@ import { join } from 'node:path';
 const OLD_FALLBACK = 'Grupperne dannes med den nuværende motor i stedet';
 
 async function waitReady(page: Page) {
-    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
-}
-
-/** Klassen er oprettet (createClass); gå til Grupper. */
-async function chooseEngine(page: Page) {
-    await goToGroups(page);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
 }
 
 /** Klik "Dan grupper" uden at vente på kortene. */
@@ -34,14 +29,14 @@ async function setRules(page: Page, rules: { type: string; column: string }[]) {
 test('motoren danner grupperne', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await setRules(page, [{ type: 'distribute', column: 'Køn' }]);
     await generateGroups(page);
     await expect(page.locator('.group-card')).toHaveCount(3);
     await expect(page.locator('.toast').filter({ hasText: OLD_FALLBACK })).toHaveCount(0);
     // Ingen kolbe, intet motorvalg: der er kun én motor.
     await expect(page.locator('.engine-toggle, .engine-switch, .engine-mark')).toHaveCount(0);
-    const stats = await page.evaluate(() => (window as any).appDebug.nextStats);
+    const stats = await page.evaluate(() => (window as any).appDebug.engineStats);
     expect(stats.status).toBe('ok');
     // Fordel på Køn: 6 K og 6 M i 3 grupper — 2 af hver i hver gruppe.
     const counts = await page.evaluate(() => {
@@ -61,13 +56,13 @@ test('motoren danner grupperne', async ({ page }) => {
 test('matrixgrupper', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await generateGroups(page);
     await page.getByRole('button', { name: /Matrix-runde/ }).click();
     await page.locator('dialog.recipe-dialog[open]').getByRole('button', { name: /^Dan matrixgrupper/ }).click();
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.storedMatrixGroups?.length || 0), { timeout: 30000 }).toBeGreaterThan(0);
     await expect(page.locator('.toast').filter({ hasText: OLD_FALLBACK })).toHaveCount(0);
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
     // Fuld efter stamgrupperne: hver matrixgruppe har mindst én fra hver stamgruppe.
     const ok = await page.evaluate(() => {
         const s = (window as any).appDebug.state;
@@ -87,14 +82,14 @@ test('matrix med to emner: samme sag står kun én gang, og den er ikke rød', a
     const header = 'Navn\tKøn\n';
     const lines = Array.from({ length: 26 }, (_, i) => `Elev ${i + 1}\t${i % 2 ? 'K' : 'M'}`);
     await createClass(page, 'Matrix emner', header + lines.join('\n'));
-    await chooseEngine(page);
+    await goToGroups(page);
     await page.evaluate(() => {
         const cls = (window as any).appDebug.state.currentClass;
         cls.topics = ['Ukraine', 'Island'];
         cls.matrixSettings = { matrixStrategy: 'size', groupTarget: 4, groupMod: '+', matrixRepresentationType: 'topic' };
     });
     await generateGroups(page);
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
 
     await page.getByRole('button', { name: /Matrix-runde/ }).click();
     const dialog = page.locator('dialog.recipe-dialog[open]');
@@ -129,7 +124,7 @@ test('Opdel: advarslen pr. pulje afløses af resultatet pr. pulje', async ({ pag
     const header = 'Navn\tHold\tNiveau\n';
     const lines = Array.from({ length: 16 }, (_, i) => `Elev ${i + 1}\t${i < 8 ? '2.a' : '2.b'}\t${i % 8 < 5 ? 'Høj' : 'Lav'}`);
     await createClass(page, 'Opdel puljer', header + lines.join('\n'));
-    await chooseEngine(page);
+    await goToGroups(page);
     await page.evaluate(() => {
         (window as any).appDebug.state.currentClass.rules = [
             { type: 'aggregate', column: 'Hold' }, { type: 'separate', column: 'Niveau', value: 'Høj' }];
@@ -139,7 +134,7 @@ test('Opdel: advarslen pr. pulje afløses af resultatet pr. pulje', async ({ pag
     await expect(dialog.locator('.gh-hint--conflict').filter({ hasText: 'Adskil' })).toHaveCount(2);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
     const after = await openRecipe(page);
     await expect(after.locator('.gh-hint--conflict').filter({ hasText: 'Adskil' })).toHaveCount(0);
     await expect(after.locator('.gh-hint--last.gh-hint--conflict')).toHaveCount(0);
@@ -157,7 +152,7 @@ test('en låsning efter kørslen: den nye advarsel om Adskil skjules ikke af det
     const header = 'Navn\tNiveau\n';
     const lines = Array.from({ length: 16 }, (_, i) => `Elev ${i + 1}\t${i < 12 ? 'Høj' : 'Lav'}`);
     await createClass(page, 'Laas efter', header + lines.join('\n'));
-    await chooseEngine(page);
+    await goToGroups(page);
     await page.evaluate(() => {
         (window as any).appDebug.state.currentClass.rules = [{ type: 'separate', column: 'Niveau', value: 'Høj' }];
     });
@@ -186,7 +181,7 @@ test('en låsning efter kørslen: den nye advarsel om Adskil skjules ikke af det
         const header = 'Navn\tKøn\n';
         const lines = Array.from({ length: 26 }, (_, i) => `Elev ${i + 1}\t${i % 2 ? 'K' : 'M'}`);
         await createClass(page, 'Matrix stamgrupper', header + lines.join('\n'));
-        await chooseEngine(page);
+        await goToGroups(page);
         await page.evaluate(() => {
             const cls = (window as any).appDebug.state.currentClass;
             cls.matrixSettings = { matrixStrategy: 'full_strict', matrixRepresentationType: 'group' };
@@ -206,7 +201,7 @@ test('en låsning efter kørslen: den nye advarsel om Adskil skjules ikke af det
         test.info().annotations.push({ type: 'beskeder', description: said });
         expect(said).toMatch(/Gruppe \d/);
         expect(said).not.toMatch(/Group \d/);
-        expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+        expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
     });
 }
 
@@ -218,7 +213,7 @@ test('matrix: skift fra Stamgruppe til Emne fjerner resultatet om stamgrupperne'
     const header = 'Navn\tKøn\n';
     const lines = Array.from({ length: 26 }, (_, i) => `Elev ${i + 1}\t${i % 2 ? 'K' : 'M'}`);
     await createClass(page, 'Matrix kilde', header + lines.join('\n'));
-    await chooseEngine(page);
+    await goToGroups(page);
     await page.evaluate(() => {
         const cls = (window as any).appDebug.state.currentClass;
         cls.topics = ['Ukraine', 'Island'];
@@ -251,7 +246,7 @@ test('fremgangen vises, og Stop beholder den bedste deling', async ({ page }) =>
     const lines = Array.from({ length: 160 }, (_, i) =>
         `Elev ${i + 1}\t${i % 3 ? 'K' : 'M'}\th${i % 7}\t${['Lav', 'Middel', 'Høj'][i % 5 % 3]}\t${['Tysk', 'Fransk', 'Spansk'][i % 4 % 3]}`);
     await createClass(page, 'Stort hold', header + lines.join('\n'));
-    await chooseEngine(page);
+    await goToGroups(page);
     await setRules(page, [
         { type: 'distribute', column: 'Køn' }, { type: 'distribute', column: 'Hold' },
         { type: 'distribute', column: 'Niveau' }, { type: 'distribute', column: 'Sprog' },
@@ -274,7 +269,7 @@ test('fremgangen vises, og Stop beholder den bedste deling', async ({ page }) =>
     // ... og levende igen, når laget er væk
     expect(await page.evaluate(() => document.querySelectorAll('[inert]').length)).toBe(0);
     await expect(page.locator('.toast').filter({ hasText: OLD_FALLBACK })).toHaveCount(0);
-    const stats = await page.evaluate(() => (window as any).appDebug.nextStats);
+    const stats = await page.evaluate(() => (window as any).appDebug.engineStats);
     expect(stats.status).toBe('stopped');
     test.info().annotations.push({ type: 'stop-ms', description: String(stopMs) }, { type: 'cores', description: String(stats.cores) });
     console.log(`[motor] Stop → svar ${stopMs} ms, kerner ${stats.cores}`);
@@ -291,7 +286,7 @@ test('Stop straks på et hold med 400 elever: en deling lander, ikke "urørte"',
     const lines = Array.from({ length: 400 }, (_, i) =>
         `Elev ${i + 1}\t${i % 3 ? 'K' : 'M'}\th${i % 7}\t${['Lav', 'Middel', 'Høj'][i % 5 % 3]}`);
     await createClass(page, 'Meget stort hold', header + lines.join('\n'));
-    await chooseEngine(page);
+    await goToGroups(page);
     await setRules(page, [
         { type: 'distribute', column: 'Køn' }, { type: 'distribute', column: 'Niveau' },
         { type: 'cluster', column: 'Hold' },
@@ -309,7 +304,7 @@ test('Stop straks på et hold med 400 elever: en deling lander, ikke "urørte"',
 test('en umulig Skal sammen giver advarslen, og knappen danner uden aftalen', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     // Seks elever skal sammen, men grupperne er på fire.
     await page.evaluate(() => {
         const cls = (window as any).appDebug.state.currentClass;
@@ -325,7 +320,7 @@ test('en umulig Skal sammen giver advarslen, og knappen danner uden aftalen', as
     await hint.getByRole('button', { name: 'Dan grupper uden aftalen' }).click();
     await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 30000 });
     await expect(page.locator('.toast').filter({ hasText: 'tilsidesat i denne kørsel' })).toBeVisible();
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
 });
 
 test('en motor, der kaster en fejl: en rolig besked, og grupperne står urørte', async ({ page }) => {
@@ -336,7 +331,7 @@ test('en motor, der kaster en fejl: en rolig besked, og grupperne står urørte'
         body: "export const ENGINE_INFO = { contractVersion: 3 }; export function check() { return { contractVersion: 3, status: 'ok', messages: [] }; } export async function run() { throw new Error('test: motoren fejler'); }",
     }));
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await goToGroups(page);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
@@ -353,7 +348,7 @@ test('et svar i forkert form vælter ikke siden', async ({ page }) => {
         body: "export const ENGINE_INFO = { contractVersion: 3 }; export function check() { return { contractVersion: 3, status: 'ok', messages: [] }; } export async function run() { return { contractVersion: 3, status: 'unsupported', reason: { text: 42 } }; }",
     }));
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await goToGroups(page);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
@@ -368,7 +363,7 @@ test('en tråd, der ikke kan starte: en besked, og grupperne står urørte', asy
         body: "throw new Error('test: tråden fejler');",
     }));
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await goToGroups(page);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
@@ -382,7 +377,7 @@ test('en tråd, der ikke kan starte: en besked, og grupperne står urørte', asy
 test('motoren kan ikke startes efter en ny udgave: beskeden siger genindlæs', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     // Serveren har nu en index.html med en anden hovedfil (Vite giver hver
     // udgave sit eget navn), og den gamle motor-fil er væk.
     await page.route('**/index.html', async route => {
@@ -405,7 +400,7 @@ test('Stop med en motor, der ikke svarer: grupperne bliver stående', async ({ p
         body: 'export const ENGINE_INFO = { contractVersion: 3 }; export function check() { return { contractVersion: 3, status: "ok", messages: [] }; } export function run() { return new Promise(() => {}); }',
     }));
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await goToGroups(page);
 
     const dialog = page.locator('dialog.recipe-dialog[open]');
@@ -440,7 +435,7 @@ const ruleColumns = (page: Page) => page.evaluate(() => (window as any).appDebug
 
 async function recipeWithRules(page: Page) {
     await createClass(page);
-    await chooseEngine(page);
+    await goToGroups(page);
     await page.evaluate((r) => { (window as any).appDebug.state.currentClass.rules = r; }, MIXED_RULES);
     const dialog = await openRecipe(page);
     await expect(dialog.locator('.recipe__line--rule')).toHaveCount(3);
@@ -487,7 +482,7 @@ test('reglerne: trin, numre og pile inden for et trin — to tryk i træk', asyn
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
     // Motoren får præcis den viste rækkefølge — også på tværs af trin.
-    const sent = await page.evaluate(() => (window as any).appDebug.nextInput.rules.map((r: any) => r.type));
+    const sent = await page.evaluate(() => (window as any).appDebug.engineInput.rules.map((r: any) => r.type));
     expect(sent).toEqual(['separate', 'balance', 'distribute']);
 });
 
@@ -572,7 +567,7 @@ test('Skal sammen med to ordstyrere: ingen stop, en blå note, og resultatet næ
 
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
     dialog = await openRecipe(page);
     const result = dialog.locator('.gh-hint--last').filter({ hasText: 'er et af parrene, fordi de skal være sammen' });
     await expect(result).toHaveCount(1);
@@ -596,8 +591,8 @@ test('Skal sammen med to ordstyrere, når 7 kan stå i hver sin af 7 grupper: st
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
     // Motorens eget svar, ikke bare "ikke ok": før blev et umuligt svar
-    // aldrig skrevet i nextStats, så linjen bestod også uden noget svar (144., (156)).
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats?.status ?? null)).toBe('impossible');
+    // aldrig skrevet i engineStats, så linjen bestod også uden noget svar (144., (156)).
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats?.status ?? null)).toBe('impossible');
     await expect(page.locator('.group-card')).toHaveCount(0);
     await expect(page.locator('.gh-hint--conflict').filter({ hasText: 'flere par i samme gruppe' }).first()).toBeVisible();
 });
@@ -617,7 +612,7 @@ test('hvad blev opfyldt: et mærke pr. regel og aftalerne — væk, når opskrif
     await expect(resultMarks).toHaveCount(0);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
-    expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+    expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
 
     dialog = await openRecipe(page);
     const lines = dialog.locator('.recipe__line--rule');

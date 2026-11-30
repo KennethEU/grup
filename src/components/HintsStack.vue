@@ -1,19 +1,10 @@
 <script setup>
-// Banneret over gruppekortene — KUN de røde beskeder.
+// Banneret over gruppekortene: KUN de røde beskeder.
 //
-// HVORFOR KUN RØDE: et banner skubber gruppekortene ned, og højden voksede med
-// antallet af beskeder. De fleste af dem var forslag om en indstilling ("brug
-// 6 grupper i stedet for 4"), og de betalte med plads i resultatet for at tale
-// om noget, der stod i båndet ovenover. De er flyttet:
-//
-//   - beskeder med en `anchor` vises som en markering på den knap, de handler
-//     om (størrelsen i opskriften)
-//   - "Du har låst N grupper" er helt væk — hængelåsen står på kortene
-//
-// Tilbage står regelkonflikterne og ÉN info-besked: at N elever står som
-// "(uden navn)". Den bliver, fordi den betyder, at kortene er ulæselige — ikke
-// noget man folder sammen. Grupperne forskydes altså nu kun, når noget faktisk
-// er galt.
+// Et banner skubber gruppekortene ned, så det står kun, når noget faktisk er
+// galt: regelkonflikterne og ÉN info-besked, at N elever står som "(uden
+// navn)", for så er kortene ulæselige. Forslag om en indstilling med en
+// `anchor` vises i stedet som en markering på den knap, de handler om.
 //
 // Beregningen ligger i js/modules/hints.js, så båndet og banneret ikke kan
 // komme til at sige hver sit om den samme regel.
@@ -29,7 +20,7 @@ const props = defineProps({
 });
 const shownHints = computed(() => bannerHints.value.filter(props.filter));
 
-// En besked kan have én knap (`action`) eller flere (`actions`) — Skal
+// En besked kan have én knap (`action`) eller flere (`actions`). Skal
 // sammen-advarslen har både "Vis aftalen" og "Dan grupper uden aftalen".
 function hintActions(h) {
     return h.actions || (h.action ? [h.action] : []);
@@ -37,20 +28,18 @@ function hintActions(h) {
 
 // Står beskeden i opskriftens vindue, lukkes vinduet først. Det står i
 // browserens øverste lag (showModal), og et vindue, knappen åbner ("Ranger
-// værdierne…", "Vis aftalen"), er et almindeligt lag og åbnede usynligt BAG
-// det. Samme greb som Ranger i kolonnevalget og Aftaler i opskriften.
+// værdierne…", "Vis aftalen"), er et almindeligt lag og ville åbne usynligt
+// BAG det. Samme greb som Ranger i kolonnevalget og Aftaler i opskriften.
 //
-// Fokus (169. gennemsyn, tematik (198)): havde knappen fokus (tastatur eller
-// skærmlæser), sættes fokus på bjælkens "Rediger", som åbner opskriften igen,
-// FØR vinduet, knappen åbner, når at huske, hvor fokus var. Før huskede det
-// knappen i det lukkede vindue, og fokus endte på <body>, når det lukkede
-// (målt i Safari; Chromium og Firefox endte på fanen, der åbnede opskriften).
+// Fokus i opskriften: havde knappen fokus (tastatur eller skærmlæser), sættes
+// fokus på bjælkens "Rediger", som åbner opskriften igen, FØR vinduet, knappen
+// åbner, når at huske, hvor fokus var. Ellers husker det knappen i det lukkede
+// vindue, og fokus ender på <body> (i Safari).
 //
-// Over grupperne (170. gennemsyn, tematik (199)): knappen åbner et vindue
-// ("Tilføj efternøler", "Vis aftalen") eller danner grupperne igen ("Dan
-// matrixen igen"), og når sagen er løst, er advarslen og knappen væk. Vinduet
-// (eller laget "Danner grupper …") kunne så ikke give fokus tilbage, og det
-// stod på <body>. Nu meldes en reserve: det sted, advarslen stod.
+// Fokus over grupperne: knappen åbner et vindue ("Tilføj efternøler", "Vis
+// aftalen") eller danner grupperne igen ("Dan matrixen igen"), og når sagen er
+// løst, er advarslen og knappen væk. Derfor meldes en reserve: det sted,
+// advarslen stod.
 function runAction(a, event) {
     const button = event.currentTarget;
     const dialog = button.closest('dialog.recipe-dialog');
@@ -86,13 +75,12 @@ function firstFocusable(root) {
         !el.closest('[inert]') && el.getClientRects().length > 0) || null;
 }
 
-// ─── Fokus efter krydset (169. gennemsyn, tematik (198)) ────────────────────
+// ─── Fokus efter krydset ────────────────────────────────────────────────────
 // Krydset forsvinder med advarslen, og ved den sidste forsvinder hele stakken
-// (v-if). Havde krydset fokus, stod fokus bagefter på <body> (målt i alle tre
-// browsere), og læreren begyndte forfra øverst på siden — eller, i
-// opskriftens vindue, uden for vinduet. Nu: krydset på advarslen, der rykker
-// op (eller den ovenover), og efter den sidste det, Tab ville have ramt
-// efter stakken (opskriftens første linje, det første gruppekort).
+// (v-if). Uden hjælp ender fokus på <body>. Fokus går derfor til krydset på
+// advarslen, der rykker op (eller den ovenover), og efter den sidste til det,
+// Tab ville have ramt efter stakken (opskriftens første linje, det første
+// gruppekort).
 // Fokus flyttes FØR advarslen fjernes: kun Chromium sender blur, når et
 // element med fokus fjernes.
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -135,8 +123,8 @@ function onDismiss(h, event) {
             <TriangleAlert v-if="h.kind === 'conflict'" :size="16" class="gh-hint-icon" />
             <Info v-else :size="16" class="gh-hint-icon" />
             <!-- Knapperne står UNDER teksten, til venstre. Beskederne (toasts)
-                 lander øverst til højre lige under båndet — og dækkede før
-                 knapper, der stod yderst til højre i banneret. -->
+                 lander øverst til højre lige under båndet og ville dække
+                 knapper yderst til højre i banneret. -->
             <div class="gh-hint-body">
                 <span class="gh-hint-text">{{ h.text }}</span>
                 <span v-if="hintActions(h).length" class="gh-hint-actions">
@@ -163,9 +151,8 @@ function onDismiss(h, event) {
 }
 
 .gh-hint {
-    /* Skriften arves fra <body> (Plus Jakarta Sans). Før stod her
-       `var(--sans, system-ui)`, men --sans findes ikke i Grupper, så
-       banneret stod ALTID i systemskriften — se tools/check-code.mjs, tjek 6. */
+    /* Skriften arves fra <body> (Plus Jakarta Sans). --sans findes ikke i
+       Grupper. Se tools/check-code.mjs, tjek 6. */
     font-weight: 500;
     display: flex;
     align-items: flex-start;
@@ -201,8 +188,8 @@ function onDismiss(h, event) {
     flex-shrink: 0;
     padding-inline: 12px;
     /* `font: 600 12px inherit` er ugyldigt (inherit må ikke stå i en
-       font-genvej), så hele linjen blev smidt væk, og knappen mistede sin
-       fede skrift. Arv familien, og sæt størrelse og vægt hver for sig. */
+       font-genvej), og browseren smider hele linjen væk. Arv familien, og sæt
+       størrelse og vægt hver for sig. */
     font: inherit;
     font-size: 12px;
     font-weight: 600;

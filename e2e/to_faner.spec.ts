@@ -442,7 +442,7 @@ test('at åbne Matrix-runden i den anden fane skriver ikke en rettelse væk', as
  * også det sidste gem, når en urørt fane blev lukket. Den skrev så hele sin
  * gamle udgave over det, læreren havde rettet i den anden fane. Målt med en
  * sonde over 17 gamle klasseformer; nu gemmes rettelserne, mens fanen
- * indlæser (AppTopbar `selectClass`).
+ * indlæser (`selectClass` i useClasses.js).
  */
 test('en klasse fra en ældre udgave: den urørte anden fane skriver ikke en rettelse væk', async ({ context }) => {
     const tabA = await context.newPage();

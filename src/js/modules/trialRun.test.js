@@ -3,7 +3,7 @@
 // browseren (e2e/proevekoersel.spec.ts).
 import { describe, it, expect } from 'vitest';
 import { trialText, readTrialAnswer, trialNoteText, TRIAL_BUDGET, TRIAL_SEED } from './trialRun.js';
-import { buildEngineInput, ruleSources } from './engineRun.js';
+import { buildEngineInput, ruleSources } from './engineInput.js';
 import { run, check } from '../../../motor/engine/engine.js';
 
 describe('trialText', () => {

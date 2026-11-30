@@ -20,10 +20,9 @@
 // fast udsnit, så den er hurtig og altid giver det samme. Vil du lede bredere:
 // SEED=8 N=6000 npx vitest run src/js/modules/engineChain.test.js
 import { it, expect } from 'vitest';
-import {
-    buildEngineInput, contractProblem, fillMessageText, freeNumbers, playbackToRecording,
-    ruleSources, severityOf, issueKey, dedupeAnswerMessages, groupNumberOf,
-} from './engineRun.js';
+import { buildEngineInput, ruleSources, groupNumberOf } from './engineInput.js';
+import { contractProblem, fillMessageText, severityOf, issueKey, dedupeAnswerMessages } from './engineAnswer.js';
+import { freeNumbers, playbackToRecording } from './engineRun.js';
 import { ruleMarks } from './ruleMarks.js';
 import { seatingAt, frameCount } from './replay.js';
 import { run } from '../../../motor/engine/engine.js';

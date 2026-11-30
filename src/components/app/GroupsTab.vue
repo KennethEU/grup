@@ -1,12 +1,11 @@
 <script setup>
 // Grupper-fanen: opskriftens bjælke øverst, grupperne nedenunder.
 //
-// Opsætningen står i opskriften (RecipePanel); resten er fælles komponenter:
+// Opsætningen står i opskriften (RecipePanel). Resten er fælles komponenter:
 // gruppekortene med træk-og-slip, lås, fravær, efternøler og bjælken i bunden
 // (GroupResultsPanel), beskederne over grupperne (HintsStack) og alle vinduer.
-// (Den gamle skærm, GroupsTab.vue, blev slettet 2/11 2026.)
 //
-// Matrix-runden har sin egen opskrift (MatrixRecipePanel) — runde 2.
+// Matrix-runden (runde 2) har sin egen opskrift (MatrixRecipePanel).
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
@@ -29,14 +28,13 @@ const isMatrix = computed(() => reactiveState.activeView === 'matrix');
 const showingClass = ref(false);
 
 // ── Antal kolonner i gruppenettet ──────────────────────────────────────────
-// Med `auto-fill` lavede 6 grupper på en 2560 px bred skærm otte kolonner og
-// stod klemt i de venstre 60 %; og 6 grupper i fem kolonner (1366/1920 px)
-// efterlod én gruppe alene på sidste række. Her måles bredden, og antallet af
+// Med `auto-fill` kan få grupper stå klemt i venstre side af en bred skærm,
+// eller én gruppe stå alene på sidste række. Her måles bredden, og antallet af
 // kolonner vælges, så sidste række bliver så fuld som muligt. Vi vælger ikke
 // under halvdelen af det, der kan være plads til (så 7 grupper ikke bliver til
 // én lang søjle), og ved lige gode valg vinder det største antal.
-const MIN_COL = 280;   // px — samme mindstebredde som før
-const COL_GAP = 36;    // px — samme mellemrum som i CSS nedenfor
+const MIN_COL = 280;   // px, mindstebredden på en kolonne
+const COL_GAP = 36;    // px, samme mellemrum som i CSS nedenfor
 const root = ref(null);
 const groupCount = computed(() => {
     const list = isMatrix.value ? reactiveState.storedMatrixGroups : reactiveState.storedStandardGroups;
@@ -84,11 +82,10 @@ function onSwitchView(mode) {
  * Skriv opskriftens indstillinger på klassen. Giver true, hvis noget faktisk
  * blev ændret.
  *
- * Tal og tekst regnes ens: ældre klasser har gruppestørrelsen gemt som
- * tekst ("4"), mens feltet giver et tal (4). Før talte det som en ændring,
- * så bare at klikke i feltet og videre gemte klassen. Med samme klasse åben
- * i to faner skrev den gamle fane så hele sin udgave af klassen over den
- * nye fanes rettelser (målt 10/11 2026, e2e/to_faner.spec.ts).
+ * Tal og tekst regnes ens: nogle klasser har gruppestørrelsen gemt som
+ * tekst ("4"), mens feltet giver et tal (4). Ellers ville et klik i feltet
+ * gemme klassen, og med samme klasse åben i to faner ville den gamle fane
+ * skrive sin udgave over den nye fanes rettelser (e2e/to_faner.spec.ts).
  */
 function sameSettings(a, b) {
     if (!a || !b) return false;
@@ -137,11 +134,10 @@ const debouncedAutoSave = debounce(() => {
 }, 1000);
 // Indtil gemmet er sket, findes ændringen KUN i hukommelsen. Meld det til, så
 // et klasseskift (flushPendingEdits) og en lukket fane (flushPendingWrites)
-// når at gemme det i den rigtige klasse — og gem det, når fanen forlades.
-// Før gik en regel tabt ved et skift af klasse inden for et sekund (117.).
+// når at gemme det i den rigtige klasse, og gem det, når fanen forlades.
 const unregisterPending = classActions.registerPendingWrite(debouncedAutoSave.flush);
 // onUnmounted, ikke onBeforeUnmount: opskriften (et barn) sender sine
-// ventende indstillinger i SIN onBeforeUnmount, som kører efter forælderens —
+// ventende indstillinger i SIN onBeforeUnmount, som kører efter forælderens,
 // og det sætter netop dette gem i gang.
 onUnmounted(() => {
     debouncedAutoSave.flush();
@@ -158,7 +154,7 @@ function onSettingsChanged(settings) {
 }
 
 // Over grupperne står kun det, der handler om de dannede grupper. Advarsler om
-// opsætningen står i gruppeopskriften — se isRecipeHint i recipe.js.
+// opsætningen står i gruppeopskriften. Se isRecipeHint i recipe.js.
 const isResultHint = (h) => !isRecipeHint(h);
 </script>
 
@@ -194,7 +190,7 @@ const isResultHint = (h) => !isRecipeHint(h);
 /* ── Arket: gruppekortene ─────────────────────────────────────────────────
    Kortene er de almindelige (GroupCard.vue) med al deres træk-og-slip, lås og
    fravær. Her ændres kun udseendet, og kun under html.grup: ingen kasse,
-   en streg foroven, navnene som en liste — som et ark man kan læse. Ikke
+   en streg foroven, navnene som en liste, som et ark, man kan læse. Ikke
    scoped, fordi reglerne skal ramme GroupCard's elementer; stilarket hentes
    kun sammen med Grupper-fanen. */
 html.grup .group-grid {
@@ -213,10 +209,10 @@ html.grup .group-grid {
 html.grup .group-card {
     background: transparent;
     border: none;
-    /* Ingen streg over kortene (Kenneth 10/11): bjælken over grupperne har
-       allerede sin streg, så de stod som en dobbeltstreg, og luften mellem
-       kolonnerne skiller grupperne ad. Stregen er gennemsigtig i stedet for
-       væk, så kortet ikke hopper 1 px, når den bliver blå under et træk. */
+    /* Ingen streg over kortene: bjælken over grupperne har allerede sin
+       streg, og luften mellem kolonnerne skiller grupperne ad. Stregen er
+       gennemsigtig i stedet for væk, så kortet ikke hopper 1 px, når den
+       bliver blå under et træk. */
     border-block-start: 1px solid transparent;
     border-radius: 0;
     box-shadow: none;
@@ -230,7 +226,7 @@ html.grup .group-card.locked {
     background: var(--paper-2);
 }
 /* Når en elev trækkes hen over en gruppe: kun en svag tone og stregen
-   foroven i accentfarven — ingen ramme rundt om. */
+   foroven i accentfarven, ingen ramme rundt om. */
 html.grup .group-card.drag-over {
     background: color-mix(in oklch, var(--primary) 5%, transparent);
     border-block-start-color: var(--primary);
@@ -258,7 +254,7 @@ html.grup .group-card .group-topic-input {
     border-radius: 0;
     /* background-color, ikke background: genvejen nulstiller også
        background-image, og dér ligger emnevælgerens pil (.topic-select i
-       GroupCard.vue). Uden pilen lignede valget almindelig tekst. */
+       GroupCard.vue). Uden pilen ligner valget almindelig tekst. */
     background-color: transparent;
     box-shadow: none;
     text-align: end;
@@ -270,7 +266,7 @@ html.grup .group-card .group-topic-input:focus {
     border-block-end-color: var(--rule-2);
     box-shadow: none;
 }
-/* Emnefeltet og emnevælgeren fik ingen synlig markering ved tastaturfokus:
+/* Emnefeltet og emnevælgeren skal have en synlig markering ved tastaturfokus:
    rolig-temaet fjerner den, og hover-stregen ovenfor er kun for musen. Samme
    ring som på alle andre knapper og felter i appen. */
 html.grup .group-card .group-topic-input:focus-visible,
@@ -291,11 +287,10 @@ html.grup .group-members-list li {
 }
 
 /* ── Bundlinjen (Del, Tags, Kopiér … Gem) ───────────────────────────────────
-   Komponentens egen styling (fra den gamle skærm, fjernet 2/11 2026) er en
-   svævende pille midt på skærmen med glas og skygge. Her er det en flad linje i fuld bredde med en hårlinje foroven —
-   som en sidefod på arket. Handlingerne står i midten: med intet i venstre side
-   klumpede de sig til højre, og linjen så skæv ud. Knapperne og deres logik er
-   de almindelige (GroupResultsPanel.vue) — her ændres kun udseendet. */
+   En flad linje i fuld bredde med en hårlinje foroven, som en sidefod på
+   arket. Handlingerne står i midten, så linjen ikke ser skæv ud. Knapperne og
+   deres logik er de almindelige (GroupResultsPanel.vue). Her ændres kun
+   udseendet. */
 html.grup .floating-action-bar {
     inset-block-end: 0;
     inset-inline: 0;
@@ -330,11 +325,11 @@ html.grup .floating-action-bar .action-pill:hover:not(:disabled) {
     color: var(--ink);
     transform: none;
 }
-/* Telefon: rækken af handlinger er bredere end skærmen, og centreret blev den
-   skåret af i BEGGE sider (Del og Tags til venstre, Gem til højre). Her står
-   kun ikonerne — teksten er der stadig for skærmlæsere og som tip — og
-   `safe center` lægger rækken fra venstre, hvis den alligevel ikke kan være
-   der. Ingen overflow-rulning: den klippede Del- og Gem-menuerne væk. */
+/* Telefon: rækken af handlinger er bredere end skærmen, og centreret ville
+   den blive skåret af i BEGGE sider. Her står kun ikonerne (teksten er der
+   stadig for skærmlæsere og som tip), og `safe center` lægger rækken fra
+   venstre, hvis den alligevel ikke kan være der. Ingen overflow-rulning: den
+   ville klippe Del- og Gem-menuerne væk. */
 @media (max-width: 700px) {
     html.grup .floating-action-bar {
         justify-content: safe center;
@@ -367,10 +362,8 @@ html.grup .floating-action-bar .action-pill.active {
 }
 
 /* ── Advarslerne over grupperne (HintsStack.vue) ────────────────────────────
-   Komponentens egen styling (fra den gamle skærm) er farvede kasser med
-   skygge. På arket er de en
-   stille linje med en farvet streg i venstre side — de skal kunne ses, men
-   ikke råbe højere end grupperne. */
+   På arket er de en stille linje med en farvet streg i venstre side. De skal
+   kunne ses, men ikke råbe højere end grupperne. */
 html.grup .hints-stack { gap: 2px; margin-block: 10px 6px; }
 html.grup .gh-hint,
 html.grup .gh-hint--conflict,
@@ -402,10 +395,9 @@ html.grup .gh-hint-action:hover:not(:disabled) {
 
 /* ── Emnet og matrix-mærkerne ───────────────────────────────────────────────
    GroupCard farver emnet og elevernes oprindelses-mærker (matrix) med en
-   flade pr. emne (getColorForString, sat som inline style). På arket var det
-   de eneste farveflader — en blok i fuld bredde ved hver titel og et farvet
-   mærke ved hver elev. Her er de tekst: emnet i ink-2 ved titlen, mærket i
-   ink-3 efter navnet. `!important` fordi farven står i style-attributten. */
+   flade pr. emne (getColorForString, sat som inline style). På arket er de
+   tekst: emnet i ink-2 ved titlen, mærket i ink-3 efter navnet. `!important`,
+   fordi farven står i style-attributten. */
 html.grup .group-card .topic-select {
     background-color: transparent !important;
     color: var(--ink-2) !important;

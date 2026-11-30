@@ -1,18 +1,12 @@
-// dismissedHints.js — hvilke advarsler læreren selv har lukket med krydset.
+// dismissedHints.js: hvilke advarsler læreren selv har lukket med krydset.
 //
-// HVORFOR ET EGET LILLE MODUL: listen hører til ÉN klasse og skal ryddes ved
-// klasseskift (classMemory.js). Lå den i hints.js, skulle classMemory.js
-// importere hints.js, som selv henter halvdelen af værktøjet ind; her kan
-// begge læse den uden at trække i hinanden.
+// Listen hører til én klasse og ryddes ved klasseskift (classMemory.js).
+// Mange advarsler har samme id i alle klasser ("hint:too-many-groups" …),
+// så en advarsel lukket i én klasse ellers også ville være væk i den næste.
+// Et eget lille modul, så classMemory.js ikke skal importere hints.js, som
+// henter halvdelen af værktøjet ind.
 //
-// Før 24/11 2026 lå den i hints.js og blev aldrig ryddet. Mange advarsler har
-// samme id i alle klasser ("hint:too-many-groups", "hint:matrix-stale",
-// "hint:no-value:stam:Karakter" …), så en advarsel, læreren lukkede i 2.a,
-// var også væk i 3.b, til siden blev genindlæst — og der handlede den om et
-// problem, læreren endnu ikke havde set.
-//
-// Samme prøve som resten af classMemory: efter F5 er listen tom, så tom er
-// også det rigtige efter et klasseskift.
+// Efter F5 er listen tom, så tom er også det rigtige efter et klasseskift.
 
 import { ref } from 'vue';
 

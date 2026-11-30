@@ -1,22 +1,20 @@
-// matrix.js — matrixgrupperne: hvor de kommer fra, og om de stadig passer.
-// (Delt ud af utils.js 30/11 2026. Al kode er flyttet uændret.)
+// matrix.js: matrixgrupperne, hvor de kommer fra, og om de stadig passer.
 import { memberIdStr } from './students.js';
 import { topicKey } from './topics.js';
 
 /**
- * Hvilken stamgruppe kom hver elev i matrixen fra? — det, matrixen er dannet
- * ud fra, gemt som tekst (JSON af [id, oprindelse]-par, sorteret).
+ * Hvilken stamgruppe kom hver elev i matrixen fra? Det er det, matrixen er
+ * dannet ud fra, gemt som tekst (JSON af [id, oprindelse]-par, sorteret).
  *
  * Oprindelsen er stamgruppens navn OG emne: med strategien "Emner" er emnet
  * kilden, med "Grupper" navnet. Kun elever, der står i en MATRIXgruppe, er
- * med — det er dem, matrixen kan passe eller ikke passe til.
+ * med. Det er dem, matrixen kan passe eller ikke passe til.
  *
- * HVORFOR IKKE HELE STAMGRUPPERNE (som før 129. gennemsyn): aftrykket var alle
- * stamgruppernes medlemslister i rækkefølge, så tre ting, der ikke gør
- * matrixen skæv, gav den røde advarsel "Stamgrupperne er ændret" og en knap,
- * der danner matrixen forfra (og kaster lærerens rettelser i den væk):
+ * Ikke hele stamgruppernes medlemslister: så ville tre ting, der ikke gør
+ * matrixen skæv, give advarslen "Stamgrupperne er ændret" og en knap, der
+ * danner matrixen forfra (og kaster lærerens rettelser væk):
  *   - en elev meldt fraværende med papirkurven (excludeMember tager eleven ud
- *     af BÅDE stamgruppen og matrixgruppen — matrixen passer stadig)
+ *     af BÅDE stamgruppen og matrixgruppen, så matrixen passer stadig)
  *   - en elev trukket op eller ned i sit eget stamkort
  *   - en tilbagevendende elev sat tilbage i sin egen stamgruppe
  *
@@ -30,7 +28,7 @@ export function matrixOrigins(standardGroups, matrixGroups) {
         const where = `${g.name}:${g.topic || ''}`;
         for (const m of g.members || []) {
             const id = memberIdStr(m);
-            // Første stamgruppe vinder — samme som homeGroupOriginById.
+            // Første stamgruppe vinder, som i homeGroupOriginById.
             if (id && !origin.has(id)) origin.set(id, where);
         }
     }
@@ -58,7 +56,7 @@ export function matrixOrigins(standardGroups, matrixGroups) {
  * @param {string|null} snapshot  matrixOrigins() fra dengang matrixen blev dannet
  * @returns {string|null} en nøgle for den skævhed, der er nu (ny skævhed →
  *                        ny nøgle, så et lukket hint kan komme igen), eller
- *                        null når matrixen passer — eller vi ikke ved det
+ *                        null når matrixen passer, eller vi ikke ved det
  */
 export function matrixOriginDrift(snapshot, standardGroups, matrixGroups) {
     if (!snapshot) return null;
@@ -66,11 +64,11 @@ export function matrixOriginDrift(snapshot, standardGroups, matrixGroups) {
     try {
         then = new Map(JSON.parse(snapshot));
     } catch {
-        // Et aftryk, vi ikke kan læse, ved vi intet om — så tier vi.
+        // Et aftryk, vi ikke kan læse, ved vi intet om, så vi tier.
         return null;
     }
     const now = JSON.parse(matrixOrigins(standardGroups, matrixGroups));
-    // `where === ''`: eleven står ikke i nogen stamgruppe nu — typisk meldt
+    // `where === ''`: eleven står ikke i nogen stamgruppe nu, typisk meldt
     // væk med papirkurven (ude af begge sæt) og sat tilbage som efternøler i
     // matrix-visningen. Så har eleven ingen stamgruppe at være skæv i forhold
     // til; samme tanke som "en fraværende tæller ikke".
@@ -90,7 +88,7 @@ export function matrixOriginDrift(snapshot, standardGroups, matrixGroups) {
  * (placement.js). Regnede de to hver sit mærke ud, ville en efternøler blive
  * spredt efter en kilde-inddeling, der ikke var den, grupperne blev dannet på.
  *
- * @param sourceGroups  stamgrupperne — kilden er ALTID stamgrupperne
+ * @param sourceGroups  stamgrupperne (kilden er ALTID stamgrupperne)
  * @param repType       'group' (navnet) eller 'topic' (emnet, med navnet som
  *                      reserve)
  * @param topicFor      opslag af et gemt emne på gruppenavn; må mangle
@@ -102,8 +100,8 @@ export function matrixSourceById(sourceGroups, repType = 'topic', topicFor = nul
         if (!g || !Array.isArray(g.members)) continue;
         let source;
         // topicKey (NFC, trimmet, små bogstaver): samme nøgle som motoren
-        // bruger, når den sammenligner emner. Før blev der kun gjort småt, så
-        // "Økonomi" med ø som o + streg og med ø som ét tegn var to kilder her.
+        // bruger, når den sammenligner emner. Så er "Økonomi" med ø skrevet på
+        // to måder samme kilde.
         if (repType === 'group') {
             source = topicKey(g.name);
         } else {
@@ -127,10 +125,9 @@ export function matrixSourceById(sourceGroups, repType = 'topic', topicFor = nul
  * Motoren rører ikke en låst gruppe: den placerer kun de frie elever, og "én
  * fra hver" gælder kun dem. En låst matrixgruppe, der blev låst FØR
  * stamgrupperne blev dannet om, kan derfor stå med to elever fra samme NYE
- * stamgruppe efter "Dan matrixen igen" — og bagefter sagde intet det,
- * for matrixens aftryk (matrixOrigins) regnes ud fra resultatet, som det
- * står (135. gennemsyn). Den bruges af landAnswer i engineRun.js til en note
- * under "Sidste dannelse".
+ * stamgruppe efter "Dan matrixen igen". Matrixens aftryk (matrixOrigins)
+ * regnes ud fra resultatet, som det står, så det opdager det ikke. Bruges af
+ * landAnswer i engineRun.js til en note under "Sidste dannelse".
  *
  * @param lockedGroups  de låste matrixgrupper ({ name, members })
  * @param sourceById    elev-id → kilde (matrixSourceById)

@@ -1,10 +1,6 @@
-// reactiveState.js - sender tilstanden fra state.js videre.
-// state.js eksporterer selv en reactive()-proxy, så filen her er bare et
-// andet navn for den samme, som Vue-komponenterne bruger.
-//
-// Komponenterne kan importere fra begge filer:
-//   import { state } from './state.js'           // samme proxy
-//   import { reactiveState } from './reactiveState.js'  // samme proxy
+// reactiveState.js: et andet navn for state fra state.js.
+// state.js eksporterer selv en reactive()-proxy, så begge navne peger på
+// samme proxy, og komponenterne kan importere fra begge filer.
 
 import { state } from './state.js';
 

@@ -12,7 +12,7 @@ export const modalState = reactive({
     previewSessionId: '',
     showColumnOrder: false,
     // Kolonnen der skal rangeres. Sættes når vinduet åbnes fra en advarsel om
-    // netop den kolonne — ellers tomt, og læreren vælger selv.
+    // netop den kolonne. Ellers tomt, og læreren vælger selv.
     columnOrderColumn: '',
     // Rækkefølgen på SPALTERNE i elevlisten. Ikke det samme som
     // showColumnOrder ovenfor, der handler om værdierne inde i én kolonne.
@@ -22,7 +22,7 @@ export const modalState = reactive({
     // åbner direkte på 'column', fordi der ER ingen grupper at kopiere endnu.
     restoreGroupsTab: 'text',
     // Åbnede opskriften Aftaler-vinduet? Så skal opskriften åbne igen, når
-    // Aftaler lukkes — ellers står læreren på siden uden den, hun kom fra.
+    // Aftaler lukkes. Ellers står læreren på siden uden den, hun kom fra.
     agreementsReturnToRecipe: false
 });
 
@@ -67,9 +67,8 @@ export const modalActions = {
     closeColumnOrder: () => { modalState.showColumnOrder = false; },
 
     // Aftaler-vinduet er ÉT vindue med to faner. Begge menupunkter skal føre
-    // derhen; ellers ligger undgåelserne i et andet vindue end aftalerne, og
-    // kun det ene af dem er dækket af Escape-testen. Tilstanden står i
-    // state (ikke modalState), fordi classMemory nulstiller den ved klasseskift.
+    // derhen. Tilstanden står i state (ikke modalState), fordi classMemory
+    // nulstiller den ved klasseskift.
     //
     // `highlight` er elev-id'er: de aftaler, der rører dem, markeres og rulles
     // frem. Bruges af advarslen over grupperne ("Vis aftalen"), så læreren ikke
@@ -83,12 +82,11 @@ export const modalActions = {
 
     // Luk alle vinduerne i ModalsRoot på én gang. Bruges, når browserens
     // Tilbage/Frem skifter fane (AppTopbar's onPopState): knappen, et swipe og
-    // Alt+← sender intet tryk ind i siden, så vinduet blev ellers stående over
-    // den nye fane — fx "Gendan grupper" over Elevlisten, hvor gendannelsen
-    // skiftede grupperne ud, uden at læreren kunne se dem.
+    // Alt+← sender intet tryk ind i siden, så vinduet ville ellers blive
+    // stående over den nye fane.
     //
     // Aftaler lukkes HER og ikke gennem closeAgreements() i ModalsRoot: kom
-    // læreren fra opskriften, åbner den opskriften igen bagefter — og så ville
+    // læreren fra opskriften, åbner den opskriften igen bagefter, og så ville
     // Tilbage ende med opskriften i stedet for den side, læreren bad om.
     closeAll: () => {
         for (const key of Object.keys(modalState)) {

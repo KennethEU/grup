@@ -1,0 +1,478 @@
+// useClasses.js: klasserne i topbjælken: hent listen, vælg og indlæs en
+// klasse (med indlæsningens rettelser), luk den åbne klasse, og opret, omdøb
+// og slet klasser fra klassemenuen. Holder også øje med en anden fane, der
+// ændrer klasselisten. Lytterne sættes på i AppTopbar.vue's onMounted.
+
+import { ref } from 'vue';
+import { CLASSES_KEY, NAV_VIEW_KEY, CLASS_TAB_KEY } from '../js/modules/storageKeys.js';
+import { reactiveState as state } from '../js/modules/reactiveState.js';
+import * as api from '../js/modules/api.js';
+import * as storage from '../js/modules/storage.js';
+import { classStore } from '../js/modules/classStore.js';
+import { autoSave, syncDisplayColumn, flushPendingEdits } from '../js/modules/classActions.js';
+import { migrateRefsToRowIds, teacherColumns, columnsOfRows } from '../js/modules/students.js';
+import { normalizeCellText, fillMissingCells } from '../js/modules/cells.js';
+import { clearClassMemory } from '../js/modules/classMemory.js';
+import { keepShaped, isRuleShape, isSeparationShape, isUsableTarget } from '../js/modules/classShape.js';
+import { tidyClassTopics } from '../js/modules/topicActions.js';
+import { modalActions } from '../js/modules/modalState.js';
+import { storageRead } from '../js/modules/safeStorage.js';
+
+/**
+ * @param {import('vue').Ref<boolean>} isClassMenuOpen  klassemenuen (useClassMenu)
+ * @param {Function} focusTriggerIfLost                 fra useClassMenu
+ */
+export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
+    // Vinduerne for Slet klasse, Omdøb klasse og Ny klasse.
+    const showDeleteConfirm = ref(false);
+    const deleteTarget = ref(null);
+    const showRenamePrompt = ref(false);
+    const renameTarget = ref(null);
+    const showNewClassPrompt = ref(false);
+
+    const classes = ref([]);
+
+    const loadClasses = async (goToStudents = false, createdFilename = null) => {
+        try {
+            const classList = await api.fetchClasses();
+            classes.value = classList;
+
+            if (classList.length > 0) {
+                let targetIdx = 0;
+
+                if (goToStudents) {
+                    // En klasse er netop oprettet eller gendannet. Har den, der
+                    // skrev den, sagt hvilken, åbnes netop den. "Den sidste i
+                    // listen" holder kun for en ny klasse: en backup, der skrives
+                    // oven i en eksisterende ("Overskriv mine"), beholder sin plads.
+                    const createdIdx = createdFilename
+                        ? classList.findIndex(c => c.filename === createdFilename)
+                        : -1;
+                    targetIdx = createdIdx !== -1 ? createdIdx : classList.length - 1;
+                } else {
+                    const lastFilename = storage.getLastClassFilename();
+                    if (lastFilename) {
+                        const foundIdx = classList.findIndex(c => c.filename === lastFilename);
+                        if (foundIdx !== -1) targetIdx = foundIdx;
+                    } else {
+                        const lastIdx = storage.getLastClassIndex();
+                        targetIdx = (lastIdx >= 0 && lastIdx < classList.length) ? lastIdx : 0;
+                    }
+                }
+
+                const target = classList[targetIdx];
+                if (target) {
+                    selectClass(target.filename, targetIdx, goToStudents);
+                }
+            } else {
+                state.navView = 'dashboard';
+            }
+        } catch (e) {
+            console.error("Failed to load classes", e);
+        }
+    };
+
+    // Kaldes ved classCreated-event og går altid til elevlisten.
+    // `detail.filename` er den klasse, der skal åbnes (se loadClasses()).
+    const onClassCreated = (e) => loadClasses(true, e?.detail?.filename || null);
+
+    /**
+     * Hent klasselisten igen, og rør ikke ved den klasse, der er åben.
+     *
+     * `loadClasses()` henter listen og vælger en klasse. Valget kalder
+     * `clearClassMemory()`, som med vilje smider fortryd-stakken,
+     * kørselshistorikken og optagelsen væk, fordi de hører til den klasse, man
+     * forlader. Sletter eller omdøber læreren en anden klasse i menuen, skal
+     * kun menuen opdateres, ikke den klasse, hun arbejder i.
+     */
+    const refreshClassList = async () => {
+        try {
+            classes.value = await api.fetchClasses();
+            return classes.value;
+        } catch (e) {
+            console.error('Kunne ikke genlæse klasselisten', e);
+            return null;   // listen kunne ikke læses, så menuen står, som den stod
+        }
+    };
+
+    /**
+     * Luk den klasse, der står på skærmen, fordi den ikke findes længere.
+     *
+     * Både en sletning i fanen selv og en sletning i en anden fane ender her, så
+     * de to veje ikke kan drive fra hinanden. Oprydningen skal køre, også når
+     * læreren sletter sin sidste klasse: ellers bliver elevrækkerne i
+     * fortryd-stakken, grupperne og optagelsen af sidste kørsel liggende i
+     * fanen.
+     */
+    const closeOpenClass = () => {
+        // Et åbent vindue (Ranger værdier, Efternøler, Gem session …) skriver i
+        // `state.currentClass`, når der trykkes OK. Med klassen væk giver OK en
+        // fejl, så vinduerne lukkes med klassen.
+        modalActions.closeAll();
+        clearClassMemory();
+        // Grupperne kommer fra lageret, ikke fra clearClassMemory()s liste,
+        // og lageret under den slettede klasse er tomt nu.
+        state.storedStandardGroups = null;
+        state.storedMatrixGroups = null;
+        state.currentClass = null;
+        // Uden en åben klasse er der ingen emner at foreslå. Den slettede
+        // klasses emner må ikke blive stående i siden.
+        storage.populateDatalistFromStorage();
+        state.navView = 'dashboard';
+    };
+
+    /**
+     * En anden fane har ændret klasselisten.
+     *
+     * Læreren har tit Grupper åben to steder, fx fordi et link fra Lectio åbner
+     * en ny fane. Så skal den gamle fanes menu følge med.
+     *
+     * `loadClasses()` kan ikke bruges her: den vælger også en klasse, og det
+     * ville rive læreren væk fra den, hun står i. Her opdateres kun menuen,
+     * plus det ene tilfælde, der ikke kan ignoreres: klassen på skærmen er væk.
+     *
+     * `classStore`s egen storage-lytter har allerede ryddet sin cache. Den blev
+     * tilføjet, da modulet blev læst ind, altså før denne, så listen, der
+     * hentes her, er den friske.
+     */
+    const onForeignClassesChange = async (e) => {
+        // e.key er null, når den anden fane har kaldt localStorage.clear().
+        if (e.key && e.key !== CLASSES_KEY) return;
+
+        const classList = await refreshClassList();
+        if (classList === null) return;
+
+        // Topbjælkens egne vinduer ("Slet klasse", "Omdøb klasse") ligger ikke i
+        // modalState, så closeAll() lukker dem ikke. Er deres klasse slettet i den
+        // anden fane, lukkes de her. Ellers står "Slet" klar til et filnavn, som
+        // den anden fane kan give til en ny klasse (filnavnet kommer af navnet:
+        // slet "2.a" og importér "2.a" igen), og et tryk sletter så den nye.
+        const gone = (target) => target && !classList.some(c => c.filename === target.filename);
+        if (showDeleteConfirm.value && gone(deleteTarget.value)) {
+            showDeleteConfirm.value = false;
+            deleteTarget.value = null;
+        }
+        if (showRenamePrompt.value && gone(renameTarget.value)) {
+            showRenamePrompt.value = false;
+            renameTarget.value = null;
+        }
+
+        const open = state.currentClass;
+        if (!open) return;
+        if (classList.some(c => c.filename === open.filename)) return;
+
+        // Klassen er slettet i den anden fane. Den lukkes her frem for at lade
+        // læreren arbejde videre i noget, der ikke kan gemmes: hvert gem ville
+        // blive afvist (se updateClass). Samme oprydning som en sletning i fanen
+        // selv. Begge veje går gennem closeOpenClass().
+        classStore.warnClassDeletedElsewhere(open.filename, open.name);
+        closeOpenClass();
+    };
+
+    const selectClass = async (filename, index, goToStudents = false) => {
+        // Det, der venter på at blive gemt, hører til den klasse, der forlades.
+        // Gem det, mens den stadig er den åbne (se flushPendingEdits).
+        flushPendingEdits();
+        storage.saveLastClassFilename(filename);
+        storage.saveLastClassIndex(index);
+        // Ryd alt om den forrige klasse, der kun lå i hukommelsen: fortryd-stak,
+        // kørselshistorik, optagelse, afspilning, markeringer. Listen står i
+        // classMemory.js, så en ny funktion kun skal melde sig ét sted.
+        clearClassMemory();
+        isClassMenuOpen.value = false;
+
+        try {
+            const data = await api.fetchClass(filename, { track: true });
+            state.currentClass = data;
+
+            if (state.currentClass.columns) {
+                state.currentClass.columns = teacherColumns(state.currentClass.columns);
+            } else {
+                 if (state.currentClass.data && state.currentClass.data.length > 0) {
+                    state.currentClass.columns = teacherColumns(columnsOfRows(state.currentClass.data));
+                } else {
+                    state.currentClass.columns = [];
+                }
+            }
+
+            if (!state.currentClass.data) state.currentClass.data = [];
+            if (!state.currentClass.separations) state.currentClass.separations = [];
+
+            // Det gamle felt `attribute` samles i `column`. Hele Vue-laget læser
+            // `r.column`. Når det normaliseres her, kan generation.js,
+            // RuleBuilder, HintsStack osv. nøjes med ét feltnavn.
+            const _migrateRules = (arr) => {
+                if (!Array.isArray(arr)) return;
+                for (const r of arr) {
+                    if (r && r.attribute && !r.column) r.column = r.attribute;
+                    if (r) delete r.attribute;
+                }
+            };
+            _migrateRules(state.currentClass.rules);
+            _migrateRules(state.currentClass.matrixRules);
+
+            // Regler og "Undgå hinanden"-aftaler uden den form, appen kan regne
+            // på, tages ud, fx `null` i listen fra en håndrettet backup. De ville
+            // vælte beskederne i Grupper-fanen og hver gruppedannelse
+            // (classShape.js). Gemmes med autoSave nedenfor.
+            for (const [key, isShaped] of [['rules', isRuleShape], ['matrixRules', isRuleShape],
+                ['separations', isSeparationShape]]) {
+                const list = state.currentClass[key];
+                if (!Array.isArray(list)) continue;
+                const { kept, dropped } = keepShaped(list, isShaped);
+                if (dropped > 0) {
+                    console.error(`[Klasse] ${dropped} ${key} uden den forventede form er taget ud`);
+                    state.currentClass[key] = kept;
+                }
+            }
+
+            // En gruppestørrelse, der ikke er et tal (fx "abc" fra en håndrettet
+            // backup), sættes til opskriftens standard, 4. Ellers viser opskriften
+            // et tomt felt, og "Dan grupper" danner grupper af én elev
+            // (isUsableTarget i classShape.js). Gemmes med autoSave nedenfor.
+            for (const key of ['settings', 'matrixSettings']) {
+                const s = state.currentClass[key];
+                if (s && typeof s === 'object' && !isUsableTarget(s.groupTarget)) {
+                    console.error(`[Klasse] ${key}.groupTarget er ikke et tal; sat til 4`);
+                    s.groupTarget = 4;
+                }
+            }
+
+            // Klassens emner udledes af emnerne pr. gruppe, hvis feltet ikke er
+            // udfyldt. Resultatet gemmes altid (også en tom liste), så senere
+            // indlæsninger springer grenen over.
+            if (!Array.isArray(state.currentClass.topics)) {
+                state.currentClass.topics = storage.deriveClassTopicsFromGroupTopics();
+            }
+
+            const saved = storage.loadGroupsFromStorage();
+            if (saved) {
+                if (saved.standard) storage.hydrateGroupTopics(saved.standard, 'S_');
+                if (saved.matrix) storage.hydrateGroupTopics(saved.matrix, 'M_');
+                state.storedStandardGroups = saved.standard;
+                state.storedMatrixGroups = saved.matrix;
+                // Flaget blev nulstillet i clearClassMemory() ovenfor og må
+                // aldrig følge med fra den forrige klasse. Her sættes det fra
+                // denne klasses egne gemte grupper (se saveGroupsToStorage()).
+                // Gemte grupper uden feltet giver false.
+                state.matrixGroupsStale = !!(saved.matrixStale
+                    && Array.isArray(saved.matrix) && saved.matrix.length > 0);
+            } else {
+                state.storedStandardGroups = null;
+                state.storedMatrixGroups = null;
+            }
+            // Klassens emneliste uden dubletter ("Århus" tastet og "Århus" med
+            // å som a + ring, "EU" og "eu"), og stamgruppernes emner med listens
+            // stavemåde. Idempotent, se tidyClassTopics().
+            tidyClassTopics();
+
+            // Emneforslagene bygges forfra for denne klasse, også uden gemte
+            // grupper, så den forrige klasses emner ikke foreslås.
+            storage.populateDatalistFromStorage();
+
+            // Giv hver elev et _rowId, og oversæt alt, der peger på en elev
+            // (undgåelser, gemte og låste grupper), fra det navne-baserede id.
+            // Kører efter grupperne er hentet, fordi de også skal oversættes.
+            // Idempotent: på en klasse i orden laver den ingenting.
+            const _mig = migrateRefsToRowIds(
+                state.currentClass,
+                state.currentClass.id_column,
+                {
+                    separations: state.currentClass.separations,
+                    togetherGroups: state.currentClass.togetherGroups,
+                    groupSets: [state.storedStandardGroups, state.storedMatrixGroups],
+                }
+            );
+            // Skriv resultatet ned med det samme, så migreringen kun kører én
+            // gang pr. klasse, og så de nye id'er overlever en lukket fane.
+            // (Selve klassen gemmes nedenfor, sammen med alt det andet.)
+            if (_mig.refsRemapped > 0) storage.saveGroupsToStorage();
+
+            // "å" som a + ring (kopieret ud af en PDF) gemmes som ét tegn. Se
+            // nfc() i cells.js. Idempotent: på en klasse i orden ændres intet.
+            normalizeCellText(state.currentClass.data);
+
+            // En række, hvor en celle mangler helt (fx en håndredigeret backup),
+            // får en tom celle. Ellers kan en kolonne kaldt fx "constructor" læse
+            // en indbygget funktion på hullet. Se fillMissingCells() i cells.js.
+            // Idempotent. Gemmes med autoSave nedenfor, kun hvis noget blev fyldt.
+            fillMissingCells(state.currentClass.data, state.currentClass.columns);
+
+            if (state.currentClass.settings) {
+                state.groupMode = state.currentClass.settings.groupMode || 'size';
+            } else {
+                state.groupMode = 'size';
+            }
+
+            // Gendan fanen fra sessionStorage (fx efter F5), ellers Elevliste.
+            const savedNav = storageRead('sessionStorage', NAV_VIEW_KEY);
+            const savedTab = storageRead('sessionStorage', CLASS_TAB_KEY);
+            // Ved en ny klasse (goToStudents=true): altid til elevlisten.
+            state.navView = goToStudents ? 'class' : (savedNav || 'class');
+            state.classViewTab = goToStudents ? 'students' : ((savedTab && ['students', 'groups', 'history'].includes(savedTab)) ? savedTab : 'students');
+
+            // Vis-kolonnen sættes her og ikke kun i ClassView, som ikke findes,
+            // når fanen er genindlæst i Hjælp eller Import & backup. Se
+            // syncDisplayColumn().
+            syncDisplayColumn();
+
+            // Gem det, indlæsningen har rettet i hukommelsen, nu, mens lageret
+            // stadig er præcis det, fanen lige har læst.
+            //
+            // Ovenfor rettes en del: regler, emner, _rowId, "å" som to tegn,
+            // huller i elevrækkerne og felter, som et gem altid skriver
+            // (togetherGroups, hiddenColumns, columnOrders, matrixSettings …).
+            // Lå det kun i hukommelsen, ville fanens første gem være en
+            // "ændring", også når læreren intet har gjort. Med klassen åben i to
+            // faner ville en urørt fane så skrive hele sin udgave over det,
+            // læreren har rettet i den anden.
+            //
+            // Har indlæsningen intet rettet, skriver gemmet ingenting
+            // (updateClass → _hasOwnChange), så det er gratis at kalde altid.
+            setTimeout(autoSave, 0);
+
+        } catch (e) {
+            console.error(e);
+            window.notifyError("Fejl ved indlæsning af klasse: " + e.message);
+        }
+    };
+
+    const deleteClass = (c) => {
+        deleteTarget.value = c;
+        showDeleteConfirm.value = true;
+    };
+
+    const confirmDeleteClass = async () => {
+        const c = deleteTarget.value;
+        showDeleteConfirm.value = false;
+        deleteTarget.value = null;
+        if (!c) return;
+        try {
+            await deleteClassNow(c);
+        } finally {
+            // Knappen, fokus kom tilbage til, er væk med klassen (se
+            // focusTriggerIfLost). Næste opgave: efter vinduets og menuens oprydning.
+            setTimeout(() => focusTriggerIfLost({ evenIfOpen: true }), 0);
+        }
+    };
+
+    const deleteClassNow = async (c) => {
+        try {
+            // Findes klassen stadig? Er den slettet i en anden fane, er der intet
+            // at slette, og oprydningen nedenfor må ikke køre på et filnavn, der
+            // ikke længere er dens. Læreren får besked i stedet for ingenting.
+            const fresh = await refreshClassList();
+            if (fresh && !fresh.some(x => x.filename === c.filename)) {
+                if (window.notifyInfo) window.notifyInfo(`'${c.name}' er allerede slettet (i en anden fane).`);
+                return;
+            }
+            // Slet først selve klassen, og ryd dens grupper, historik og emner
+            // bagefter. Omvendt ville en fejlet sletning efterlade klassen i
+            // listen, men tømt for alt, læreren havde gemt om den. Der er ingen
+            // kopi at gendanne fra.
+            const res = await api.deleteClass(c.filename);
+            if (res && res.error) throw new Error(res.error);
+            storage.cleanupClassStorage(c.filename);
+
+            // To forskellige situationer, og de må ikke behandles ens.
+            if (state.currentClass && state.currentClass.filename === c.filename) {
+                // Det var klassen på skærmen. Luk den helt, også dens fortryd-stak,
+                // kørselshistorik og optagelse, og lad loadClasses() finde den
+                // næste klasse frem (eller blive på Oversigt, er der ingen tilbage).
+                closeOpenClass();
+                // await: fokus rettes først, når menuen er tegnet om (confirmDeleteClass)
+                await loadClasses();
+            } else {
+                // Det var en anden klasse. Læreren bliver stående i sin egen, og så
+                // skal kun menuen opdateres: loadClasses() ville vælge klassen om
+                // og dermed rydde en hukommelse, der stadig er i brug.
+                await refreshClassList();
+            }
+        } catch (e) {
+            console.error("Fejl ved sletning:", e);
+            if (window.notifyError) window.notifyError("Kunne ikke slette klasse: " + e.message);
+        }
+    };
+
+    const promptRename = (c) => {
+        renameTarget.value = c;
+        showRenamePrompt.value = true;
+    };
+
+    const confirmRename = async (newName) => {
+        const c = renameTarget.value;
+        showRenamePrompt.value = false;
+        renameTarget.value = null;
+        if (!c || !newName || newName === c.name) return;
+        try {
+            const res = await api.renameClass(c.filename, newName);
+            if (res.error) {
+                window.notifyError("Fejl ved omdøbning: " + res.error);
+            } else {
+                window.notifySuccess("Klasse omdøbt!");
+                // Kun menuen. loadClasses() ville vælge klassen om.
+                refreshClassList();
+                // Var det klassen på skærmen, skiftes kun navnet. Filnavnet og
+                // indholdet er de samme, så der er intet at hente.
+                //
+                // Klassen må ikke hentes forfra som et nyt objekt. Det ville tabe
+                // det, der endnu kun ligger i hukommelsen, fx en ny regel, der
+                // venter 1 sek. på at blive gemt (GroupsTab.debouncedAutoSave,
+                // e2e/omdoeb_gemmer.spec.ts). Alt, der holder fast i objektet,
+                // skal også blive ved med at pege på klassen på skærmen.
+                if (state.currentClass && state.currentClass.filename === c.filename) {
+                    state.currentClass.name = res.name || newName;
+                }
+            }
+        } catch (e) {
+            console.error(e);
+            window.notifyError("Kunne ikke omdøbe klasse.");
+        }
+    };
+
+    const createEmptyClass = () => {
+        showNewClassPrompt.value = true;
+    };
+
+    const confirmNewClass = async (name) => {
+        showNewClassPrompt.value = false;
+        if (!name) return;
+        try {
+            const res = await api.createClassFromPaste(name, "Navn", true);
+            if (res.error) {
+                window.notifyError("Fejl: " + res.error);
+            } else {
+                window.notifySuccess("Klasse oprettet!");
+
+                // Kun listen, og derefter ét klassevalg. loadClasses() ville selv
+                // vælge en klasse uden at vente på sit `selectClass()`, så to valg
+                // kunne være i luften på én gang. Det går kun godt, fordi api.js
+                // læser localStorage synkront. Bliver hentningen ægte asynkron, kan
+                // det første valg lande sidst: klasse B's elever med klasse A's
+                // grupper, som næste `saveGroupsToStorage()` gemmer under B's
+                // filnavn (samme fejlform som `landedInOtherClass()` i
+                // generation.js). Ét valg fjerner spørgsmålet og sparer en hel
+                // klasseindlæsning.
+                await refreshClassList();
+
+                // Den nye klasse ligger sidst i listen. Slår opslaget fejl, tages
+                // den sidste alligevel, så læreren altid lander i en klasse.
+                let idx = res.filename
+                    ? classes.value.findIndex(c => c.filename === res.filename)
+                    : -1;
+                if (idx === -1) idx = classes.value.length - 1;
+                if (idx >= 0) selectClass(classes.value[idx].filename, idx);
+            }
+        } catch (e) {
+            console.error(e);
+            window.notifyError("Kunne ikke oprette klasse: " + e.message);
+        }
+    };
+
+    return {
+        classes,
+        showDeleteConfirm, deleteTarget, showRenamePrompt, renameTarget, showNewClassPrompt,
+        loadClasses, onClassCreated, onForeignClassesChange, selectClass,
+        deleteClass, confirmDeleteClass, promptRename, confirmRename, createEmptyClass, confirmNewClass,
+    };
+}

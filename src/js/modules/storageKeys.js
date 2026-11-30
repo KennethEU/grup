@@ -1,9 +1,6 @@
-// storageKeys.js — navnene på Grupper's nøgler i browserens lager.
+// storageKeys.js: navnene på appens nøgler i browserens lager.
 //
-// ÉT sted for alle navne, så de ikke kan drive fra hinanden. Indtil
-// november 2026 hed de noget andet (efter det projekt, Grupper engang byggede
-// på). Den gamle flytning af lærerens data er fjernet 30/11 2026, så de gamle
-// navne findes ikke længere i koden.
+// ÉT sted for alle navne, så de ikke kan drive fra hinanden.
 //
 // localStorage (bliver, til læreren sletter dem):
 //   grupdk_classes               klasselisten (elevrækker, regler, aftaler …)

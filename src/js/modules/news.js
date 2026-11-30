@@ -1,11 +1,10 @@
-// news.js — den lærervendte ændringslog for Grupper.
+// news.js: den lærervendte ændringslog for grup.dk.
 //
-// Ligger i sit eget modul, fordi TO steder skal læse den: nyhedsvinduet
+// Ligger i sit eget modul, fordi TO steder læser den: nyhedsvinduet
 // (NewsDialog.vue) viser listen, og "Om Grupper" (HelpView.vue) viser datoen
-// på den nyeste entry som "sidst opdateret". Dér stod før et hårdkodet
-// "Version 1.0", som ikke var blevet rørt i 218 nyheder.
+// på den nyeste entry som "sidst opdateret".
 //
-// 🔔 OBLIGATORISK: tilføj en entry ØVERST ved HVER user-facing ændring.
+// OBLIGATORISK: tilføj en entry ØVERST ved HVER ændring, læreren kan mærke.
 // Se retningslinjerne (forbudte ord, tone, hvornår der IKKE skal laves en
 // entry) i docs/grupper.md → "Nyheder-dialog".
 //
@@ -14,9 +13,9 @@
 // Små rettelser samles pr. dato i ÉN fix-entry ('N rettelser: ...', én linje
 // pr. ændring, adskilt af \n). Kun features og store rettelser får egen entry.
 
-// Newest first. Skrevet til lærere uden koderfaring — fokus på hvad du
-// ser og kan gøre, ikke teknik. Når du tilføjer en ny entry, hold den
-// kort og konkret: "Hvad er nyt?" + "Hvornår er det nyttigt?"
+// Nyeste først. Skrevet til lærere uden koderfaring: hvad du ser og kan gøre,
+// ikke teknik. Hold en ny entry kort og konkret: "Hvad er nyt?" og "Hvornår
+// er det nyttigt?"
 export const NEWS = [
     {
         date: '2026-11-24',

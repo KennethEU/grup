@@ -1,13 +1,9 @@
-// generation.js — indgangen til gruppedannelsen fra knapperne.
+// generation.js: indgangen til gruppedannelsen fra knapperne.
 //
-// Selve dannelsen sker i engineRun.js (input → motoren i motor/engine →
-// svaret på skærmen). Her står kun knappernes vagter: ingen ny kørsel oveni
-// en, der er i gang; matrix kræver stamgrupper; Stop; og en ydre fanger, så
-// en fejl aldrig efterlader overlayet tændt.
-//
-// (Indtil 3/11 2026 lå den gamle Python-motor her ved siden af — Pyodide i en
-// Web Worker, med sin egen forberedelse af reglerne. Den er fjernet; alt går
-// gennem motoren i motor/engine.)
+// Selve dannelsen sker i engineRun.js (input, motoren i motor/engine, svaret
+// på skærmen). Her står kun knappernes vagter: ingen ny kørsel oveni en, der
+// er i gang, matrix kræver stamgrupper, Stop, og en ydre fanger, så en fejl
+// aldrig efterlader overlayet tændt.
 
 import { state } from './state.js';
 import { tryEngine, isEngineRunning, stopEngine, STOPPED_TEXT, NEED_HOME_GROUPS } from './engineRun.js';
@@ -17,7 +13,7 @@ export async function generateMatrixGroups() {
     // lade det første resultat falde tavst væk (samme vagt som i
     // generateWithoutTogether).
     if (!state.currentClass || state.isGenerating) return;
-    // Samme vagt som handleGenerate: matrixgrupper dannes PÅ TVÆRS af
+    // Samme vagt som handleGenerate: matrixgrupper dannes på tværs af
     // stamgrupperne, så uden dem er der intet at fordele.
     if (!state.storedStandardGroups || state.storedStandardGroups.length === 0) {
         window.notifyInfo(NEED_HOME_GROUPS);
@@ -30,8 +26,8 @@ export async function generateMatrixGroups() {
  * Stop en gruppedannelse der er i gang.
  *
  * Kører motoren, beder Stop om den foreløbig bedste deling: motoren svarer
- * inden for ca. et sekund, og svaret lander gennem tryEngine() —
- * overlayet står imens med "Stopper …". Ellers (fx en kørsel, der hænger, før
+ * inden for ca. et sekund, og svaret lander gennem tryEngine(). Overlayet
+ * står imens med "Stopper …". Ellers (fx en kørsel, der hænger, før
  * motoren er startet) nulstilles det hele, og grupperne fra sidste kørsel
  * bliver stående.
  */
@@ -41,7 +37,7 @@ export function cancelGeneration() {
         stopEngine();
         return;
     }
-    // (Ingen motor-tråd at afbryde her: isEngineRunning() var falsk.)
+    // Ingen motor-tråd at afbryde her: isEngineRunning() var falsk.
     state.activeJobId = null;
     state.isGenerating = false;
     window.notifyInfo(STOPPED_TEXT);
@@ -64,11 +60,11 @@ export async function handleGenerate(overrideSettings = null) {
 }
 
 /**
- * Dan stamgrupper ÉN gang uden en bestemt Skal sammen-aftale.
+ * Dan stamgrupper én gang uden en bestemt Skal sammen-aftale.
  *
  * Kan en aftale ikke lade sig gøre (en undgåelse, en Adskil-regel eller en
  * låst gruppe står i vejen), stopper Dan grupper. Advarslen over grupperne
- * tilbyder så læreren at tilsidesætte aftalen — kun i denne kørsel. Aftalen
+ * tilbyder så læreren at tilsidesætte aftalen, kun i denne kørsel. Aftalen
  * bliver stående i klassen og gælder igen næste gang, så en beslutning om to
  * elever ikke forsvinder, fordi den var i vejen én dag.
  *

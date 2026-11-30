@@ -1,8 +1,7 @@
 // Den lille guide til gruppeopskriften (og elevlisten): de rene regler uden DOM.
-//
-// Hvorfor en separat fil: placeringen af kortet og "har læreren set den?" er
-// de to steder, hvor guiden kan gå galt uden at man ser det (kortet uden for
-// skærmen, guiden der kommer igen og igen). De kan prøves uden en browser.
+// Placeringen af kortet og "har læreren set den?" kan gå galt uden at man ser
+// det (kortet uden for skærmen, guiden der kommer igen og igen). Her kan de
+// prøves uden en browser.
 
 export const GUIDE_KEY = 'grupper-opskrift-guide-set';
 // Elevlisten har sin egen guide og husker den for sig: at have set den ene
@@ -10,7 +9,7 @@ export const GUIDE_KEY = 'grupper-opskrift-guide-set';
 export const STUDENT_GUIDE_KEY = 'grupper-elevliste-guide-set';
 
 // Hvis browserens lager ikke virker (privat fane, blokeret), husker vi det her
-// i stedet — så guiden stadig kun kommer én gang pr. sideindlæsning.
+// i stedet, så guiden stadig kun kommer én gang pr. sideindlæsning.
 const seenThisLoad = new Set();
 
 /** Har guiden været vist i denne browser? Rører aldrig lageret uden try/catch. */
@@ -29,7 +28,7 @@ export function markGuideSeen(storage, key = GUIDE_KEY) {
     try {
         (storage || globalThis.localStorage)?.setItem(key, '1');
     } catch {
-        // Lageret afviste det — seenThisLoad dækker resten af sidevisningen.
+        // Lageret afviste det. seenThisLoad dækker resten af sidevisningen.
     }
 }
 

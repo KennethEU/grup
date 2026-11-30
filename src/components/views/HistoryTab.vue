@@ -29,17 +29,17 @@ const historyVersion = ref(0);
 
 const historyDataReactive = computed(() => {
     // At læse historyVersion.value gør, at denne computed genberegnes, hver
-    // gang tælleren øges. Værdien bruges ikke til noget andet — det er alene
-    // en måde at få Vue til at lytte.
+    // gang tælleren øges. Værdien bruges ikke til andet. Det er alene en måde
+    // at få Vue til at lytte.
     void historyVersion.value;
     if (!reactiveState.currentClass) return [];
     return getHistory();
 });
 
 const sortedHistoryReactive = computed(() => {
-    // Nyeste først. En ulæselig dato gav `NaN` i sammenligningen, og så er
-    // sorteringen ikke længere en sortering — rækkefølgen af ALLE rækker blev
-    // vilkårlig. Datoløse sessioner lægger sig nederst i stedet.
+    // Nyeste først. En ulæselig dato giver `NaN` i sammenligningen, og så er
+    // sorteringen ikke længere en sortering. Datoløse sessioner lægger sig
+    // derfor nederst.
     const timeOf = (s) => {
         const t = new Date(s.date).getTime();
         return Number.isNaN(t) ? -Infinity : t;
@@ -52,17 +52,17 @@ function updateHistory() {
     historyVersion.value++;
 }
 
-// Datoen kan være ulæselig: `storage.saveHistory()` beholder BEVIDST en
-// session med en dato den ikke kan tolke (en ulæselig dato er ikke det samme
-// som "for gammel"), og en importeret backup kan bære en med ind. Uden det
-// her tjek skrev tabellen "Invalid Date" ud til læreren.
+// Datoen kan være ulæselig: `storage.saveHistory()` beholder bevidst en
+// session med en dato, den ikke kan tolke (en ulæselig dato er ikke det samme
+// som "for gammel"), og en importeret backup kan bære en med ind. Så skal
+// tabellen ikke skrive "Invalid Date" ud til læreren.
 function isValidDate(dateStr) {
     const d = new Date(dateStr);
     return Number.isNaN(d.getTime()) ? null : d;
 }
 
 // Ét formateringsobjekt pr. slags i stedet for et nyt ved hver række og hver
-// gentegning — samme tekst som toLocaleDateString/-TimeString med de samme valg.
+// gentegning. Samme tekst som toLocaleDateString/-TimeString med de samme valg.
 const DATE_FORMAT = new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'short' });
 const TIME_FORMAT = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit' });
 
@@ -77,10 +77,9 @@ function formatTime(dateStr) {
 }
 
 // Sessionens navn, som det kan vises. Navnet er lærerens tekst, men en
-// håndrettet backup kan bære et tal, et objekt eller ingenting ind. Før stod
-// der "[object Object]" i listen, i skærmlæserens "Omdøb …" og i omdøb-feltet
-// (122. gennemsyn, småting (a); rettet i 123.). Kun visningen renses — det
-// gemte rører vi ikke, før læreren selv omdøber.
+// håndrettet backup kan bære et tal, et objekt eller ingenting ind, og så
+// skal der ikke stå "[object Object]". Kun visningen renses. Det gemte rører
+// vi ikke, før læreren selv omdøber.
 function sessionLabel(session) {
     return topicText(session?.name).trim() || 'Uden navn';
 }
@@ -115,10 +114,9 @@ function confirmRestore() {
     showRestoreConfirm.value = false;
     restoreTarget.value = null;
     if (!id) return;
-    // restoreSession skifter selv til gruppe-fanen, når det lykkes — ligesom
-    // i PreviewSessionModal. Før skiftede fanen her UANSET, så en session,
-    // der ikke kunne hentes frem, sendte læreren væk fra Historik til de
-    // uændrede grupper lige efter fejlbeskeden (122. gennemsyn).
+    // restoreSession skifter selv til gruppe-fanen, når det lykkes, ligesom
+    // i PreviewSessionModal. En session, der ikke kunne hentes frem, skal ikke
+    // sende læreren væk fra Historik efter fejlbeskeden.
     restoreSession(id);
 }
 
@@ -148,9 +146,8 @@ function onDelete(session) {
     showDeleteConfirm.value = true;
 }
 
-// Bekræftelsen nævner sessionen ved navn. Før stod der kun "denne session",
-// og vinduet dækker listen, så læreren kunne ikke se, hvilken række hun
-// havde trykket på (195. tematik, 167. gennemsyn).
+// Bekræftelsen nævner sessionen ved navn. Vinduet dækker listen, så læreren
+// kan ikke se, hvilken række hun har trykket på.
 const deleteMessage = computed(() => deleteTarget.value
     ? `Vil du slette sessionen "${sessionLabel(deleteTarget.value)}" permanent? Den kan ikke hentes tilbage.`
     : '');
@@ -160,7 +157,7 @@ async function confirmDelete() {
     showDeleteConfirm.value = false;
     deleteTarget.value = null;
     if (!id) return;
-    // Rækkens plads i listen, FØR den slettes: fokus skal derhen bagefter.
+    // Rækkens plads i listen, før den slettes: fokus skal derhen bagefter.
     const index = sortedHistoryReactive.value.findIndex(s => s.id === id);
     if (deleteSession(id) === false) {
         window.notifyError?.(
@@ -170,11 +167,11 @@ async function confirmDelete() {
     }
     updateHistory();
     // Fokus. Vinduet giver fokus tilbage til slet-knappen, men den forsvinder
-    // med rækken, og så stod fokus på <body>: med tastatur eller skærmlæser
-    // startede læreren forfra øverst på siden. Nu får den række, der rykker
-    // op på pladsen (eller den sidste, hvis det var den nederste), fokus på
-    // sin slet-knap; er listen tom, får listen selv fokus. Kunne sessionen
-    // ikke slettes, står rækken der stadig, og den får fokus igen.
+    // med rækken, og så ville fokus stå på <body>, og læreren ville starte
+    // forfra øverst på siden. Derfor får den række, der rykker op på pladsen
+    // (eller den sidste, hvis det var den nederste), fokus på sin slet-knap.
+    // Er listen tom, får listen selv fokus. Kunne sessionen ikke slettes, står
+    // rækken der stadig, og den får fokus igen.
     await nextTick();
     const rows = sortedHistoryReactive.value;
     const next = rows.length ? rows[Math.min(Math.max(index, 0), rows.length - 1)] : null;
@@ -187,9 +184,9 @@ async function confirmDelete() {
     <div id="tab-history" class="tab-content">
         <div class="history-wrapper">
             <!-- Tabellen er bygget af div'er (flex-kolonner), så rollerne skal
-                 sættes i hånden — ellers læser en skærmlæser først seks
+                 sættes i hånden. Ellers læser en skærmlæser først seks
                  overskrifter og derefter en strøm af værdier, uden at nogen af
-                 delene hører sammen. Rollen sættes kun når der ER rækker: en
+                 delene hører sammen. Rollen sættes kun, når der er rækker: en
                  tom tabel med en forklarende tekst indeni er ikke en tabel. -->
             <div id="history-list-view"
                  ref="listRef"
@@ -225,7 +222,7 @@ async function confirmDelete() {
                             <div class="col-actions cell-actions" role="cell">
                                 <!-- Sessionens navn hører med i aria-label: uden det hører
                                      en skærmlæser bare "Omdøb session" tolv gange i træk
-                                     uden at vide hvilken. Titlen bliver kort, fordi den
+                                     uden at vide hvilken. Titlen er kort, fordi den
                                      vises som tooltip ved siden af navnet i rækken. -->
                                 <button class="btn-icon" title="Forhåndsvisning" :aria-label="`Forhåndsvis ${sessionLabel(s)}`" @click="onPreview(s.id)"><Eye :size="14" /></button>
                                 <button class="btn-icon" title="Omdøb" :aria-label="`Omdøb ${sessionLabel(s)}`" @click="onRename(s)"><Pencil :size="14" /></button>

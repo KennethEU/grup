@@ -27,7 +27,7 @@ const STEPS = [
     {
         title: 'Mødt',
         text: 'Klik på den runde knap foran navnet, hvis en elev er væk i dag. Eleven bliver på listen, men kommer ikke med i grupperne. Knappen øverst melder alle mødt eller væk.',
-        // Knappen i overskriften — den har ingen tekst at finde den på
+        // Knappen i overskriften. Den har ingen tekst at finde den på
         find: () => ({ el: $('#tab-students thead th.th-attendance') }),
     },
     {

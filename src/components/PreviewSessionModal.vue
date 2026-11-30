@@ -24,8 +24,8 @@ onMounted(() => {
         return;
     }
 
-    // Et navn, der ikke er tekst (fra en håndrettet backup), blev før til
-    // "[object Object]" i overskriften — se sessionLabel i HistoryTab.vue.
+    // Et navn, der ikke er tekst (fra en håndrettet backup), må ikke blive
+    // til "[object Object]" i overskriften. Se sessionLabel i HistoryTab.vue.
     sessionName.value = topicText(data.name).trim() || 'Session';
     standardGroups.value = data.standard || [];
     matrixGroups.value = data.matrix || [];
@@ -33,9 +33,9 @@ onMounted(() => {
 
 function doRestore() {
     emit('close');
-    // restoreSession skifter selv til gruppe-fanen, når det lykkes. Her skiftede
-    // modalen fanen UANSET — også når sessionen ikke kunne læses, og læreren så
-    // blev sendt til en uændret fordeling lige efter fejlbeskeden.
+    // restoreSession skifter selv til gruppe-fanen, når det lykkes. Vinduet
+    // skifter ikke fanen, så en session, der ikke kunne læses, ikke sender
+    // læreren til en uændret fordeling.
     history.restoreSession(props.sessionId);
 }
 
@@ -43,8 +43,8 @@ function formatGroupName(name) {
     return groupDisplayName(name);
 }
 
-// Members from loadSessionForPreview are { name, isGhost } objects.
-// These helpers stay defensive in case a plain string ever slips through.
+// Medlemmerne fra loadSessionForPreview er { name, isGhost }-objekter.
+// Hjælperne tåler også en almindelig streng.
 function getMemberName(m) {
     if (typeof m === 'object' && m !== null) return m.name || m.id || '';
     return String(m);
@@ -55,7 +55,7 @@ function isGhostMember(m) {
 }
 
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
-// til den knap der åbnede det ved luk — se useModalFocus.js.
+// til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('close') });
 </script>
@@ -66,7 +66,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">&times;</button>
       <!-- Titlen er kun etiketten. Sessionens navn står under i den
            skrivemåde, læreren selv gav det: appen sætter titler med
-           store bogstaver, og "2.c samfundsfag" blev til "2.C SAMFUNDSFAG". -->
+           store bogstaver, og "2.c samfundsfag" ville blive "2.C SAMFUNDSFAG". -->
       <h2 style="margin-top:0;" id="dlg-forhaandsvis">Forhåndsvisning</h2>
       <p class="preview-name" id="dlg-forhaandsvis-navn">{{ sessionName }}</p>
 
@@ -87,7 +87,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               <ul>
                 <li v-for="(m, i) in g.members" :key="getMemberName(m) + '-' + i">
                   <span>{{ getMemberName(m) }}</span>
-                  <!-- Ghost = elev der ikke længere er i klassen -->
+                  <!-- Ghost = elev, der ikke længere er i klassen -->
                   <span v-if="isGhostMember(m)" class="ghost-tag">(ikke i klassen)</span>
                 </li>
               </ul>
@@ -109,7 +109,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               <ul>
                 <li v-for="(m, i) in g.members" :key="getMemberName(m) + '-' + i">
                   <span>{{ getMemberName(m) }}</span>
-                  <!-- Ghost = elev der ikke længere er i klassen -->
+                  <!-- Ghost = elev, der ikke længere er i klassen -->
                   <span v-if="isGhostMember(m)" class="ghost-tag">(ikke i klassen)</span>
                 </li>
               </ul>
@@ -120,9 +120,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <div class="actions">
         <button class="btn secondary" @click="$emit('close')">Luk</button>
-        <!-- Kunne sessionen ikke læses, kan den heller ikke gendannes. Før stod
-             knappen der alligevel, og et tryk lukkede vinduet med en fejlbesked
-             mere (167. gennemsyn). -->
+        <!-- Kunne sessionen ikke læses, kan den heller ikke gendannes, og
+             knappen vises ikke. -->
         <button v-if="!loadError" class="btn primary" @click="doRestore">Gendan denne session</button>
       </div>
     </div>
@@ -131,9 +130,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
-  z-index: 2000; backdrop-filter: blur(6px);
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%; display: flex; justify-content: center; align-items: center;
+  z-index: 2000;
 }
 .preview-modal {
   background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg);

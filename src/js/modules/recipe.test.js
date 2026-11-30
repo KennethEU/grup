@@ -83,7 +83,7 @@ describe('opskriften: ændringer i regellisten', () => {
     });
 
     it('en gammel værdiliste (values) går, når læreren retter reglen — det viste valg er det, motoren får', async () => {
-        const { buildEngineInput } = await import('./engineRun.js');
+        const { buildEngineInput } = await import('./engineInput.js');
         const cls = (rules) => ({
             data: [{ _rowId: 'r1', Niveau: 'Høj' }, { _rowId: 'r2', Niveau: 'Lav' }, { _rowId: 'r3', Niveau: 'Lav' }],
             rules, settings: { groupMode: 'size', groupTarget: 2, groupMod: '+' }, togetherGroups: [], separations: [],

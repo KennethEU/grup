@@ -5,11 +5,8 @@ import PageLayout from './PageLayout.vue';
 import { HelpCircle } from 'lucide-vue-next';
 import { NEWS } from '../js/modules/news.js';
 
-// Her stod "Version 1.0" hårdkodet. Grupper HAR ikke versionsnumre — tallet
-// blev aldrig rørt, mens der kom 218 nyheder, og en lærer der læste det,
-// fik at vide at hun sad med den allerførste udgave.
-//
-// Datoen på den nyeste nyhed kan ikke blive gammel: hver eneste user-facing
+// Grupper har ingen versionsnumre. I stedet vises datoen på den nyeste
+// nyhed. Den kan ikke blive gammel: hver eneste synlig
 // ændring SKAL have en entry (se news.js), så listens top følger altid med
 // af sig selv. Kan datoen mod forventning ikke læses, viser vi ingenting
 // frem for at gætte.

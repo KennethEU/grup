@@ -1,25 +1,20 @@
-// replay.js — afspilningen af en optaget gruppedannelse.
+// replay.js: afspilningen af en optaget gruppedannelse.
 //
-// HVAD DEN GØR: motoren har skrevet ned, hvordan eleverne blev delt ud, og
+// Motoren har skrevet ned, hvordan eleverne blev delt ud, og
 // hvert bytte og hver flytning bagefter (motor/engine/playback.js; appen
 // laver det om til hændelser i playbackToRecording i engineRun.js). Her
 // spilles det igennem, så læreren kan se det ske i de rigtige gruppekort.
 //
-// INGEN DOM HERINDE. Filen regner kun ud, hvem der sidder hvor på et givet
-// tidspunkt; Vue tegner det. Det er den samme opdeling som resten af
-// modulerne, og den gør afspilningen testbar uden en browser.
+// Ingen DOM herinde. Filen regner kun ud, hvem der sidder hvor på et givet
+// tidspunkt, og Vue tegner det. Så kan afspilningen testes uden en browser.
 //
-// AFSPILNINGEN EJER ALDRIG DATA. Den skriver til state.replay, som
-// GroupResultsPanel læser i stedet for de rigtige grupper — nøjagtig som
-// historik-menuens forhåndsvisning (previewRunIndex) allerede gør. Stopper
-// afspilningen, falder kortene tilbage til sandheden af sig selv, fordi de
-// aldrig holdt op med at læse den.
+// Afspilningen ejer aldrig data. Den skriver til state.replay, som
+// GroupResultsPanel læser i stedet for de rigtige grupper, ligesom
+// historik-menuens forhåndsvisning (previewRunIndex). Stopper afspilningen,
+// falder kortene tilbage til de rigtige grupper af sig selv.
 //
 // Optagelsen findes kun i hukommelsen (state.lastRecording, ryddes ved
-// klasseskift og genindlæsning), så den kommer altid fra JS-motoren. Den
-// gamle Python-motors optagelser havde flere slags hændelser (efterpas,
-// "opfylder en regel", bytter med spøgelseselever og afkortede optagelser);
-// de kan ikke nås længere og er fjernet (133. gennemsyn).
+// klasseskift og genindlæsning).
 
 import { markRaw } from 'vue';
 import { state } from './state.js';
@@ -28,7 +23,7 @@ import { ruleTypeLabel } from './recipe.js';
 // Hændelsernes art (tredje felt). Motoren giver kun to: et trin, der gør
 // grupperne bedre, og et ryst, der gør dem værre med vilje (effect "worse").
 export const KIND_IMPROVE = 0;  // motoren fandt et bytte der gør det bedre
-export const KIND_UPHILL = 1;   // motoren gør det VÆRRE med vilje
+export const KIND_UPHILL = 1;   // motoren gør det værre med vilje
 // Findes kun her: uddelingen er ikke en hændelse i optagelsen, men et [elev,
 // gruppe]-par i `deal`. Afspilleren behandler den som en art, så kortene kan
 // fremhæve den elev, der lige blev lagt.
@@ -43,12 +38,11 @@ export const DEFAULT_SPEED_MS = 60;
 let timer = null;
 
 /**
- * Regeltekst til én hændelse: "Adskil på Navn" — eller null.
+ * Regeltekst til én hændelse: "Adskil på Navn", eller null.
  *
  * Navnet er det samme som i opskriften og regelmenuen (ruleTypeLabel i
- * recipe.js): afspilning og opskrift må ikke bruge hvert sit ord om den samme
- * regel. Til 14/11 2026 havde filen sin egen tabel, og "Adskil altid" hed
- * bare "Adskil" her.
+ * recipe.js), så afspilning og opskrift ikke bruger hvert sit ord om den
+ * samme regel.
  */
 export function ruleLabel(raw) {
     if (!raw) return null;
@@ -75,13 +69,11 @@ function finalRank(run) {
  * gruppen, står på deres endelige plads (indbyrdes), og dem, der er på vej
  * videre, nederst i den rækkefølge, de kom.
  *
- * HVORFOR: motoren flytter eleverne rundt i gruppens liste på sin egen måde
- * (en elev, der går, får sin plads overtaget af gruppens sidste, og
- * søgningen sætter elever sidst uden at skrive det i loggen — moveLast i
- * motor/engine/state.js). Den rækkefølge kan ikke regnes ud af loggen. Før
- * 14/11 2026 sprang afspilningen derfor til motorens facit i det allersidste
- * billede, og navnene byttede plads inde i HVER gruppe i samme sekund (målt:
- * 35 af 35 kørsler på testklassen). Nu står de rigtigt hele vejen.
+ * Motoren flytter eleverne rundt i gruppens liste på sin egen måde (en elev,
+ * der går, får sin plads overtaget af gruppens sidste, og søgningen sætter
+ * elever sidst uden at skrive det i loggen: moveLast i motor/engine/state.js).
+ * Den rækkefølge kan ikke regnes ud af loggen. Uden sorteringen ville navnene
+ * bytte plads inde i hver gruppe i det sidste billede.
  */
 function orderByFinal(seating, rank) {
     if (!rank) return seating;
@@ -103,14 +95,12 @@ function orderByFinal(seating, rank) {
 /**
  * Optagelsen med kortenes rækkefølge som facit.
  *
- * HVORFOR: trækker læreren en elev op eller ned i sit EGET kort efter
- * dannelsen, står de samme elever stadig i de samme grupper — afspilningen
- * passer. Men dens sidste billede tegnes i motorens rækkefølge (`final`, se
- * orderByFinal), og så ville kortene springe, når afspilningen stopper. Før
- * 14/11 2026 blev "Se kørslen" derfor slået fra med "Grupperne er ændret",
- * selvom ingen elev havde skiftet gruppe (136. gennemsyn, kandidat 126).
+ * Trækker læreren en elev op eller ned i sit eget kort efter dannelsen, står
+ * de samme elever stadig i de samme grupper, så afspilningen passer. Men dens
+ * sidste billede tegnes i motorens rækkefølge (`final`, se orderByFinal), og
+ * så ville kortene springe, når afspilningen stopper.
  *
- * Kun det vindende forsøg får kortenes rækkefølge — det er dét, kortene
+ * Kun det vindende forsøg får kortenes rækkefølge, for det er det, kortene
  * viser. Optagelsen selv ændres aldrig (den er markRaw og deles); der laves
  * en overfladisk kopi. En gruppe, kortene ikke kender, beholder motorens.
  *
@@ -136,16 +126,15 @@ export function withCardOrder(recording, groupNames, cards, idOf = String) {
  *
  * Spoler altid forfra. Det lyder dyrt, men er det ikke: 9.408 bytter på
  * almindelige arrays tager under 5 ms, og til gengæld findes der ingen
- * mellemgemte billeder der kan komme ud af trit med sandheden. Det er samme
- * afvejning som alle andre steder i det her værktøj — én kilde frem for en
- * hurtig kopi.
+ * mellemgemte billeder, der kan komme ud af trit med optagelsen. Én kilde
+ * frem for en hurtig kopi.
  */
 export function seatingAt(run, n) {
     const deal = run.deal || [];
     const rank = finalRank(run);
 
-    // FASE 1 — uddelingen. Motoren lægger eleverne ud én ad gangen; det er
-    // dét, der sker, før noget som helst bliver byttet. Er vi stadig midt i
+    // Fase 1: uddelingen. Motoren lægger eleverne ud én ad gangen, før noget
+    // bliver byttet. Er vi stadig midt i
     // den, står resten af pladserne tomme.
     if (n < deal.length) {
         const seating = run.seed.map(() => []);
@@ -156,7 +145,7 @@ export function seatingAt(run, n) {
         return orderByFinal(seating, rank);
     }
 
-    // FASE 2 — bytterne. Herfra er alle på plads, og udgangspunktet er
+    // Fase 2: bytterne. Herfra er alle på plads, og udgangspunktet er
     // uddelingens fordeling (seed).
     const after = run.seed.map(g => g.slice());
     const where = new Map();
@@ -193,9 +182,8 @@ function moveTo(after, where, a, to) {
  * Parrene i én hændelse. Næsten altid ét: to elever, der byttede plads.
  *
  * Et blok-bytte (en Skal sammen-aftale der flytter samlet) har de øvrige par
- * som ottende felt. De skal anvendes i SAMME billede; før var hvert par sit
- * eget billede, og så stod aftalens elever i hver sin gruppe imellem dem,
- * noget motoren aldrig gjorde.
+ * som ottende felt. De anvendes i samme billede, ellers ville aftalens elever
+ * stå i hver sin gruppe imellem dem, hvad motoren aldrig gør.
  */
 function pairsOf(event) {
     const extra = Array.isArray(event[7]) ? event[7] : [];
@@ -206,7 +194,7 @@ function swapPair(after, where, a, b) {
     const ga = where.get(a);
     const gb = where.get(b);
     // En hændelse vi ikke kan placere, springes over i stedet for at
-    // vælte afspilningen. Sker det, er optagelsen og resultatet uenige —
+    // vælte afspilningen. Sker det, er optagelsen og resultatet uenige.
     // engineChain.test.js holder øje med, at afspilningen ender i grupperne.
     if (ga === undefined || gb === undefined || ga === gb) return;
     const ia = after[ga].indexOf(a);
@@ -227,7 +215,7 @@ export function frameCount(run) {
     return (run.deal || []).length + run.events.length;
 }
 
-/** Hændelsen der lige er sket — det er den, kortene fremhæver. */
+/** Hændelsen, der lige er sket. Det er den, kortene fremhæver. */
 function eventAt(run, n) {
     const deal = run.deal || [];
     if (n <= 0) return null;
@@ -246,7 +234,7 @@ function eventAt(run, n) {
     const pairs = pairsOf(event);
     return {
         a, b, kind, rule: ruleLabel(rule),
-        // Alle der flyttede i billedet — ved et blok-bytte flere end to.
+        // Alle, der flyttede i billedet. Ved et blok-bytte flere end to.
         moved: pairs.flat(),
         pairCount: pairs.length,
     };
@@ -289,10 +277,10 @@ function tick() {
  * Begynd en afspilning.
  *
  * @param recording   optagelsen (playbackToRecording i engineRun.js)
- * @param groupNames  gruppenavn pr. indeks i optagelsen — fanget da resultatet
+ * @param groupNames  gruppenavn pr. indeks i optagelsen, fanget da resultatet
  *                    kom hjem, ikke regnet ud igen her (generation.js)
  * @param lockedGroups de låste grupper, der stod udenfor hele kørslen
- * @param view        'standard' eller 'matrix' — hvilke kort optagelsen hører
+ * @param view        'standard' eller 'matrix': hvilke kort optagelsen hører
  *                    til. Skifter læreren visning midt i en afspilning, ville
  *                    matrixens fordeling ellers blive tegnet i stamkortene.
  */
@@ -301,8 +289,8 @@ export function start(recording, groupNames, lockedGroups, view = 'standard') {
     clearTimer();
     state.replay = {
         // markRaw: optagelsen ændres aldrig, og hvert billede gennemløber alle
-        // dens hændelser forfra. Gennem Vues proxy kostede det ~7 ms pr.
-        // billede ved 9.400 hændelser (målt 3/11), uden ~1 ms. state.replay
+        // dens hændelser forfra. Gennem Vues proxy koster det ~7 ms pr.
+        // billede ved 9.400 hændelser, uden ~1 ms. state.replay
         // udskiftes helt ved hvert skridt, så skærmen opdateres stadig.
         recording: markRaw(recording),
         groupNames: groupNames || [],
@@ -330,7 +318,7 @@ export function play() {
     if (!r) return;
     const run = r.recording.runs[r.runIndex];
     // Tryk på Afspil ved enden begynder forfra i stedet for ikke at gøre
-    // noget — det er dét, man mener med knappen på det tidspunkt.
+    // noget. Det er det, man mener med knappen på det tidspunkt.
     const from = r.frameIndex >= frameCount(run) ? 0 : r.frameIndex;
     state.replay = { ...r, frameIndex: from, playing: true };
     if (from !== r.frameIndex) apply();

@@ -9,7 +9,7 @@ import { autoSave } from '../js/modules/classActions.js';
 import { namesText } from '../js/modules/recipe.js';
 // Selve placerings-logikken (aftaler > Opdel > emne > "Adskil altid" >
 // stamgrupper > undgåelser og Adskil > størrelse > de bløde regler) bor i
-// placement.js, hvor den er dækket af unit-tests — se placement.test.js.
+// placement.js, hvor den er dækket af unit-tests. Se placement.test.js.
 import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
@@ -39,15 +39,13 @@ onMounted(() => {
     }
 });
 
-// Medlemmer bæres ALTID rundt som `_rowId` — det er dét `state.idColumn` er
-// (se state.js). Faldt vi tilbage på klassens første kolonne, ville
-// `assignedIds` indeholde rækkernes id'er, mens `eligibleStudents` slog op på
-// et navn: ingen af delene ville matche, og HVER elev ville stå som "ikke
-// tildelt", også dem der sad pænt i en gruppe. En forkert id-kolonne er ikke
-// noget at falde tilbage på — så faldet går til ROW_ID.
+// Medlemmer bæres ALTID rundt som `_rowId`, og det er dét, `state.idColumn` er
+// (se state.js). Med klassens første kolonne som id ville `assignedIds` og
+// `eligibleStudents` ikke matche, og HVER elev ville stå som "ikke tildelt".
+// Derfor falder vi tilbage på ROW_ID.
 const idCol = computed(() => state.idColumn || ROW_ID);
 
-// All student IDs currently in any group
+// Id'erne på alle elever, der står i en gruppe
 const assignedIds = computed(() => {
     const groups = isMatrixMode.value
         ? (state.storedMatrixGroups || [])
@@ -59,15 +57,15 @@ const assignedIds = computed(() => {
     return ids;
 });
 
-// Students eligible for placement:
-// 1. Excluded (previously absent) — now returning
-// 2. Simply not in any group (came late, added after generation)
+// Elever, der kan placeres:
+// 1. Meldt fraværende, og nu tilbage
+// 2. Uden gruppe (kom for sent eller tilføjet efter dannelsen)
 const eligibleStudents = computed(() => {
     if (!state.currentClass?.data) return [];
     return state.currentClass.data.filter(s => {
-        if (s._excluded) return true; // was marked absent, want to add back
+        if (s._excluded) return true; // meldt fraværende, skal tilbage
         const id = String(s[idCol.value] ?? '').trim();
-        return id && !assignedIds.value.has(id); // not in any group
+        return id && !assignedIds.value.has(id); // i ingen gruppe
     });
 });
 
@@ -75,11 +73,10 @@ const isReturning = (s) => !!s._excluded;
 
 // De valgte elever, der STADIG står på listen. Valget er en liste af id'er og
 // følger ikke selv med, når listen ændrer sig under vinduet: henter læreren
-// den anden fanes grupper ind ("Hent de nye grupper" — beskeden kan trykkes
-// på, mens vinduet står åbent), kan en valgt elev have fået en gruppe dér.
-// Så forsvinder hun fra listen, men blev hængende i valget, og "Tilføj"
-// flyttede hende ud af den gruppe, hun lige havde fået — uden at læreren
-// kunne se, at hun var valgt.
+// den anden fanes grupper ind ("Hent de nye grupper" kan trykkes, mens
+// vinduet står åbent), kan en valgt elev have fået en gruppe dér. Så
+// forsvinder hun fra listen, og "Tilføj" må ikke flytte hende ud af den
+// gruppe, hun lige har fået.
 const chosenIds = computed(() => {
     const listed = new Set(eligibleStudents.value.map(s => String(getId(s))));
     return selectedStudentIds.value.filter(id => listed.has(String(id)));
@@ -90,23 +87,21 @@ const chosenIds = computed(() => {
 const studentIndex = computed(() => buildStudentIndex(state.currentClass?.data));
 
 function getLabel(s) {
-    // Lærerens visningskolonne — før gættede vi på "navn"/"name"/"elev" og
-    // faldt ellers tilbage på ID-værdien (som nu ville være et _rowId).
+    // Lærerens visningskolonne
     return memberDisplayName(s[ROW_ID], state.currentClass?.data, state.displayColumn, studentIndex.value);
 }
 
 function getId(s) { return s[idCol.value]; }
 
-// Context for placement.js — topics apply only in standard view (matrix
-// groups have no class topics).
+// Sammenhængen til placement.js. Emner gælder kun i den almindelige visning
+// (matrixgrupper har ingen emner).
 //
-// `togetherComponents` og `sourceById` er de to hensyn, placeringen tidligere
-// var blind for. Aftalen er et krav i motoren, men blev slet ikke set her, så
-// en elev der kom tilbage kunne blive sat væk fra dem, hun har en aftale med.
-// Og i matrix-visningen bygger motoren en HÅRD Fordel-regel på
-// `__MatrixSource__` inde i gruppedannelsen — den findes ikke i lærerens
-// regelliste, så uden kilde-kortet her kunne én efternøler ødelægge
-// én-pr.-stamgruppe-fordelingen, som er hele matrixens formål.
+// `togetherComponents`: aftalen er et krav i motoren, så en elev, der kommer
+// tilbage, må ikke sættes væk fra dem, hun har en aftale med.
+// `sourceById`: i matrix-visningen bygger motoren en HÅRD Fordel-regel på
+// stamgruppen. Den står ikke i lærerens regelliste, så uden kilde-kortet her
+// kunne én efternøler ødelægge én-pr.-stamgruppe-fordelingen, som er hele
+// matrixens formål.
 function placementCtx() {
     const cls = state.currentClass;
     const repType = (cls.matrixSettings || {}).matrixRepresentationType || 'topic';
@@ -118,15 +113,14 @@ function placementCtx() {
         separations: cls.separations || [],
         classTopics: isMatrixMode.value ? [] : (cls.topics || []),
         allStudents: cls.data || [],
-        // Rangeringen af tekstkolonner (Lav < Middel < Høj). Uden den var
-        // Balancér og Ensartede på en rangeret kolonne blinde her, selvom
-        // gruppedannelsen regner dem med rangen.
+        // Rangeringen af tekstkolonner (Lav < Middel < Høj), så Balancér og
+        // Ensartede regner med rangen her, ligesom i gruppedannelsen.
         columnOrders: cls.columnOrders || null,
         // Aftaler gælder stamgrupperne (samme afgrænsning som generation.js).
         //
         // `mergeTogether` og IKKE `togetherComponents`: den sidste filtrerer
         // fraværende fra, og det er præcis forkert her. Vinduet er lavet til at
-        // sætte en FRAVÆRENDE tilbage — hun er stadig markeret fraværende, når
+        // sætte en FRAVÆRENDE tilbage. Hun er stadig markeret fraværende, når
         // placeringen regnes ud, så hendes egen aftale ville blive filtreret
         // væk under hende. Og sidder partneren fraværende i en gruppe, står han
         // der stadig: gruppen er hans, uanset om han er i lokalet i dag. Samme
@@ -154,7 +148,7 @@ function confirmAdd() {
     if (!chosen.length) return;
 
     const groups = isMatrixMode.value ? state.storedMatrixGroups : state.storedStandardGroups;
-    // Grupperne kan være skiftet ud, mens vinduet stod åbent (se chosenIds) —
+    // Grupperne kan være skiftet ud, mens vinduet stod åbent (se chosenIds),
     // også med et sæt uden grupper i netop denne visning.
     if (!Array.isArray(groups) || groups.length === 0) {
         window.notifyInfo?.(`Der er ingen grupper at placere en efternøler i. Tryk ${isMatrixMode.value ? UI_NAMES.generateMatrix : UI_NAMES.generate} først.`);
@@ -163,16 +157,16 @@ function confirmAdd() {
     }
 
     // Fortryd-stakken skal have besked, FØR fluebenene vender. Vinduet sætter
-    // `_excluded = false` på hver elev der kommer tilbage, og det er
-    // elevdata — præcis det fortryd-stakken i elevlisten gemmer. Uden
+    // `_excluded = false` på hver elev, der kommer tilbage, og det er
+    // elevdata, præcis det, fortryd-stakken i elevlisten gemmer. Uden
     // snapshottet springer stakken denne handling over, og et Ctrl+Z i
     // elevlisten bagefter ville rulle en HELT ANDEN, ældre ændring tilbage og
     // i samme greb melde eleverne fraværende igen. Ét snapshot for hele
     // vinduets arbejde, så én fortryd svarer til ét tryk på "Tilføj".
     //
-    // Kun hvis der ER et flueben at vende: listen rummer også elever der er
+    // Kun hvis der ER et flueben at vende: listen rummer også elever, der er
     // til stede, men står uden gruppe, og for dem ændrer vinduet kun
-    // grupperne — som fortryd-stakken alligevel ikke dækker.
+    // grupperne, som fortryd-stakken alligevel ikke dækker.
     const willChangeAttendance = chosen.some(id => {
         const s = state.currentClass.data.find(r => r[idCol.value] == id);
         return s && s._excluded;
@@ -182,7 +176,7 @@ function confirmAdd() {
     const warnings = [];
     const notes    = [];
     const errors   = [];
-    const placed   = [];   // { student, target } — til aftale-tjekket bagefter
+    const placed   = [];   // { student, target }, til aftale-tjekket bagefter
 
     chosen.forEach(studentId => {
         const student = state.currentClass.data.find(s => s[idCol.value] == studentId);
@@ -192,7 +186,7 @@ function confirmAdd() {
 
         // En elev, der kommer tilbage (var meldt fraværende), kan stadig stå i
         // en gruppe fra før fraværet. Er den gruppe LÅST, bliver eleven, hvor
-        // den står — låst betyder: rør ikke.
+        // den står. Låst betyder: rør ikke.
         const lockedHome = groups.find(g =>
             g.locked && g.members.some(m => memberIdStr(m) === idStr));
         if (lockedHome) {
@@ -208,16 +202,15 @@ function confirmAdd() {
 
         // Gruppen, en tilbagevendende elev stadig står i (fluebenet i
         // elevlisten tager hende ikke ud af gruppen). Den vinder ved helt lige
-        // score, så eleven ikke flyttes ved lodtrækning (128. gennemsyn).
+        // score, så eleven ikke flyttes ved lodtrækning.
         const home = groups.find(g => !g.locked && g.members.some(m => memberIdStr(m) === idStr)) || null;
         // Elevens plads i kortet: bliver eleven i gruppen, kommer den tilbage
-        // på samme plads. Før røg den ned i bunden af kortet, og den nye
-        // rækkefølge alene fik matrix-advarslen "Stamgrupperne er ændret" til
-        // at komme (129. gennemsyn).
+        // på samme plads. En ny rækkefølge alene ville give matrix-advarslen
+        // "Stamgrupperne er ændret".
         const homeIndex = home ? home.members.findIndex(m => memberIdStr(m) === idStr) : -1;
 
         // Fjern eleven fra enhver (ulåst) gruppe FØR placeringen, så eleven
-        // ikke kan ende i to grupper på én gang — og så gruppestørrelser og
+        // ikke kan ende i to grupper på én gang, og så gruppestørrelser og
         // adskillelses-tjek ser det rigtige billede under scoringen.
         groups.forEach(g => {
             if (g.locked) return;
@@ -236,9 +229,8 @@ function confirmAdd() {
                 target.members.push(String(studentId));
             }
             student._excluded = false;
-            // Sig, om eleven blev, hvor den stod, eller blev flyttet — før
-            // stod der "→ Gruppe 5" i begge tilfælde, så læreren ikke kunne se,
-            // at en tilbagevendende elev havde skiftet gruppe.
+            // Sig, om eleven blev, hvor den stod, eller blev flyttet, så
+            // læreren kan se, at en tilbagevendende elev har skiftet gruppe.
             if (home && target === home) {
                 results.push(`${getLabel(student)} bliver i ${groupDisplayName(target.name)}`);
             } else if (home) {
@@ -256,8 +248,8 @@ function confirmAdd() {
             }
             // Opdel, der må brydes: eleven sidder nu med nogen fra et andet
             // hold. Sker kun, når en aftale trækker hende over, eller når alle
-            // grupper på hendes eget hold er låst — men motoren bryder aldrig
-            // Opdel, så det må ikke ske i stilhed (127. gennemsyn).
+            // grupper på hendes eget hold er låst. Motoren bryder aldrig
+            // Opdel, så det må ikke ske i stilhed.
             //
             // Er det en "Skal sammen"-aftale, der har trukket eleven over, siges
             // det: "der var ingen bedre plads" passer ikke, når der var plads
@@ -278,10 +270,10 @@ function confirmAdd() {
                 );
             }
             // En Adskil-regel, der må brydes (fx to ordstyrere i samme gruppe).
-            // Før skete det i stilhed, selvom placeringen vejer reglen lige så
-            // tungt som en undgåelse. "Der var ingen bedre plads" — ikke
-            // "emnefordelingen": i matrix og uden emner er det kilderne, en
-            // aftale eller gruppestørrelsen, der har afgjort det.
+            // Placeringen vejer reglen lige så tungt som en undgåelse, så det
+            // siges. "Der var ingen bedre plads", ikke "emnefordelingen": i
+            // matrix og uden emner er det kilderne, en aftale eller
+            // gruppestørrelsen, der har afgjort det.
             brokenRules.forEach(({ column, strict, ids }) => {
                 const names = ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
                 warnings.push(
@@ -296,7 +288,7 @@ function confirmAdd() {
             // elev her, som ikke står i nogen stamgruppe, har hun ingen
             // oprindelse at komme fra: hun står uden oprindelses-mærke på
             // matrixkortet, og i stamgruppe-visningen står hun slet ikke.
-            // Modalen placerer kun i den visning læreren står i — så sig det
+            // Vinduet placerer kun i den visning, læreren står i, så sig det
             // højt i stedet for at lade eleven falde mellem to stole.
             if (isMatrixMode.value) {
                 const inHomeGroup = (state.storedStandardGroups || [])
@@ -315,9 +307,9 @@ function confirmAdd() {
 
     // Det modsatte: eleven er sat i en stamgruppe, men der findes en matrix,
     // og i den står eleven ikke. Vinduet rører kun den visning, læreren står i,
-    // så sig det (131. gennemsyn). Tjekket sker efter løkken, så også en elev,
-    // der blev stående i en låst stamgruppe, er med. En forældet matrix
-    // dannes forfra med eleven, så snart læreren går derover — så tier vi.
+    // så sig det. Tjekket sker efter løkken, så også en elev, der blev
+    // stående i en låst stamgruppe, er med. En forældet matrix dannes forfra
+    // med eleven, så snart læreren går derover, så dér tier vi.
     if (!isMatrixMode.value && !state.matrixGroupsStale
         && Array.isArray(state.storedMatrixGroups) && state.storedMatrixGroups.length) {
         const inMatrix = new Set();
@@ -336,19 +328,17 @@ function confirmAdd() {
         });
     }
 
-    // En aftale, der ikke kunne opfyldes — typisk fordi de andre sidder i en
+    // En aftale, der ikke kunne opfyldes, typisk fordi de andre sidder i en
     // LÅST gruppe, som ikke er en kandidat. Motoren behandler aftalen som et
     // krav, så det må ikke ske i tavshed.
     //
     // Tjekket sker FØRST NU, når alle de valgte elever er sat ind. Inde i
-    // løkken kom det for tidligt: valgte læreren Anna og Clara, der skal
-    // sammen, stod Clara endnu ingen steder, da Anna blev placeret — og Anna
-    // fik en advarsel, selvom Clara et øjeblik efter blev trukket hen til
-    // hende. Og der advares kun om partnere, der SIDDER i en anden gruppe:
-    // en slettet partner (som kan blive stående i en aftale, fordi den binder
-    // to andre sammen — se deadTogetherIndexes i together.js) sidder ingen
-    // steder og stod som "(uden navn)" i advarslen hver eneste gang. En
-    // partner uden gruppe bliver trukket hertil, når hun selv placeres.
+    // løkken ville det komme for tidligt: vælger læreren to, der skal sammen,
+    // står den anden endnu ingen steder, når den første placeres. Der advares
+    // kun om partnere, der SIDDER i en anden gruppe. En slettet partner (som
+    // kan blive stående i en aftale, fordi den binder to andre sammen, se
+    // deadTogetherIndexes i together.js) sidder ingen steder. En partner uden
+    // gruppe bliver trukket hertil, når hun selv placeres.
     if (placed.length) {
         const ctx = placementCtx();
         const seated = new Set();
@@ -377,15 +367,15 @@ function confirmAdd() {
     if (warnings.length > 0) window.notifyInfo?.(`OBS — noget kunne ikke overholdes:\n${warnings.join('\n')}`);
     if (notes.length > 0) window.notifyInfo?.(notes.join('\n'));
     // "Kunne ikke placere X" er en fejl, ikke en oplysning: eleven står
-    // stadig uden gruppe, og beskeden stod i samme grå toast som kvitteringen
-    // for de elever der KOM med.
+    // stadig uden gruppe. Den skal ikke stå i samme grå toast som kvitteringen
+    // for de elever, der KOM med.
     if (errors.length > 0) window.notifyError?.(errors.join('\n'));
 
     emit('close');
 }
 
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
-// til den knap der åbnede det ved luk — se useModalFocus.js.
+// til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('close') });
 </script>
@@ -432,24 +422,16 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: oklch(0 0 0 / 40%);
     display: flex;
     justify-content: center;
     align-items: center;
     z-index: 2000;
-    backdrop-filter: blur(6px);
 }
 
 .modal-content {
-    background: var(--bg-modal);
-    padding: 28px;
-    border-radius: 14px;
     inline-size: 90%;
     max-inline-size: 420px;
     position: relative;
-    box-shadow: 0 20px 60px oklch(0 0 0 / 20%);
-    border: 1px solid var(--border-medium);
-    color: var(--text-main);
 }
 
 .close-btn {

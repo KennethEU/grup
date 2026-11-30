@@ -6,7 +6,9 @@
 // eget projekt; her prøves kun samspillet.
 import { describe, it, expect } from 'vitest';
 import { run, check, ENGINE_INFO } from '../../../motor/engine/engine.js';
-import { buildEngineInput, contractProblem, playbackToRecording, issueKey, severityOf, dedupeAnswerMessages, noteKeys, replacedByResult } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
+import { contractProblem, issueKey, severityOf, dedupeAnswerMessages, noteKeys, replacedByResult } from './engineAnswer.js';
+import { playbackToRecording } from './engineRun.js';
 import { seatingAt, frameCount } from './replay.js';
 
 const rows = Array.from({ length: 14 }, (_, i) => ({

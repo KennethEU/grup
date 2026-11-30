@@ -1,22 +1,18 @@
-// columnActions.js — kolonnerne i elevlisten: omdøb, slet, flyt, og navne
+// columnActions.js: kolonnerne i elevlisten. Omdøb, slet, flyt, og navne
 // der ikke duer.
 //
-// HVORFOR ET MODUL: et kolonnenavn står ikke ét sted. Det står i `columns`,
-// i hver eneste elevrække, i reglerne, i de skjulte kolonner, i sorteringen,
-// i rangeringen (`columnOrders`) og i lærerens valgte visningskolonne. Ligger
-// et af indgrebene inde i en Vue-komponent, er der ingen ét sted at læse, hvad
-// der SKAL følge med — og de tre steder der blev glemt (visningskolonnen,
-// rangeringen og rækkefølgen) opdagede ingen, før grupperne stod med
-// "(uden navn)". Sletningen blev efterladt i DeleteColumnModal.vue, da
-// omdøbningen flyttede herhen; den kom med ved gennemsynet 2026-09-07.
+// Et kolonnenavn står mange steder: i `columns`, i hver elevrække, i reglerne,
+// i de skjulte kolonner, i sorteringen, i rangeringen (`columnOrders`) og i
+// visningskolonnen. Indgrebene ligger her, så der er ét sted at læse, hvad
+// der skal følge med. Glemmes visningskolonnen, står grupperne med "(uden navn)".
 
 import { teacherColumns } from './students.js';
 
 /**
- * Navne programmet holder for sig selv: ét ledende underscore er et internt
- * felt (`_rowId`, `_excluded` — se isInternalField() i students.js), to er
+ * Navne programmet holder for sig selv. Ét ledende underscore er et internt
+ * felt (`_rowId`, `_excluded`, se isInternalField() i students.js). To er
  * programmets egne skjulte kolonner (`__MatrixSource__`, `__Rang:…__`).
- * Begge slags skjules af teacherColumns() — se validateColumnName().
+ * Begge slags skjules af teacherColumns(). Se validateColumnName().
  */
 const RESERVED_PREFIX_RE = /^_/;
 
@@ -35,22 +31,13 @@ export function validateColumnName(raw, columns, self = null) {
         return { ok: false, error: 'Kolonnen skal have et navn.' };
     }
 
-    // Ét ledende underscore er programmets eget mærke for "internt felt"
-    // (_rowId, _excluded). Et kolonnenavn med samme mærke forsvinder ud af
-    // elevlisten, ud af Excel-eksporten og ud af det, motoren får — og en
-    // regel på kolonnen ville så regne på en kolonne, der ikke findes.
-    // Nemmere at sige nej med det samme end at forklare bagefter.
-    //
-    // TO underscores blev før lukket igennem, fordi `__MatrixSource__` er en
-    // ægte kolonne. Men teacherColumns() skjuler ALT med "__" foran — så en
-    // kolonne læreren kaldte "__Niveau" blev gemt, men stod ingen steder:
-    // ikke i elevlisten, ikke i Slet/Omdøb/Kategorisér, ikke i reglerne. Hun
-    // kunne hverken se eller fjerne den. Og "Gem som kolonne" med navnet
-    // "__MatrixSource__" skrev oven i matrixdannelsens eget input. Programmet
-    // selv navngiver aldrig sine kolonner gennem denne funktion, så nej til
-    // alle. Det samme gælder et navn, der KUN er "_": isInternalField()
-    // regner det som internt. Importen gør det samme med en overskrift, der
-    // begynder med "_" (normalizeImportHeaders i importData.js).
+    // Et ledende underscore er programmets mærke for interne felter. En
+    // kolonne med det navn forsvinder fra elevlisten, eksporten og motorens
+    // input, og teacherColumns() skjuler alt med "__" foran. Læreren kunne
+    // hverken se eller fjerne den, og "__MatrixSource__" ville skrive oven i
+    // matrixdannelsens input. Programmet navngiver aldrig sine egne kolonner
+    // gennem denne funktion, så svaret er nej til alle navne med "_" foran.
+    // Importen gør det samme (normalizeImportHeaders i importData.js).
     if (RESERVED_PREFIX_RE.test(name)) {
         const suggestion = name.replace(/^_+/, '').trim();
         return {
@@ -72,11 +59,8 @@ export function validateColumnName(raw, columns, self = null) {
  * Et kolonnenavn, der ikke findes i forvejen: `base`, ellers "base 2",
  * "base 3" … "Gem som kolonne" foreslår det, når vinduet åbner.
  *
- * Før foreslog vinduet altid "Stamgrupper" (eller "Matrix Runde"). Gemte
- * læreren grupperne igen næste uge, var standardnavnet sidste uges kolonne,
- * og ét tryk på knappen ("Overskriv …") skrev oven i den. Et standardvalg
- * må ikke kunne slette noget (forslag 137, Kenneth sagde ja 14/11 2026).
- * Læreren kan stadig skrive det gamle navn selv og overskrive.
+ * Et standardvalg må ikke kunne skrive oven i sidste uges kolonne. Læreren
+ * kan stadig skrive det gamle navn selv og overskrive.
  *
  * "Findes" betyder det samme som i vinduets advarsel og i
  * validateColumnName: præcis samme navn i `columns`.
@@ -95,19 +79,16 @@ export function freeColumnName(base, columns) {
 }
 
 /**
- * Reglerne i kørselshistorikken (runHistory.js) — de ligger der som KOPIER.
+ * Reglerne i kørselshistorikken (runHistory.js). De ligger der som kopier.
  *
  * Hver kørsel i fanens historik har sin egen kopi af reglerne, og
  * `state._lastRunInputs` (det input, grupperne på skærmen blev dannet med)
- * har én til. Kopierne fulgte ikke med et omdøb eller en sletning (13/11
- * 2026): omdøbte læreren "Niveau" til "Faglighed" og hentede en kørsel med
- * "Ja, tag alt med", kom reglen tilbage på "Niveau" — en kolonne, der ikke
- * findes. Reglen gjorde så ingenting, og den rigtige regel var væk. Og
- * spørgsmålet "Skal de fra dengang også med?" kom, selvom læreren kun havde
- * rettet et navn. `_lastRunInputs` er lige så vigtig som listen: næste kørsel
- * lægges i historikken MED den.
+ * har én til. Kopierne skal følge med et omdøb eller en sletning. Ellers
+ * kommer en regel tilbage på en kolonne, der ikke findes, når læreren henter
+ * en kørsel med "Ja, tag alt med". `_lastRunInputs` er lige så vigtig som
+ * listen, for næste kørsel lægges i historikken med den.
  *
- * Kun kørsler fra DENNE klasse (`classFile`). `ui` er `state` i appen; i
+ * Kun kørsler fra denne klasse (`classFile`). `ui` er `state` i appen; i
  * testene er det et lille objekt uden historik, så alt er valgfrit.
  *
  * @param {object} cls
@@ -132,16 +113,14 @@ function forEachRunRuleList(cls, ui, change) {
 /**
  * Omdøb ÉN nøgle i et rækkeobjekt uden at flytte den bagerst.
  *
- * `row[nyt] = row[gammelt]; delete row[gammelt]` virker — men den flytter
- * nøglen om bagest i objektet, og DET har en følge: `updateClass()` udleder
- * den gemte kolonnerækkefølge af rækkernes nøgler (`columnsOfRows(data)` —
- * første række bestemmer rækkefølgen). Kolonnen bliver
- * altså stående på sin plads i tabellen indtil næste genindlæsning, hvor den
- * pludselig er hoppet ud til højre. Derfor skrives nøglerne fra og med den
- * omdøbte forfra igen, i samme rækkefølge som før.
+ * `row[nyt] = row[gammelt]; delete row[gammelt]` flytter nøglen bagest i
+ * objektet. `updateClass()` udleder den gemte kolonnerækkefølge af den første
+ * rækkes nøgler (`columnsOfRows(data)`), så kolonnen ville hoppe ud til højre
+ * ved næste genindlæsning. Derfor skrives nøglerne fra og med den omdøbte
+ * forfra igen, i samme rækkefølge som før.
  *
- * Rækkeobjektet genbruges (ingen ny reference), så alt der peger på rækken —
- * markeringer, Vue-keys, åbne vinduer — stadig peger på den samme elev.
+ * Rækkeobjektet genbruges (ingen ny reference), så markeringer, Vue-keys og
+ * åbne vinduer stadig peger på den samme elev.
  */
 function renameKeyInPlace(row, oldKey, newKey) {
     const keys = Object.keys(row);
@@ -154,10 +133,10 @@ function renameKeyInPlace(row, oldKey, newKey) {
 }
 
 /**
- * Omdøb en kolonne — og tag alt det med, der peger på den.
+ * Omdøb en kolonne, og tag alt det med, der peger på den.
  *
  * @param {object} cls      klassen (`state.currentClass`)
- * @param {object} ui       UI-tilstanden (`state`) — læses/skrives på
+ * @param {object} ui       UI-tilstanden (`state`). Læses og skrives på
  *                          `displayColumn`, `idColumn` og `sortState.col`
  * @param {string} oldName
  * @param {string} rawName  lærerens nye navn (trimmes)
@@ -184,8 +163,8 @@ export function renameColumn(cls, ui, oldName, rawName) {
         cls.data.forEach(row => { if (row) renameKeyInPlace(row, oldName, name); });
     }
 
-    // Reglerne peger på kolonnen ved navn (`column` — feltet hedder først
-    // `attribute` på vej ned i motoren, se generation.js).
+    // Reglerne peger på kolonnen ved navn (`column`). Feltet hedder
+    // `attribute` på vej ned i motoren, se generation.js.
     let rulesMoved = 0;
     for (const key of ['rules', 'matrixRules']) {
         const arr = cls[key];
@@ -195,11 +174,9 @@ export function renameColumn(cls, ui, oldName, rawName) {
         }
     }
 
-    // Rangeringen beskriver KOLONNEN (Lav < Middel < Høj). Følger den ikke med,
-    // holder "Ensartede"/"Balancér" op med at virke i samme øjeblik læreren
-    // omdøber — og den forældreløse post bliver liggende i klassen og i
-    // backuppen for evigt. deleteColumn() nedenfor rydder den op; et omdøb
-    // skal flytte den.
+    // Rangeringen beskriver kolonnen (Lav < Middel < Høj). Følger den ikke med,
+    // holder "Ensartede"/"Balancér" op med at virke, og en forældreløs post
+    // bliver liggende i klassen og i backuppen.
     let orderMoved = false;
     const orders = cls.columnOrders;
     if (orders && typeof orders === 'object'
@@ -214,7 +191,7 @@ export function renameColumn(cls, ui, oldName, rawName) {
         if (hi !== -1) cls.hiddenColumns[hi] = name;
     }
 
-    // Kørselshistorikken har sin egen kopi af reglerne (se runRuleLists).
+    // Kørselshistorikken har sin egen kopi af reglerne (se forEachRunRuleList).
     forEachRunRuleList(cls, ui, (list) => {
         for (const r of list) {
             if (r && r.column === oldName) r.column = name;
@@ -226,14 +203,13 @@ export function renameColumn(cls, ui, oldName, rawName) {
     if (ui) {
         if (ui.sortState && ui.sortState.col === oldName) ui.sortState.col = name;
 
-        // Identiteten er `_rowId` og kan ikke ramme et omdøb — men feltet
-        // læses stadig af hele identitets-plumbingen, så det holdes i sync.
+        // Identiteten er `_rowId`, men `idColumn` læses stadig mange steder,
+        // så den holdes i sync.
         if (ui.idColumn === oldName) ui.idColumn = name;
 
-        // Visningskolonnen er den vigtigste af dem alle: står den tilbage på
-        // det gamle navn, findes værdien ikke længere, og HVERT medlem på
-        // hvert gruppekort — og i undgåelser, historik, udskrift og eksport —
-        // står som "(uden navn)".
+        // Står visningskolonnen tilbage på det gamle navn, står hvert medlem
+        // på gruppekort, i undgåelser, historik, udskrift og eksport som
+        // "(uden navn)".
         if (ui.displayColumn === oldName) {
             ui.displayColumn = name;
             displayMoved = true;
@@ -244,27 +220,18 @@ export function renameColumn(cls, ui, oldName, rawName) {
 }
 
 /**
- * Slet en kolonne — og ryd op efter alt der pegede på den.
+ * Slet en kolonne, og ryd op efter alt der pegede på den. Ligger her af
+ * samme grund som `renameColumn()`.
  *
- * HVORFOR HER OG IKKE I VINDUET: samme grund som `renameColumn()` ovenfor.
- * Et kolonnenavn står syv steder, og lå oprydningen inde i DeleteColumnModal,
- * var der ingen ét sted at læse hvad der SKAL følge med — og ingen tests.
- * Sletningen blev efterladt i komponenten, da omdøbningen flyttede herhen.
- *
- * DEN SIDSTE KOLONNE KAN IKKE SLETTES. Vinduet flyttede visningen til den
- * første tilbageværende kolonne, men var der ingen tilbage, blev
- * `displayColumn` sat til '' — og så falder HVERT medlem på hvert gruppekort,
- * i udskriften og i eksporten tilbage på "(uden navn)". Beskeden derom blev
- * samtidig sprunget over, fordi '' er falsk. En klasse der kun har navne i én
- * kolonne — en indsat navneliste er præcis det — kunne altså miste alle sine
- * navne i tavshed. Og der var ingen vej tilbage: vinduet rydder fortryd-
- * stakken, fordi en sletning er en skema-ændring. Målt i browseren på en
- * 4-elevers navneliste: `columns` blev [], visningskolonnen '', hver række
- * kun `_rowId` tilbage — og ikke én besked. Nu siger vi nej med en
- * begrundelse; læreren kan omdøbe kolonnen eller lave en ny først.
+ * Den sidste kolonne kan ikke slettes. Uden kolonner er `displayColumn` '',
+ * og hver elev står som "(uden navn)" på gruppekort, i udskrift og eksport.
+ * En indsat navneliste har kun én kolonne, og vinduet rydder fortrydstakken
+ * ved en sletning, så der ville ikke være nogen vej tilbage. Derfor svarer
+ * funktionen nej med en begrundelse. Læreren kan omdøbe kolonnen eller lave
+ * en ny først.
  *
  * @param {object} cls   klassen (`state.currentClass`)
- * @param {object} ui    UI-tilstanden (`state`) — `displayColumn`, `sortState`
+ * @param {object} ui    UI-tilstanden (`state`): `displayColumn`, `sortState`
  * @param {string} colName
  * @returns {{ok: boolean, error?: string, rulesRemoved?: number,
  *            displayMoved?: string|null}}
@@ -277,10 +244,9 @@ export function deleteColumn(cls, ui, colName) {
     const at = cls.columns.indexOf(colName);
     if (at === -1) return { ok: false, error: `Kolonnen "${colName}" findes ikke.` };
 
-    // movableColumns(): lærerens egne kolonner. Den holder BÅDE de interne
-    // felter (ét underscore) og `__MatrixSource__` ude — sidstnævnte er
-    // programmets matrix-input, står ikke i slet-menuen og kan ikke vise
-    // navne, så den redder ikke en klasse fra at ende uden kolonner.
+    // movableColumns() er lærerens egne kolonner. Den holder både interne
+    // felter og `__MatrixSource__` ude. Matrix-inputtet kan ikke vise navne,
+    // så det redder ikke en klasse fra at ende uden kolonner.
     const own = movableColumns(cls.columns);
     if (own.length <= 1 && own.includes(colName)) {
         return {
@@ -298,8 +264,7 @@ export function deleteColumn(cls, ui, colName) {
         cls.data.forEach(row => { if (row) delete row[colName]; });
     }
 
-    // En regel på en slettet kolonne peger på ingenting; den fjernes med
-    // kolonnen.
+    // En regel på en slettet kolonne peger på ingenting og fjernes med den.
     let rulesRemoved = 0;
     for (const key of ['rules', 'matrixRules']) {
         const arr = cls[key];
@@ -308,13 +273,12 @@ export function deleteColumn(cls, ui, colName) {
         cls[key] = arr.filter(r => !(r && r.column === colName));
         rulesRemoved += before - cls[key].length;
     }
-    // Også i kørselshistorikkens kopi — ellers kom reglen tilbage med "Ja,
-    // tag alt med" og pegede på en kolonne, der ikke findes.
+    // Også i kørselshistorikkens kopi, så reglen ikke kommer tilbage med
+    // "Ja, tag alt med".
     forEachRunRuleList(cls, ui, (list) => list.filter(r => !(r && r.column === colName)));
 
-    // Rangeringen ryger med. Blev den stående, ville en NY kolonne med samme
-    // navn arve en rækkefølge, læreren aldrig har valgt til den — og en
-    // rangering på en kolonne der ikke findes, ville ligge i backuppen for evigt.
+    // Rangeringen ryger med, så en ny kolonne med samme navn ikke arver en
+    // rækkefølge, læreren aldrig har valgt.
     if (cls.columnOrders
         && Object.prototype.hasOwnProperty.call(cls.columnOrders, colName)) {
         delete cls.columnOrders[colName];
@@ -328,7 +292,7 @@ export function deleteColumn(cls, ui, colName) {
     if (ui) {
         if (ui.sortState && ui.sortState.col === colName) ui.sortState.col = null;
         if (ui.displayColumn === colName) {
-            // Der ER en tilbage — den blev sikret af værnet ovenfor.
+            // Der er altid en tilbage. Det sikrer værnet ovenfor.
             ui.displayColumn = movableColumns(cls.columns)[0] || '';
             displayMoved = ui.displayColumn;
         }
@@ -338,40 +302,31 @@ export function deleteColumn(cls, ui, colName) {
 }
 
 /**
- * Kolonner der kan FLYTTES af læreren.
+ * Kolonner, der kan flyttes af læreren.
  *
- * Interne felter (`_rowId`, `_excluded`) er ikke kolonner, hun har lavet, og
- * `__MatrixSource__` er programmets eget input til matrixdannelsen — den er en
- * ægte kolonne, men ikke en hun skal rode med. Begge slags skal blive liggende
- * på rækken; de skal bare ikke stå i listen, man trækker rundt i.
+ * Interne felter (`_rowId`, `_excluded`) og `__MatrixSource__` (programmets
+ * input til matrixdannelsen) bliver liggende på rækken, men står ikke i
+ * listen, man trækker rundt i.
  *
  * @param {string[]} columns
  * @returns {string[]}
  */
 export function movableColumns(columns) {
-    // Samme spørgsmål som "hvad skal læreren se" — ét sted, se students.js.
+    // Samme spørgsmål som "hvad skal læreren se", se students.js.
     return teacherColumns(columns);
 }
 
 /**
  * Flyt kolonnerne om i elevlisten.
  *
- * HVORFOR DET IKKE ER NOK AT SORTERE `cls.columns`: den liste er en afledt
- * kopi i hukommelsen. Den rækkefølge der OVERLEVER en genindlæsning, udledes
- * ved hver gemning af nøglerækkefølgen i den første elevrække —
- * `updateClass()` i classStore.js gør `columnsOfRows(data)`, hvor første
- * række bestemmer rækkefølgen. Rørte vi kun
- * `cls.columns`, ville tabellen se rigtig ud, indtil `autoSave()` skrev
- * rækkefølgen væk igen, og efter et reload stod kolonnerne som altid. Samme
- * fælde som `renameKeyInPlace()` ovenfor er skrevet for at undgå.
+ * Det er ikke nok at sortere `cls.columns`. Den gemte rækkefølge udledes ved
+ * hver gemning af nøglerne i den første elevrække (`columnsOfRows(data)` i
+ * `updateClass()`, classStore.js). Samme fælde som i `renameKeyInPlace()`.
+ * Derfor skrives nøglerne om i hver række. Rækkeobjektet genbruges, så alt
+ * der peger på eleven, stadig peger på den samme elev.
  *
- * Derfor skrives nøglerne om i HVER række. Rækkeobjektet genbruges (ingen ny
- * reference), så markeringer, Vue-keys og alt der peger på eleven, stadig
- * peger på den samme elev.
- *
- * I modsætning til et omdøb peger INTET på en kolonnes plads: regler,
- * `columnOrders`, `hiddenColumns`, `displayColumn` og `sortState.col` slår
- * alle op på navn og er upåvirkede. Derfor den korte funktion.
+ * Intet peger på en kolonnes plads. Regler, `columnOrders`, `hiddenColumns`,
+ * `displayColumn` og `sortState.col` slår op på navn og er upåvirkede.
  *
  * @param {object} cls          klassen (`state.currentClass`)
  * @param {string[]} newOrder   de flytbare kolonner i den ønskede rækkefølge
@@ -387,9 +342,8 @@ export function reorderColumns(cls, newOrder) {
 
     const movable = movableColumns(cls.columns);
 
-    // Skal være nøjagtig de samme navne — hverken flere, færre eller ukendte.
-    // En delvis liste ville tabe kolonner ved næste gemning, og en liste med
-    // dubletter ville lade én kolonne æde en anden.
+    // Skal være nøjagtig de samme navne. En delvis liste ville tabe kolonner
+    // ved næste gemning, og dubletter ville lade én kolonne æde en anden.
     const isPermutation = newOrder.length === movable.length
         && new Set(newOrder).size === newOrder.length
         && newOrder.every(c => movable.includes(c));
@@ -400,8 +354,7 @@ export function reorderColumns(cls, newOrder) {
     const unchanged = newOrder.every((c, i) => c === movable[i]);
     if (unchanged) return { ok: true, changed: false };
 
-    // Kolonner vi IKKE flytter, beholder deres indbyrdes orden og lægges
-    // bagest — de står i forvejen sidst i praksis, og læreren ser dem ikke.
+    // Kolonner, læreren ikke ser, beholder deres indbyrdes orden og lægges bagest.
     const rest = cls.columns.filter(c => !movable.includes(c));
     cls.columns = [...newOrder, ...rest];
 
@@ -417,11 +370,9 @@ export function reorderColumns(cls, newOrder) {
 /**
  * Skriv én rækkes nøgler om, så de flytbare står i `order`.
  *
- * Kun de nøgler rækken FAKTISK har, flyttes. En importeret fil kan have huller
- * — en kolonne tilføjet efter import findes på alle rækker, men en celle der
- * aldrig blev udfyldt i regnearket, kan mangle helt. Ville vi tvinge hele
- * `order` ned over rækken, fik de rækker pludselig nøgler med `undefined`, og
- * tomme felter ville begynde at tælle som udfyldte.
+ * Kun de nøgler, rækken faktisk har, flyttes. En importeret række kan mangle
+ * en celle helt. Tvang vi hele `order` ned over den, fik den nøgler med
+ * `undefined`, og tomme felter ville tælle som udfyldte.
  *
  * Nøgler der ikke er med i `order` (interne felter, `__MatrixSource__`)
  * beholder deres indbyrdes rækkefølge og lægges bagest.

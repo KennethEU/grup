@@ -12,13 +12,12 @@ defineProps({
 
 // Tabellens højde (elevliste.css) trækker værktøjslinjen fra vinduet. Den er
 // normalt 49 px, men på en smal skærm med et langt navn i "Vis:" bryder den
-// over to rækker (81 px), og så stod tabellens bund — og dens vandrette
-// rullebjælke — 24 px under vindueskanten, indtil man rullede siden (målt
-// 10/11 2026 ved 1.024 px). Derfor måles linjen her og gives videre som
-// --students-toolbar-h. Fanen tegnes forfra, hver gang man kommer tilbage
-// til den (v-if i ClassView), så målet sættes igen ved hvert besøg. Et mål
-// på 0 px (fx hvis siden endnu ikke er lagt ud) bruges ikke — så gælder
-// CSS'ens standard på 49 px.
+// over to rækker (81 px), og så ville tabellens bund og dens vandrette
+// rullebjælke stå under vindueskanten. Derfor måles linjen her og gives
+// videre som --students-toolbar-h. Fanen tegnes forfra, hver gang man kommer
+// tilbage til den (v-if i ClassView), så målet sættes igen ved hvert besøg.
+// Et mål på 0 px (fx hvis siden endnu ikke er lagt ud) bruges ikke. Så
+// gælder CSS'ens standard på 49 px.
 const root = ref(null);
 const toolbar = ref(null);
 let resizeObserver = null;
@@ -72,10 +71,6 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
     display: flex;
     flex-direction: column;
     padding-inline: 24px;
-}
-
-.students-scroll-content {
-    padding-block-start: 8px;
 }
 
 </style>

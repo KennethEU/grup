@@ -1,11 +1,11 @@
 /**
- * Gendan grupper — fra indsat tekst eller fra en gemt kolonne.
+ * Gendan grupper fra indsat tekst eller fra en gemt kolonne.
  *
  * To indgange, ét mellemled, én skrivevej. Læreren limer enten en tidligere
  * kopieret gruppeliste ind (appens eget format fra `buildGroupsClipboardText`)
  * eller peger på en kolonne i elevlisten, som "Gem som kolonne" har skrevet.
- * Begge veje ender i den SAMME plan, og planen anvendes ét sted — så der kun
- * er ét sted der kan tage fejl.
+ * Begge veje ender i den samme plan, og planen anvendes ét sted, så der kun
+ * er ét sted, der kan tage fejl.
  *
  * Alt indtil `applyPlan()` er rene funktioner uden `state`, så de kan
  * afprøves direkte i unit-tests. Se restoreGroups.test.js.
@@ -33,7 +33,7 @@ import { MAX_ROWS_PER_CLASS } from './classStore.js';
  * efter hvor teksten har været forbi. Indre mellemrum foldes, så "Anna  Quist"
  * og "Anna Quist" er samme person.
  *
- * Accenter foldes IKKE væk. Rørstrøm og Rorstrom er ikke det samme navn, og
+ * Accenter foldes ikke væk. Rørstrøm og Rorstrom er ikke det samme navn, og
  * en fold ville gøre to forskellige elever til én uden at spørge.
  */
 export function normalizeName(raw) {
@@ -68,7 +68,7 @@ function groupNumberOf(raw) {
  *   "Gruppe 1 (Klima)"  → { number: 1, topic: "Klima" }   (Del-menuens Excel)
  *   "Klima"             → { number: null, topic: "Klima" }
  *
- * Bindestregen deler kun, når det der står FØR den er et gruppenavn. Ellers
+ * Bindestregen deler kun, når det, der står før den, er et gruppenavn. Ellers
  * ville et emne som "EU - og Danmark" blive skåret midt over.
  */
 export function parseGroupValue(raw) {
@@ -81,12 +81,11 @@ export function parseGroupValue(raw) {
         if (n !== null) return { number: n, topic: dash[2].trim() || null };
     }
 
-    // "Gruppe 1 (Klima)" — Del-menuens Excel-fil skriver stamgruppen sådan i
-    // kolonnen "Stamgruppe" (groupLookup i ExportSection.vue). Lægges filen ind
-    // igen og gendannes fra kolonnen, blev hele værdien før læst som et EMNE
-    // uden tal: "Gruppe 1 (Klima)" fik det næste ledige nummer (fx Gruppe 3)
-    // og mærkatet "Gruppe 1 (Klima)" (162. gennemsyn). Kun når det, der står
-    // før parentesen, er et gruppenavn — "Klima (2. del)" er stadig et emne.
+    // "Gruppe 1 (Klima)": Del-menuens Excel-fil skriver stamgruppen sådan i
+    // kolonnen "Stamgruppe" (groupLookup i ExportSection.vue). Så beholder
+    // gruppen sit nummer, når filen lægges ind igen og gendannes fra
+    // kolonnen. Kun når det, der står før parentesen, er et gruppenavn:
+    // "Klima (2. del)" er stadig et emne.
     const paren = s.match(/^(.*?)\s*\((.+)\)$/);
     if (paren) {
         const n = groupNumberOf(paren[1]);
@@ -106,16 +105,16 @@ export function parseGroupValue(raw) {
 // "Gruppe 3", "Group 3", "Gruppe 3:", "Gruppe 1 - Klima"
 const HEADER_RE = /^(?:gruppe|group)\s*(\d+)\s*:?\s*(?:[-–—]\s*(.*))?$/i;
 
-// Bagerst på en linje: " (fraværende)" — appens egen markering.
+// Bagerst på en linje: " (fraværende)", appens egen markering.
 const ABSENT_RE = /\s*\((?:fraværende|fravaerende|absent)\)\s*$/i;
 
-// Bagerst på en linje: " (Grp 3 - Klima)" — matrix-kopiens kilde-parentes.
+// Bagerst på en linje: " (Grp 3 - Klima)", matrix-kopiens kilde-parentes.
 const SOURCE_RE = /\s*\((?:grp|gruppe|group)\s*\d+[^)]*\)\s*$/i;
 
 // ── Teksten fra udskriften ("Del" → "Udskriv") ──
 // Kan "Kopiér" ikke nå udklipsholderen, beder appen læreren om at kopiere
 // fra udskriften i stedet (writeGroupsToClipboard). Den tekst ser anderledes
-// ud end kopien — målt i Chromium på den rigtige side (162. gennemsyn):
+// ud end kopien:
 //
 //   GRUPPEOVERSIGT · klassen · datoen · "12 elever · 3 stamgrupper" · STAMGRUPPER
 //   Gruppe 1
@@ -127,11 +126,12 @@ const SOURCE_RE = /\s*\((?:grp|gruppe|group)\s*\d+[^)]*\)\s*$/i;
 //   Ingen elever           ← et tomt kort
 //   Udskriv                ← knappen nederst på siden
 //
-// Før blev emnet og "Ingen elever" og "Udskriv" til nye elever, Clara blev
-// sat til stede, og matrixens "Gruppe 1" blev lagt sammen med stamgruppen.
-// Reglerne her er smalle med vilje: de kender kun udskriftens egne ord.
+// Reglerne her sørger for, at emnet, "Ingen elever" og "Udskriv" ikke bliver
+// til nye elever, at Clara bliver fraværende, og at matrixens "Gruppe 1" ikke
+// lægges sammen med stamgruppen. De er smalle med vilje og kender kun
+// udskriftens egne ord.
 
-// "Clara fraværende" — udskriftens markering (absent-note i overview.js).
+// "Clara fraværende": udskriftens markering (absent-note i overview.js).
 const PRINT_ABSENT_RE = /\s+(?:fraværende|fravaerende)\s*$/i;
 
 // Udskriftens egne linjer, der aldrig er en elev.
@@ -145,8 +145,8 @@ const MATRIX_SECTION_RE = /^(?:runde\s*\d+\s*·\s*)?matrixgrupper$/i;
  * Skræl appens egne haler af en navnelinje.
  *
  * Rækkefølgen er ikke ligegyldig: `buildGroupsClipboardText` skriver først
- * kilde-parentesen og DEREFTER "(fraværende)", så den sidste skal af først.
- * En parentes midt i navnet røres ikke — kun den der står yderst til højre.
+ * kilde-parentesen og derefter "(fraværende)", så den sidste skal af først.
+ * En parentes midt i navnet røres ikke, kun den der står yderst til højre.
  */
 function cleanMemberLine(line) {
     let s = String(line).trim();
@@ -165,19 +165,15 @@ function cleanMemberLine(line) {
 // Lofterne over den indsatte tekst
 // ────────────────────────────────────────────────────────────────────────
 //
-// HVORFOR DE FINDES: import fra Excel/CSV har altid haft et loft
-// (MAX_ROWS_PER_CLASS), og backup-gendannelse fik det samme værn ved
-// sikkerhedsreviewet i august. Den indsatte liste havde intet. Læste den en
-// tekst der IKKE er en gruppeliste — et helt dokument, et regneark limet ind
-// i sin fulde længde — blev hvert eneste afsnit slået op mod hver eneste
-// elev med Levenshtein-afstand, på skærmens egen tråd. Målt: 5.000 linjer mod
-// en klasse på 300 tog 2,8 sekunder, 50.000 linjer tog 33 sekunder. I de 33
-// sekunder er fanen frosset — ingen knapper, ingen Ctrl+Z — og der findes
-// ingen kopi af klassen nogen steder, hvis læreren når at lukke den.
+// Uden lofter ville en tekst, der ikke er en gruppeliste (et helt dokument,
+// et regneark i fuld længde), få hvert afsnit slået op mod hver elev med
+// Levenshtein-afstand på skærmens egen tråd. 50.000 linjer mod en klasse på
+// 300 fryser fanen i over et halvt minut. Import og backup-gendannelse har
+// samme slags værn (MAX_ROWS_PER_CLASS).
 //
-// Tallene er sat efter hvad en ægte liste kan fylde: en klasse er højst
+// Tallene er sat efter, hvad en ægte liste kan fylde: en klasse er højst
 // MAX_ROWS_PER_CLASS elever, og hver gruppe lægger en overskrift oveni.
-// 2.000 linjer er altså rundhåndet — og samtidig langt fra et helt dokument.
+// 2.000 linjer er rundhåndet og samtidig langt fra et helt dokument.
 
 /** Højst så mange linjer med indhold i én indsat liste. */
 export const MAX_PASTE_LINES = 2000;
@@ -190,7 +186,7 @@ export const MAX_PASTE_LINE_CHARS = 200;
  *
  * @returns {{ groups: Array, orphans: string[], skippedMatrix: boolean, error: string|null }}
  *   groups: [{ number, topic, names: [{ raw, absent }] }]
- *   orphans: navnelinjer FØR den første overskrift (de hører ingen steder)
+ *   orphans: navnelinjer før den første overskrift (de hører ingen steder)
  *   skippedMatrix: teksten fortsatte med udskriftens matrixgrupper, som ikke er læst
  */
 export function parseGroupsText(text) {
@@ -200,8 +196,8 @@ export function parseGroupsText(text) {
     let current = null;
     let skippedMatrix = false;
 
-    // Lofterne tjekkes FØR opslaget, ikke undervejs: det er selve
-    // navneopslaget der er dyrt, og en afvisning skal komme med det samme.
+    // Lofterne tjekkes før opslaget, ikke undervejs: det er selve
+    // navneopslaget, der er dyrt, og en afvisning skal komme med det samme.
     const nonEmptyLines = lines.filter(l => l.trim());
     if (nonEmptyLines.length > MAX_PASTE_LINES) {
         return {
@@ -225,7 +221,7 @@ export function parseGroupsText(text) {
         const t = line.trim();
         if (!t) continue;
 
-        // Matrixen under stamgrupperne i udskriften. Først EFTER mindst én
+        // Matrixen under stamgrupperne i udskriften. Først efter mindst én
         // stamgruppe: står overskriften øverst, er der intet at stoppe før.
         if (groups.length > 0 && MATRIX_SECTION_RE.test(t)) {
             skippedMatrix = true;
@@ -239,7 +235,7 @@ export function parseGroupsText(text) {
             current = {
                 number: parseInt(h[1], 10),
                 topic: headingTopic,
-                // Stod emnet efter et gruppenavn ("Gruppe 1 - Klima"), ER det
+                // Stod emnet efter et gruppenavn ("Gruppe 1 - Klima"), er det
                 // et emne læreren selv har skrevet. Se `explicitTopic` i
                 // parseGroupsColumn for hvorfor den skelnen betyder noget.
                 explicitTopic: !!headingTopic,
@@ -260,11 +256,9 @@ export function parseGroupsText(text) {
             groups: [],
             orphans,
             // Samme tre navne som pladsholderen i feltet (RestoreGroupsModal)
-            // OG som de tre første elever i TEST_DATA (DashboardView.vue).
-            // Klikker læreren "Prøv med testdata", passer eksemplet altså på
-            // den klasse, hun har åben — indsætter hun det råt, virker det.
-            // Med opdigtede navne var det et eksempel, der ikke kunne prøves
-            // af.
+            // og som de tre første elever i TEST_DATA (DashboardView.vue).
+            // Har læreren "Prøv med testdata" åben, virker eksemplet, hvis hun
+            // indsætter det råt.
             error: 'Kunne ikke finde nogen gruppeoverskrifter. Teksten skal se '
                  + 'sådan ud:\n\nGruppe 1\nEmma Hansen\nOliver Nielsen\n\n'
                  + 'Gruppe 2\nIda Pedersen'
@@ -299,7 +293,7 @@ function levenshtein(a, b) {
     return prev[b.length];
 }
 
-/** Er alle ord i `short` med i `long` — i samme rækkefølge? */
+/** Er alle ord i `short` med i `long`, i samme rækkefølge? */
 function tokensAreSubsequence(shortTokens, longTokens) {
     let i = 0;
     for (const t of longTokens) {
@@ -317,7 +311,7 @@ export function buildNameIndex(data, displayColumn) {
     const entries = [];
     const byName = new Map();
     // Opslagskortet bygges én gang: uden det gennemløb hvert navneopslag hele
-    // klassen (300 elever: ~3 ms pr. "Læs"). Samme svar — første række pr. id.
+    // klassen (300 elever: ~3 ms pr. "Læs"). Samme svar: første række pr. id.
     const byId = buildStudentIndex(rows);
 
     for (const r of rows) {
@@ -337,7 +331,7 @@ export function buildNameIndex(data, displayColumn) {
 }
 
 /**
- * Find den elev et navn NOK er — eller ingen.
+ * Find den elev, et navn nok er, eller ingen.
  *
  * To veje ind, og begge skal være tydelige, for et forkert forslag er værre
  * end intet forslag:
@@ -387,11 +381,11 @@ export function nearestStudent(rawName, index, takenIds = new Set()) {
 /**
  * Slå de indsatte navne op i klassen.
  *
- * Gætter ALDRIG ved to elever med samme navn — det er hele grunden til at
+ * Gætter aldrig ved to elever med samme navn. Det er hele grunden til, at
  * medlemmer bæres som `_rowId` og ikke som navne. De havner i stedet som
  * `ambiguous`, og læreren vælger.
  *
- * @param {string[]} [classTopics]  klassens emner — se emnelinjen herunder
+ * @param {string[]} [classTopics]  klassens emner, se emnelinjen herunder
  * @returns {{ groups: Array }} hver gruppe med `items`, som brugerfladen
  *   redigerer direkte (`rowId` og `action`).
  */
@@ -401,7 +395,7 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [])
         (Array.isArray(classTopics) ? classTopics : []).map(t => topicKey(t)).filter(Boolean));
 
     // Et navn der allerede er brugt entydigt, kan ikke være forslaget til et
-    // andet — ellers peger to linjer på den samme elev.
+    // andet. Ellers peger to linjer på den samme elev.
     const taken = new Set();
     const groups = parsed.map(g => ({
         number: g.number,
@@ -410,10 +404,10 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [])
         items: g.names.map(n => ({ raw: n.raw, absent: n.absent }))
     }));
 
-    // Emnet på sin egen linje lige under overskriften (udskriften). KUN når
+    // Emnet på sin egen linje lige under overskriften (udskriften). Kun når
     // overskriften ingen emne havde, linjen ikke er en elev i klassen, og den
-    // er et af klassens emner. Et ukendt ord gættes ikke om til et emne: så
-    // forsvandt en rigtig elev uden et spor. Det står i stedet i "Se efter her".
+    // er et af klassens emner. Et ukendt ord gættes ikke om til et emne, for
+    // så ville en rigtig elev forsvinde uden et spor. Det står i stedet i "Se efter her".
     for (const g of groups) {
         if (g.topic || g.items.length === 0) continue;
         const first = g.items[0];
@@ -445,13 +439,13 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [])
         }
     }
 
-    // Runde 2: forslag til de ufundne — først nu, hvor vi ved hvem der er brugt
+    // Runde 2: forslag til de ufundne, først nu, hvor vi ved, hvem der er brugt
     for (const g of groups) {
         for (const it of g.items) {
             if (it.status !== 'unmatched') continue;
             const s = nearestStudent(it.raw, index, taken);
             it.suggestion = s;
-            // Er der et forslag, står det som det valgte — men det er synligt
+            // Er der et forslag, står det som det valgte, men det er synligt
             // på skærmen, og læreren kan skifte til "tilføj" eller "spring over".
             it.action = s ? 'bind' : 'add';
             if (s) it.rowId = s.rowId;
@@ -468,9 +462,9 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [])
 /**
  * Hvilke kolonner ligner en gruppekolonne?
  *
- * Samme slags gæt som `bedsteStartKolonne()` i ColumnOrderModal: vi kan ikke
- * vide det, men vi kan udelukke det håbløse — visningskolonnen, programmets
- * egne felter, og kolonner med for få eller for mange forskellige værdier.
+ * Vi kan ikke vide det, men vi kan udelukke det håbløse: visningskolonnen,
+ * programmets egne felter og kolonner med for få eller for mange forskellige
+ * værdier.
  */
 export function candidateColumns(data, columns, displayColumn) {
     const rows = Array.isArray(data) ? data : [];
@@ -502,7 +496,7 @@ export function candidateColumns(data, columns, displayColumn) {
             students: filled,
             blank: rows.length - filled,
             singletons: [...counts.values()].filter(n => n === 1).length,
-            // Bærer HVER værdi et gruppetal ("Gruppe 3", "6")? Det er det
+            // Bærer hver værdi et gruppetal ("Gruppe 3", "6")? Det er det
             // stærkeste tegn på, at kolonnen faktisk er en gruppeopdeling.
             numbered: distinctValues.every(v => parseGroupValue(v).number !== null),
             sample: distinctValues.slice(0, 2)
@@ -515,10 +509,10 @@ export function candidateColumns(data, columns, displayColumn) {
 /**
  * Hvilken kandidat skal stå forvalgt?
  *
- * Ikke den med flest elever pr. gruppe — det var første bud, og så vandt
- * "Køn" (to værdier, 28 elever) over en rigtig gruppekolonne. En gruppe har
- * FÅ medlemmer. Rækkefølgen er derfor: værdier der bærer et gruppetal først,
- * så en troværdig gruppestørrelse, så færrest enere.
+ * Ikke den med flest elever pr. gruppe, for så vinder "Køn" (to værdier, 28
+ * elever) over en rigtig gruppekolonne. En gruppe har få medlemmer.
+ * Rækkefølgen er derfor: værdier, der bærer et gruppetal, først, så en
+ * troværdig gruppestørrelse, så færrest enere.
  */
 export function bestCandidateColumn(candidates) {
     if (!candidates || candidates.length === 0) return '';
@@ -536,11 +530,11 @@ export function bestCandidateColumn(candidates) {
 /**
  * Læs grupperne ud af en kolonne.
  *
- * Her er der ingen navne at slå op: kolonnen står PÅ elevrækken, så `_rowId`
+ * Her er der ingen navne at slå op: kolonnen står på elevrækken, så `_rowId`
  * er kendt med det samme. Kolonne-fanen kan derfor aldrig få en tvetydig
  * eller en ufunden elev.
  *
- * Tallet i værdien bevares — huller og det hele. Din "Gruppe 6" bliver ved med
+ * Tallet i værdien bevares, huller og det hele. Din "Gruppe 6" bliver ved med
  * at hedde Gruppe 6, også når 4 og 5 ikke findes.
  */
 export function parseGroupsColumn(column, data) {
@@ -561,9 +555,9 @@ export function parseGroupsColumn(column, data) {
 
     const parsed = [...buckets.values()].map(b => {
         const p = parseGroupValue(b.value);
-        // Et emne tæller kun som ET EMNE, hvis værdien OGSÅ bar et gruppetal
-        // ("Gruppe 1 - Klima" — formatet "Gem som kolonne" skriver). En ren
-        // tekstværdi ("Høj") er bare kolonnens kategori; den må gerne stå som
+        // Et emne tæller kun som et emne, hvis værdien også bar et gruppetal
+        // ("Gruppe 1 - Klima", formatet "Gem som kolonne" skriver). En ren
+        // tekstværdi ("Høj") er bare kolonnens kategori. Den må gerne stå som
         // mærkat på kortet, men den må ikke blive til et af klassens emner.
         // Se `explicitTopic` i applyPlan.
         return {
@@ -575,7 +569,7 @@ export function parseGroupsColumn(column, data) {
     });
 
     if (parsed.some(p => p.number !== null)) {
-        // Mindst én værdi bærer et tal → tallene gælder, og de der mangler et
+        // Mindst én værdi bærer et tal → tallene gælder, og de, der mangler et,
         // får de næste ledige numre efter det højeste.
         let next = parsed.reduce((m, p) => Math.max(m, p.number ?? 0), 0) + 1;
         parsed.forEach(p => { if (p.number === null) p.number = next++; });
@@ -596,14 +590,14 @@ export function parseGroupsColumn(column, data) {
 }
 
 // ────────────────────────────────────────────────────────────────────────
-// Planen — ét mellemled begge faner ender i
+// Planen: ét mellemled, begge faner ender i
 // ────────────────────────────────────────────────────────────────────────
 
 /**
- * Læg de opløste grupper sammen til det der faktisk vil ske.
+ * Læg de opløste grupper sammen til det, der faktisk vil ske.
  *
- * Planen er ren data. Brugerfladen tegner den, og `applyPlan()` udfører den —
- * så det der står på skærmen, og det der sker, kommer fra samme kilde.
+ * Planen er ren data. Brugerfladen tegner den, og `applyPlan()` udfører den.
+ * Så kommer det, der står på skærmen, og det, der sker, fra samme kilde.
  */
 export function buildPlan({ groups, data, displayColumn, markAbsent = true,
                             existingGroups = [], classTopics = [] }) {
@@ -621,9 +615,9 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
     for (const g of (groups || [])) {
         const members = [];
         for (const it of (g.items || [])) {
-            // Et tvetydigt navn kunne før KUN afgøres — ikke droppes. Passede
-            // navnet på to elever, og var ingen af dem den rigtige, var
-            // knappen død for altid, og eneste vej ud var at rette i teksten.
+            // Et tvetydigt navn kan også springes over. Passer navnet på to
+            // elever, og er ingen af dem den rigtige, er der ellers ingen vej
+            // ud uden at rette i teksten.
             if (it.status === 'ambiguous') {
                 if (it.action === 'skip') continue;
                 if (!it.rowId) { unresolved++; continue; }
@@ -641,23 +635,23 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
                 if (!it.rowId) { unresolved++; continue; }
             }
             const id = String(it.rowId ?? '').trim();
-            // En elev der er slettet fra klassen siden listen blev lavet, har
-            // ingen række at pege på. Vi lader hende falde ud frem for at
-            // lægge et spøgelse i gruppen.
+            // En elev, der er slettet fra klassen, siden listen blev lavet, har
+            // ingen række at pege på. Eleven falder ud frem for at lægge et
+            // spøgelse i gruppen.
             if (!id || !byId.has(id)) continue;
-            // "(fraværende)" bag navnet er appens EGEN markering: den kopierede
+            // "(fraværende)" bag navnet er appens egen markering: den kopierede
             // liste skriver den ved en elev, der står i gruppen, men ikke er i
             // lokalet. Den bæres med, så vejen tilbage ikke melder eleven til stede.
             members.push(it.absent ? { rowId: id, absent: true } : { rowId: id });
             if (!usedIds.has(id)) usedIds.set(id, []);
             usedIds.get(id).push(g.number);
         }
-        // Samme nummer to steder ER samme gruppe: nummeret er gruppens
+        // Samme nummer to steder er samme gruppe: nummeret er gruppens
         // identitet i resten af programmet (`name` bliver "Group N", og
         // emnekort, sletning og Vue-nøgler slår alle op på netop det navn).
-        // To poster med samme navn gav to kort med samme nøgle, og kun det
-        // ene emne overlevede. Sker fx når to lister limes ind efter
-        // hinanden, eller når en kolonne har både "Gruppe 1" og "1".
+        // To poster med samme navn ville give to kort med samme nøgle. Sker
+        // fx når to lister limes ind efter hinanden, eller når en kolonne har
+        // både "Gruppe 1" og "1".
         const alreadyThere = byNumber.get(g.number);
         if (alreadyThere) {
             alreadyThere.members.push(...members);
@@ -681,11 +675,11 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
     }
 
     // En overskrift uden navne under sig bliver et tomt kort. Det er tro mod
-    // listen, men det er også hvad en afklippet indsætning ser ud som — så
+    // listen, men det er også, hvad en afklippet indsætning ser ud som. Så
     // det skal siges, ikke bare ske.
     const emptyGroups = planGroups.filter(g => g.members.length === 0).map(g => g.number);
 
-    // Samme elev i to grupper: det ville ellers bare være den sidste der vandt.
+    // Samme elev i to grupper: ellers ville den sidste bare vinde.
     const duplicates = [];
     usedIds.forEach((groupNumbers, id) => {
         if (groupNumbers.length < 2) return;
@@ -697,11 +691,9 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
     });
 
     const placed = new Set([...usedIds.keys()]);
-    // Elever der står på listen MED "(fraværende)". De placeres i gruppen
-    // som alle andre — fraværende elever bliver i deres gruppe i resten af
-    // appen også — men de sættes ikke til stede. Før 23/9 blev markeringen
-    // læst og så smidt væk: kopierede læreren grupperne en dag, hvor Bo var
-    // syg, og blev listen gendannet, stod Bo pludselig som til stede.
+    // Elever, der står på listen med "(fraværende)". De placeres i gruppen
+    // som alle andre (fraværende elever bliver i deres gruppe i resten af
+    // appen også), men de sættes ikke til stede.
     const listedAbsent = new Set();
     planGroups.forEach(g => g.members.forEach(m => {
         if (m.absent && m.rowId) listedAbsent.add(m.rowId);
@@ -723,12 +715,13 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
 
     const memberCount = planGroups.reduce((n, g) => n + g.members.length, 0);
 
-    // Emner der vil BLIVE TILFØJET til klassens emneliste. Kun de eksplicitte
-    // — se `explicitTopic`. Det er en indstilling der ændrer noget bagefter
+    // Emner, der vil blive tilføjet til klassens emneliste. Kun de eksplicitte,
+    // se `explicitTopic`. Det er en indstilling, der ændrer noget bagefter
     // (gruppeantallet rundes til et multiplum af antal emner), så det skal
     // stå på skærmen og ikke ske i stilhed.
-    // topicKey (som mergeClassTopics, der lægger dem til bagefter): ellers
-    // lovede skærmen et "nyt" emne, som klassen allerede havde med å som a + ring.
+    // topicKey, som mergeClassTopics, der lægger dem til bagefter. Ellers
+    // ville skærmen love et "nyt" emne, som klassen allerede har med å som
+    // a + ring.
     const known = new Set(
         (Array.isArray(classTopics) ? classTopics : [])
             .map(t => topicKey(t))
@@ -742,12 +735,12 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
         newTopics.push(g.topic.trim());
     });
 
-    // Er næsten INGEN af navnene i klassen, er den mest sandsynlige forklaring
-    // ikke tyve stavefejl — det er den forkerte klasse, eller en tekst der
-    // slet ikke er en gruppeliste (fx to kolonner limet ind fra Excel).
-    // Trykker man videre, oprettes hele listen som nye elever, OG den rigtige
-    // klasse markeres fraværende fra ende til anden. Hver enkelt står ganske
-    // vist i "Se efter her", men tyve rækker er noget man scroller forbi.
+    // Er næsten ingen af navnene i klassen, er den mest sandsynlige forklaring
+    // ikke tyve stavefejl, men den forkerte klasse eller en tekst, der slet
+    // ikke er en gruppeliste (fx to kolonner limet ind fra Excel). Trykker man
+    // videre, oprettes hele listen som nye elever, og den rigtige klasse
+    // markeres fraværende. Hver enkelt står i "Se efter her", men tyve rækker
+    // er noget, man scroller forbi.
     const mostlyUnknown = newStudents.length >= 3
         && memberCount > 0
         && newStudents.length >= memberCount / 2;
@@ -756,11 +749,9 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
     if (memberCount === 0) {
         blocking.push('Der er ingen elever at placere.');
     }
-    // Nye navne lægges til elevlisten. Import og backup-gendannelse har
-    // begge et loft på klassens størrelse; denne vej havde ingen, og en liste
-    // hvor navnene ikke passer (forkert klasse, eller en tekst der slet ikke
-    // er en gruppeliste) kunne skrive hundredvis af nye elever ind i én
-    // handling — forbi netop det værn, resten af programmet regner med.
+    // Nye navne lægges til elevlisten. Samme loft på klassens størrelse som
+    // import og backup-gendannelse, så en liste, hvor navnene ikke passer,
+    // ikke kan skrive hundredvis af nye elever ind i én handling.
     const afterAdding = rows.length + newStudents.length;
     if (afterAdding > MAX_ROWS_PER_CLASS) {
         blocking.push(
@@ -774,8 +765,8 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
             ? 'Ét navn passer på flere elever — vælg hvem det er.'
             : `${unresolved} navne passer på flere elever — vælg hvem de er.`);
     }
-    // To gange i SAMME gruppe (typisk: listen er limet ind to gange) er en
-    // anden sætning end to FORSKELLIGE grupper. Før stod der "Anna står i
+    // To gange i samme gruppe (typisk: listen er limet ind to gange) er en
+    // anden sætning end to forskellige grupper, så der ikke står "Anna står i
     // både Gruppe 1 og Gruppe 1".
     const inGroupsText = (name, numbers) => {
         const unique = [...new Set(numbers)];
@@ -822,10 +813,10 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
  * Rækkefølgen er den samme som `history.restoreSession()` bruger, og den er
  * ikke tilfældig:
  *
- *   1. `pushUndo()` FØR elevlisten røres — fravær og nye elever skal kunne
+ *   1. `pushUndo()` før elevlisten røres. Fravær og nye elever skal kunne
  *      tages tilbage med Ctrl+Z i ét greb.
- *   2. `pushRun()` FØR den første overskrivning — ellers er dagens fordeling
- *      væk uden en vej tilbage, og det er netop den man fortryder.
+ *   2. `pushRun()` før den første overskrivning. Ellers er dagens fordeling
+ *      væk uden en vej tilbage, og det er netop den, man fortryder.
  *
  * @returns {boolean} true hvis planen blev udført
  */
@@ -835,7 +826,7 @@ export function applyPlan(plan) {
 
     pushUndo();
     pushRun();
-    // Noterne om sidste kørsels RESULTAT handler ikke om grupperne herefter. Kun
+    // Noterne om sidste kørsels resultat handler ikke om grupperne herefter. Kun
     // stamgrupperne skiftes ud; matrixen står, og dens noter passer stadig
     // (forgetRunResults i setupNotices.js).
     forgetRunResults(['standard']);
@@ -846,7 +837,7 @@ export function applyPlan(plan) {
         || '';
 
     // 1. Nye elever. Samlet unshift, så de står i lærerens rækkefølge øverst
-    // — ikke bagvendt, som ét unshift pr. elev ville give.
+    // og ikke bagvendt, som ét unshift pr. elev ville give.
     const created = new Map();   // navn → række
     const newRows = [];
     plan.groups.forEach(g => {
@@ -876,12 +867,12 @@ export function applyPlan(plan) {
 
     state.storedStandardGroups = groups;
 
-    // 3. Emnerne. KUN de emner læreren selv har skrevet som emner ("Gruppe 1 - Klima").
+    // 3. Emnerne. Kun de emner, læreren selv har skrevet som emner ("Gruppe 1 - Klima").
     // En kolonne med rene kategorier ("Høj"/"Middel"/"Lav") giver gruppen sin
     // mærkat på kortet, men må ikke blive til klassens emner: emnelisten
-    // runder gruppeantallet til et multiplum af antal emner ved HVER senere
-    // generering, og så stod der pludselig "3 emner: antal grupper rundes ned
-    // fra 7 til 6" efter en gendannelse, læreren troede kun flyttede elever.
+    // runder gruppeantallet til et multiplum af antal emner ved hver senere
+    // generering, og det ville overraske efter en gendannelse, der kun
+    // flyttede elever.
     const restoredTopics = [...new Set(
         plan.groups
             .filter(g => g.explicitTopic)
@@ -889,42 +880,43 @@ export function applyPlan(plan) {
             .filter(Boolean)
     )];
     if (restoredTopics.length > 0) {
-        // Case-ufølsomt, som findTopicIndex/eqTopic — ellers bliver "Klima"
-        // og "klima" to emner, og gruppe-antallet rundes til et multiplum af
-        // et kunstigt højt emne-antal. Fletningen husker også de emner, den
-        // lige har lagt til: "Gruppe 1 - Klima" og "Gruppe 2 - klima" er ÉT
-        // emne, som forhåndsvisningen (newTopics i buildPlan) også siger.
+        // Uden hensyn til store/små bogstaver (topicKey). Ellers bliver
+        // "Klima" og "klima" to emner, og gruppeantallet rundes til et
+        // multiplum af et kunstigt højt emneantal. Fletningen husker også de
+        // emner, den lige har lagt til: "Gruppe 1 - Klima" og "Gruppe 2 -
+        // klima" er ét emne, som forhåndsvisningen (newTopics i buildPlan)
+        // også siger.
         state.currentClass.topics = mergeClassTopics(state.currentClass.topics, restoredTopics);
     }
 
-    // Gruppens emne får KLASSENS stavemåde. Emnevælgeren på kortet er en
+    // Gruppens emne får klassens stavemåde. Emnevælgeren på kortet er en
     // <select> med klassens emner som valgmuligheder, og den matcher præcist:
-    // stod der "klima" på gruppen og "Klima" i emnelisten, var mærkatet
-    // TOMT, selv om gruppen havde et emne. Det skete, når klassen i forvejen
-    // havde emnet med en anden skrivemåde, og når to grupper på listen stavede
-    // det forskelligt (fletningen ovenfor beholder kun den første).
+    // står der "klima" på gruppen og "Klima" i emnelisten, er mærkatet tomt.
+    // Det sker, når klassen i forvejen har emnet med en anden skrivemåde, og
+    // når to grupper på listen staver det forskelligt (fletningen ovenfor
+    // beholder kun den første).
     const classTopics = Array.isArray(state.currentClass.topics) ? state.currentClass.topics : [];
     groups.forEach(g => {
         if (g.topic) g.topic = classTopicSpelling(classTopics, g.topic);
     });
 
-    // Emnekortet i lageret skal stemme med gruppeobjekterne (og med
-    // emnelisten ovenfor — uden den rydder næste generering emnekortet,
-    // fordi klassen ingen emner har). Én skrivning, ikke én pr. gruppe plus en udrensning: kortet er ÉN nøgle,
-    // og en halvskreven gendannelse er værre end en der ikke skete.
-    // Kan kortet ikke skrives, står det FORRIGE kort tilbage med de samme
-    // gruppenavne — så får grupperne det, der står i lageret, ellers viste
-    // skærmen ét emne og matrix-runden, eksporten og en senere gemt session
-    // et andet (topicSettle.js, gennemsyn 85).
+    // Emnekortet i lageret skal stemme med gruppeobjekterne og med
+    // emnelisten ovenfor (uden den rydder næste generering emnekortet, fordi
+    // klassen ingen emner har). Én skrivning: kortet er én nøgle, og en
+    // halvskreven gendannelse er værre end en, der ikke skete.
+    // Kan kortet ikke skrives, står det forrige kort tilbage med de samme
+    // gruppenavne. Så får grupperne det, der står i lageret, ellers ville
+    // skærmen vise ét emne og matrix-runden, eksporten og en senere gemt
+    // session et andet (topicSettle.js).
     const topicResult = saveTopicsOrSettle('S_', groups);
 
-    // 4. Fraværet. Ét felt, to indgange — her sættes begge veje på én gang,
+    // 4. Fraværet. Ét felt, to indgange. Her sættes begge veje på én gang,
     // og det er derfor forhåndsvisningen nævner eleverne ved navn først.
     let absentCount = 0;
     if (plan.markAbsent) {
         const placed = new Set();
         groups.forEach(g => g.members.forEach(id => placed.add(id)));
-        // Placeret, men med "(fraværende)" på listen — se willStayAbsent.
+        // Placeret, men med "(fraværende)" på listen. Se willStayAbsent.
         // Nye elever står der ikke (de havde intet id, da planen blev lagt),
         // så deres markering hentes fra planens medlemmer.
         const listedAbsent = new Set(plan.willStayAbsent || []);
@@ -943,7 +935,7 @@ export function applyPlan(plan) {
         });
     }
 
-    // 5. Matrixen er dannet ud fra ANDRE stamgrupper og må ikke blive stående
+    // 5. Matrixen er dannet ud fra andre stamgrupper og må ikke blive stående
     // og lyve. Stale-flaget holder den ude af udskrift, Excel og "Vis for
     // klassen", og matrix-runden siger, at den skal dannes igen (matrixStaleHint).
     state.matrixGroupsStale = true;

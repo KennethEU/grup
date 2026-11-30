@@ -1,56 +1,50 @@
-// students.js — eleverne: række-id'er, kolonner, navne og opslag.
-// (Delt ud af utils.js 30/11 2026. Al kode er flyttet uændret.)
+// students.js: eleverne. Række-id'er, kolonner, navne og opslag.
 
 // ─── Elev-identitet ────────────────────────────────────────────────────────
 
 /**
- * Navnet på det interne felt der identificerer en elevrække.
+ * Navnet på det interne felt, der identificerer en elevrække.
  *
- * ÉT ledende underscore, så isInternalField() automatisk holder det ude af
- * Excel-eksporten, af kolonnevælgerne og af elevtabellen. Gruppemotoren har
- * brug for det og får det eksplicit tilføjet til sin CSV (se classStore).
+ * ÉT ledende underscore, så isInternalField() holder det ude af
+ * Excel-eksporten, kolonnevælgerne og elevtabellen. Gruppemotoren får det
+ * eksplicit tilføjet til sin CSV (se classStore).
  *
- * Hvorfor overhovedet: før var lærerens valgte kolonne BÅDE identitet og
- * visning. Det gjorde en tom celle fatal (rækken kunne ikke refereres) og to
- * ens navne til én elev. De to roller er nu skilt ad — det her er identiteten,
- * og lærerens valg er kun et spørgsmål om hvad der står på gruppekortene.
+ * Identitet og visning er skilt ad: en tom celle eller to ens navne må ikke
+ * gøre to elever til én. Lærerens valgte kolonne afgør kun, hvad der står på
+ * gruppekortene.
  */
 export const ROW_ID = '_rowId';
 
 /**
- * Gamle _rowId'er er "r" efterfulgt af tal. Nye er "r-" efterfulgt af
+ * Ældre _rowId'er er "r" efterfulgt af tal. Nye er "r-" efterfulgt af
  * tilfældige hextegn. Begge former skal genkendes og bevares.
  *
- * Længden er 16 tegn (64 bit) og ikke 128 bit, som det først blev skrevet.
- * Et id fylder nemlig ikke ét sted, men ét pr. elev PLUS ét pr. medlem i
- * hver gemt gruppe, hver matrixgruppe og hver af de op til 50 sessioner i
- * historikken. Målt på en fuld klasse (500 elever, 50 sessioner med både
- * stam- og matrixgrupper): sekventielle id'er fylder 1094 KB, 128 bit fylder
- * 2599 KB og 64 bit 1802 KB. Browserens kvote er ~5 MB for HELE appen, og
- * der er ingen server at lægge resten på — de 800 KB er en klasse mere.
+ * Nye id'er er 16 tegn (64 bit), ikke 128 bit. Et id står én gang pr. elev
+ * PLUS én gang pr. medlem i hver gemt gruppe og hver af op til 50 sessioner.
+ * For en fuld klasse (500 elever, 50 sessioner) fylder 64 bit 1802 KB mod
+ * 2599 KB for 128 bit, og browserens kvote er cirka 5 MB for HELE appen.
  *
- * 64 bit er rigeligt til det, tilfældigheden skal: en ny elev må ikke arve
- * et id, en SLETTET elev stadig står med i en aftale eller en gammel session
- * (levende rækker er dækket af `reserved` nedenfor). Selv 5.000 elever over
- * en klasses levetid giver under 1 ud af 10^12 for et sammenfald.
+ * 64 bit er rigeligt: en ny elev må ikke arve id'et fra en SLETTET elev, der
+ * stadig står i en aftale eller en gammel session (levende rækker er dækket
+ * af `reserved` nedenfor). Selv 5.000 elever giver under 1 ud af 10^12 for
+ * et sammenfald.
  *
- * Intervallet {16,32} står der, fordi 32-tegns-id'er nåede at blive udstedt
- * af en enkelt bygning. De er lige så gyldige — de skal bare ikke laves flere af.
+ * Id'er på 32 tegn findes også i gemte data og er lige så gyldige, derfor
+ * intervallet {16,32}.
  *
  * Bruges til at kende forskel på et ID og et NAVN. Et id må aldrig stå på et
- * gruppekort, en udskrift eller i en kopieret liste — det er kun en nøgle.
+ * gruppekort, en udskrift eller i en kopieret liste. Det er kun en nøgle.
  */
 export const ROW_ID_PATTERN = /^(?:r\d+|r-[a-f0-9]{16,32})$/;
 
-/** Antal tilfældige bytes i et nyt _rowId — 8 bytes = 16 hextegn = 64 bit. */
+/** Antal tilfældige bytes i et nyt _rowId: 8 bytes = 16 hextegn = 64 bit. */
 const ROW_ID_BYTES = 8;
 
 /**
  * Et unikt id til en gemt session eller kørsel.
  *
- * crypto.randomUUID findes kun i en sikker kontekst (https, localhost); på en
- * skoleserver uden https ville det kaste, og "Gem session" ville dø uden
- * forklaring. getRandomValues virker overalt.
+ * crypto.randomUUID findes kun i en sikker kontekst (https, localhost).
+ * getRandomValues virker overalt og er reserven.
  */
 export function newUuid() {
     if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -62,14 +56,11 @@ export function newUuid() {
 }
 
 /**
- * Kolonnerne i elevrækkerne — nøglerne fra ALLE rækker, i den rækkefølge de
+ * Kolonnerne i elevrækkerne: nøglerne fra ALLE rækker, i den rækkefølge de
  * først optræder (første række bestemmer rækkefølgen, andre lægger kun til).
  *
- * Før stod `Object.keys(data[0])` fire steder: ved gem (updateClass), i
- * CSV'en til motoren, i ensretningen af store/små bogstaver og ved
- * indlæsning. Manglede den første elev en nøgle — en ældre klasse eller en
- * håndredigeret backup — forsvandt kolonnen fra kolonnelisten ved næste gem
- * og nåede aldrig motoren, mens cellerne lå usynligt i de andre rækker.
+ * Ikke bare `Object.keys(data[0])`: mangler den første elev en nøgle (fx i en
+ * håndredigeret backup), må kolonnen ikke forsvinde fra gem og motor.
  */
 export function columnsOfRows(rows) {
     const seen = new Set();
@@ -92,29 +83,23 @@ export function columnsOfRows(rows) {
  * lærerens Excel-eksport, kolonnevælgerne eller elevtabellen. TO underscores
  * (`__MatrixSource__`) er derimod et ægte grupperings-input og bliver.
  *
- * Bor her — og ikke i classStore.js — fordi både motor-stien og eksport-stien
- * skal svare det samme på spørgsmålet.
+ * Bor her, fordi både motor-stien og eksport-stien skal svare det samme.
  */
 export function isInternalField(key) {
     return typeof key === 'string' && key.startsWith('_') && !key.startsWith('__');
 }
 
 /**
- * Kolonnerne læreren skal SE — i elevlisten, i menuerne, i regelbyggeren.
+ * Kolonnerne, læreren skal SE: i elevlisten, i menuerne, i regelbyggeren.
  *
- * IKKE det samme spørgsmål som `isInternalField()`, og forskellen er hele
- * grunden til at funktionen findes. `__MatrixSource__` er ikke et internt
- * felt: det er et ægte grupperings-input, som skal med i motorens CSV og
- * overleve et gem. Men det er programmets eget mærke, ikke en kolonne læreren
- * har lavet, og hun skal hverken kunne slette det, kategorisere efter det
- * eller lægge en regel på det — matrixdannelsen har i forvejen sin egen hårde
- * Fordel-regel på kolonnen, og en regel mere ville trække i den modsatte
- * retning.
+ * IKKE det samme spørgsmål som `isInternalField()`. `__MatrixSource__` er et
+ * ægte grupperings-input, som skal med i motorens CSV og overleve et gem.
+ * Men det er programmets eget mærke, og læreren skal hverken kunne slette
+ * det, kategorisere efter det eller lægge en regel på det. Matrixdannelsen
+ * har i forvejen sin egen hårde Fordel-regel på kolonnen.
  *
- * Reglen stod før skrevet i hånden som `!c.startsWith('_')` seks steder. Den
- * er rigtig, men den LIGNER en fejl — den næste der rydder op, retter den til
- * `isInternalField()`, og så siver `__MatrixSource__` ud i lærerens menuer.
- * Derfor ét navn i stedet.
+ * Brug denne funktion frem for `isInternalField()` i alt, læreren ser, ellers
+ * siver `__MatrixSource__` ud i menuerne.
  */
 export function teacherColumns(columns) {
     if (!Array.isArray(columns)) return [];
@@ -124,8 +109,8 @@ export function teacherColumns(columns) {
 }
 
 /**
- * Giv hver række et _rowId hvis den mangler et — eller har et der allerede er
- * brugt (sker når en række kopieres). Idempotent: kald den så tit du vil.
+ * Giv hver række et _rowId, hvis den mangler et eller har et, der allerede er
+ * brugt (sker, når en række kopieres). Idempotent: kald den så tit du vil.
  *
  * Nye id'er er tilfældige, så en ny elev aldrig arver en slettet elevs aftaler
  * eller plads i gemte grupper. Tilfældige id'er kræver ingen separat tæller,
@@ -162,12 +147,11 @@ export function ensureRowIds(data) {
 }
 
 /**
- * Migrér en klasse gemt FØR _rowId fandtes.
+ * Oversæt navne-referencer i en klasse uden _rowId.
  *
- * Dengang var lærerens valgte kolonne selve identiteten, så alt der peger på
- * en elev — undgåelser, gemte grupper, låste grupper — indeholder navne-
- * strenge. De skal oversættes til _rowId, ellers matcher de ingenting når
- * motoren nu regner i _rowId.
+ * I sådanne data er lærerens valgte kolonne identiteten, så alt, der peger på
+ * en elev (undgåelser, gemte grupper, låste grupper), er navne-strenge. De
+ * oversættes til _rowId, som motoren regner i.
  *
  * Kaldes ved hver klasse-indlæsning og er idempotent: er alle referencer
  * allerede _rowId'er, laver den ingenting.
@@ -177,7 +161,7 @@ export function ensureRowIds(data) {
  * bagudrettet; _rowId fjerner den tvetydighed for nye fordelinger.
  *
  * @param {Object|Array} cls  klassen (eller bare dens elevrækker)
- * @param {string} oldIdCol   kolonnen der var identitet før; udledes hvis tom
+ * @param {string} oldIdCol   kolonnen, der var identiteten; udledes hvis tom
  * @param {Object} refs       { separations, groupSets } der skal oversættes
  * @returns {{ rowIdsAdded: number, refsRemapped: number }}
  */
@@ -185,9 +169,8 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
     const data = Array.isArray(cls) ? cls : (cls && cls.data);
     const rowIdsAdded = ensureRowIds(data);
 
-    // Uden en gammel ID-kolonne kan navne-referencer ikke oversættes. De ældste
-    // klasser fik aldrig `id_column` skrevet ned; dengang faldt appen tilbage
-    // på den første synlige kolonne, så det gør vi også her.
+    // Uden en ID-kolonne kan navne-referencer ikke oversættes. Mangler
+    // `id_column`, bruges den første synlige kolonne.
     if (!oldIdCol && cls && Array.isArray(cls.columns)) {
         oldIdCol = teacherColumns(cls.columns)[0];
     }
@@ -195,7 +178,7 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
         oldIdCol = teacherColumns(Object.keys(data[0]))[0];
     }
 
-    // Gammel værdi -> ALLE elever der havde den, i rækkefølge. To elever med
+    // Gammel værdi -> ALLE elever, der havde den, i rækkefølge. To elever med
     // samme navn står altså som to poster under samme nøgle.
     const rows = Array.isArray(data) ? data : [];
     const byOldValue = new Map();
@@ -213,16 +196,15 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
     let refsRemapped = 0;
 
     // Id'er uddeles fra en PULJE, én ad gangen. Står "Anna Hansen" to steder
-    // inden for samme pulje, KAN det ikke være den samme Anna — så de får hver
-    // sin. Uden det pegede begge referencer på den første Anna: hun stod to
-    // steder på én gang, og den anden Anna forsvandt ud af alle grupper.
+    // inden for samme pulje, KAN det ikke være den samme Anna, så de får hver
+    // sin, og ingen Anna står to steder eller forsvinder.
     const makePool = () => {
         const pool = new Map();
         for (const [k, ids] of byOldValue) pool.set(k, ids.slice());
         return pool;
     };
 
-    // En reference der ALLEREDE er et _rowId lægger beslag på sin elev, så en
+    // En reference, der ALLEREDE er et _rowId, lægger beslag på sin elev, så en
     // navne-reference et andet sted i puljen ikke uddeler den samme elev igen.
     const claim = (pool, rowId) => {
         for (const ids of pool.values()) {
@@ -243,7 +225,7 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
         const queue = pool.get(v);
         if (queue && queue.length > 0) { refsRemapped++; return queue.shift(); }
         // Flere referencer end elever med det navn, eller et ukendt navn:
-        // eleven findes ikke længere → bliver et spøgelse, som før.
+        // eleven findes ikke længere og bliver et spøgelse.
         return v;
     };
 
@@ -270,13 +252,9 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
             g.members = g.members.map(m => {
                 const id = translateOne(pool, m);
                 const isObject = typeof m === 'object' && m !== null;
-                // Behold navnet fra dengang, så en slettet elev stadig kan
-                // vises — men KUN hvis det ER et navn. Et medlem der allerede
-                // er migreret, er strengen "r12", og den blev sat som navn på
-                // sig selv. Blev eleven siden slettet, havde kortet ikke andet
-                // at vise frem, og læreren fik "r12" at se på gruppekortet, på
-                // udskriften og i den kopierede liste. Id'er er til opslag —
-                // aldrig til at læse.
+                // Behold navnet, så en slettet elev stadig kan vises, men KUN
+                // hvis det ER et navn. Et allerede migreret medlem er fx
+                // strengen "r12", og et id må aldrig vises som navn.
                 const rawName = String((isObject ? (m.name ?? m.id) : m) ?? '').trim();
                 if (!rawName || ROW_ID_PATTERN.test(rawName)) {
                     if (!isObject) return id;           // ren streng forbliver ren streng
@@ -303,14 +281,13 @@ export function memberIdStr(m) {
  * Slå én elevrække op på dens _rowId.
  *
  * ÉT sted, fordi `memberDisplayName()` og `isMemberAbsent()` skal finde
- * nøjagtig den samme række — ellers kan et navn og et fraværs-flueben komme
- * til at handle om hver sin elev.
+ * nøjagtig den samme række. Ellers kan et navn og et fraværs-flueben handle
+ * om hver sin elev.
  *
  * `byId` er et FÆRDIGT opslagskort (se `studentById` i lookups.js). Uden det
- * gennemløbes hele elevlisten pr. opslag, og gruppekortene spørger seks gange
- * pr. elev pr. gennemtegning — ved 300 elever blev det målbart (48,5 ms for at
- * tegne alle kort om). Kortet skal bygges med FØRSTE række pr. id, præcis som
- * `.find()` gør, så to elever med samme _rowId opfører sig ens begge veje.
+ * gennemløbes hele elevlisten pr. opslag, og gruppekortene spørger flere gange
+ * pr. elev pr. gentegning. Kortet bygges med FØRSTE række pr. id, præcis som
+ * `.find()`, så to elever med samme _rowId opfører sig ens begge veje.
  */
 function findRowById(rows, id, byId) {
     if (byId) return byId.get(id) || undefined;
@@ -321,17 +298,12 @@ function findRowById(rows, id, byId) {
 /**
  * Sortér elev-id'er efter den rækkefølge, eleverne står i på ELEVLISTEN.
  *
- * HVORFOR: en undgåelse og en Skal sammen-aftale gemte deres id'er
- * `.sort()`et — altså alfabetisk på selve id'et. Så længe id'erne var "r1",
- * "r2", … faldt den sortering tilfældigvis sammen med rækkefølgen i listen,
- * og beskederne læste "Anna og Bo". Med tilfældige id'er er den sammenhæng
- * væk, og de samme to elever kunne stå "Bo og Anna" i dag og omvendt i
- * morgen — i banneret om en brudt undgåelse, i Aftaler-vinduet og i
- * konflikt-beskederne.
- *
+ * Id'erne er tilfældige, så en sortering på selve id'et ville give en
+ * tilfældig rækkefølge i banneret, i Aftaler-vinduet og i konflikt-beskederne.
  * Rækkefølgen på skærmen skal aldrig hvile på, hvordan en nøgle ser ud.
+ *
  * Ukendte id'er (en slettet elev, der stadig står i en gammel aftale) lægges
- * bagest i den orden, de kom i — de skal med, bare ikke forrest.
+ * bagest i den orden, de kom i.
  *
  * @param {string[]} ids
  * @param {Array} data   klassens elevrækker
@@ -355,7 +327,7 @@ export function orderIdsByRow(ids, data) {
 
 /**
  * Byg opslagskortet fra en elevliste. Bruges af `lookups.js` (Vue-computed)
- * og af de gamle JS-moduler, der selv slår mange medlemmer op i træk.
+ * og af JS-modulerne, der selv slår mange medlemmer op i træk.
  */
 export function buildStudentIndex(data) {
     const map = new Map();
@@ -363,7 +335,7 @@ export function buildStudentIndex(data) {
     for (const s of rows) {
         if (!s) continue;
         const id = String(s[ROW_ID] ?? '').trim();
-        // Første række vinder — samme svar som `.find()` ved dublet-id'er.
+        // Første række vinder, samme svar som `.find()` ved dublet-id'er.
         if (id && !map.has(id)) map.set(id, s);
     }
     return map;
@@ -371,12 +343,10 @@ export function buildStudentIndex(data) {
 
 /**
  * En navne-funktion til mange opslag i træk: (id) → navnet, som
- * `memberDisplayName()` giver det. Opslagskortet bygges FØRST ved første
- * kald, og kun én gang. Bruges, hvor en besked kan nævne hele holdet (fx
- * "Opdel: 150 elever har ikke udfyldt …"): uden kortet gennemløb hvert navn
- * hele den reaktive elevliste, så beskeden kostede kvadratet på holdets
- * størrelse (219. tematik, 181. gennemsyn). Nævner beskeden ingen, bygges
- * intet kort.
+ * `memberDisplayName()` giver det. Opslagskortet bygges ved første kald og
+ * kun én gang. Bruges, hvor en besked kan nævne hele holdet (fx "Opdel: 150
+ * elever har ikke udfyldt …"), så hvert navn ikke gennemløber hele listen.
+ * Nævner beskeden ingen, bygges intet kort.
  *
  * @param {Array}  data           klassens elevrækker
  * @param {string} displayColumn  lærerens valgte kolonne
@@ -394,16 +364,16 @@ export function nameLookup(data, displayColumn) {
  *
  * Medlemmer bæres rundt som _rowId, så navnet slås op i klassen via lærerens
  * valgte visningskolonne. Findes eleven ikke længere (spøgelse), bruges det
- * navn medlemmet fik med sig, dengang gruppen blev dannet — en ren id-streng
- * har intet navn med og falder derfor igennem til UNNAMED_STUDENT.
+ * navn, medlemmet fik med, da gruppen blev dannet. En ren id-streng har intet
+ * navn med og falder igennem til UNNAMED_STUDENT.
  *
- * Ren funktion (ingen state-import) så den kan bruges fra både Vue-komponenter
- * og de gamle JS-moduler uden cirkulære imports.
+ * Ren funktion (ingen state-import), så den kan bruges fra både
+ * Vue-komponenter og JS-modulerne uden cirkulære imports.
  *
  * @param {string|Object} m         medlemmet
  * @param {Array}  data             klassens elevrækker
  * @param {string} displayColumn    lærerens valgte kolonne
- * @param {Map}    [byId]           færdigt opslagskort — se findRowById()
+ * @param {Map}    [byId]           færdigt opslagskort, se findRowById()
  */
 export function memberDisplayName(m, data, displayColumn, byId) {
     const id = memberIdStr(m);
@@ -414,13 +384,13 @@ export function memberDisplayName(m, data, displayColumn, byId) {
         if (val) return val;
     }
     if (!student) {
-        // Objekt-medlemmer bærer navnet med fra dengang gruppen blev dannet.
-        // Ligner det gemte "navn" et _rowId, ER det ikke et navn — ældre data
-        // kan bære id'et som sit eget navn, og så stod der "r12" på kortet.
+        // Objekt-medlemmer bærer navnet med fra da gruppen blev dannet.
+        // Ligner det gemte "navn" et _rowId, ER det ikke et navn (ældre data
+        // kan bære id'et som sit eget navn).
         const stored = (typeof m === 'object' && m !== null) ? String(m.name ?? '').trim() : '';
         if (stored && !ROW_ID_PATTERN.test(stored)) return stored;
-        // Ren streng der IKKE ligner et _rowId: en umigreret reference, hvor
-        // værdien selv var navnet. Vis den frem for at tabe navnet på gulvet.
+        // Ren streng, der IKKE ligner et _rowId: en umigreret reference, hvor
+        // værdien selv er navnet. Vis den, så navnet ikke tabes.
         if (id && !ROW_ID_PATTERN.test(id)) return id;
     }
     return UNNAMED_STUDENT;
@@ -429,20 +399,19 @@ export function memberDisplayName(m, data, displayColumn, byId) {
 /**
  * Er dette gruppemedlem markeret fraværende i elevlisten?
  *
- * "Fraværende" har to indgange i appen — papirkurven på gruppekortet og
- * "Til stede"-fluebenet i elevlisten — men kun papirkurven fjerner eleven fra
- * gruppen. Sætter læreren fluebenet, bliver eleven stående på gruppekortet,
- * på udskriften og i den kopierede liste, som var hun der. Derfor spørger
- * alle tre visningssteder nu HER, så de svarer det samme.
+ * "Fraværende" har to indgange: papirkurven på gruppekortet og "Til
+ * stede"-fluebenet i elevlisten. Kun papirkurven fjerner eleven fra gruppen.
+ * Derfor spørger gruppekortet, udskriften og den kopierede liste HER, så de
+ * svarer det samme.
  *
- * Et spøgelse (medlem hvis elevrække er slettet) er IKKE fraværende — det er
- * en anden tilstand med sin egen markering, og rækken findes ikke at spørge.
+ * Et spøgelse (medlem, hvis elevrække er slettet) er IKKE fraværende. Det er
+ * en anden tilstand med sin egen markering.
  *
  * Ren funktion (ingen state-import), af samme grund som memberDisplayName.
  *
  * @param {string|Object} m     medlemmet
  * @param {Array}  data         klassens elevrækker
- * @param {Map}    [byId]       færdigt opslagskort — se findRowById()
+ * @param {Map}    [byId]       færdigt opslagskort, se findRowById()
  * @returns {boolean}
  */
 export function isMemberAbsent(m, data, byId) {
@@ -452,16 +421,15 @@ export function isMemberAbsent(m, data, byId) {
 }
 
 /**
- * Fjern kolonner der er HELT tomme — både overskrift og alle celler.
+ * Fjern kolonner, der er HELT tomme: både overskrift og alle celler.
  *
- * Excel gemmer et "brugt område" der ofte er langt bredere end de faktiske
- * data (celler man har skrevet i og slettet igen, eller hele kolonner der er
- * blevet formateret). sheet_to_csv skriver hele det område ud, så en elevliste
- * med 3 kolonner kommer ind som "Navn,Køn,Emne,,,,,,,,," — og de tomme felter
- * blev til kolonner der hed "Uden navn", "Uden navn_2" osv. Det samme sker når
- * man kopierer et helt kolonneudvalg (A:L) fra Excel og indsætter det.
+ * Excel gemmer et "brugt område", der ofte er langt bredere end de faktiske
+ * data. sheet_to_csv skriver hele området ud, så en elevliste med 3 kolonner
+ * kommer ind som "Navn,Køn,Emne,,,,,,,,,". Uden oprydning ville de tomme
+ * felter blive til kolonner, der hedder "Uden navn", "Uden navn_2" osv. Det samme sker, når
+ * man kopierer et helt kolonneudvalg (A:L) fra Excel.
  *
- * En kolonne med en overskrift men uden data røres IKKE — den er bevidst
+ * En kolonne med en overskrift, men uden data, røres IKKE. Den er bevidst
  * (læreren vil udfylde den senere). Kun kolonner uden ét eneste tegn ryger.
  *
  * @param {string[][]} rows  Output fra parseCSV
@@ -473,7 +441,7 @@ export function stripEmptyColumns(rows) {
     let maxCols = 0;
     for (const r of rows) if (r.length > maxCols) maxCols = r.length;
 
-    // Find de kolonne-indeks der har mindst ét ikke-tomt felt et sted.
+    // Find de kolonne-indeks, der har mindst ét ikke-tomt felt et sted.
     const keep = [];
     for (let c = 0; c < maxCols; c++) {
         let hasContent = false;

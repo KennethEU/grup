@@ -1,8 +1,8 @@
-// utils.js — små hjælpere uden emne: HTML-escape, debounce, farver og filnavne.
-// (Indtil 30/11 2026 lå alle hjælperne her; resten er delt ud i
-// ruleTypes, csv, students, cells, columnOrders, groups, matrix og topics.)
+// utils.js: små hjælpere uden emne. HTML-escape, debounce, farver og filnavne.
+// Hjælpere med et emne ligger i ruleTypes, csv, students, cells,
+// columnOrders, groups, matrix og topics.
 
-// --- HTML Sanitization (prevent XSS from CSV/user data) ---
+// Escape HTML, så tekst fra CSV og celler ikke kan blive til kode (XSS).
 export function escapeHtml(str) {
     if (str == null) return '';
     return String(str)
@@ -16,10 +16,10 @@ export function escapeHtml(str) {
 /**
  * Saml gentagne kald til ét, `wait` millisekunder efter det sidste.
  *
- * Den returnerede funktion har en `flush()`: kør det der venter NU, i stedet
- * for at vente resten af tiden. Den findes, fordi en udskudt skrivning er en
- * skrivning der ikke er sket endnu — og lukker læreren fanen imens, findes
- * ændringen ingen steder. Se flushPendingWrites() i classActions.js.
+ * Den returnerede funktion har en `flush()`: kør det, der venter, NU i stedet
+ * for at vente resten af tiden. En udskudt skrivning er ikke sket endnu, og
+ * lukker læreren fanen imens, er ændringen tabt. Se flushPendingWrites() i
+ * classActions.js.
  * `flush()` gør ingenting, hvis der ikke er noget at gøre.
  */
 export function debounce(func, wait) {
@@ -50,7 +50,7 @@ export function debounce(func, wait) {
     return executedFunction;
 }
 
-// Husker hvilken farve hver tekst har fået, så forskellige tekster får forskellige farver
+// Husker, hvilken farve hver tekst har fået, så forskellige tekster får forskellige farver.
 const colorRegistry = new Map();
 
 // Farvetoner valgt, så tekster efter hinanden står så tydeligt adskilt som muligt.
@@ -66,9 +66,8 @@ export function getColorForString(str) {
 
     const key = str.trim().toLowerCase();
 
-    // En tekst, vi ikke har set før, får den næste ledige farve
+    // En ny tekst får den næste ledige farve.
     if (!colorRegistry.has(key)) {
-        // Den første tekst får farve 0, den anden farve 1 osv.
         const index = colorRegistry.size;
         let hue;
         if (index < distinctHues.length) {
@@ -84,9 +83,8 @@ export function getColorForString(str) {
 
     const hue = colorRegistry.get(key);
 
-    // oklch bruger de samme gradtal for tonen som den gamle hsla, men lader os
-    // vælge lyshed og mætning direkte: meget lys baggrund, mørk mættet tekst,
-    // mellemlys kant — så mærkaterne beholder deres bløde, læselige udseende.
+    // Samme tone i tre lysheder: meget lys baggrund, mørk mættet tekst og
+    // mellemlys kant, så mærkaterne er bløde og læselige.
     return {
         bg: `oklch(0.96 0.03 ${hue})`,
         color: `oklch(0.45 0.13 ${hue})`,
@@ -111,8 +109,8 @@ export function todayStamp() {
  * Gør et klassenavn til et lovligt filnavn: alt andet end bogstaver (også
  * æøå), tal, mellemrum, bindestreg og understreg bliver til "_".
  *
- * "3.a" og "3/a" bliver begge til "3_a". Skal navnet være UNIKT — fx i en zip
- * med flere klasser — må kalderen selv sørge for det (se uniqueZipName i
+ * "3.a" og "3/a" bliver begge til "3_a". Skal navnet være UNIKT (fx i en zip
+ * med flere klasser), må kalderen selv sørge for det (se uniqueZipName i
  * ExportSection.vue).
  */
 export function safeFileName(rawName) {

@@ -14,19 +14,18 @@ const props = defineProps({
 const listKey = computed(() => props.together ? 'togetherGroups' : 'separations');
 
 /**
- * Undgåelserne med det, listen ikke sagde før: om de stadig GØR noget.
+ * Undgåelserne med deres tilstand: om de stadig gør noget.
  *
  * En undgåelse peger på elevernes _rowId, og id'et overlever, når eleven
- * gør det ikke. Sletter læreren en elev, bliver rækken stående i listen —
- * og den viste bare "(uden navn)", samme tekst som en elev der er i klassen
- * men mangler et navn i visningskolonnen. To vidt forskellige ting, ét ord.
+ * slettes. Rækken bliver stående i listen, og den skal kunne skelnes fra en
+ * elev, der er i klassen, men mangler et navn i visningskolonnen.
  *
- * Og vigtigere: er der under to elever tilbage i lokalet, sender
- * generation.js slet ikke undgåelsen til motoren (se validIds dér). Den står
- * altså på listen og tælles i badget, men gør ingenting. Det skal siges.
+ * Er der under to elever tilbage i lokalet, sender generation.js slet ikke
+ * undgåelsen til motoren (se validIds dér). Den står altså på listen og
+ * tælles i badget, men gør ingenting. Det skal siges.
  *
- * Opslaget går gennem det delte kort (ét Map-opslag), ikke gennem en
- * gennemløbning af hele elevlisten pr. elev pr. gennemtegning.
+ * Opslaget går gennem det delte kort (ét Map-opslag), ikke gennem hele
+ * elevlisten pr. elev pr. gennemtegning.
  */
 const separations = computed(() => {
     const cls = reactiveState.currentClass;
@@ -36,19 +35,19 @@ const separations = computed(() => {
     const byId = studentById.value;
     const col = reactiveState.displayColumn;
     const connected = props.together ? mergeTogether(agreements) : [];
-    // En større undgåelse dækker sine delmængder. Rækken bliver stående —
-    // læreren har ikke trukket den tilbage — men den skal kunne ses som det,
-    // den er: uden virkning så længe den større regel står.
+    // En større undgåelse dækker sine delmængder. Rækken bliver stående,
+    // for læreren har ikke trukket den tilbage, men den skal kunne ses som
+    // det, den er: uden virkning, så længe den større regel står.
     const covered = props.together ? new Set() : coveredSeparationIndexes(agreements);
-    // "Skal sammen" kan binde gennem en slettet elev — se deadTogetherIndexes.
+    // "Skal sammen" kan binde gennem en slettet elev. Se deadTogetherIndexes.
     const deadTogether = props.together ? deadTogetherIndexes(agreements, cls.data || []) : null;
     // Åbnet fra en advarsel ("Vis aftalen"): markér de aftaler, der rører
-    // advarslens elever. Kun på Skal sammen-fanen — det er den, der åbnes.
+    // advarslens elever. Kun på Skal sammen-fanen, for det er den, der åbnes.
     const highlight = new Set(props.together ? (reactiveState.agreementHighlight || []) : []);
 
     return agreements.map((sep, index) => {
         const members = (Array.isArray(sep.ids) ? sep.ids : []).map(rawId => {
-            // Kortet er bygget på _rowId — identiteten er altid _rowId.
+            // Kortet er bygget på _rowId, så identiteten er altid _rowId.
             const student = byId.get(String(rawId ?? '').trim());
             if (!student) return { name: 'Ikke længere i klassen', status: 'gone' };
             const val = col ? String(student[col] ?? '').trim() : '';
@@ -66,20 +65,19 @@ const separations = computed(() => {
             return student && !student._excluded;
         }).length : presentCount;
         // "Væk" og "fraværende" er to forskellige ting. Er der under to af
-        // aftalens elever TILBAGE I KLASSEN, kommer den aldrig i brug igen —
-        // det er ikke et "lige nu", og det skal den ikke sige.
+        // aftalens elever tilbage i klassen, kommer den aldrig i brug igen.
+        // Det er ikke et "lige nu", og det skal den ikke sige.
         //
         // For "Skal sammen" er det ikke nok at tælle aftalens egne elever:
         // Anna+Bo og Bo+Sara holder Anna og Sara sammen, også når Bo er
-        // slettet. Rækken sagde før både "Gælder stadig" og "Gælder ikke
-        // længere" på én gang, og oprydningen fjernede en binding, motoren
-        // brugte.
+        // slettet. Så rækken må ikke kaldes død, og oprydningen må ikke
+        // fjerne en binding, motoren bruger.
         const stillHere = members.filter(m => m.status !== 'gone').length;
         const dead = props.together ? deadTogether.has(index) : stillHere < 2;
         const highlighted = (sep.ids || []).some(id => highlight.has(String(id ?? '').trim()));
         return { index, members, dead, highlighted,
             // En død række er grå, også når dens ene elev er med i en
-            // anden aftale — det er den anden aftale, der virker.
+            // anden aftale. Det er den anden aftale, der virker.
             inactive: dead || effectiveCount < 2,
             linked: !dead && presentCount < 2 && effectiveCount >= 2,
             covered: covered.has(index) };
@@ -90,7 +88,7 @@ const separations = computed(() => {
  * De aftaler der aldrig kan gøre noget igen: under to af eleverne står
  * stadig i klassen.
  *
- * Fraværende elever tæller MED her — fraværet gælder i dag, aftalen gælder
+ * Fraværende elever tæller med her: fraværet gælder i dag, aftalen gælder,
  * til den bliver fjernet. Kun en slettet elevrække er endelig.
  */
 const deadRows = computed(() => separations.value.filter(sep => sep.dead));
@@ -102,9 +100,9 @@ const deadRows = computed(() => separations.value.filter(sep => sep.dead));
  * en beslutning om to elever står skrevet, og læreren skal kunne se den, før
  * den ryger. Derfor en knap frem for en automatisk sletning.
  *
- * Kun HELT døde aftaler ryddes. Er tre elever aftalt og én slettet, virker
- * aftalen stadig mellem de to andre — den bliver stående med det slettede
- * navn synligt, så det læreren kan læse, er det aftalen faktisk gør.
+ * Kun helt døde aftaler ryddes. Er tre elever aftalt og én slettet, virker
+ * aftalen stadig mellem de to andre. Den bliver stående med det slettede
+ * navn synligt, så det, læreren kan læse, er det, aftalen faktisk gør.
  */
 function removeDead() {
     if (reactiveState.isGenerating) return;
@@ -122,7 +120,7 @@ function removeDead() {
     keepFocus(0);
 }
 
-// Rul den første markerede aftale frem — listen kan være lang.
+// Rul den første markerede aftale frem. Listen kan være lang.
 const tableRef = ref(null);
 onMounted(() => nextTick(() => {
     tableRef.value?.querySelector('.avoid-row--highlight')?.scrollIntoView({ block: 'nearest' });
@@ -130,11 +128,11 @@ onMounted(() => nextTick(() => {
 
 // Fokus efter en sletning med tastaturet. Rækkerne har nøgle efter deres plads
 // i listen, så et kryds midt i listen bliver stående og hører nu til den næste
-// aftale — fint. Men fjernes den SIDSTE række (eller den eneste), forsvinder
-// knappen med fokus, og markøren faldt ud af vinduet til siden bagved. Det
-// samme skete med oprydningsknappen, der forsvinder, når der er ryddet op.
-// Derfor: rækkens kryds på samme plads, ellers den forrige, ellers den valgte
-// fane øverst i vinduet. Kun hvis fokus faktisk er faldet ud.
+// aftale. Men fjernes den sidste række (eller den eneste), forsvinder knappen
+// med fokus, og markøren falder ud af vinduet til siden bagved. Det samme gør
+// oprydningsknappen, når der er ryddet op. Derfor: rækkens kryds på samme
+// plads, ellers den forrige, ellers den valgte fane øverst i vinduet. Kun hvis
+// fokus faktisk er faldet ud.
 function keepFocus(index) {
     const dialog = tableRef.value?.closest('[role="dialog"]');
     nextTick(() => {
@@ -290,8 +288,8 @@ function removeSeparation(index) {
     color: var(--text-main);
 }
 
-/* min-inline-size: 0 — ellers kan en flex-kolonne ikke blive smallere end
-   sit længste ord, og et navn uden mellemrum skubbede fjern-knappen ud. */
+/* min-inline-size: 0, ellers kan en flex-kolonne ikke blive smallere end
+   sit længste ord, og et navn uden mellemrum skubber fjern-knappen ud. */
 .col-students { flex: 1; min-inline-size: 0; }
 .col-action { inline-size: 44px; text-align: end; }
 
@@ -301,7 +299,7 @@ function removeSeparation(index) {
     color: var(--text-main);
 }
 
-/* Et navn brydes som ÉN enhed: "Anna Holm + Mads Ærø" må gå over to linjer
+/* Et navn brydes som én enhed: "Anna Holm + Mads Ærø" må gå over to linjer
    ved plusset, ikke mellem for- og efternavn. inline-block holder navnet
    samlet; max-inline-size lader et navn, der er længere end hele linjen,
    bryde inde i sig selv i stedet for at løbe ud over vinduet. */
@@ -316,8 +314,8 @@ function removeSeparation(index) {
     margin: 0 2px;
 }
 
-/* En undgåelse der ikke gør noget, skal ikke se lige så levende ud som en
-   der gør — men den skal stadig kunne læses, så den kan fjernes. */
+/* En undgåelse, der ikke gør noget, skal ikke se lige så levende ud som en,
+   der gør. Men den skal stadig kunne læses, så den kan fjernes. */
 .avoid-row--inactive .student-names {
     color: var(--text-muted);
 }

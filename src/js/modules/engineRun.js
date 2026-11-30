@@ -1,372 +1,43 @@
-// engineRun.js — kontakten til gruppemotoren (grup.dk/motor/engine/).
+// engineRun.js: kontakten til gruppemotoren (motor/engine/).
 //
-// Siden 3/11 2026 er det den ENESTE motor: den gamle Python-motor (Pyodide)
-// er fjernet. generation.js kalder tryEngine() herunder. Kan motoren ikke
+// generation.js kalder tryEngine() herunder. Kan motoren ikke
 // danne grupperne (opsætningen kan ikke bruges, den fejler, går i stå eller
 // svarer noget, der bryder kontrakten), står grupperne på skærmen urørte, og
 // læreren får en rolig besked om hvorfor. En time må aldrig gå i stå.
 //
-// Formatet ind og ud er kontrakten i docs/grupper-js-motor-kontrakt.md. Det er
-// den eneste beskrivelse, motorens side bygger motoren efter, så ændres noget
-// her, skal kontrakten følge med (og omvendt).
+// Formatet ind og ud er kontrakten i docs/grupper-js-motor-kontrakt.md. Ændres
+// noget her, skal kontrakten følge med (og omvendt).
 //
-// Motoren ligger i grup.dk/motor/engine/ (med egne tests og dommer — se
+// Motoren ligger i motor/engine/ (med egne tests og dommer, se
 // docs/grupper.md). Et svar med grupper lægges på skærmen af landAnswer() herunder:
 // numre, emner, gem, historik, afspilning. Stop beholder den foreløbig bedste
 // deling (kontraktens afsnit 5).
 
-import { ref, computed, markRaw, reactive, watch } from 'vue';
+import { ref, computed, markRaw, reactive } from 'vue';
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
 import * as replay from './replay.js';
 import { pushRun, markClean, provideLastRunState } from './runHistory.js';
 import { beginRun, announce, commitRun, setupNotices } from './setupNotices.js';
-import { togetherComponents } from './together.js';
-import { ruleDisplayOrder } from './recipe.js';
 import { ruleMarks } from './ruleMarks.js';
 import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
-import { ROW_ID, memberIdStr, migrateRefsToRowIds, memberDisplayName, nameLookup } from './students.js';
-import { RULE_TYPES } from './ruleTypes.js';
-import { nfc, ownCell, valueKey } from './cells.js';
+import { ROW_ID, memberIdStr, migrateRefsToRowIds, nameLookup } from './students.js';
 import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates } from './matrix.js';
-import { topicKey, findTopicIndex } from './topics.js';
-import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
-
-export const CONTRACT_VERSION = 3;
-
-/**
- * Budgettet: 10 sekunder til og med 100 elever, 30 over (kontrakten). Uden
- * frø er `maxAttempts` et MINDSTE antal forsøg (kontrakten 9.2) — motoren
- * fortsætter, til den ikke bliver bedre, eller tiden er gået. Læreren kan se
- * fremgangen og stoppe, når hun er tilfreds. (Tallene 20 og 3/2 er de samme,
- * som den gamle motor fik.)
- */
-export function appBudget(studentCount) {
-    return {
-        maxSeconds: studentCount > 100 ? 30 : 10,
-        maxAttempts: 20,
-        minAttempts: studentCount <= 60 ? 3 : 2,
-    };
-}
+import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES } from './engineAnswer.js';
+import { groupNumberOf, ruleSources, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
 
 /** Så længe må motoren tie (ingen fremgang, intet svar), før den regnes for gået i stå. */
 export const SILENCE_LIMIT_MS = 20000;
+
 /**
  * Så længe ventes der på motorens svar efter Stop. Kontrakten lover ca. 1
  * sekund; dobbelt så meget, før tråden afbrydes og grupperne bliver stående.
  */
 export const STOP_WAIT_MS = 2500;
 
-/** Gruppenummeret i et internt navn ("Group 3" → 3), eller null. */
-const GROUP_NUMBER = /(?:Group|Gruppe)\s+(\d+)/i;
-export function groupNumberOf(name) {
-    const m = String(name ?? '').match(GROUP_NUMBER);
-    return m ? parseInt(m[1], 10) : null;
-}
-
-/** Reglerne, der har valgte værdier (kun de to Adskil). */
-const VALUE_RULES = [RULE_TYPES.SEPARATE, RULE_TYPES.STRICT_SEPARATE];
-/** Reglerne, en tekstkolonnes rækkefølge (columnOrders) gælder for. */
-const ORDERED_RULES = [RULE_TYPES.BALANCE, RULE_TYPES.MINIMIZEDIFF, RULE_TYPES.GROUP_SORT];
-
-const asText = (v) => (v === undefined || v === null) ? '' : nfc(String(v));
-
-/**
- * Hvilke elever motoren får som "frie" (dem, den skal placere): hverken
- * fraværende eller låst fast i en gruppe i visningen. Kontrakten: de
- * fraværende findes ingen steder i input, og de låstes celler sendes ikke.
- *
- * Eksporteret, så opskriftens advarsel om en tal-regel på tekst
- * (numericRuleOnTextHint i hints.js) ser på præcis de elever, motoren ser —
- * ellers kunne de to være uenige om, hvorvidt kolonnen har tal (hullet fra
- * 101. gennemsyn, lukket i 111.).
- */
-export function engineRowSplit(rows, viewGroups) {
-    const idOf = (row) => String(row[ROW_ID] ?? '').trim();
-    const present = (rows || []).filter(r => !r._excluded);
-    const locked = (viewGroups || []).filter(g => g && g.locked);
-    const lockedIds = new Set();
-    locked.forEach(g => (g.members || []).forEach(m => { const id = memberIdStr(m); if (id) lockedIds.add(id); }));
-    const free = present.filter(r => !lockedIds.has(idOf(r)));
-    return { present, locked, lockedIds, free };
-}
-
-/**
- * Byg kontraktens input (afsnit 2) ud fra lærerens klasse.
- *
- * Ren funktion: alt kommer ind som argumenter, så den kan testes uden
- * browser. Svarer `null`, når appen slet ikke skal kalde motoren (ingen
- * elever, alle låst, antal grupper ≤ låste, matrix uden stamgrupper). Så
- * siger tryEngine selv hvorfor (nothingToSendText).
- *
- * @param {object} o
- * @param {object} o.cls             klassen (data, rules, matrixRules, settings, …)
- * @param {boolean} o.isMatrix
- * @param {string} o.groupMode       'size' | 'number' (stamvisningens valg)
- * @param {object|null} o.overrideSettings  { mode, target, mod, matrixStrategy, matrixRepresentationType }
- * @param {string[]} o.skipTogether  "Dan uden aftalen": elever i aftaler, der springes over
- * @param {Array} o.viewGroups       grupperne i visningen nu (de låste læses herfra)
- * @param {Array} o.homeGroups       stamgrupperne (kilden til matrix)
- * @param {Function} o.topicFor      opslag af en stamgruppes gemte emne på navn
- */
-export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = null, skipTogether = [], viewGroups = [], homeGroups = [], topicFor = () => null }) {
-    if (!cls || !Array.isArray(cls.data)) return null;
-    const idOf = (row) => String(row[ROW_ID] ?? '').trim();
-
-    const { present, locked, lockedIds, free } = engineRowSplit(cls.data, viewGroups);
-    const presentIds = new Set(present.map(idOf));
-    const presentMembers = (members) => (members || []).map(memberIdStr).filter(id => id && presentIds.has(id));
-    if (free.length === 0) return null;
-
-    // Reglerne i den rækkefølge, opskriften VISER dem: i
-    // trin efter type (Adskil altid, Vejer tungt, Mål, Saml), og inden for
-    // et trin som i listen (ruleDisplayOrder i recipe.js). Så får motoren
-    // præcis det, læreren ser. Kun regler med en kolonne.
-    const shownRules = ruleDisplayOrder((isMatrix ? cls.matrixRules : cls.rules) || []);
-    const rules = [];
-    const sources = [];   // for hver regel i input: dens plads i klassens liste
-    for (const { rule: r, index: sourceIndex } of shownRules) {
-        const column = r && (r.column || r.attribute);
-        if (!column) continue;
-        const type = r.type || r.name;
-        // Opdel i matrix: opskriften tilbyder den ikke (MATRIX_EXCLUDED_RULES),
-        // men en ældre gemt matrixregel kan stadig have den. Kontrakten
-        // (version 3) lover, at appen aldrig sender den.
-        if (isMatrix && type === RULE_TYPES.AGGREGATE) continue;
-        const rule = { type, column };
-        if (VALUE_RULES.includes(type)) {
-            const raw = Array.isArray(r.values) ? r.values : (r.value ? [r.value] : []);
-            let values = raw.map(v => asText(v).trim()).filter(Boolean);
-            // En værdi, som KUN låste elever har, gør ingenting (svar 5) — den
-            // fjernes her, og står ingen tilbage, sendes reglen ikke.
-            //
-            // Sammenlignes på valueKey, som motoren selv gør (normalizeText):
-            // tegn for tegn blev "Dreng" hos en låst elev og "dreng" hos de frie
-            // til "kun låste har den", og reglen blev slet ikke sendt.
-            const inFree = new Set(free.map(s => valueKey(ownCell(s, column))));
-            const inLocked = new Set(present.filter(s => lockedIds.has(idOf(s))).map(s => valueKey(ownCell(s, column))));
-            values = values.filter(v => inFree.has(valueKey(v)) || !inLocked.has(valueKey(v)));
-            if (!values.length) continue;
-            rule.values = values;
-        }
-        rules.push(rule);
-        sources.push(sourceIndex);
-    }
-
-    // Kun de kolonner, en regel bruger — ingen navne, intet andet.
-    const columns = [...new Set(rules.map(r => r.column))];
-    const students = free.map(row => {
-        const out = { [ROW_ID]: idOf(row) };
-        // ownCell, ikke row[c]: en manglende celle i en kolonne kaldt
-        // "constructor" ville ellers sende teksten på en indbygget funktion
-        // som elevens værdi (se ownCell i cells.js). Det her er den eneste
-        // vej ind i motoren, så værnet står her, selv om klassen fyldes ud,
-        // når den åbnes (fillMissingCells).
-        for (const c of columns) out[c] = asText(ownCell(row, c));
-        return out;
-    });
-
-    const columnOrders = {};
-    for (const r of rules) {
-        if (!ORDERED_RULES.includes(r.type)) continue;
-        const order = cls.columnOrders && cls.columnOrders[r.column];
-        // Kun en rækkefølge, der RAMMER noget (mindst to trin, og mindst én
-        // elev med en værdi fra den). Er klasselisten skiftet ud med en, der
-        // bruger andre ord — eller er kolonnen nu tal — står den gamle
-        // rækkefølge der stadig. Sendt alligevel regnede motoren kolonnen for
-        // rangeret, så HVER elev stod "uden for rækkefølgen": en Balancér på
-        // en talkolonne gjorde ingenting, og opskriften viste appens advarsel
-        // ("gør ingenting … der står tekst") ved siden af motorens ("23 elever
-        // har en værdi, som ikke står i rækkefølgen"). Samme prøve som
-        // advarslen i hints.js og kolonnevalget i recipe.js (columnFitness),
-        // så de tre altid er enige om, hvorvidt kolonnen er rangeret.
-        // Trinene, ikke listen som den står: motoren giver rangen efter pladsen,
-        // så en dublet ville give et hul i skalaen (rankSteps i columnOrders.js).
-        if (rankingAffectsColumn(cls.data, r.column, order)) columnOrders[r.column] = rankSteps(order).map(asText);
-    }
-
-    // Aftalerne. Skal sammen sendes som samlede blokke; en blok, der kun har
-    // låste elever, er allerede opfyldt og sendes ikke. Låste elever i en
-    // blok BLIVER stående, så motoren kan sige "på tværs af en låst gruppe".
-    const skip = new Set((skipTogether || []).map(id => String(id).trim()));
-    const together = isMatrix ? [] : togetherComponents(cls.togetherGroups || [], present)
-        .filter(ids => !ids.some(id => skip.has(id)))
-        .filter(ids => ids.some(id => !lockedIds.has(id)));
-    const freeIds = new Set(students.map(s => s[ROW_ID]));
-    const avoid = (cls.separations || [])
-        .map(sep => (sep.ids || []).map(id => String(id).trim()).filter(id => freeIds.has(id)))
-        .filter(ids => ids.length >= 2);
-
-    // Nummeret, læreren ser. En låst gruppe uden nummer i navnet (sker ikke i
-    // dag) får et højt, ledigt nummer, så den ikke tager et af de nye.
-    //
-    // Emnet på en låst gruppe sendes, som det står på KLASSENS liste: motoren
-    // sammenligner tegn for tegn, så en låst gruppe med "eu" (fra en hentet
-    // session, eller fordi emnet er slettet og skrevet igen som "EU") ellers
-    // regnes for at stå uden gyldigt emne og får et nyt — måske et helt andet.
-    // I resten af appen er de to det samme emne (findTopicIndex).
-    const classTopics = isMatrix ? [] : (cls.topics || []).map(t => asText(t).trim()).filter(Boolean);
-    const listedTopic = (topic) => {
-        const at = findTopicIndex(classTopics, topic);
-        return at === -1 ? topic : classTopics[at];
-    };
-    let spare = 1000;
-    const lockedGroups = locked.map(g => {
-        const number = groupNumberOf(g.name) ?? spare++;
-        return {
-            id: String(g.name),
-            number,
-            name: groupDisplayName(g.name),
-            members: presentMembers(g.members),
-            topic: (!isMatrix && g.topic && String(g.topic).trim()) ? listedTopic(String(g.topic).trim()) : null,
-        };
-    });
-
-    // Størrelsen, som læreren har sat den.
-    const settings = (isMatrix ? cls.matrixSettings : cls.settings) || {};
-    const target = overrideSettings ? overrideSettings.target : settings.groupTarget;
-    const mod = overrideSettings ? overrideSettings.mod : settings.groupMod;
-    const mode = overrideSettings?.mode || groupMode;
-    let strategy = isMatrix ? (overrideSettings?.matrixStrategy || settings.matrixStrategy || 'full_strict') : null;
-    if (strategy === 'full' || strategy === 'full_flex') strategy = 'full_strict';
-
-    let size;
-    if (isMatrix && strategy === 'full_strict') {
-        size = { mode: 'full' };
-    } else if ((!isMatrix && mode === 'number') || (isMatrix && strategy === 'count')) {
-        const count = parseInt(target || 0, 10);
-        if (!(count > locked.length)) return null;   // appen siger selv fra
-        size = { mode: 'count', count };
-    } else {
-        // Et mål under 1 (kun muligt fra en gammel eller importeret
-        // indstilling — opskriften tillader det ikke) sendes, som det er:
-        // motoren svarer "invalid-input", og læreren får dens besked om, hvad
-        // der skal rettes.
-        // Kun et tomt eller ulæseligt felt bliver til 3. Før 24/11 2026 blev
-        // også 0 tavst til 3 (`|| 3`), stik imod det, der står ovenfor.
-        const perGroup = parseInt(target, 10);
-        size = { mode: 'perGroup', target: Number.isNaN(perGroup) ? 3 : perGroup, adjust: mod === '-' ? 'minus' : 'plus' };
-    }
-
-    let matrix = null;
-    if (isMatrix) {
-        if (!homeGroups || homeGroups.length === 0) return null;
-        const repType = overrideSettings?.matrixRepresentationType || settings.matrixRepresentationType || 'topic';
-        // Stamgruppens id er det navn, læreren ser ("Gruppe 2"), ikke det
-        // interne ("Group 2"): motoren skriver id'et i sine beskeder ("Kilderne
-        // "Gruppe 2", "Gruppe 3" … har kun 5 elever"), og appen læser det aldrig
-        // tilbage. Giver to grupper samme visningsnavn, bruges de interne.
-        const shown = homeGroups.map(g => groupDisplayName(g.name));
-        const unique = new Set(shown).size === shown.length;
-        // Samme emne med forskellig stavemåde ("EU" på ét kort, "eu" på et
-        // andet — muligt, når emnerne skrives i hånden på kortene) er ÉT emne
-        // i hele appen (eqTopic, matrixSourceById), men motoren sammenligner
-        // teksten tegn for tegn og så to kilder: "Én fra hvert emne" gav
-        // halvt så mange matrixgrupper, som opskriften lovede, med to fra
-        // "samme" emne i hver. Derfor sendes den første stavemåde for dem alle.
-        const spelling = new Map();
-        const oneSpelling = (topic) => {
-            const key = topicKey(topic);
-            if (!spelling.has(key)) spelling.set(key, topic);
-            return spelling.get(key);
-        };
-        matrix = {
-            source: repType === 'group' ? 'homeGroup' : 'topic',
-            homeGroups: homeGroups.map((g, i) => {
-                const stored = topicFor(g.name);
-                const topic = (stored && stored.trim()) ? stored.trim()
-                    : (g.topic && String(g.topic).trim()) ? String(g.topic).trim() : null;
-                return { id: unique ? shown[i] : String(g.name), members: presentMembers(g.members), topic: topic === null ? null : oneSpelling(topic) };
-            }),
-        };
-    }
-
-    const input = {
-        contractVersion: CONTRACT_VERSION,
-        view: isMatrix ? 'matrix' : 'home',
-        students,
-        rules,
-        columnOrders,
-        agreements: { together, avoid },
-        lockedGroups,
-        size,
-        topics: classTopics,
-        matrix,
-        budget: appBudget(students.length),
-        seed: null,
-    };
-    ruleSources.set(input, sources);
-    return input;
-}
-
-/**
- * Hvilken af klassens regler hver regel i input kom fra (input → liste af
- * pladser i `rules`/`matrixRules`). Input sendes sorteret efter trin og uden
- * regler, der ikke gør noget, så motorens regelnummer er ikke klassens.
- * Holdes uden for input, så motoren kun får kontraktens felter.
- */
-export const ruleSources = new WeakMap();
-
-/**
- * Kan en besked fra motoren IKKE læses? Beskederne læses af issueKey
- * (`values` og `students` lægges sammen med join), fillMessageText og
- * hints.js — en besked, der ikke er et objekt, eller hvis lister ikke er
- * lister, ville kaste dér. Bruges både på svaret (contractProblem) og på
- * check() (engineCheck).
- */
-export function unreadableMessage(m) {
-    return !m || typeof m !== 'object'
-        || (m.students != null && !Array.isArray(m.students))
-        || (m.values != null && !Array.isArray(m.values));
-}
-
-/**
- * Bryder svaret kontrakten? Svarer en kort dansk forklaring, eller null.
- * Kun "ok"-svar har grupper at tjekke (afsnit 3.3).
- */
-export function contractProblem(input, answer) {
-    if (!answer || typeof answer !== 'object') return 'svaret var tomt';
-    if (!['ok', 'impossible', 'unsupported', 'error', 'stopped'].includes(answer.status)) return 'svaret havde ingen gyldig status';
-    // "stopped" uden en hel deling er gyldigt (kontraktens afsnit 5).
-    if (answer.status === 'stopped' && answer.groups == null) return null;
-    // Beskederne læses ved "ok", "stopped" og "impossible" (landAnswer og
-    // showImpossible). En besked, der ikke er et objekt, eller hvis elever ikke
-    // er en liste, ville kaste dér — og ved "impossible" EFTER at overlayet er
-    // slukket. Så hellere en kontrakt-grund med en læsbar besked.
-    if (answer.status !== 'error' && answer.status !== 'unsupported' && answer.messages != null) {
-        if (!Array.isArray(answer.messages) || answer.messages.some(unreadableMessage)) {
-            return 'svaret havde en besked, der ikke kunne læses';
-        }
-    }
-    if (answer.status !== 'ok' && answer.status !== 'stopped') return null;
-    if (!Array.isArray(answer.groups) || answer.groups.length === 0) return 'svaret havde ingen grupper';
-    const expected = new Set(input.students.map(s => s[ROW_ID]));
-    const seen = new Set();
-    for (const g of answer.groups) {
-        const members = g && Array.isArray(g.members) ? g.members : null;
-        if (!members || members.length === 0) return 'svaret havde en tom gruppe';
-        for (const id of members) {
-            if (!expected.has(id)) return 'svaret nævnte en ukendt elev';
-            if (seen.has(id)) return 'en elev stod i to grupper';
-            seen.add(id);
-        }
-    }
-    if (seen.size !== expected.size) return 'en elev manglede i grupperne';
-    // Én linje pr. regel i input (afsnit 3.5): mærkerne i opskriften læses
-    // herfra, og et skævt svar må ikke kaste, efter at grupperne er skrevet.
-    if (answer.rules != null) {
-        const ruleCount = (input.rules || []).length;
-        const bad = (r) => !r || typeof r !== 'object' || !Number.isInteger(r.rule) || r.rule < 0 || r.rule >= ruleCount
-            || !(r.met === true || r.met === false || r.met === null);
-        if (!Array.isArray(answer.rules) || answer.rules.some(bad)) return 'svaret havde en regel-linje, der ikke kunne læses';
-    }
-    return null;
-}
-
-
-// ─── Svaret → appens form (rene funktioner, testet uden browser) ────────────
+// ─── Svaret til appens form (rene funktioner, testet uden browser) ──────────
 
 /**
  * Numrene til de nye grupper: de ledige 1, 2, 3 … i svarets rækkefølge, uden
@@ -383,342 +54,6 @@ export function freeNumbers(count, lockedNumbers) {
     return out;
 }
 
-/**
- * En beskeds tekst med navne: `{elever}` → elevernes navne, `{gruppe:N}` →
- * navnet på gruppe N i svaret ("Gruppe 3"). Motoren kender ingen navne.
- */
-export function fillMessageText(msg, { studentName, groupName }) {
-    const text = String(msg.text || '');
-    // Navnene slås kun op, når teksten har en plads til dem. "1 elev har en
-    // værdi i …, der ikke er et tal" og lignende bærer alle eleverne med i
-    // `students` (til mærkerne og nøglen), men nævner dem ikke.
-    const names = text.includes('{elever}')
-        ? (msg.students || []).map(studentName).filter(Boolean).join(', ')
-        : '';
-    return text
-        .split('{elever}').join(names || 'eleverne')
-        .replace(/\{gruppe:(\d+)\}/g, (_, n) => groupName(parseInt(n, 10)) || `gruppe ${parseInt(n, 10) + 1}`);
-}
-
-/**
- * Har opskriften allerede sagt det samme før kørslen? Så skal motorens
- * besked ikke stå to gange. Sammenligningen sker på kode, regel og kolonne —
- * ikke på teksten. I dag gælder det kun "cellerne er ikke tal".
- */
-export function coveredByRecipeHint(msg, input, hintIds) {
-    const rule = Number.isInteger(msg.rule) ? input.rules[msg.rule] : null;
-    // (Grenene for appens gamle feasibility:*-advarsler er fjernet 3/11 2026
-    // sammen med advarslerne — check() siger det nu.)
-    if (msg.code !== 'non-numeric-cells' || !rule) return false;
-    const col = msg.column || rule.column || null;
-    return hintIds.some(id => id.startsWith('hint:non-numeric:') && id.includes(`:${rule.type}:${col}`));
-}
-
-// ─── Én sag, én besked — og hvornår den er rød ──────────────────────────────
-//
-// Efter kontrakten (version 3, spørgsmål 45 og 49 hos den rene side):
-// nøglen for "samme forhold" er code + rule + pool + values + students
-// (sorteret), og farven følger beskedens `type`. Motoren sender aldrig samme
-// nøgle to gange i ét svar eller ét check.
-
-/**
- * Nøglen for "samme sag": en besked før kørslen (check) og en efter (run)
- * med samme nøgle handler om det samme, og appen viser den én gang. Eksempel
- * (Kenneths matrix-runde 2): "Højst én fra hvert emne kan ikke lade sig gøre
- * med 6 matrixgrupper …" kommer både fra check() og fra svaret — samme nøgle.
- */
-export function issueKey(msg) {
-    return [
-        msg?.code ?? '', msg?.rule ?? '', msg?.pool ?? '',
-        (msg?.values || []).join('|'), [...(msg?.students || [])].sort().join(','),
-    ].join('~');
-}
-
-/**
- * Beskeder før kørslen om en regel (eller aftale), som resultatet efter
- * kørslen afløser: advarslerne om det, der ikke kan opfyldes, og noten om et
- * Skal sammen-par, Adskil alligevel må lade stå sammen (spørgsmål 51).
- */
-const WARNING_CODES = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable', 'together-separate-pair']);
-
-/**
- * En Skal sammen-blok, der stopper dannelsen (rød, med "Dan grupper uden
- * aftalen")? Alle together-…-koder er "impossible" — undtagen noten
- * together-separate-pair (spørgsmål 51), som er blå og ikke stopper noget.
- */
-export function isTogetherStop(msg) {
-    return String(msg?.code || '').startsWith('together-') && msg?.type === 'impossible';
-}
-
-/**
- * Pladsen for en regels resultat — én pr. regel og pulje, for Undgå hinanden
- * én pr. aftale og pulje (spørgsmål 50). check() sender advarslen ("8 elever
- * skal adskilles, men der er kun 7 grupper …", rødt), og svaret sender i
- * stedet resultatet ("to ender i samme gruppe … Det kunne ikke undgås",
- * blåt). De to har IKKE samme nøgle (kode, værdier og elever er forskellige —
- * målt: 85 af 107 advarsler i sæt 1 og 2 har et resultat på samme plads),
- * så uden pladsen stod advarslen rødt i opskriften ved siden af resultatet.
- * Den eneste afvigelse fra kontraktens nøgle; meldt til den rene side.
- * null for alt andet.
- */
-export function resultSlot(msg) {
-    const code = msg?.code;
-    const rule = Number.isInteger(msg?.rule) ? msg.rule : null;
-    const students = msg?.students || [];
-    const avoid = code === 'avoid-unavoidable' || (code === 'rule-not-met' && rule === null && students.length > 0);
-    if (!WARNING_CODES.has(code) && code !== 'rule-not-met') return null;
-    if (rule === null && !avoid) return null;      // fx matrix-kilderne
-    return ['slot', rule ?? '', msg?.pool ?? '', avoid ? [...students].sort().join(',') : ''].join('~');
-}
-
-/** Er beskeden en advarsel, som et resultat på samme plads har afløst? */
-export function replacedByResult(msg, keys) {
-    return WARNING_CODES.has(msg?.code) && keys.has(resultSlot(msg));
-}
-
-/**
- * Handler beskeden i et svar EFTER kørslen om netop de grupper, kørslen gav
- * ("Adskil på "Køn": 2 par ender i samme gruppe (Gruppe 3)")? Det gør
- * "rule-not-met" altid dér: motorens postRunMessages laver dem, og varslet
- * før kørslen med samme kode ("Fordel … kan ikke gå helt lige op") sendes
- * ikke med i svaret (engine.js). Alt andet handler om opsætningen. Sådan en
- * note fjernes, når fordelingen skiftes ud (forgetRunResults i setupNotices.js).
- */
-export function isResultNote(msg) {
-    return msg?.code === 'rule-not-met';
-}
-
-/** Nøglerne, en note i "Sidste dannelse" husker: sin egen og sin plads. */
-export function noteKeys(msg) {
-    return [issueKey(msg), resultSlot(msg)].filter(Boolean);
-}
-
-/**
- * Rød ('error') kun for det, læreren SKAL rette (Kenneth 3/11): en
- * opsætning, der ikke kan dannes (status "impossible"), og en regel, læreren
- * selv har sat, som ikke kan opfyldes med klassen (type "impossible"). To
- * regler, der trækker hver sin vej ("conflict"), er ingen fejl — de giver
- * bare hinanden mindre plads — og er blå som alt andet ("note"): 'info'.
- */
-export function severityOf(msg, answerStatus = 'ok') {
-    if (answerStatus === 'impossible') return 'error';
-    return msg?.type === 'impossible' ? 'error' : 'info';
-}
-
-/**
- * Samme nøgle kun én gang i ét svar. Kontrakten lover, at motoren aldrig
- * sender det; skulle det ske, står den sidste.
- */
-export function dedupeAnswerMessages(messages) {
-    const list = messages || [];
-    const last = new Map(list.map((m, i) => [issueKey(m), i]));
-    return list.filter((m, i) => last.get(issueKey(m)) === i);
-}
-
-/**
- * "Forsøg 13 af 20 – det bedste. 9 andre forsøg endte lige så godt."
- * Motorens tal for, hvilket forsøg grupperne kommer fra (kontrakt v3,
- * stats.winner og stats.sameAsWinner). Tom tekst, når tallene mangler — fx
- * når Stop kom, før noget forsøg var færdigt.
- */
-export function attemptsText(stats) {
-    const winner = stats?.winner;
-    const attempts = stats?.attempts;
-    if (!Number.isInteger(winner) || winner < 1 || !Number.isInteger(attempts) || attempts < winner) return '';
-    let text = `Forsøg ${winner} af ${attempts} – det bedste.`;
-    const same = stats.sameAsWinner;
-    if (Number.isInteger(same) && same > 0) {
-        text += same === 1 ? ' 1 andet forsøg endte lige så godt.' : ` ${same} andre forsøg endte lige så godt.`;
-    }
-    return text;
-}
-
-/**
- * Koder, som appen selv siger med en knap (og derfor beholder sin egen
- * besked for): motorens udgave vises ikke, hverken før eller efter kørslen.
- *   text-only-column        → "… gør ingenting" med "Ranger værdierne…"
- *   topic-rounding          → emne-afrundingen med knapper til antallet
- *   fewer-groups-than-asked → "flere grupper end elever" ved måltallet
- */
-export const APP_OWNED_CODES = new Set(['text-only-column', 'topic-rounding', 'fewer-groups-than-asked']);
-
-// ─── check(): beskederne før kørslen ────────────────────────────────────────
-
-/**
- * Motorens input bygget af det, der står i appen lige nu. ÉT sted, så check(),
- * mærkerne (runStatusFor) og selve kørslen altid bygger det ens.
- */
-function engineInputNow(isMatrix, { overrideSettings = null, skipTogether = [] } = {}) {
-    return buildEngineInput({
-        cls: state.currentClass,
-        isMatrix,
-        groupMode: state.groupMode,
-        overrideSettings,
-        skipTogether,
-        viewGroups: (isMatrix ? state.storedMatrixGroups : state.storedStandardGroups) || [],
-        homeGroups: state.storedStandardGroups || [],
-        topicFor: (name) => storage.getTopic(name, 'S_'),
-    });
-}
-
-/** Det input, appen ville sende lige nu (eller null). */
-function currentEngineInput(isMatrix, skipTogether = []) {
-    if (!state.currentClass) return null;
-    try {
-        return engineInputNow(isMatrix, { skipTogether });
-    } catch (e) {
-        return null;
-    }
-}
-
-// check() kører i sin egen, vedvarende tråd (engine-worker.js), ikke på
-// siden — se forklaringen øverst i engine-worker.js. Hver gang det input, appen
-// ville sende, ændrer sig, sendes det dertil; svaret lander i checkAnswer.
-// Under 1 ms selv for 286 elever (målt 3/11), så svaret er der et øjeblik efter.
-const checkAnswer = ref(null);   // { id, input, answer }
-let checkWorker = null;
-let checkSeq = 0;
-// Der er lagt en ny udgave op, og tråd-filen findes ikke længere (115.
-// gennemsyn, 13/11 2026). En fane, der blev åbnet FØR en deploy, men hvor
-// ingen klasse var åben endnu (fx forsiden), har aldrig startet tjek-tråden.
-// Åbner læreren så en klasse, er den gamle tråd-fil slettet (rsync --delete):
-// tråden fejler, og før blev en ny startet — og fejlede — ved HVER ændring af
-// opskriften. Imens stod opskriften uden motorens advarsler og uden
-// prøvekørsel (den venter på tjekket), altså så den så "ren" ud, og læreren
-// hørte først om den nye udgave ved Dan grupper. Nu: én besked om at
-// genindlæse, og ingen nye forsøg. Er der IKKE en ny udgave (fx et kort
-// netværksudfald), prøves der igen ved næste ændring som før — tjekket står
-// bag alle motorens advarsler, så det må ikke give op af sig selv.
-let checkWorkerGone = false;
-
-// Et nyt forsøg af sig selv (173. gennemsyn, 16/11 2026). Før blev tjekket
-// kun sendt igen, når opskriften ændrede sig. Fejlede tråden af en anden
-// grund end en ny udgave (fx et kort netværksudfald, mens tråd-filen blev
-// hentet), stod opskriften uden motorens advarsler og uden prøvekørsel, til
-// læreren rørte noget — og en lærer, der bare kigger, rører intet. Nu prøves
-// der igen efter 2, 4 og 8 sekunder. Derefter som før: ved næste ændring.
-export const CHECK_RETRY_MS = 2000;
-export const CHECK_MAX_RETRIES = 3;
-let checkRetries = 0;      // nye forsøg i træk uden et svar imellem
-let checkRetryTimer = null;
-
-function scheduleCheckRetry() {
-    if (checkWorkerGone || checkRetryTimer || checkRetries >= CHECK_MAX_RETRIES) return;
-    const delay = CHECK_RETRY_MS * 2 ** checkRetries;
-    checkRetries++;
-    checkRetryTimer = setTimeout(() => {
-        checkRetryTimer = null;
-        if (checkWorkerGone) return;
-        sendCheck(checkKey.value);
-    }, delay);
-}
-
-/** Tjek-tråden fejlede: er det, fordi en ny udgave er lagt op? Ellers et nyt forsøg. */
-function onCheckWorkerFailed() {
-    const check = checkForNewBuild();
-    // Ingen bygget udgave at sammenligne med (udvikling): bare prøv igen.
-    if (!check) { scheduleCheckRetry(); return; }
-    check.then((isNew) => {
-        if (checkWorkerGone) return;
-        if (!isNew) { scheduleCheckRetry(); return; }
-        checkWorkerGone = true;
-        clearTimeout(checkRetryTimer);
-        checkRetryTimer = null;
-        window.notifyError?.(NEW_BUILD_MESSAGE);
-    });
-}
-
-function ensureCheckWorker() {
-    if (checkWorker || checkWorkerGone || typeof Worker === 'undefined') return checkWorker;
-    try {
-        checkWorker = defaultWorker();
-        checkWorker.onmessage = (e) => {
-            const m = e.data || {};
-            if (m.type !== 'checked') return;
-            checkRetries = 0;   // tråden virker
-            if (m.id === checkSeq) checkAnswer.value = { ...pendingCheck, answer: m.answer };
-        };
-        checkWorker.onerror = (e) => {
-            console.error('[Gruppemotor] check()-tråden fejlede:', e && e.message ? e.message : e);
-            if (e && typeof e.preventDefault === 'function') e.preventDefault();
-            try { checkWorker.terminate(); } catch { /* væk i forvejen */ }
-            checkWorker = null;
-            checkAnswer.value = null;
-            onCheckWorkerFailed();
-        };
-        // Et svar, der ikke kunne pakkes ud (173. gennemsyn). Tråden lever
-        // videre; ingen advarsler hellere end gamle, og et nyt forsøg.
-        checkWorker.onmessageerror = () => {
-            console.error('[Gruppemotor] check()-trådens svar kunne ikke læses.');
-            checkAnswer.value = null;
-            scheduleCheckRetry();
-        };
-    } catch (e) {
-        console.error('[Gruppemotor] check() kunne ikke startes:', e);
-        checkWorker = null;
-    }
-    return checkWorker;
-}
-
-let pendingCheck = null;
-// Eksporteret: prøvekørslen (trialRun.js) regner på præcis samme input.
-export const checkInput = computed(() => currentEngineInput(state.activeView === 'matrix'));
-// Klassens filnavn er en del af nøglen: en kopi af en klasse (fx "3a_kopi"
-// fra flytningen af lagernøglerne, eller en backup lagt ind som ny klasse)
-// har de samme elev-id'er og dermed præcis samme input. Uden filnavnet
-// skete der intet ved skiftet fra 3a til kopien, og engineCheck gav null i
-// kopien (svaret hørte til 3a) — opskriften stod uden motorens advarsler,
-// til læreren ændrede noget.
-const checkKey = computed(() => (checkInput.value
-    ? JSON.stringify([state.currentClass?.filename ?? null, checkInput.value])
-    : ''));
-
-/** Send opskriften, som den står NU, til tjek-tråden. Fra watch'en og fra et nyt forsøg. */
-function sendCheck(key) {
-    if (!key) { checkAnswer.value = null; return; }
-    const worker = ensureCheckWorker();
-    if (!worker) return;
-    // Klassen og visningen kommer med, så et svar om én klasse aldrig vises
-    // i en anden (læreren skifter klasse, før svaret er der).
-    pendingCheck = { id: ++checkSeq, input: checkInput.value, filename: state.currentClass?.filename ?? null, isMatrix: state.activeView === 'matrix' };
-    try {
-        worker.postMessage({ type: 'check', id: checkSeq, input: JSON.parse(key)[1] });
-    } catch (e) {
-        console.error('[Gruppemotor] check() kunne ikke sendes:', e);
-    }
-}
-watch(checkKey, sendCheck, { immediate: true });
-
-/**
- * Motorens beskeder om opsætningen lige nu — eller null (intet at tjekke,
- * svaret er ikke kommet endnu, eller check() fejlede). Er opskriften lige
- * ændret, står det forrige svar, til det nye er der (et øjeblik).
- *
- * Svar: { input, status, messages } — beskederne uden APP_OWNED_CODES.
- */
-export const engineCheck = computed(() => {
-    if (!checkInput.value) return null;
-    const got = checkAnswer.value;
-    if (!got || got.filename !== (state.currentClass?.filename ?? null) || got.isMatrix !== (state.activeView === 'matrix')) return null;
-    const answer = got.answer;
-    // "unsupported" (fx "invalid-input": en størrelse uden for 1–999): ingen
-    // advarsler her — trykker læreren Dan grupper, siger motoren hvad der skal
-    // rettes.
-    if (!answer || answer.status === 'error' || answer.status === 'unsupported' || !Array.isArray(answer.messages)) return null;
-    // En besked, der ikke kan læses, ville kaste i hints.js (inde i en
-    // computed) og give det røde fejlbanner ved hver ændring af opskriften.
-    // Så hellere ingen advarsler før kørslen — Dan grupper siger stadig fra.
-    if (answer.messages.some(unreadableMessage)) {
-        console.error('[Gruppemotor] check() svarede med en besked, der ikke kunne læses.');
-        return null;
-    }
-    return {
-        input: got.input,
-        status: answer.status,
-        messages: answer.messages.filter(m => !APP_OWNED_CODES.has(m.code)),
-    };
-});
-
 // ─── Hvad blev opfyldt? (mærker i opskriften) ──────────────────────────────
 
 /**
@@ -727,24 +62,22 @@ export const engineCheck = computed(() => {
  */
 export const lastRunStatus = reactive({ standard: null, matrix: null });
 
-/** Input'et uden budget og frø — det, der afgør, hvad motoren svarede. */
+/** Input'et uden budget og frø: det, der afgør, hvad motoren svarede. */
 export function inputFingerprint(input) {
     if (!input) return '';
     const { budget, seed, lockedGroups, ...rest } = input;
     // Hvilken af klassens regler hver regel i input kom fra: en regel uden
     // kolonne (eller Adskil uden værdi) sendes ikke, så sletter læreren den
-    // bagefter, er input det samme — men mærkerne ville sidde én linje forkert.
+    // bagefter, er input det samme, men mærkerne ville sidde én linje forkert.
     rest.sources = ruleSources.get(input) || null;
     // Et låst grupper-emne, motoren selv har givet (lockedTopics), ændrer
     // input bagefter uden at ændre grupperne eller reglerne: emnet tæller ikke.
     //
     // Elevernes rækkefølge i et kort tæller heller ikke: en låst gruppe eller
     // en stamgruppe (matrixens kilde) er de samme elever, uanset hvem der står
-    // øverst. Med rækkefølgen i aftrykket forsvandt matrixens mærker og noter,
-    // og prøvekørslen gik i gang, når læreren trak en elev op eller ned i sit
-    // eget stamkort (130. gennemsyn; 129. rettede det samme for
-    // matrix-advarslen og stamvisningens mærker). Kun aftrykket sorteres —
-    // motoren får input, som det er.
+    // øverst. Ellers ville matrixens mærker og noter forsvinde, når læreren
+    // trækker en elev op eller ned i et stamkort. Kun aftrykket sorteres.
+    // Motoren får input, som det er.
     const sorted = (members) => [...(members || [])].sort();
     rest.lockedGroups = (lockedGroups || []).map(({ topic, members, ...g }) => ({ ...g, members: sorted(members) }));  // eslint-disable-line no-unused-vars
     if (rest.matrix) {
@@ -763,7 +96,7 @@ export function inputFingerprint(input) {
 }
 
 /**
- * Mærkerne for sidste kørsel — KUN mens de passer til det, der står: samme
+ * Mærkerne for sidste kørsel, kun mens de passer til det, der står: samme
  * input, som appen ville sende nu (regler, rækkefølge, aftaler, størrelse,
  * cellerne i reglernes kolonner, fravær, låste grupper), og samme grupper
  * (en elev flyttet i hånden gør resultatet til et andet). Ellers null: et
@@ -775,10 +108,9 @@ export function runStatusFor(isMatrix) {
     if (!status) return null;
     const groups = (isMatrix ? state.storedMatrixGroups : state.storedStandardGroups) || [];
     if (groupSetFingerprint(groups) !== status.groups) return null;
-    // Samme svar som lastRunApplies (samme input som kørslen) — og fra samme
-    // computed, så input ikke bygges forfra for hver, der spørger (mærkerne i
-    // RecipeRules og aftalerne i RecipePanel). Målt i 114. gennemsyn: med 150
-    // elever og 8 regler blev input bygget 6–7 gange pr. ændring.
+    // Samme svar som lastRunApplies og fra samme computed, så input ikke
+    // bygges forfra for hver, der spørger (mærkerne i RecipeRules og aftalerne
+    // i RecipePanel).
     if (!lastRunApplies(isMatrix)) return null;
     return status;
 }
@@ -786,10 +118,10 @@ export function runStatusFor(isMatrix) {
 /**
  * Handler "Sidste dannelse" stadig om det, appen ville sende nu? Samme input
  * som kørslen fik (regler, celler i reglernes kolonner, fravær, låste
- * grupper, aftaler, størrelse) — men uden at se på, om en elev er flyttet i
+ * grupper, aftaler, størrelse), men uden at se på, om en elev er flyttet i
  * hånden bagefter (det ændrer ikke, hvad tjekket før kørslen siger).
  *
- * Bruges, når et resultat fra sidste kørsel skal SKJULE en advarsel fra
+ * Bruges, når et resultat fra sidste kørsel skal skjule en advarsel fra
  * tjekket (engineCheckHints i hints.js), og det er også dette svar, der
  * afgør noterne under "Sidste dannelse" (lastRunApplies nedenfor regner det
  * én gang pr. ændring). Låser læreren to grupper efter kørslen, er der færre
@@ -805,22 +137,17 @@ export function lastRunInputIsCurrent(isMatrix) {
     return inputFingerprint(currentEngineInput(isMatrix, status.skipTogether)) === status.input;
 }
 
-// ─── Gælder sidste kørsel stadig? ÉT svar for hele appen (forslag 78) ───────
-// Fire steder spurgte før hver på sin måde: noterne fra sidste dannelse
-// (et løsere aftryk af opsætningen, der hverken så celler, fravær ud over
-// antallet eller låste grupper), prøvekørslen (runStatusFor eller aftrykket),
-// skjulningen af tjekkets advarsler (lastRunInputIsCurrent) og bjælkens
-// tælling. Så kunne de være uenige: efter en låsning stod det gamle resultat
-// i opskriften, og prøvekørslen holdt pause, selv om næste Dan grupper regnede
-// på noget andet. Kenneth sagde ja 13/11 2026.
+// ─── Gælder sidste kørsel stadig? Ét svar for hele appen ────────────────────
+// Noterne fra sidste dannelse, prøvekørslen, skjulningen af tjekkets
+// advarsler og bjælkens tælling spørger alle her, så de ikke kan være uenige.
 //
-// Nu: sidste kørsel gælder, så længe appen ville sende motoren PRÆCIS det
+// Sidste kørsel gælder, så længe appen ville sende motoren præcis det
 // input, kørslen fik. Så står noterne i stakken, og prøvekørslen holder
-// pause; ellers er noterne væk, og prøvekørslen går i gang. Det er hinandens
+// pause. Ellers er noterne væk, og prøvekørslen går i gang. Det er hinandens
 // modsætninger, så der aldrig står to svar på samme spørgsmål.
 //
 // En flytning i hånden ændrer ikke, hvad der skal dannes (stamgrupper i
-// matrix undtaget: de ER en del af matrixens input), og rører derfor ikke
+// matrix undtaget: de er en del af matrixens input), og rører derfor ikke
 // noterne. Regnes som computed, så motorens input kun bygges én gang pr.
 // ændring, uanset hvor mange der spørger.
 const lastRunCurrent = {
@@ -834,7 +161,7 @@ export function lastRunApplies(isMatrix) {
 }
 
 /**
- * Noterne fra sidste dannelse — men kun mens kørslen stadig gælder
+ * Noterne fra sidste dannelse, men kun mens kørslen stadig gælder
  * (lastRunApplies). Ellers en tom liste: de handler om noget andet end det,
  * der skal dannes nu.
  */
@@ -844,7 +171,7 @@ export function shownLastNotes(isMatrix) {
 }
 
 /**
- * Motorens afspilning (kontraktens 3.6) → afspillerens optagelse (replay.js).
+ * Motorens afspilning (kontraktens afsnit 3.6) som afspillerens optagelse (replay.js).
  * Kun det vindende forsøg. Et bytte er et par; en Skal sammen-blok er ét
  * billede med flere par; en flytning uden makker er en flytte-hændelse
  * (b = null, målgruppen som niende felt). "Ryst" (effect "worse") er det,
@@ -895,12 +222,12 @@ export function playbackToRecording(playback, input) {
  * Kørslen lige nu, til skærmen: overlayets fremgang og Stop-knappen.
  * `progress` er kontraktens fremgang uden `best` (den kan være stor).
  */
-export const nextRun = ref({ active: false, progress: null, stopping: false });
+export const engineRunState = ref({ active: false, progress: null, stopping: false });
 
 /**
  * En umulig Skal sammen fra motoren: alle blokkenes elever og teksten.
  * hints.js viser den i stedet for sin egen Skal sammen-advarsel, og knappen
- * "Dan grupper uden aftalen" fjerner ALLE blokkene på én gang.
+ * "Dan grupper uden aftalen" fjerner alle blokkene på én gang.
  */
 export const engineTogetherStop = ref(null);
 
@@ -909,8 +236,8 @@ export const engineTogetherStop = ref(null);
  *
  * Stoppet er et øjebliksbillede fra kørslen. Fjerner læreren bagefter det,
  * der stod i vejen (Adskil-reglen, undgåelsen, låsen), eller aftalen selv,
- * stod den røde advarsel der alligevel med "Dan grupper uden aftalen" — og et
- * klik tilsidesatte en aftale, der nu godt kunne holdes (151. gennemsyn).
+ * må den røde advarsel med "Dan grupper uden aftalen" ikke blive stående, for
+ * et klik ville tilsidesætte en aftale, der nu godt kan holdes.
  * Samme prøve som lastRunInputIsCurrent: kun mens input er det samme som ved
  * stoppet (med de samme aftaler sprunget over). Er det stadig umuligt, siger
  * tjekket det i opskriften, og næste Dan grupper stopper igen.
@@ -922,28 +249,17 @@ export function togetherStopApplies(stop) {
 
 let current = null;   // { worker, finish, stop } for kørslen i gang
 
-function defaultWorker() {
-    return new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
-}
-/** En ny tråd med motoren — til prøvekørslen (trialRun.js), som har sin egen. */
-export const makeEngineWorker = defaultWorker;
-
 // ─── Kørslens tråd genbruges ────────────────────────────────────────────────
-// Før startede hver "Dan grupper" en ny tråd og lukkede den efter svaret.
-// 89. gennemsyn (11/11 2026) mente, at Chrome ikke gav al hukommelsen fra en
-// lukket tråd tilbage — men det var målt med RSS, som på macOS svinger
-// 600–1150 MB mellem ens kørsler. Målt med `phys_footprint` (90. gennemsyn)
-// vokser hverken en ny tråd pr. kørsel eller én genbrugt tråd målbart fra 5
-// til 60 kørsler. Genbruget sparer altså ikke målbar hukommelse; det er
-// beholdt, fordi én ledig tråd er billig, og deploy-tjekket i
-// `tryEngine()` bygger på det (docs/grupper.md, "Kørslens tråd genbruges").
+// Tråden lægges til side efter et rigtigt svar og bruges igen næste gang.
+// Det sparer ikke målbar hukommelse, men én ledig tråd er billig, og
+// deploy-tjekket i `tryEngine()` bygger på det (docs/grupper.md, "Kørslens
+// tråd genbruges").
 //
-// Nu lægges tråden til side efter et rigtigt svar og bruges igen næste gang.
 // Det er sikkert, fordi motoren intet husker mellem to kørsler: engine-worker
 // nulstiller sit eneste flag (`cancelled`) ved hver 'run', og motorens egne
 // hjælpetråde (motor/engine/solve.js) startes og lukkes inde i hver kørsel.
 // Gik noget galt (fejl, tavshed, Stop uden svar, en ny kørsel midt i en
-// gammel), lukkes tråden som før — den kan være låst fast midt i et forsøg.
+// gammel), lukkes tråden. Den kan være låst fast midt i et forsøg.
 let idle = null;   // { key, worker }: en ledig tråd fra en tidligere kørsel
 
 // Hvilken fabrik tråden kom fra. Testene giver hver kørsel sin egen falske
@@ -978,7 +294,7 @@ export function dropIdleEngineWorker() {
 let runSeq = 0;   // kørslens nummer: tråden sender det med tilbage
 
 /**
- * Kør motoren i sin egen tråd. Svarer ALTID (aldrig en hængende
+ * Kør motoren i sin egen tråd. Svarer altid (aldrig en hængende
  * promise):
  *   { kind: 'answer', answer }        motoren svarede (også "stopped" efter Stop;
  *                                     så står der også afterStop: true)
@@ -994,7 +310,7 @@ export function runEngine(input, { onProgress, makeWorker = defaultWorker, silen
         let stopping = false;
         const runId = ++runSeq;
 
-        // `reusable`: tråden svarede rent og står nu ledig — den lægges til
+        // `reusable`: tråden svarede rent og står nu ledig. Den lægges til
         // side til næste kørsel. Alt andet lukker den.
         const finish = (result, reusable = false) => {
             if (done) return;
@@ -1029,13 +345,12 @@ export function runEngine(input, { onProgress, makeWorker = defaultWorker, silen
             timer = setTimeout(() => finish({ kind: 'cancelled' }), stopWaitMs);
         };
 
-        // Kunne tråd-filen hentes? (175. gennemsyn, 16/11 2026.) En ny tråd,
-        // der ikke kan hentes (netudfald, 404, en import, der fejler), giver
-        // onerror et almindeligt Event UDEN tekst — målt i Chromium, Firefox
-        // og WebKit. Kode, der kaster, giver et ErrorEvent MED tekst. Før fik
-        // læreren "Den stødte på en fejl" ved et netudfald, som om motoren
-        // var i stykker. Kun en NY tråd, der endnu intet har sagt, tæller:
-        // en genbrugt tråd eller en, der har sendt fremgang, er hentet.
+        // Kunne tråd-filen hentes? En ny tråd, der ikke kan hentes (netudfald,
+        // 404, en import, der fejler), giver onerror et almindeligt Event uden
+        // tekst i Chromium, Firefox og WebKit. Kode, der kaster, giver et
+        // ErrorEvent med tekst. Så får læreren ikke "Den stødte på en fejl" ved
+        // et netudfald. Kun en ny tråd, der endnu intet har sagt, tæller: en
+        // genbrugt tråd eller en, der har sendt fremgang, er hentet.
         const reused = !!idle && idle.key === factoryKey(makeWorker);
         let heard = false;
 
@@ -1072,9 +387,9 @@ export function runEngine(input, { onProgress, makeWorker = defaultWorker, silen
             else if (notFetched) finish({ kind: 'failed', reason: 'den kunne ikke hentes', unreachable: true });
             else finish({ kind: 'failed', reason: 'den stødte på en fejl' });
         };
-        // Et svar, der ikke kunne pakkes ud (173. gennemsyn): før ventede
-        // appen 20 sekunder (SILENCE_LIMIT_MS) og sagde "den svarede ikke".
-        // Kunne det være svaret, er det tabt; tråden lukkes som ved en fejl.
+        // Et svar, der ikke kunne pakkes ud. Kunne det være svaret, er det
+        // tabt, så tråden lukkes som ved en fejl i stedet for at vente på
+        // SILENCE_LIMIT_MS.
         worker.onmessageerror = () => {
             console.error('[Gruppemotor] Trådens besked kunne ikke læses.');
             finish(stopping ? { kind: 'cancelled' } : { kind: 'failed', reason: 'den stødte på en fejl' });
@@ -1082,8 +397,8 @@ export function runEngine(input, { onProgress, makeWorker = defaultWorker, silen
 
         keepAlive();
         // Kan input ikke sendes (fx noget, der ikke kan kopieres til en tråd),
-        // kaster postMessage. Før afviste det løftet, som ellers ALTID svarer,
-        // og vagten og `current` blev hængende (173. gennemsyn).
+        // kaster postMessage. Fanges her, så løftet altid svarer, og vagten og
+        // `current` ikke bliver hængende.
         try {
             worker.postMessage({ type: 'run', id: runId, input });
         } catch (e) {
@@ -1105,7 +420,7 @@ export function isEngineRunning() {
 export function stopEngine() {
     if (!current) return false;
     current.stop();
-    nextRun.value = { ...nextRun.value, stopping: true };
+    engineRunState.value = { ...engineRunState.value, stopping: true };
     return true;
 }
 
@@ -1123,18 +438,18 @@ export function abortEngine() {
 
 /** Beskeden når læreren har stoppet, og grupperne på skærmen bliver stående. */
 export const STOPPED_TEXT = 'Gruppedannelsen blev stoppet. Dine nuværende grupper er urørte.';
-/** Matrix uden stamgrupper: der er intet at fordele på tværs af. */
+
 /** Motorens tråd-fil kunne ikke hentes, og der er ingen ny udgave (et netudfald). */
 export const UNREACHABLE_TEXT = 'Grupperne kunne ikke dannes: motoren kunne ikke hentes. '
     + 'Dine nuværende grupper er urørte. Tjek forbindelsen, og prøv igen.';
+
+/** Matrix uden stamgrupper: der er intet at fordele på tværs af. */
 export const NEED_HOME_GROUPS ='Du skal danne stamgrupper først. Matrixgrupper dannes på tværs af stamgrupperne.';
 
 let runCounter = 0;
 
 /**
  * Hvorfor er der intet at sende til motoren? (buildEngineInput gav null.)
- * Samme beskeder, som Grupper har givet hele tiden — de kom før fra den
- * gamle motors vej.
  */
 function nothingToSendText(isMatrix, overrideSettings, viewGroups) {
     if (isMatrix && !(state.storedStandardGroups || []).length) {
@@ -1164,14 +479,13 @@ function stopWithoutGroups(text, { error = false } = {}) {
 
 /**
  * Dan grupperne med motoren (motor/engine). Svarer altid 'done': grupper
- * lagt, umulig, stoppet, kasseret — eller ikke dannet med en besked, hvor
+ * lagt, umulig, stoppet, kasseret, eller ikke dannet med en besked, hvor
  * grupperne på skærmen står urørte, og intet skridt lægges i historikken.
  */
 export async function tryEngine(isMatrix, overrideSettings = null, options = {}) {
     if (!state.currentClass) return 'done';
 
-    // Identiteten sikres, før
-    // låse, aftaler og matrix-kilder læses.
+    // Identiteten sikres, før låse, aftaler og matrix-kilder læses.
     migrateRefsToRowIds(
         state.currentClass,
         state.currentClass.id_column || state.displayColumn,
@@ -1187,12 +501,12 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     // Intet at sende: sig hvorfor.
     if (!input) return stopWithoutGroups(nothingToSendText(isMatrix, overrideSettings, viewGroups));
     // Til e2e og udviklerkonsollen: præcis det, motoren fik (fx reglernes rækkefølge).
-    // nextStats nulstilles samtidig, så snart motoren får et input: et tal fra
-    // FORRIGE kørsel må ikke stå der, når denne ender uden svar. En kørsel, der
-    // stopper før (intet at sende), rører ikke nextStats (144. gennemsyn, (156)).
+    // engineStats nulstilles samtidig, så et tal fra forrige kørsel ikke står
+    // der, når denne ender uden svar. En kørsel, der stopper før (intet at
+    // sende), rører ikke engineStats.
     if (typeof window !== 'undefined' && window.appDebug) {
-        window.appDebug.nextInput = input;
-        window.appDebug.nextStats = null;
+        window.appDebug.engineInput = input;
+        window.appDebug.engineStats = null;
     }
 
     const myId = `next-${++runCounter}`;
@@ -1203,25 +517,22 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     replay.stop();
     beginRun(isMatrix ? 'matrix' : 'standard');
     // Skal sammen-stoppet fra sidste kørsel skjules, mens denne kører (så
-    // "Dan grupper uden aftalen" ikke kan trykkes to gange). Lander der INGEN
+    // "Dan grupper uden aftalen" ikke kan trykkes to gange). Lander der ingen
     // grupper (motoren fejlede, svarede ikke, eller læreren stoppede), lægges
     // det tilbage nedenfor: grupperne står urørte, og så gør advarslen og
-    // dens knap også. Før forsvandt den, til læreren trykkede Dan grupper
-    // igen (172. gennemsyn). togetherStopApplies afgør stadig, om den vises.
+    // dens knap også. togetherStopApplies afgør stadig, om den vises.
     const stopBefore = isMatrix ? null : engineTogetherStop.value;
     if (!isMatrix) engineTogetherStop.value = null;
-    nextRun.value = { active: true, progress: null, stopping: false };
+    engineRunState.value = { active: true, progress: null, stopping: false };
 
     const originFilename = state.currentClass.filename;
     const lockedGroups = viewGroups.filter(g => g && g.locked);
 
     // Genbruges en tråd fra en tidligere kørsel, hentes motorens fil ikke
-    // igen — og så opdager denne fane ikke længere en deploy på, at filen er
-    // væk (rsync --delete; se fejlvejen nedenfor). Motorens hjælpetråde ville
-    // så fejle i stilhed, og den gamle motor regnede videre på én kerne. Derfor
+    // igen, og så opdager fanen ikke en deploy på, at filen er væk
+    // (rsync --delete, se fejlvejen nedenfor). Motorens hjælpetråde ville
+    // fejle i stilhed, og motoren fra den gamle udgave regne videre på én kerne. Derfor
     // spørges der samtidig (uden at vente) om en ny udgave, som fejlvejen gør.
-    // Målt 11/11 2026 (89. gennemsyn) med en sonde, der gjorde trådfilerne til
-    // 404 efter første kørsel: før genbruget kom beskeden ved første tryk.
     const buildCheck = hasIdleEngineWorker() ? checkForNewBuild() : null;
 
     let result;
@@ -1230,17 +541,17 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
             onProgress: (p) => {
                 if (state.activeJobId !== myId || !p) return;
                 const { best, ...rest } = p; // eslint-disable-line no-unused-vars
-                nextRun.value = { ...nextRun.value, progress: rest };
+                engineRunState.value = { ...engineRunState.value, progress: rest };
             },
         });
     } finally {
-        nextRun.value = { active: false, progress: null, stopping: false };
+        engineRunState.value = { active: false, progress: null, stopping: false };
     }
 
     // Ny udgave på serveren: den gamle tråd skal ikke bruges igen (næste
-    // kørsel henter filen og går fejlvejen, som før genbruget). Grupperne fra
-    // denne kørsel lander som normalt; beskeden kommer kun her, når kørslen
-    // lykkedes — fejlvejen siger den selv.
+    // kørsel henter filen og går fejlvejen). Grupperne fra denne kørsel
+    // lander som normalt. Beskeden kommer kun her, når kørslen lykkedes.
+    // Fejlvejen siger den selv.
     if (buildCheck) {
         buildCheck.then((isNew) => {
             if (!isNew) return;
@@ -1274,7 +585,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     };
 
     // Stop uden en hel deling: grupperne på skærmen bliver stående. Også et
-    // tomt svar efter Stop (derfor ?.) — ellers kastede linjen.
+    // tomt svar efter Stop (derfor ?.).
     // Et "impossible"-svar efter Stop ender også her: læreren bad om at
     // stoppe, og advarslen kommer igen ved næste Dan grupper.
     if (result.kind === 'cancelled' || (stoppedByTeacher && result.answer?.groups == null)) {
@@ -1282,15 +593,15 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     }
 
     // Hvad gik galt? `setup`: motoren siger, at opsætningen ikke kan bruges
-    // ("unsupported", fx en størrelse uden for 1–999) — dens tekst siger, hvad
+    // ("unsupported", fx en størrelse uden for 1 til 999). Dens tekst siger, hvad
     // der skal rettes. Ellers en fejl (motoren fejlede, svarede ikke, eller
     // svaret brød kontrakten).
     let reason = null;
     let setup = false;
     const answer = result.kind === 'answer' ? (result.answer || {}) : null;
-    // Til e2e: ALLE svar, også "impossible" og "unsupported", der aldrig når
-    // landAnswer. Før blev kun et svar med grupper skrevet, så en test, der
-    // krævede "ikke ok", bestod også, når motoren slet ikke var spurgt.
+    // Til e2e: alle svar, også "impossible" og "unsupported", der aldrig når
+    // landAnswer. Så kan en test, der kræver "ikke ok", se, at motoren blev
+    // spurgt.
     if (result.kind === 'answer' && result.answer) recordStats(result.answer);
     if (result.kind === 'failed') {
         // Er der lagt en ny udgave op, mens fanen stod åben, er den gamle
@@ -1300,17 +611,17 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
         const isNewBuild = newBuild ? await newBuild : false;
         // Hentningen ovenfor kan tage tid, og imens står overlayet med en
         // Stop-knap (motoren er allerede færdig, så Stop nulstiller det hele
-        // i cancelGeneration). Har læreren trykket Stop — og måske startet en
-        // ny kørsel — må denne kørsel ikke røre tilstanden mere: før slukkede
-        // den her den NYE kørsels overlay, og den nye kørsels grupper blev
-        // kasseret i stilhed. Kun beskeden om en ny udgave er stadig sand.
+        // i cancelGeneration). Har læreren trykket Stop og måske startet en
+        // ny kørsel, må denne kørsel ikke røre tilstanden mere. Ellers ville
+        // den slukke den nye kørsels overlay. Kun beskeden om en ny udgave er
+        // stadig sand.
         if (state.activeJobId !== myId) {
             if (isNewBuild) window.notifyError?.(NEW_BUILD_MESSAGE);
             return 'done';
         }
         if (isNewBuild) return nothingLanded(NEW_BUILD_MESSAGE, { error: true });
         // Tråd-filen kunne ikke hentes, og der er ingen ny udgave: det er
-        // forbindelsen. Næste tryk henter filen igen (målt i alle tre
+        // forbindelsen. Næste tryk henter filen igen (i alle tre
         // browsere, e2e dan_efter_udfald), så "prøv igen" er rigtigt her.
         if (result.unreachable) {
             return nothingLanded(UNREACHABLE_TEXT, { error: true });
@@ -1352,8 +663,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     }
 
     landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether: options.skipTogether || [] });
-    // "Dan grupper uden aftalen": siges først nu,
-    // hvor grupperne faktisk er dannet.
+    // "Dan grupper uden aftalen": siges først nu, hvor grupperne faktisk er dannet.
     const skipped = options.skipTogether || [];
     if (skipped.length) {
         const fill = namers([]);
@@ -1381,7 +691,7 @@ function namers(groupNames) {
 /**
  * "Umulig": grupperne bliver stående, og læreren får at vide hvorfor. Skal
  * sammen-beskederne samles i én advarsel over grupperne med knappen "Dan
- * grupper uden aftalen", der fjerner ALLE de umulige blokke på én gang.
+ * grupper uden aftalen", der fjerner alle de umulige blokke på én gang.
  */
 function showImpossible(answer, input, isMatrix, skipTogether = []) {
     const fill = namers([]);
@@ -1414,8 +724,8 @@ function showImpossible(answer, input, isMatrix, skipTogether = []) {
  * "rent" aftryk.
  *
  * Alt, der kan kaste på et skævt svar (beskederne, afspilningen), regnes ud
- * FØR pushRun(). Kaster det, fanger executeGeneration det, og grupperne står
- * urørte — så må intet fra dette svar være lagt i historikken eller under
+ * før pushRun(). Kaster det, fanger executeGeneration det, og grupperne står
+ * urørte. Så må intet fra dette svar være lagt i historikken eller under
  * "Sidste dannelse".
  */
 function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }) {
@@ -1426,7 +736,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     }));
     const groupNames = newGroups.map(g => g.name);
 
-    // Bemærkningerne under "Sidste dannelse" — de røde først (motoren sorterer).
+    // Bemærkningerne under "Sidste dannelse", de røde først (motoren sorterer).
     const fill = namers(groupNames);
     let hintIds = [];
     try { hintIds = recipeHintIds(); } catch { /* uden hints: vis alt */ }
@@ -1448,12 +758,12 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
         console.error('[Gruppemotor] Afspilningen kunne ikke læses:', e);
     }
 
-    // Mærkerne i opskriften (hvad blev opfyldt) — også regnet ud FØR pushRun.
+    // Mærkerne i opskriften (hvad blev opfyldt), også regnet ud før pushRun.
     const marks = ruleMarks(input, answer, ruleSources.get(input), severityOf);
 
     // En låst matrixgruppe dannes ikke om, så den kan have to fra samme kilde
     // (låst før stamgrupperne blev dannet om). Motoren ser kun de frie elever
-    // og siger det ikke; det gør vi her (135. gennemsyn).
+    // og siger det ikke, så det siges her.
     if (isMatrix && input.matrix) {
         const text = lockedMatrixNote(input);
         if (text) notes.push([text, 'info', null, true]);
@@ -1467,7 +777,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
 
     const runRecording = recording ? markRaw({
         data: recording,
-        // "Forsøg 13 af 20 – det bedste …" ved afspilningen (tom uden tal).
+        // Teksten "Forsøg 13 af 20 …" ved afspilningen (tom uden tal).
         attemptsText: attemptsText(answer.stats),
         groupNames,
         lockedGroups: lockedGroups.map(g => g.name),
@@ -1476,13 +786,13 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
 
     finalGroups.sort((a, b) => (groupNumberOf(a.name) ?? 999999) - (groupNumberOf(b.name) ?? 999999));
 
-    // Emnerne. Emnekortet i lageret er det, ALT andet læser emnerne fra:
+    // Emnerne. Emnekortet i lageret er det, alt andet læser emnerne fra:
     // kortet på skærmen (GroupCard), matrix-rundens kilder (topicFor), Vis
     // for klassen, eksporten og en genindlæsning (hydrateGroupTopics). Kan
-    // det nye kort ikke skrives, står det FORRIGE kort tilbage med de samme
+    // det nye kort ikke skrives, står det forrige kort tilbage med de samme
     // gruppenavne ("Group 1" …). Reglen bor i saveTopicsOrSettle(): grupperne
     // får det emne, der faktisk står i lageret, og beskeden siger, hvad det
-    // er (gennemsyn 84 og 85, landTopics.test.js).
+    // er (se landTopics.test.js).
     if (!isMatrix) {
         const hasTopics = (input.topics || []).length > 0;
         if (hasTopics) {
@@ -1512,9 +822,8 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     } else {
         // Matrixgrupperne får ikke emner fra motoren, men emnekortet kan have
         // matrix-emner fra før (en hentet session, et emne valgt på et
-        // matrixkort) under de samme navne. Uden oprydning stod de gamle
-        // emner på de NYE matrixgrupper — på skærmen, i eksporten og efter en
-        // genindlæsning. En låst matrixgruppe beholder sit emne.
+        // matrixkort) under de samme navne. De ryddes, så de gamle emner ikke
+        // står på de nye matrixgrupper. En låst matrixgruppe beholder sit emne.
         for (const g of newGroups) g.topic = null;
         for (const g of lockedGroups) g.topic = g.topic || storage.getTopic(g.name, 'M_') || null;
         const lockedHadTopic = lockedGroups.some(g => g.topic);
@@ -1546,7 +855,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     state.matrixGroupsStale = !isMatrix;
     state.matrixSourceFingerprint = isMatrix ? matrixOrigins(state.storedStandardGroups, finalGroups) : null;
     storage.saveGroupsToStorage();
-    // Kun DENNE runde er dannet om — det andet sæt beholder sit input.
+    // Kun denne runde er dannet om. Det andet sæt beholder sit input.
     markClean(viewKey);
 
     logAnswer(answer, input);
@@ -1554,7 +863,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
 
 /**
  * Noten om låste matrixgrupper med to elever fra samme kilde, eller null.
- * Kilderne er dem, motoren fik (input.matrix.homeGroups — samme emne-
+ * Kilderne er dem, motoren fik (input.matrix.homeGroups, samme emne-
  * stavemåde og samme medlemmer), og de låstes medlemmer er de mødte.
  * Eksporteret for testens skyld.
  */
@@ -1590,13 +899,11 @@ function setRunStatus(viewKey, marks, input, groups, skipTogether = []) {
     });
 }
 
-// ─── En hentet kørsel får sine egne noter og mærker tilbage (forslag 88) ────
+// ─── En hentet kørsel får sine egne noter og mærker tilbage ─────────────────
 // Kørselshistorikken (runHistory.js) lægger fordelingen på skærmen i stakken,
-// før den skiftes ud. Med den gemmes nu også det, sidste dannelse sagde
-// (noterne og mærkerne ved reglerne), så en hentet kørsel kan få SINE noter
-// tilbage — før forsvandt noterne om resultatet blot (forgetRunResults), og
-// gik læreren kørsel 3 → kørsel 1 → kørsel 3, kom kørsel 3's noter heller
-// ikke igen. Kenneth sagde ja 13/11 2026.
+// før den skiftes ud. Med den gemmes også det, sidste dannelse sagde
+// (noterne og mærkerne ved reglerne), så en hentet kørsel får sine egne
+// noter tilbage.
 //
 // Kun i fanen (ligesom resten af historikken). Om de vises, afgør det samme
 // svar som altid (lastRunApplies): passer opskriften ikke længere til
@@ -1627,9 +934,11 @@ function restoreLastRun(saved) {
 }
 provideLastRunState({ capture: captureLastRun, restore: restoreLastRun });
 
-/** Opskriftens advarsler lige nu — sat af hints.js (undgår en import-kreds). */
+/** Opskriftens advarsler lige nu. Sat af hints.js (undgår en import-kreds). */
 let recipeHintIds = () => [];
+
 export function provideRecipeHintIds(fn) { recipeHintIds = fn; }
+
 /** Opskriftens advarsler lige nu (tom liste, hvis hints.js ikke kan svare). */
 export function currentRecipeHintIds() {
     try { return recipeHintIds(); } catch { return []; }
@@ -1637,7 +946,7 @@ export function currentRecipeHintIds() {
 
 /** Til fejlsøgning og e2e: sidste svars status, og hvor mange forsøg og kerner det brugte. */
 function recordStats(answer) {
-    if (typeof window !== 'undefined' && window.appDebug) window.appDebug.nextStats = { status: answer.status, ...(answer.stats || {}) };
+    if (typeof window !== 'undefined' && window.appDebug) window.appDebug.engineStats = { status: answer.status, ...(answer.stats || {}) };
 }
 
 /** Oversigten i udviklerkonsollen (kun under udvikling). */
@@ -1652,4 +961,3 @@ function logAnswer(answer, input) {
         console.log(`  ${rule ? label(rule) : `regel ${line.rule}`}: ${met}`);
     }
 }
-

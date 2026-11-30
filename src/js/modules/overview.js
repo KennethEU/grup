@@ -6,18 +6,16 @@ import { groupDisplayName, groupShortName } from './groups.js';
 import { getTopic } from './storage.js';
 import { UI_NAMES } from './page.js';
 
-// --- UDSKRIFTEN (Del → "Udskriv / gem som PDF") ---
+// Udskriften (Del → "Udskriv / gem som PDF").
 // Åbner et nyt vindue med stamgrupperne og matrixen sat op som et DOKUMENT:
 // et hoved med klassen, datoen og omfanget, og grupperne adskilt af tynde
-// streger. Sort og gråt med vilje (12/9): Chrome printer uden baggrunds-
-// farver som standard, og på skolens sort-hvide printer blev de farvede
-// emne-mærkater alligevel til grå kasser. Emnet står nu som tekst under
+// streger. Sort og gråt med vilje: Chrome printer uden baggrundsfarver som
+// standard, og mange skoleprintere er sort-hvide. Emnet står som tekst under
 // gruppenavnet, og matrixens oprindelse som diskret grå tekst.
 export function openOverview() {
     // En forældet matrix hører til de FORRIGE stamgrupper. Den ligger stadig
-    // i state (til læreren danner den igen — se matrixGroupsStale), men
-    // på papiret stod den som "Runde 2" under de nye stamgrupper, med
-    // oprindelses-mærkater regnet ud fra grupper, den aldrig kom fra.
+    // i state (til læreren danner den igen, se matrixGroupsStale), men den
+    // kommer ikke med på papiret under de nye stamgrupper.
     const matrixGroups = state.matrixGroupsStale ? null : state.storedMatrixGroups;
     const standardGroups = state.storedStandardGroups;
     if (!standardGroups && !matrixGroups) {
@@ -26,32 +24,27 @@ export function openOverview() {
     }
 
     const data = state.currentClass?.data;
-    // Ét opslagskort over elevlisten, bygget én gang. Uden det gennemløb hvert
-    // navn og hvert fraværs-tjek HELE elevlisten — og den er reaktiv (Vue), så
-    // hvert skridt gik gennem en proxy. Målt (180. gennemsyn, chromium, 4×
-    // neddrosling, stam- og matrixgrupper): 102 ms ved 300 elever, 273 ms ved
-    // 600 og 1092 ms ved 1200 bare for at bygge siden. Samme kort og samme
-    // svar som gruppekortene (studentById i lookups.js).
+    // Ét opslagskort over elevlisten, bygget én gang, så hvert navn og hvert
+    // fraværs-tjek ikke gennemløber hele den reaktive elevliste. Samme svar
+    // som gruppekortene (studentById i lookups.js).
     const byId = buildStudentIndex(data);
 
-    // Object.create(null): nøglerne er medlems-id'er, men i grupper gemt før
-    // _rowId fandtes er de elevNAVNE. Et almindeligt objekt ville svare på
-    // "constructor" med en arvet funktion, og eleven fik et mærkat med
-    // maskinkode på den udskrevne gruppeliste.
+    // Object.create(null): nøglerne er medlems-id'er, og i ældre grupper er
+    // de elevNAVNE. Et almindeligt objekt ville svare på "constructor" med en
+    // arvet funktion, og eleven fik maskinkode på papiret.
     const studentTopicMap = Object.create(null);
     const standardGroupMap = Object.create(null);
 
     // Et medlem bæres rundt som _rowId. Id'et er NØGLEN (opslag i de to maps
-    // nedenfor), navnet er det der skal STÅ på papiret — de to må ikke bytte
+    // nedenfor), navnet er det, der skal STÅ på papiret. De to må ikke bytte
     // plads, ellers udskriver vi "r7" i stedet for "Anna".
     const memberId = (m) => memberIdStr(m);
     const memberName = (m) => memberDisplayName(m, data, state.displayColumn, byId);
 
-    // Sanitize helper — AL bruger-tekst går igennem den, også emner og
-    // klassens navn.
+    // AL bruger-tekst går igennem den, også emner og klassens navn.
     const esc = (str) => escapeHtml(String(str || ''));
 
-    // Et emne, eller '' — 'MATRIX' og 'M_' er pladsholdere på et matrixkort
+    // Et emne, eller ''. 'MATRIX' og 'M_' er pladsholdere på et matrixkort
     // uden emne, ikke emner.
     const topicOf = (g, prefix) => {
         const t = getTopic(g.name, prefix) || g.topic || '';
@@ -60,7 +53,7 @@ export function openOverview() {
 
     // Fraværende elever står stadig i gruppen (kun papirkurven fjerner dem),
     // men de skal ikke stå på papiret som om de er der. Samme regel som på
-    // gruppekortet — se isMemberAbsent() i students.js.
+    // gruppekortet: se isMemberAbsent() i students.js.
     const memberAbsent = (m) => isMemberAbsent(m, data, byId);
     const memberLine = (m) => {
         const name = esc(memberName(m));
@@ -79,7 +72,7 @@ export function openOverview() {
     });
 
     // Én gruppe: navnet, emnet (hvis der er et) og eleverne. I matrixen står
-    // stamgruppens emne — eller dens forkortede navn — ude til højre.
+    // stamgruppens emne (eller dens forkortede navn) ude til højre.
     const groupBlock = (g, prefix, withOrigin) => {
         const topic = topicOf(g, prefix);
         const members = (g.members || []).map(m => {
@@ -103,14 +96,14 @@ export function openOverview() {
 
     // Omfanget i hovedet: "28 elever · 7 stamgrupper · 3 matrixgrupper".
     // Eleverne tælles i ét gruppesæt (en elev står i én stamgruppe OG i én
-    // matrixgruppe — talt i begge ville hun tælle to gange).
+    // matrixgruppe, og talt i begge ville eleven tælle to gange).
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     const counted = new Set();
     (standardGroups || matrixGroups || []).forEach(g =>
         (g.members || []).forEach(m => counted.add(memberId(m))));
     const absentCount = [...counted].filter(id => isMemberAbsent(id, data, byId)).length;
-    // Hver del i sit eget span, der ikke må brydes: med et langt klassenavn
-    // blev linjen ellers delt midt i "4 / matrixgrupper" (målt 12/9).
+    // Hver del i sit eget span, der ikke må brydes, så et langt klassenavn
+    // ikke deler linjen midt i "4 / matrixgrupper".
     // Datoen og omfanget står i hver sin div (ikke adskilt af et <br>), så
     // en skærmlæser ikke læser dem i ét: "4. november 2026 12 elever".
     const meta = [
@@ -120,19 +113,15 @@ export function openOverview() {
         absentCount ? `${absentCount} fraværende` : null,
     ].filter(Boolean).map(part => `<span class="meta-part">${esc(part)}</span>`).join(' · ');
 
-    // Skriften hentes fra dida.dk selv — IKKE fra Googles CDN.
-    // Resten af siden gør allerede det (/fonts/fonts.css), og udskriften var
-    // det sidste sted der stadig sendte lærerens IP-adresse til Google, hver
-    // gang hen printede en klasses grupper. Det passer hverken med GDPR-siden
-    // ("dine data forlader aldrig din computer") eller med en skole uden
-    // internet: en blokeret CDN gav bare en anden skrifttype på papiret.
+    // Skriften hentes fra grup.dk selv, aldrig fra en tredjepart, ligesom
+    // resten af siden (/fonts/fonts.css).
     //
     // Vinduet er about:blank, så en relativ sti ville pege på ingenting i
-    // nogle browsere — derfor den fulde adresse.
+    // nogle browsere. Derfor den fulde adresse.
     const fontHref = `${window.location.origin}/fonts/fonts.css`;
 
     // Dato på papiret. En udskrevet gruppeliste ligger i en mappe eller på et
-    // bord sammen med den forrige — uden datoen kan læreren ikke se hvilken
+    // bord sammen med den forrige, og uden datoen kan læreren ikke se hvilken
     // runde hen står med. Skrives på lærerens eget sprog og tidszone.
     const printDate = new Date().toLocaleDateString('da-DK', {
         day: 'numeric', month: 'long', year: 'numeric'
@@ -152,9 +141,9 @@ export function openOverview() {
     const both = !!(standardGroups && matrixGroups);
 
     // BEMÆRK: alt herunder ligger i en template-streng, så der må IKKE stå et
-    // backtick i CSS-kommentarerne — heller ikke omkring et egenskabsnavn.
-    // "npm run check" fanger det som "syntaksfejl — Missing semicolon", en
-    // besked der peger et helt andet sted hen end årsagen. Brug anførselstegn.
+    // backtick i CSS-kommentarerne, heller ikke omkring et egenskabsnavn.
+    // "npm run check" melder det som "Missing semicolon", en besked der peger
+    // et helt andet sted hen end årsagen. Brug anførselstegn.
     let html = `
      <!DOCTYPE html>
      <html lang="da">

@@ -1,33 +1,29 @@
-// trialRun.js — prøvekørslen: en kort gruppedannelse i baggrunden.
+// trialRun.js: prøvekørslen, en kort gruppedannelse i baggrunden.
 //
-// HVORFOR (Kenneth 12/11 2026): motoren er blevet så hurtig, at den kan prøve
-// opskriften, MENS læreren skriver den. Det hurtige tjek (check() i
-// engineRun.js, under 1 ms) siger kun, hvad der ikke KAN gå op. Prøvekørslen
-// danner faktisk grupper og siger, hvad der ikke GIK op: "Adskil på Rolle: to
-// ender i samme gruppe". Så ser læreren det, før hun trykker Dan grupper.
+// Motoren er så hurtig, at den kan prøve opskriften, MENS læreren skriver
+// den. Det hurtige tjek (engineCheck.js, under 1 ms) siger kun, hvad der ikke
+// KAN gå op. Prøvekørslen danner faktisk grupper og siger, hvad der ikke GIK
+// op: "Adskil på Rolle: to ender i samme gruppe". Så ser læreren det, før hun
+// trykker Dan grupper.
 //
-// HVAD DEN ER — OG IKKE ER:
-//   - Tre forsøg med et FAST frø. Samme opskrift giver derfor altid samme
-//     prøvekørsel (advarslerne blinker ikke), og den er færdig på et øjeblik:
-//     målt 12/11 på motorens testsæt 1 og 2 tog den typisk få millisekunder
-//     og højst ca. et kvart sekund på én kerne.
+// Hvad den er, og hvad den ikke er:
+//   - Tre forsøg med et FAST frø. Samme opskrift giver altid samme
+//     prøvekørsel (advarslerne blinker ikke), og den tager typisk få
+//     millisekunder, højst cirka et kvart sekund på én kerne.
 //   - Grupperne fra prøvekørslen bruges ALDRIG. "Dan grupper" kører som altid:
 //     nyt lod hver gang, hele budgettet, afspilning og Stop. Prøvekørslen
 //     rører hverken grupperne på skærmen, historikken eller lageret.
-//   - Den er et skøn. Den fulde kørsel leder længere og kan ende bedre (målt
-//     på 300 klasser med 968 regler: med tre forsøg var prøvekørslen og en
-//     fuld kørsel ikke uenige om én eneste regel; med ét forsøg om én).
-//     Derfor står resultatet som "Prøvekørsel" med dæmpede mærker, ikke som
-//     et resultat.
+//   - Den er et skøn. Den fulde kørsel leder længere og kan ende bedre (på
+//     300 klasser med 968 regler var tre forsøg og en fuld kørsel ikke uenige
+//     om én eneste regel). Derfor står den som "Prøvekørsel" med dæmpede
+//     mærker, ikke som et resultat.
 //
-// HVOR DET STÅR (Kenneth 12/11): advarslerne fra prøvekørslen står i den SAMME
-// stak øverst i opskriften som alle andre advarsler og ser ud som dem
-// (hints.js, trialHints). Der er ikke et særligt sted til prøvekørslen: for
-// læreren er det bare "det, du lige skal være opmærksom på". Kun mærkerne ved
-// reglerne er dæmpede, fordi de ellers betyder "sådan gik det i grupperne på
-// skærmen".
+// Hvor det står: advarslerne fra prøvekørslen står i den SAMME stak øverst i
+// opskriften som alle andre advarsler og ser ud som dem (hints.js,
+// trialHints). Kun mærkerne ved reglerne er dæmpede, fordi de ellers betyder
+// "sådan gik det i grupperne på skærmen".
 //
-// HVORNÅR DEN KØRER: kun på Grupper-fanen, når opskriften har stået stille et
+// Hvornår den kører: kun på Grupper-fanen, når opskriften har stået stille et
 // øjeblik (TRIAL_QUIET_MS), når det hurtige tjek siger, at opsætningen kan
 // dannes, og kun når der ikke allerede står et rigtigt resultat for præcis
 // denne opskrift (mærkerne fra sidste kørsel eller "Sidste dannelse").
@@ -35,23 +31,20 @@
 // Den har sin EGEN tråd (samme engine-worker.js som kørslen), så den aldrig
 // står i vejen for Dan grupper eller for det hurtige tjek.
 //
-// ÉN KERNE (97. gennemsyn, 13/11 2026): motoren starter ellers op til 8
-// hjælpetråde i HVER kørsel (motor/engine/solve.js, startPool). Det giver
-// mening for Dan grupper, der leder i sekunder — men prøvekørslen er tre
-// forsøg på få millisekunder, og den kører ved hver ændring af opskriften.
-// Målt i Chrome på en maskine med 10 kerner: én prøvekørsel startede 8
-// hjælpetråde, der hver skulle hente motoren og have en kopi af hele klassen.
-// Derfor beder den om én kerne (`cores: 1` i beskeden til engine-worker.js).
-// Svaret er det samme: med fast frø giver motoren samme vinder på én og på
-// flere kerner (kontrakten).
+// Én kerne: motoren starter ellers op til 8 hjælpetråde i HVER kørsel
+// (motor/engine/solve.js, startPool), og hver skal hente motoren og have en
+// kopi af hele klassen. Det giver mening for Dan grupper, der leder i
+// sekunder, men ikke for tre korte forsøg ved hver ændring af opskriften.
+// Derfor `cores: 1` i beskeden til engine-worker.js. Svaret er det samme:
+// med fast frø giver motoren samme vinder på én og på flere kerner
+// (kontrakten).
 
 import { reactive, computed, watch, toRaw, markRaw } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
-import {
-    checkInput, engineCheck, lastRunApplies, inputFingerprint, makeEngineWorker, ruleSources,
-    contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, currentRecipeHintIds,
-    fillMessageText, severityOf, issueKey, resultSlot, noteKeys,
-} from './engineRun.js';
+import { checkInput, engineCheck } from './engineCheck.js';
+import { lastRunApplies, inputFingerprint, currentRecipeHintIds } from './engineRun.js';
+import { makeEngineWorker, ruleSources } from './engineInput.js';
+import { contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, fillMessageText, severityOf, issueKey, resultSlot, noteKeys } from './engineAnswer.js';
 import { ruleMarks } from './ruleMarks.js';
 import { nameLookup } from './students.js';
 import { checkForNewBuild } from './newBuild.js';
@@ -66,28 +59,28 @@ export const TRIAL_GIVE_UP_MS = 8000;
 /**
  * Så mange gange i træk må forbindelsen svigte, før prøvekørslen holder pause
  * til næste nye forsøg (TRIAL_RETRY_MS). En gammel fane efter en deploy kan
- * ikke hente trådens fil (den gamle er slettet på serveren); uden grænsen
- * spurgte den serveren forgæves ved HVER ændring af opskriften. Et svar
+ * ikke hente trådens fil (den gamle er slettet på serveren), og uden grænsen
+ * ville den spørge serveren forgæves ved HVER ændring af opskriften. Et svar
  * nulstiller tælleren. Er der lagt en ny udgave op, holder den helt op.
  */
 export const TRIAL_MAX_FAILURES = 3;
 /**
- * Nyt forsøg af sig selv efter en fejl i forbindelsen (174. gennemsyn, 16/11
- * 2026): først efter 15 sekunder, så 30, 60 og derefter hvert andet minut.
+ * Nyt forsøg af sig selv efter en fejl i forbindelsen: først efter 15
+ * sekunder, så 30, 60 og derefter hvert andet minut.
  * Kun når der IKKE er lagt en ny udgave op (så er trådens fil væk for altid).
  */
 export const TRIAL_RETRY_MS = 15000;
 export const TRIAL_RETRY_MAX_MS = 120000;
 
 /**
- * Sidste prøvekørsel pr. visning: { key, rules, agreements, notes } — eller
- * null. `key` er aftrykket af den opskrift, den blev lavet med; trialFor()
+ * Sidste prøvekørsel pr. visning: { key, rules, agreements, notes } eller
+ * null. `key` er aftrykket af den opskrift, den blev lavet med. trialFor()
  * svarer kun, mens det stadig passer.
  *
  * Noterne gemmes UDEN navne: { key, text, students, type }, hvor `text` kan
  * indeholde pladsholderen {elever}. Navnene sættes ind, når noten vises
  * (trialNotes). Motorens input har ingen navne, så retter læreren et navn
- * eller skifter "Vis:", er aftrykket det samme — og en note med navnene
+ * eller skifter "Vis:", er aftrykket det samme, og en note med navnene
  * skrevet ind ville blive ved med at vise det gamle navn.
  */
 export const trial = reactive({ standard: null, matrix: null });
@@ -102,7 +95,7 @@ function keyFor(input, isMatrix) {
 /**
  * Motorens tekst, som den passer til en prøvekørsel:
  *   - uden henvisning til grupper. "To ender i samme gruppe (Gruppe 2)" peger
- *     på en gruppe i svaret — og prøvekørslens grupper findes ikke på skærmen.
+ *     på en gruppe i svaret, og prøvekørslens grupper findes ikke på skærmen.
  *     Motoren skriver altid grupperne som en parentes.
  *   - uden rådet "Prøv at danne igen": der er ikke dannet noget endnu.
  */
@@ -155,7 +148,7 @@ export function readTrialAnswer(input, answer, { sources = [], checkMessages = [
 }
 
 /**
- * Prøvekørslen for det, der står lige nu — eller null (ingen endnu, opskriften
+ * Prøvekørslen for det, der står lige nu, eller null (ingen endnu, opskriften
  * er ændret siden, eller der står et rigtigt resultat).
  */
 export function trialFor(isMatrix) {
@@ -185,7 +178,7 @@ export function trialNotes(isMatrix) {
 }
 
 /**
- * Nøglen for den prøvekørsel, der er brug for lige nu — eller '' (ingen):
+ * Nøglen for den prøvekørsel, der er brug for lige nu, eller '' (ingen):
  * ikke på Grupper-fanen, en dannelse i gang, intet at sende, det hurtige tjek
  * siger nej, eller sidste rigtige kørsel passer stadig til opskriften.
  */
@@ -199,22 +192,20 @@ function wantedKey() {
     const chk = engineCheck.value;
     if (!chk || chk.status !== 'ok' || toRaw(chk.input) !== toRaw(input)) return '';
     // Et rigtigt resultat for præcis det, der skal dannes, vinder over en
-    // prøve. Samme svar som noterne i stakken (lastRunApplies i
-    // engineRun.js, forslag 78): før holdt prøvekørslen pause efter det
-    // løsere aftryk af opsætningen, så en låsning eller en rettet celle
-    // efter Dan grupper hverken gav en prøve eller fjernede det gamle resultat.
+    // prøve. Samme svar som noterne i stakken (lastRunApplies i engineRun.js),
+    // så en låsning eller en rettet celle efter Dan grupper giver en ny prøve.
     if (lastRunApplies(isMatrix)) return '';
     return keyFor(input, isMatrix);
 }
 // Regnes ÉN gang pr. ændring og deles af alle, der spørger (mærkerne,
-// sektionen, bjælkens tælling og køen nedenfor): nøglen bygger motorens input
+// sektionen, bjælkens tælling og køen nedenfor). Nøglen bygger motorens input
 // om, og det skal ikke ske fire gange for hvert tastetryk.
 const wanted = computed(wantedKey);
 
 // ─── Tråden og køen ─────────────────────────────────────────────────────────
 // Én prøvekørsel ad gangen. Ændres opskriften imens, startes den næste, når
-// svaret er kommet OG opskriften har stået stille i TRIAL_QUIET_MS (quietLeft)
-// — så to kørsler aldrig deler tråd, og en halvskrevet opskrift ikke prøves.
+// svaret er kommet OG opskriften har stået stille i TRIAL_QUIET_MS (quietLeft),
+// så to kørsler aldrig deler tråd, og en halvskrevet opskrift ikke prøves.
 
 let worker = null;
 let busy = null;        // { id, key, timer } for prøvekørslen i gang
@@ -231,11 +222,9 @@ let gone = false;       // en ny udgave er lagt op: trådens fil findes ikke læ
  * Hvor længe der stadig skal ventes, før opskriften har stået stille i
  * TRIAL_QUIET_MS. 0, hvis den allerede har.
  *
- * HVORFOR (107. gennemsyn, 13/11 2026): når et svar kom (eller tråden
- * fejlede), startede den næste prøvekørsel MED DET SAMME — også selvom
- * læreren havde ændret opskriften for 100 ms siden og stadig var i gang.
- * Svaret ryddede nemlig ventetiden. Med et hold på 130 elever tager en
- * prøvekørsel et halvt sekund, så den næste kørte på en halvskrevet opskrift.
+ * Bruges, når et svar kommer (eller tråden fejler), så den næste prøvekørsel
+ * ikke starter med det samme på en opskrift, læreren stadig er i gang med.
+ * Med et hold på 130 elever tager en prøvekørsel et halvt sekund.
  */
 function quietLeft() {
     return Math.max(0, lastChangeAt + TRIAL_QUIET_MS - Date.now());
@@ -268,8 +257,8 @@ function start() {
         checkMessages: (engineCheck.value?.messages || []).slice(),
         // Opskriftens advarsler NU, sammen med tjekket: svaret gemmes under
         // denne opskrifts nøgle, så det skal læses med denne opskrifts
-        // advarsler — ikke med dem, der står, når svaret kommer (læreren kan
-        // have skiftet klasse imens). 107. gennemsyn.
+        // advarsler, ikke med dem, der står, når svaret kommer (læreren kan
+        // have skiftet klasse imens).
         hintIds: currentRecipeHintIds(),
     };
     try {
@@ -280,13 +269,13 @@ function start() {
                 if (e && typeof e.preventDefault === 'function') e.preventDefault();
                 giveUp();
             };
-            // Et svar, der ikke kunne pakkes ud: som en fejl (173. gennemsyn).
+            // Et svar, der ikke kunne pakkes ud, tæller som en fejl.
             worker.onmessageerror = () => giveUp();
         }
         const id = ++seq;
         busy = { id, key, context, timer: setTimeout(() => giveUp(), TRIAL_GIVE_UP_MS) };
         // JSON-kopi: input kan ligge i Vues tilstand, og tråden skal have rene data.
-        // cores: 1 — ingen hjælpetråde til tre korte forsøg (se øverst).
+        // cores: 1: ingen hjælpetråde til tre korte forsøg (se øverst).
         worker.postMessage({ type: 'run', id, cores: 1, input: { ...JSON.parse(JSON.stringify(input)), budget: { ...TRIAL_BUDGET }, seed: TRIAL_SEED } });
     } catch (e) {
         // Kunne tråden slet ikke startes, er der endnu ingen `busy`: læg en
@@ -298,25 +287,22 @@ function start() {
 
 /**
  * Tråden fejlede eller svarede ikke: ingen prøvekørsel for denne opskrift
- * lige nu. Stille — prøvekørslen siger aldrig selv noget til læreren.
+ * lige nu. Stille: prøvekørslen siger aldrig selv noget til læreren.
  *
  * `deterministic`: motoren selv kastede ('crash'). Med fast frø ville den gøre
- * det igen på samme opskrift, så den opskrift prøves ikke igen — men tråden
+ * det igen på samme opskrift, så den opskrift prøves ikke igen. Men tråden
  * virker, så det tæller ikke mod TRIAL_MAX_FAILURES.
  *
  * Alt andet (tråden kunne ikke hentes, en besked kunne ikke pakkes ud, intet
- * svar i tide) er forbindelsen. HVORFOR det skal prøves igen (174. gennemsyn,
- * 16/11 2026): før blev opskriften, tråden gik ned på, aldrig prøvet igen
- * (failedKey), og efter tre fejl holdt prøvekørslen helt op i fanen. Et kort
- * netudfald, mens læreren rettede i opskriften, betød altså ingen prøvekørsel,
- * før siden blev genindlæst — også når nettet var tilbage. Nu spørges der, om
- * en ny udgave er lagt op (så er trådens fil væk, og vi holder op for altid);
- * ellers prøves der igen af sig selv (TRIAL_RETRY_MS) med opskriften, som den
+ * svar i tide) er forbindelsen, og et kort netudfald må ikke slukke
+ * prøvekørslen til siden genindlæses. Derfor spørges der, om en ny udgave er
+ * lagt op (så er trådens fil væk, og prøvekørslen holder op for altid).
+ * Ellers prøves der igen af sig selv (TRIAL_RETRY_MS) med opskriften, som den
  * står da.
  */
 function giveUp({ deterministic = false } = {}) {
-    // 174. gennemsyn (209): en fejl fra en ledig tråd (ingen prøvekørsel i gang)
-    // tæller ikke. Tråden lægges bare til side; den næste prøvekørsel får en ny.
+    // En fejl fra en ledig tråd (ingen prøvekørsel i gang) tæller ikke. Tråden
+    // lægges bare til side, og den næste prøvekørsel får en ny.
     if (!busy) { dropWorker(); return; }
     failedKey = busy.key;
     finishBusy();
@@ -350,7 +336,7 @@ function planRetry() {
     check.then((isNew) => {
         if (isNew) {
             // Den gamle fane efter en deploy. Tjek-tråden og Dan grupper siger
-            // allerede "genindlæs siden"; prøvekørslen tier og spørger ikke mere.
+            // allerede "genindlæs siden". Prøvekørslen tier og spørger ikke mere.
             gone = true;
             clearTimeout(retryTimer);
             retryTimer = null;
@@ -382,7 +368,7 @@ function onMessage(e) {
     }
     if (result) trial[viewOf(context.isMatrix)] = markRaw({ key, ...result });
     else failedKey = key;
-    // Er opskriften ændret imens, prøves den nye — når den har stået stille.
+    // Er opskriften ændret imens, prøves den nye, når den har stået stille.
     schedule(quietLeft());
 }
 

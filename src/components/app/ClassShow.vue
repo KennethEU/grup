@@ -1,9 +1,9 @@
 <script setup>
 // "Vis for klassen": grupperne som et rent ark til smartboardet.
 //
-// Kun det eleverne skal bruge: gruppens nummer, emnet og navnene, i en
-// størrelse man kan læse bagerst i lokalet. Ingen knapper, ingen tal om køn
-// og niveau — det er lærerens. Fraværende elever står ikke på arket.
+// Kun det, eleverne skal bruge: gruppens nummer, emnet og navnene, i en
+// størrelse, man kan læse bagerst i lokalet. Ingen knapper, ingen tal om køn
+// og niveau, for det er lærerens. Fraværende elever står ikke på arket.
 // Escape (eller et klik på "Luk") går tilbage.
 import { computed, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { useModalFocus } from '../../composables/useModalFocus.js';
@@ -31,13 +31,13 @@ const groups = computed(() => {
         const topic = (getTopic(g.name, prefix) || g.topic || '').trim();
         const label = groupDisplayName(g.name);
         // Nummeret og titlen skal være ÉN sandhed: en låst gruppe beholder sit
-        // nummer, og "Tilføj gruppe" giver et nyt — så pladsen i listen kan
+        // nummer, og "Tilføj gruppe" giver et nyt, så pladsen i listen kan
         // afvige fra navnet. Nummeret læses derfor af navnet ("Group 7").
         const fromName = String(g.name || '').match(/(\d+)\s*$/);
         return {
             key: g.name || i,
             no: String(fromName ? Number(fromName[1]) : i + 1).padStart(2, '0'),
-            // To grupper kan have samme emne — navnet står altid med, så de
+            // To grupper kan have samme emne. Navnet står altid med, så de
             // kan skilles ad.
             title: topic ? `${label} · ${topic}` : label,
             names: (g.members || [])
@@ -63,18 +63,14 @@ const columns = computed(() => {
     return 5;
 });
 
-// Arket skal kunne ses i ÉT billede — på smartboardet ruller ingen.
+// Arket skal kunne ses i ÉT billede, for på smartboardet ruller ingen.
 // Størrelserne er skrevet til en almindelig skærm og ganges med --fit. Er der
 // for mange navne til højden (en lav bærbar, en stor klasse), skrues --fit ned
 // i små trin, til alt er synligt. Den går ikke under 0,55: hellere rulle end
 // navne, der ikke kan læses bagerst i lokalet.
 //
-// Hver måling (scrollHeight) får browseren til at lægge hele arket ud igen.
-// Før prøvede vi trinene ét for ét fra 1 og nedad: op til 9 målinger, og med
-// 300 elever (75 grupper) kunne arket aldrig passe, så alle 9 blev brugt
-// hver gang. Det skete ved HVER resize-hændelse, og et træk i vinduet sender
-// mange: målt 16/11 (179. gennemsyn, 1920×1080, 4× neddrosling) 19 lange
-// opgaver på 64–124 ms i træk, så arket hakkede. Nu:
+// Hver måling (scrollHeight) får browseren til at lægge hele arket ud igen,
+// og et træk i vinduet sender mange resize-hændelser. Derfor:
 //   - halveres der mellem trinene (højst 4 målinger + den første), og
 //   - flere hændelser i samme billede samles til én tilpasning.
 // Svaret er det samme: det største trin, hvor alt kan ses, ellers 0,55.
@@ -110,10 +106,9 @@ function scheduleFit() {
 }
 watch(groups, () => fitToScreen(), { flush: 'post' });
 
-// Browserens Tilbage-knap lukker arket. Arket ligger OVEN PÅ siden — det er
-// ikke en ny side — men det ligner en, og læreren trykker Tilbage for at komme
-// væk fra det. Før førte det helt ud af Grupper (fx til Elevlisten).
-// Vi lægger derfor ét skridt i historikken, når arket åbner: Tilbage fjerner
+// Browserens Tilbage-knap lukker arket. Arket ligger OVEN PÅ siden og er
+// ikke en ny side, men det ligner en, og læreren trykker Tilbage for at komme
+// væk fra det. Vi lægger derfor ét skridt i historikken, når arket åbner: Tilbage fjerner
 // netop dét skridt, og så lukker vi. Lukkes arket med "Luk" eller Escape,
 // fjerner vi selv skridtet igen, så næste Tilbage gør det, læreren forventer.
 // Skridtet bærer appens egen navigation videre (navView/classTab), så
@@ -125,17 +120,16 @@ function onPopState() {
     emit('close');
 }
 // Mens arket vises, skjules appens beskeder (NotificationManager). De er til
-// læreren — fx "Fordel på Køn kan ikke gå helt op …" — og må ikke stå oven på
-// det, klassen ser på smartboardet. Se `html.class-showing` i AppStyles.vue.
+// læreren (fx "Fordel på Køn kan ikke gå helt op …") og må ikke stå oven på
+// det, klassen ser på smartboardet. Se `html.class-showing` i app.css.
 //
-// Siden bagved gøres `inert` af useModalFocus, mens arket står — som i alle
+// Siden bagved gøres `inert` af useModalFocus, mens arket står, som i alle
 // de andre vinduer (se syncInert dér).
 onMounted(async () => {
-    // Fokus på "Luk" med det samme — FØR useModalFocus' egen onMounted (den
-    // er registreret nedenfor og kører derfor efter denne) flytter fokus ind
-    // uden preventScroll. "Luk" står nederst: på et lavt vindue (1280×720)
-    // rullede browseren før arket ned til knappen, og overskriften var skåret
-    // af foroven, før nogen havde rørt noget.
+    // Fokus på "Luk" med det samme, med preventScroll, FØR useModalFocus' egen
+    // onMounted (den er registreret nedenfor og kører derfor efter denne)
+    // flytter fokus ind uden. "Luk" står nederst, og på et lavt vindue ville
+    // browseren ellers rulle arket ned til knappen og skære overskriften af.
     closeBtn.value?.focus({ preventScroll: true });
     window.addEventListener('resize', scheduleFit);
     history.pushState({ ...(history.state || {}), classShow: true }, '');
@@ -143,7 +137,7 @@ onMounted(async () => {
     window.addEventListener('popstate', onPopState);
     document.documentElement.classList.add('class-showing');
     await nextTick();
-    // Skrifterne skal være hentet, før der måles — ellers måles med reserveskriften
+    // Skrifterne skal være hentet, før der måles. Ellers måles med reserveskriften
     await document.fonts?.ready;
     fitToScreen();
 });
@@ -152,16 +146,16 @@ onUnmounted(() => {
     if (fitFrame) cancelAnimationFrame(fitFrame);
     fitFrame = 0;
     window.removeEventListener('popstate', onPopState);
-    // Lukket med "Luk" eller Escape: skridtet ligger der stadig — fjern det
+    // Lukket med "Luk" eller Escape: skridtet ligger der stadig, så fjern det
     if (ownHistoryEntry && history.state?.classShow) history.back();
     ownHistoryEntry = false;
     document.documentElement.classList.remove('class-showing');
 });
 
 // Arket er et vindue som alle de andre, så det står i deres fælles stak.
-// Uden den troede resten af appen, at intet lå ovenpå: Ctrl+Enter dannede nye
-// grupper BAG arket (og klassen så dem skifte plads), og Tab gik videre ned i
-// de skjulte knapper, hvor Enter kunne trykke på dem. Stakken giver også
+// Uden den tror resten af appen, at intet ligger ovenpå: Ctrl+Enter ville
+// danne nye grupper BAG arket, og Tab gå videre ned i de skjulte knapper.
+// Stakken giver også
 // Escape (kun til det øverste vindue), en fokusfælde, en inert side bagved og
 // fokus tilbage på "Vis for klassen", når arket lukkes.
 useModalFocus(sheet, { onEscape: () => emit('close') });
@@ -170,7 +164,7 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
 <template>
     <Teleport to="body">
         <div ref="sheet" class="show" role="dialog" aria-modal="true" aria-label="Grupperne vist for klassen">
-            <!-- div, ikke header/footer: inde i et vindue blev de til et ekstra
+            <!-- div, ikke header/footer: inde i et vindue bliver de til et ekstra
                  "banner"- og "sidefod"-landemærke for skærmlæseren -->
             <div class="show__head">
                 <div>
@@ -216,8 +210,8 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    /* Luften følger både bredde og højde: på en lav skærm var toppen før en
-       hel overskrift høj, og man måtte rulle for at se den sidste gruppe. */
+    /* Luften følger både bredde og højde, så en lav skærm ikke spilder en hel
+       overskrifts højde på luft i toppen. */
     padding-block: clamp(20px, min(3vw, 4vh), 56px) clamp(16px, min(2vw, 3vh), 36px);
     padding-inline: clamp(32px, 5vw, 96px);
     background: var(--paper);

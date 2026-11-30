@@ -1,11 +1,7 @@
-import { readClassText } from './importData.js';
-
-// classStore.js — klasserne i localStorage: oprette, læse, gemme, omdøbe,
+// classStore.js: klasserne i localStorage. Oprette, læse, gemme, omdøbe,
 // slette, og importen af en elevliste.
-//
-// (Hed classStore.js indtil 30/11 2026. Filen var engang også forbindelsen til
-// den gamle Python-motor, som blev fjernet 3/11 2026.)
 
+import { readClassText } from './importData.js';
 import { ensureRowIds, isInternalField, columnsOfRows } from './students.js';
 import { CLASSES_KEY, UNREADABLE_CLASSES_KEY } from './storageKeys.js';
 
@@ -22,7 +18,7 @@ function isQuotaError(e) {
  *  (engineRun.appBudget), og 500 holder kørslen inden for det. */
 export const MAX_ROWS_PER_CLASS = 500;
 
-/** Svaret, når en klasse ikke (længere) findes — læreren kan se det. */
+/** Svaret, når en klasse ikke (længere) findes. Læreren kan se det. */
 export const CLASS_GONE = 'Klassen findes ikke længere. Den er måske slettet i en anden fane.';
 
 /**
@@ -57,12 +53,12 @@ function safeStorageSet(key, value) {
  *
  * Tælles med `length` + `key(i)` frem for `for…in`: Storage-objektet lover
  * kun den indekserede adgang, og både nøglen og værdien fylder. Tallet er
- * et estimat — browserne måler ikke helt ens — men det er præcist nok til
- * at advare i tide.
+ * et estimat, fordi browserne ikke måler helt ens, men det er præcist nok
+ * til at advare i tide.
  *
- * Bemærk at ALLE dida.dk-værktøjer deler den samme lagerplads (samme
- * domæne), så tallet dækker mere end Grupper. Det er også det rigtige at
- * måle på: det er den fælles grænse en skrivning støder ind i.
+ * Tallet dækker alt, grup.dk har i browserens lager, ikke kun klasserne.
+ * Det er også det rigtige at måle på: det er den grænse, en skrivning
+ * støder ind i.
  */
 function getStorageUsage() {
     let total = 0;
@@ -77,16 +73,15 @@ function getStorageUsage() {
 
 /**
  * Browserens localStorage er i praksis 5 MB pr. domæne. Advarslen skal
- * komme mens der stadig er plads til at gøre noget ved det — er kvoten
- * først fuld, er den skrivning der opdagede det allerede tabt, og der
- * findes ingen server med en kopi.
+ * komme, mens der stadig er plads til at gøre noget ved det. Er kvoten
+ * først fuld, er den skrivning, der opdagede det, allerede tabt.
  */
 const STORAGE_LIMIT_BYTES = 5 * 1024 * 1024;
 const STORAGE_WARN_RATIO = 0.8;
 
 /**
- * Kig efter fyldt lagerplads. Returnerer en lærervendt besked når der er
- * mindre end 20 % tilbage — ellers `null`.
+ * Kig efter fyldt lagerplads. Returnerer en lærervendt besked, når der er
+ * mindre end 20 % tilbage, ellers `null`.
  */
 function getStoragePressureWarning() {
     const { usedBytes, usedMB } = getStorageUsage();
@@ -101,34 +96,33 @@ function getStoragePressureWarning() {
 /** Klasserne i localStorage (singletonen `classStore` nederst). */
 class ClassStore {
     constructor() {
-        // Den parsede `grupdk_classes` gemmes — og smides væk ved hver
+        // Den parsede `grupdk_classes` gemmes og smides væk ved hver
         // skrivning. Gør mest gavn, når flere læsninger kommer lige efter
         // hinanden (fx listen på skærmen + getClass + autoSaves fletning).
-        // BEMÆRK: cachen er KUN til læsning. Alt der skriver skal gå gennem
-        // `_readClassesForWrite()` — se forklaringen dér.
+        // Cachen er kun til læsning. Alt, der skriver, skal gå gennem
+        // `_readClassesForWrite()`. Se forklaringen dér.
         this._classesCache = null;
         // Den rå tekst, hvis klasselisten ikke kunne læses (ellers null).
         this._unreadableRaw = null;
 
-        // filename -> det `last_modified` DENNE fane sidst så eller skrev.
-        // Bruges til at opdage, at en anden fane har ændret samme klasse —
-        // se _checkForeignEdit().
+        // filename -> det `last_modified`, denne fane sidst så eller skrev.
+        // Bruges til at opdage, at en anden fane har ændret samme klasse.
+        // Se _checkForeignEdit().
         this._seenModified = new Map();
         this._foreignEditWarned = new Set();
 
-        // filename -> klassens indhold (som JSON-tekst), sådan som DENNE fane
+        // filename -> klassens indhold (som JSON-tekst), sådan som denne fane
         // sidst læste eller skrev det. Bruges til at se, om fanen overhovedet
-        // har noget nyt at gemme — se _hasOwnChange().
+        // har noget nyt at gemme. Se _hasOwnChange().
         this._seenContent = new Map();
 
-        // Klasser denne fane allerede har sagt fra om, fordi de var slettet
-        // et andet sted. Én besked pr. klasse — se warnClassDeletedElsewhere().
+        // Klasser, denne fane allerede har sagt fra om, fordi de var slettet
+        // et andet sted. Én besked pr. klasse. Se warnClassDeletedElsewhere().
         this._deletedElsewhereWarned = new Set();
 
-        // Har læreren appen åben i to faner, skriver de i det SAMME
-        // localStorage. Uden denne lytter ville fane A's cache aldrig opdage
-        // at fane B har oprettet en klasse, og A's næste skrivning ville
-        // sende hele den forældede liste tilbage — B's klasse væk.
+        // Har læreren appen åben i to faner, skriver de i det samme
+        // localStorage. Uden denne lytter ville fane A's cache aldrig opdage,
+        // at fane B har oprettet en klasse.
         if (typeof window !== 'undefined' && window.addEventListener) {
             window.addEventListener('storage', (e) => {
                 if (!e.key || e.key === CLASSES_KEY) this._invalidateClassesCache();
@@ -137,9 +131,7 @@ class ClassStore {
 
     }
 
-    // --- Data Persistence (LocalStorage) ---
-
-    /** Smid den gemte klasseliste væk — kaldes efter hver skrivning. */
+    /** Smid den gemte klasseliste væk. Kaldes efter hver skrivning. */
     _invalidateClassesCache() {
         this._classesCache = null;
     }
@@ -150,14 +142,14 @@ class ClassStore {
     }
 
     /**
-     * Læs klasselisten UDEN om cachen. Skal bruges af alt der ændrer og
+     * Læs klasselisten uden om cachen. Skal bruges af alt, der ændrer og
      * gemmer listen igen.
      *
-     * Grunden er, at hver skrivning gemmer HELE `grupdk_classes` på én
-     * gang. Læses udgangspunktet fra en forældet cache, bliver alt hvad
-     * andre har skrevet i mellemtiden skrevet væk — typisk når læreren har
-     * appen åben i to faner, men også efter en fejlet skrivning. En frisk
-     * læsning koster ét JSON.parse pr. gem og fjerner hele klassen af fejl.
+     * Hver skrivning gemmer hele `grupdk_classes` på én gang. Læses
+     * udgangspunktet fra en forældet cache, bliver alt, andre har skrevet i
+     * mellemtiden, skrevet væk, typisk når læreren har appen åben i to faner,
+     * men også efter en fejlet skrivning. En frisk læsning koster ét
+     * JSON.parse pr. gem.
      */
     _readClassesForWrite() {
         let data = null;
@@ -165,18 +157,17 @@ class ClassStore {
             data = localStorage.getItem(CLASSES_KEY);
             const parsed = data ? JSON.parse(data) : [];
             // En læsbar, men forkert form (fx et objekt) må ikke ende som
-            // klasselisten — `.findIndex` ville kaste midt i et gem.
+            // klasselisten. `.findIndex` ville kaste midt i et gem.
             this._classesCache = Array.isArray(parsed) ? parsed : [];
             this._unreadableRaw = Array.isArray(parsed) ? null : data;
             if (!Array.isArray(parsed)) this._warnClassesUnreadable();
             return this._classesCache;
         } catch (e) {
             console.error('[ClassStore] Error reading classes:', e);
-            // Klasselisten kunne ikke læses. Vi fortsætter med en tom liste —
+            // Klasselisten kunne ikke læses. Koden fortsætter med en tom liste,
             // ellers kan appen slet ikke bruges. Næste gem skriver en ny liste
-            // ovenpå, men FØRST lægges de gamle bytes til side (se
-            // _keepUnreadableCopy). Læreren skal stadig vide det: der findes
-            // ingen server med en kopi.
+            // ovenpå, men først lægges de gamle bytes til side (se
+            // _keepUnreadableCopy). Læreren skal stadig vide det.
             this._unreadableRaw = typeof data === 'string' ? data : null;
             this._warnClassesUnreadable();
             this._classesCache = [];
@@ -187,18 +178,17 @@ class ClassStore {
     /**
      * Læg en ulæselig klasseliste til side, før en ny skrives ovenpå.
      *
-     * Uden det her var ALT væk efter første gem: oprettede læreren en ny
-     * klasse eller gendannede en backup (det, beskeden om den ulæselige liste
-     * selv peger på), skrev gemmet en liste med kun den ene klasse oven i de
-     * gamle bytes. Og ved næste opstart kunne listen læses igen, så
-     * oprydningen (cleanupOrphanedClassData) slettede grupper, emner,
-     * historik og sessioner for alle de klasser, der kun stod i den gamle.
+     * Uden det her ville alt være væk efter første gem: en ny klasse eller en
+     * gendannet backup ville skrive en liste med kun den ene klasse oven i de
+     * gamle bytes. Ved næste opstart ville oprydningen
+     * (cleanupOrphanedClassData) så slette grupper, emner, historik og
+     * sessioner for alle de klasser, der kun stod i den gamle.
      *
-     * Kopien skrives KUN, hvis der ikke allerede ligger en: den første er
+     * Kopien skrives kun, hvis der ikke allerede ligger en: den første er
      * den oprindelige, og en anden fane må ikke erstatte den med noget nyere.
      * Mens kopien findes, rydder oprydningen ved opstart ikke op (storage.js).
      * Kan kopien ikke skrives (fuldt lager), skrives klasselisten heller
-     * ikke — så står de gamle bytes, hvor de stod.
+     * ikke. Så står de gamle bytes, hvor de stod.
      *
      * @returns {boolean} true, hvis klasselisten må skrives
      */
@@ -212,19 +202,18 @@ class ClassStore {
         return safeStorageSet(UNREADABLE_CLASSES_KEY, this._unreadableRaw);
     }
 
-    /** Skriv hele klasselisten — efter at en ulæselig udgave er lagt til side. */
+    /** Skriv hele klasselisten, efter at en ulæselig udgave er lagt til side. */
     _saveClasses(classes) {
         if (!this._keepUnreadableCopy()) return false;
         return safeStorageSet(CLASSES_KEY, JSON.stringify(classes));
     }
 
-    /** Kun én gang pr. fane — beskeden gentaget ved hvert gem er ubrugelig. */
+    /** Kun én gang pr. fane. Beskeden gentaget ved hvert gem er ubrugelig. */
     _warnClassesUnreadable() {
         if (this._classesWarned) return;
         this._classesWarned = true;
-        // Den gamle tekst sagde "opret ikke en ny klasse — så overskrives de
-        // gamle data". Siden 4/11 2026 lægges listen til side før første gem
-        // (_keepUnreadableCopy), så læreren må gerne gendanne en backup.
+        // Listen lægges til side før første gem (_keepUnreadableCopy), så
+        // læreren må gerne gendanne en backup.
         const msg = 'Klasselisten i browseren kunne ikke læses, og dine klasser '
             + 'vises derfor ikke.\n\nPrøv først at genindlæse siden. Hjælper det '
             + 'ikke, kan du gendanne dine klasser fra en backup under "Import & backup". '
@@ -238,20 +227,20 @@ class ClassStore {
      *
      * `track: true` betyder "den her udgave kommer nu på skærmen": fanen
      * husker den som den udgave, den kender (se _hasOwnChange og
-     * _checkForeignEdit). KUN indlæsningen af klassen må sætte det. En
+     * _checkForeignEdit). Kun indlæsningen af klassen må sætte det. En
      * backup eller en sammenligning, der bare læser, må ikke: så tror fanen,
-     * at den kender lagerets NYE udgave, mens skærmen stadig viser den
-     * gamle, og næste gem — fx når fanen lukkes — skriver den gamle over
-     * den nye uden advarsel. Målt 10/11 2026 med en backup i en gammel fane.
+     * at den kender lagerets nye udgave, mens skærmen stadig viser den
+     * gamle, og næste gem (fx når fanen lukkes) skriver den gamle over den
+     * nye uden advarsel.
      *
-     * Derfor er standarden at IKKE huske noget. Glemmer en ny indlæsning
+     * Derfor er standarden ikke at huske noget. Glemmer en ny indlæsning
      * flaget, får fanen i værste fald en advarsel for meget eller skriver
-     * en rigtig ændring — aldrig en stille overskrivning.
+     * en rigtig ændring, aldrig en stille overskrivning.
      */
     getClass(filename, { track = false } = {}) {
         const classes = this.getClasses();
         const cls = classes.find(c => c.filename === filename);
-        // Hold styr på hvilken udgave af klassen VI kender. Se _checkForeignEdit().
+        // Hold styr på, hvilken udgave af klassen fanen kender. Se _checkForeignEdit().
         if (cls && track) {
             this._seenModified.set(filename, cls.last_modified || null);
             this._seenContent.set(filename, JSON.stringify(cls.content ?? null));
@@ -262,12 +251,9 @@ class ClassStore {
     /**
      * Har denne fane noget at gemme, som den ikke allerede har læst eller skrevet?
      *
-     * Et gem skriver HELE klassen. Før skrev en fane også, når intet var
-     * ændret: et klik i en celle og videre, og især når fanen blev LUKKET
-     * (flushPendingWrites() gemmer en sidste gang). Med samme klasse åben i
-     * to faner — fx et link fra Lectio, der åbner en ny — skrev en gammel,
-     * urørt fane så sin gamle udgave over alt, hvad læreren havde lavet i
-     * den anden: rettede navne, regler, emner. Målt 10/11 2026.
+     * Et gem skriver hele klassen, også når fanen lukkes (flushPendingWrites()
+     * gemmer en sidste gang). Med samme klasse åben i to faner ville en urørt
+     * fane så skrive sin gamle udgave over alt, læreren har lavet i den anden.
      *
      * Her lægges det, der skal gemmes, oven på den udgave fanen kender. Står
      * der det samme bagefter, har fanen intet nyt, og intet skrives. Har
@@ -280,9 +266,9 @@ class ClassStore {
         try {
             const known = JSON.parse(seen);
             if (!known || typeof known !== 'object') return true;
-            // En klasse gemt af en ældre udgave mangler nogle af de nyere
-            // felter (fx columnOrders). Dem skriver første gem — det ER en
-            // ændring, og bagefter kender fanen den fulde udgave.
+            // En klasse kan mangle nogle felter (fx columnOrders). Dem skriver
+            // første gem. Det er en ændring, og bagefter kender fanen den
+            // fulde udgave.
             return JSON.stringify({ ...known, ...newContent }) !== seen;
         } catch {
             return true;
@@ -290,27 +276,25 @@ class ClassStore {
     }
 
     /**
-     * Har en ANDEN fane ændret klassen, siden vi sidst så den?
+     * Har en anden fane ændret klassen, siden denne fane sidst så den?
      *
-     * Hvorfor det er værd at opdage: har læreren Grupper åben i to faner med
-     * SAMME klasse, ligger klassen i hukommelsen begge steder. Retter hun en
-     * celle i fane A, og bagefter et emne i fane B, skriver B hele sin egen
-     * — nu forældede — udgave af klassen tilbage, og A's rettelse er væk.
-     * `_readClassesForWrite()` beskytter listen mod at miste ANDRE klasser,
-     * men den kan ikke se, at netop denne klasse er blevet ændret under den.
+     * Har læreren Grupper åben i to faner med samme klasse, ligger klassen i
+     * hukommelsen begge steder. Retter hun en celle i fane A og bagefter et
+     * emne i fane B, skriver B hele sin egen, forældede udgave tilbage, og
+     * A's rettelse er væk. `_readClassesForWrite()` beskytter listen mod at
+     * miste andre klasser, men kan ikke se, at netop denne klasse er ændret.
      *
      * `last_modified` sættes ved hver skrivning, så et andet tidsstempel end
-     * det, vi selv sidst så eller skrev, kan kun komme fra en anden fane.
+     * det, fanen selv sidst så eller skrev, kan kun komme fra en anden fane.
      *
-     * Vi nægter IKKE at gemme: det læreren har på skærmen, er det hun er i
-     * gang med, og at afvise det ville koste hende arbejde uden en vej ud.
-     * Men hun skal vide, at den anden fane nu er forældet — ellers fortsætter
-     * hun dér og overskriver det her i næste omgang.
+     * Gemmet afvises ikke: det, læreren har på skærmen, er det, hun er i gang
+     * med. Men hun skal vide, at den anden fane nu er forældet. Ellers
+     * fortsætter hun dér og overskriver det her i næste omgang.
      */
     _checkForeignEdit(filename, existing) {
         if (!existing) return;
         const seen = this._seenModified.get(filename);
-        // Første gang vi rører klassen i denne fane: intet at sammenligne med.
+        // Første gang klassen røres i denne fane: intet at sammenligne med.
         if (seen === undefined) return;
         if ((existing.last_modified || null) === seen) return;
 
@@ -329,12 +313,12 @@ class ClassStore {
     }
 
     /**
-     * Sig ÉN gang, at klassen er slettet et andet sted.
+     * Sig én gang, at klassen er slettet et andet sted.
      *
      * Kaldes to steder, og derfor ligger tælleren her og ikke i kaldstedet:
-     * fra `updateClass()`, når et gem opdager at klassen er væk, og fra
-     * topbarens storage-lytter, når den anden fanes sletning lander mens
-     * læreren sidder med klassen åben. Uden det fælles sæt ville de to veje
+     * fra `updateClass()`, når et gem opdager, at klassen er væk, og fra
+     * storage-lytteren i useClasses.js, når den anden fanes sletning lander,
+     * mens læreren sidder med klassen åben. Uden det fælles sæt ville de to veje
      * sige det samme to gange om den samme klasse.
      */
     warnClassDeletedElsewhere(filename, name) {
@@ -350,15 +334,15 @@ class ClassStore {
     }
 
     /**
-     * Gem en klasse der allerede findes.
+     * Gem en klasse, der allerede findes.
      *
-     * `options.allowCreate` er KUN til gendannelse fra backup. Alle andre
-     * veje ind hertil er et gem af en klasse, der allerede står i listen —
+     * `options.allowCreate` er kun til gendannelse fra backup. Alle andre
+     * veje ind hertil er et gem af en klasse, der allerede står i listen,
      * og findes den ikke, er den slettet et andet sted, ikke ny. Se
      * forklaringen ved `idx === -1` nedenfor.
      *
-     * `options.name` sendes KUN med af den samme gendannelse. Navnet i menuen
-     * ligger uden for `content`, så et almindeligt gem skal lade det stå — men
+     * `options.name` sendes kun med af den samme gendannelse. Navnet i menuen
+     * ligger uden for `content`, så et almindeligt gem skal lade det stå, men
      * en gendannelse bærer lærerens eget navn med i backup-filen, og det skal
      * følge med tilbage.
      */
@@ -377,13 +361,13 @@ class ClassStore {
             matrixSettings: matrixSettings || {},
             matrixRules: matrixRules || [],
             topics: Array.isArray(topics) ? topics : [],
-            // Rangering af tekstkolonner. Eget felt — se saveClassData i api.js
-            // for hvorfor den ikke ligger i `settings`.
+            // Rangering af tekstkolonner. Eget felt. Se saveClassData i api.js
+            // for, hvorfor den ikke ligger i `settings`.
             columnOrders: (columnOrders && typeof columnOrders === 'object'
                 && !Array.isArray(columnOrders)) ? columnOrders : {},
-            // Kolonner læreren har foldet væk med et højreklik på overskriften.
+            // Kolonner, læreren har foldet væk med et højreklik på overskriften.
             // Ligesom togetherGroups falder feltet tilbage på det gemte, når
-            // kalderen ikke sender det med — ellers ville et gem fra en vej,
+            // kalderen ikke sender det med. Ellers ville et gem fra en vej,
             // der ikke kender feltet, tørre lærerens valg af.
             hiddenColumns: Array.isArray(options.hiddenColumns)
                 ? options.hiddenColumns.filter(c => typeof c === 'string')
@@ -391,19 +375,17 @@ class ClassStore {
         };
 
         if (data && data.length > 0) {
-            // Interne felter (_rowId, _excluded) er ikke kolonner læreren har
-            // lavet og må ikke ende i kolonnelisten — de ville dukke op i
-            // "Vis:"-menuen og i elevtabellen. Indlæsningen filtrerer dem også,
-            // men at gemme dem i første omgang er bare støj i lageret.
+            // Interne felter (_rowId, _excluded) er ikke kolonner, læreren har
+            // lavet, og må ikke ende i kolonnelisten. De ville dukke op i
+            // "Vis:"-menuen og i elevtabellen.
             // __MatrixSource__ (dobbelt underscore) er et ægte input og bliver.
             newContent.columns = columnsOfRows(data).filter(h => !isInternalField(h));
         } else if (Array.isArray(options.columns)) {
             // Ingen elever = ingen nøgler at udlede kolonnerne af. Så er den
-            // liste, fanen har i hukommelsen, den eneste kilde. Uden den blev
+            // liste, fanen har i hukommelsen, den eneste kilde. Uden den bliver
             // "+ Kolonne", et omdøb og en sletning i en klasse uden elever
-            // aldrig gemt — og et omdøb gemte reglerne på det NYE navn, mens
-            // kolonnen hed det gamle efter genindlæsning. En backup af en tom
-            // klasse kom tilbage helt uden kolonner. (92. gennemsyn.)
+            // aldrig gemt, og en backup af en tom klasse kommer tilbage uden
+            // kolonner.
             const seen = new Set();
             newContent.columns = options.columns.filter(c => {
                 if (typeof c !== 'string' || !c || isInternalField(c) || seen.has(c)) return false;
@@ -415,29 +397,23 @@ class ClassStore {
         const stamp = new Date().toISOString();
 
         if (idx === -1 && !options.allowCreate) {
-            // Klassen står ikke i listen. Den ENESTE vej hertil, hvor det
-            // betyder "ny klasse", er en gendannelse fra backup — al import
+            // Klassen står ikke i listen. Den eneste vej hertil, hvor det
+            // betyder "ny klasse", er en gendannelse fra backup. Al import
             // går gennem createClass(), som skriver klassen selv. Her betyder
-            // det derfor: klassen er slettet, mens den lå åben.
+            // det derfor: klassen er slettet, mens den lå åben, fx i en anden
+            // fane.
             //
-            // Det sker med to faner. Læreren sletter 3.b i den ene, og den
-            // anden sidder stadig med klassen på skærmen: et tastetryk i en
-            // celle — eller bare at lukke fanen, hvor flushPendingWrites()
-            // gemmer en sidste gang — skrev før klassen tilbage i listen.
-            // Den kom igen UDEN sine grupper, sin historik og sine emner
-            // (cleanupClassStorage har slettet dem), så det var ikke engang
-            // klassen der kom tilbage, men en halv én. Og elevernes navne var
-            // tilbage i browseren, efter at læreren havde slettet dem —
-            // præcis det, GDPR-siden lover ikke sker.
-            //
-            // Vi gemmer ikke. Der er intet at gemme det i.
+            // Et gem må ikke skrive klassen tilbage: den ville komme igen uden
+            // sine grupper, historik og emner (cleanupClassStorage har slettet
+            // dem), og elevernes navne ville være tilbage i browseren, efter at
+            // læreren har slettet dem. Det lover GDPR-siden, ikke sker.
             this.warnClassDeletedElsewhere(filename, null);
             return { error: 'Klassen er slettet et andet sted og kan ikke gemmes.' };
         }
 
         if (idx === -1) {
-            // Create new class (gendannelse fra backup — se options.allowCreate).
-            // Klassen findes igen, så en tidligere advarsel om at den var
+            // Ny klasse (gendannelse fra backup, se options.allowCreate).
+            // Klassen findes igen, så en tidligere advarsel om, at den var
             // slettet, skal ikke tie en fremtidig sletning ihjel.
             this._deletedElsewhereWarned.delete(filename);
             const restoredName = typeof options.name === 'string' && options.name.trim()
@@ -451,22 +427,22 @@ class ClassStore {
                 content: newContent
             });
         } else {
-            // Intet nyt fra denne fane: lad lageret stå, som det står — også
+            // Intet nyt fra denne fane: lad lageret stå, som det står, også
             // hvis en anden fane har skrevet i det (se _hasOwnChange). Ikke
             // ved en gendannelse (den bærer et navn).
             if (typeof options.name !== 'string' && !this._hasOwnChange(filename, newContent)) {
                 return { success: true, unchanged: true };
             }
-            // Har en anden fane ændret klassen, siden vi sidst så den? Så skal
-            // læreren høre det — vi er ved at skrive den andens rettelse væk.
+            // Har en anden fane ændret klassen, siden denne fane sidst så den?
+            // Så skal læreren høre det: gemmet skriver den andens rettelse væk.
             this._checkForeignEdit(filename, classes[idx]);
-            // Update existing
+            // Opdatér den eksisterende.
             classes[idx].content = {
                 ...classes[idx].content,
                 ...newContent
             };
-            // Kun gendannelsen sender et navn med. "Erstat" betyder at
-            // backuppens udgave af klassen træder i stedet for den her —
+            // Kun gendannelsen sender et navn med. "Erstat" betyder, at
+            // backuppens udgave af klassen træder i stedet for den her,
             // også dens navn. Et almindeligt gem har ingen `name` og lader
             // derfor omdøbninger stå.
             if (typeof options.name === 'string' && options.name.trim()) {
@@ -476,13 +452,12 @@ class ClassStore {
         }
 
         if (!this._saveClasses(classes)) {
-            // Skrivningen fejlede — smid den ændrede liste væk igen.
-            // Uden dette bliver cachen ved med at vise ændringen som om
-            // den var gemt, og læreren opdager først tabet ved næste reload.
+            // Skrivningen fejlede. Smid den ændrede liste væk igen, så
+            // cachen ikke viser ændringen, som om den var gemt.
             this._invalidateClassesCache();
             return { error: 'Lagerplads fuld! Slet nogle klasser.' };
         }
-        // Nu er DET her den udgave, denne fane kender.
+        // Nu er det her den udgave, denne fane kender.
         this._seenModified.set(filename, stamp);
         const written = classes.find(c => c.filename === filename);
         if (written) this._seenContent.set(filename, JSON.stringify(written.content ?? null));
@@ -493,19 +468,19 @@ class ClassStore {
     deleteClass(filename) {
         let classes = this._readClassesForWrite();
         classes = classes.filter(c => c.filename !== filename);
-        // Sletningen SKAL rapportere om den lykkedes: den kaldende kode rydder
+        // Sletningen skal rapportere, om den lykkedes: den kaldende kode rydder
         // klassens grupper, historik og emner bagefter, og de kan ikke hentes
         // tilbage. Lykkes skrivningen ikke (Safari i privat browsing afviser
-        // ALLE skrivninger), skal oprydningen ikke køre.
+        // alle skrivninger), skal oprydningen ikke køre.
         if (!this._saveClasses(classes)) {
             this._invalidateClassesCache();
             return { error: 'Klassen kunne ikke slettes — browseren afviste at gemme ændringen.' };
         }
-        // Klassen findes ikke længere — bær ikke dens tidsstempel med rundt.
+        // Klassen findes ikke længere. Bær ikke dens tidsstempel med rundt.
         this._seenModified.delete(filename);
         this._seenContent.delete(filename);
         this._foreignEditWarned.delete(filename);
-        // …og glem at vi har advaret om den. Kommer den tilbage fra en backup
+        // …og glem, at der er advaret om den. Kommer den tilbage fra en backup
         // og bliver slettet igen, skal beskeden kunne komme igen.
         this._deletedElsewhereWarned.delete(filename);
         this._invalidateClassesCache();
@@ -516,7 +491,7 @@ class ClassStore {
         let classes = this._readClassesForWrite();
         let idx = classes.findIndex(c => c.filename === filename);
         // Teksten ses af læreren ("Fejl ved omdøbning: …"), fx når klassen er
-        // slettet i en anden fane — derfor dansk (109. gennemsyn).
+        // slettet i en anden fane. Derfor dansk.
         if (idx === -1) return { error: CLASS_GONE };
 
         this._checkForeignEdit(filename, classes[idx]);
@@ -525,17 +500,15 @@ class ClassStore {
         classes[idx].last_modified = stamp;
 
         if (!this._saveClasses(classes)) {
-            // Skrivningen fejlede — smid den ændrede liste væk igen.
-            // Uden dette bliver cachen ved med at vise ændringen som om
-            // den var gemt, og læreren opdager først tabet ved næste reload.
+            // Skrivningen fejlede. Smid den ændrede liste væk igen, så
+            // cachen ikke viser ændringen, som om den var gemt.
             this._invalidateClassesCache();
             return { error: 'Lagerplads fuld!' };
         }
-        // Vores egen skrivning må ikke ligne en fremmed fanes næste gang —
-        // uden den her linje ville et omdøb udløse advarslen ved næste gem.
-        // Den står EFTER skrivningen, ligesom i updateClass(): afviste
-        // browseren omdøbet, står det gamle stempel stadig i lageret, og
-        // husker vi så det nye, kalder næste gem det "ændret i en anden fane".
+        // Fanens egen skrivning må ikke ligne en fremmed fanes, ellers ville
+        // et omdøb udløse advarslen ved næste gem. Står efter skrivningen,
+        // ligesom i updateClass(): afviste browseren omdøbet, står det gamle
+        // stempel stadig i lageret.
         this._seenModified.set(filename, stamp);
         this._invalidateClassesCache();
         return { success: true, name: newName };
@@ -562,8 +535,8 @@ class ClassStore {
             const { headers, data, warnings } = read;
 
             // Hver elev får sin egen interne identitet med det samme. Derfor er
-            // hverken et tomt eller et gentaget navn længere et problem: to
-            // elever der begge hedder "Anna Hansen" er to forskellige rækker.
+            // hverken et tomt eller et gentaget navn et problem: to elever,
+            // der begge hedder "Anna Hansen", er to forskellige rækker.
             ensureRowIds(data);
 
             const safeName = this._safeFilename(name);
@@ -588,7 +561,7 @@ class ClassStore {
 
             classes.push(newClass);
             if (!this._saveClasses(classes)) {
-                // Se saveClass(): cachen må ikke beholde den ugemte klasse.
+                // Se updateClass(): cachen må ikke beholde den ugemte klasse.
                 this._invalidateClassesCache();
                 return { error: 'Lagerplads fuld! Slet nogle klasser.' };
             }
@@ -607,9 +580,7 @@ class ClassStore {
 }
 
 
-// --- Exported Singleton ---
 export const classStore = new ClassStore();
 
-// Exported Globals
 export { safeStorageSet, getStorageUsage, getStoragePressureWarning };
 

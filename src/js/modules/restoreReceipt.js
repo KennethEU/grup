@@ -1,20 +1,16 @@
 // Kvitteringens "Bemærk:"-del efter en gendannelse, når en klasse kom ind,
 // men noget af dens indhold ikke gjorde (api.restoreBackup → partial[]).
-//
-// Før stod der bare "historik kunne ikke gendannes" — også når 3 af 12
-// sessioner faktisk kom ind. Det var ikke sandt, og læreren kunne ikke se,
-// hvor meget der manglede. Nu nævnes tallet pr. klasse.
-//
+// Tallet nævnes pr. klasse, så læreren kan se, hvor meget der mangler.
 // Bruges af backup-gendannelsen (ImportSection.vue).
 
 /**
  * Én sætningsdel pr. klasse, fx "for 3.a kom kun 3 af de 12 gemte
  * sessioner med" eller "for 3.a kunne emner ikke gendannes".
  *
- * Tallet efter "af" er det, gendannelsen PRØVEDE at skrive — efter de to
+ * Tallet efter "af" er det, gendannelsen prøvede at skrive, efter de to
  * lofter (50 sessioner, 90 dage), som kvitteringen nævner for sig. Det
- * manglende kan skyldes fuld lagerplads ELLER en session, filen ikke selv
- * havde indholdet til; derfor siger kvitteringen begge dele bagefter.
+ * manglende kan skyldes fuld lagerplads eller en session, filen ikke selv
+ * havde indholdet til. Derfor siger kvitteringen begge dele bagefter.
  *
  * @param {Array<{filename: string, name?: string, parts: string[], sessionsRestored?: number,
  *   sessionsMissing?: number}>} partial
@@ -24,8 +20,8 @@
 export function describePartialRestore(partial, nameOf = (f) => f) {
     const notes = [];
     (Array.isArray(partial) ? partial : []).forEach(p => {
-        // Navnet, klassen FIK (fx "3.a (gendannet)"), står i p.name. Uden
-        // det faldt en omdøbt klasse tilbage på sit filnavn med tidsstempel.
+        // Navnet, klassen fik (fx "3.a (gendannet)"), står i p.name. Ellers
+        // ville en omdøbt klasse stå med sit filnavn med tidsstempel.
         const name = (typeof p.name === 'string' && p.name) ? p.name : nameOf(p.filename);
         const restored = Number(p.sessionsRestored) || 0;
         const missing = Number(p.sessionsMissing) || 0;
@@ -49,8 +45,8 @@ export function describePartialRestore(partial, nameOf = (f) => f) {
                 ? `${parts.slice(0, -1).join(', ')} og ${parts[parts.length - 1]}` : parts[0];
             let note = `for ${name} kunne ${list} ikke gendannes`;
             // "Overskriv mine": klassens egne grupper er ryddet sammen med den
-            // gamle udgave, og backuppens kunne ikke bruges i stedet. Det må
-            // læreren ikke selv skulle regne ud (121. gennemsyn).
+            // gamle udgave, og backuppens kunne ikke bruges i stedet. Det skal
+            // læreren ikke selv regne ud.
             if (p.replacedGroups) note += ', og klassens grupper her er fjernet sammen med den gamle udgave';
             notes.push(note);
         }

@@ -5,14 +5,13 @@ import { reactiveState as state } from '../js/modules/reactiveState.js';
 import AppTopbar from './AppTopbar.vue';
 import ClassView from './views/ClassView.vue';
 import DashboardView from './views/DashboardView.vue';
-// Sjældent-besøgte views — code-splittes til separate chunks. Spinner-fri:
-// med en god forbindelse er chunken klar inden teknik-tabben er åbnet ud.
+// Sjældent besøgte sider hentes som separate dele, først når de åbnes.
+// Med en god forbindelse er delen klar, før der er brug for en spinner.
 const HelpView = defineAsyncComponent(() => import('./HelpView.vue'));
 const GdprView = defineAsyncComponent(() => import('./GdprView.vue'));
 const EduGuideView = defineAsyncComponent(() => import('./EduGuideView.vue'));
 const ImportExportTab = defineAsyncComponent(() => import('./views/ImportExportTab.vue'));
 import ModalsRoot from './ModalsRoot.vue';
-const AppStyles = defineAsyncComponent(() => import('./app/AppStyles.vue'));
 const SmallScreenNotice = defineAsyncComponent(() => import('./app/SmallScreenNotice.vue'));
 // Telefonbeskeden ("Grupper er lavet til computer"): kun under 700 px, og
 // kun til den lukkes (SmallScreenNotice gemmer det).
@@ -22,12 +21,12 @@ const showSmallScreenNotice = (() => {
 })();
 import { TriangleAlert, X } from 'lucide-vue-next';
 import { cancelGeneration } from '../js/modules/generation.js';
-import { nextRun } from '../js/modules/engineRun.js';
+import { engineRunState } from '../js/modules/engineRun.js';
 import { setBlockingOverlay, takeFocusFallback, isModalOpen } from '../composables/useModalFocus.js';
 
 // Motoren fortæller undervejs, hvor langt den er. Linjen står kun, mens den kører.
-const nextProgressText = computed(() => {
-    const p = nextRun.value.progress;
+const progressText = computed(() => {
+    const p = engineRunState.value.progress;
     if (!p) return '';
     const parts = [];
     if (p.text) parts.push(p.text);
@@ -38,7 +37,7 @@ const nextProgressText = computed(() => {
 });
 import { checkForNewBuild, isChunkLoadError, PART_UNAVAILABLE_MESSAGE } from '../js/modules/newBuild.js';
 
-// Error boundary — catch uncaught errors in child components
+// Fejlfanger: fejl, som ingen komponent fanger, vises i fejlbanneret.
 const appError = ref(null);
 onErrorCaptured((err, instance, info) => {
     console.error('[App] Uncaught error:', err, info);
@@ -53,7 +52,7 @@ onErrorCaptured((err, instance, info) => {
         return false;
     }
     appError.value = err.message || 'Ukendt fejl';
-    // Return false to stop propagation
+    // false stopper fejlen her.
     return false;
 });
 
@@ -66,24 +65,17 @@ function onCancelGeneration() {
 }
 
 // ─── Gruppedannelsen for en skærmlæser ──────────────────────────────────
-// Overlayet nedenfor var indtil nu en TEGNING: en sløret flade, en snurrende
-// ring og teksten "Genererer grupper...". Intet af det siges. En kørsel på et
-// stort hold tager ti sekunder eller mere, og i hele det spand fik en
-// skærmlæserbruger ingenting at vide — hverken at der skete noget, eller at
-// det var slut. Kun de kørsler, der HAR en bemærkning, endte i en toast.
-//
-// To ting retter det. Overlayet er nu en rigtig dialog, der er navngivet af
-// sin egen tekst, og fokus flyttes til "Stop": så bliver "Genererer
-// grupper..., dialog, Stop, knap" læst op af sig selv, og udgangen er ét
-// tastetryk væk i stedet for bag hele siden. Og resultatet meldes i feltet
-// under — det er ALTID i DOM'en, for et element der indsættes samtidig med
-// sin tekst, læses ofte op tomt (samme grund som .pick-status i
-// GroupResultsPanel).
+// En kørsel på et stort hold kan tage ti sekunder eller mere. Overlayet er
+// derfor en rigtig dialog, navngivet af sin egen tekst, og fokus flyttes til
+// "Stop": så læses "Genererer grupper..., dialog, Stop, knap" op af sig selv,
+// og udgangen er ét tastetryk væk. Resultatet meldes i feltet under. Det er
+// ALTID i DOM'en, for et element, der indsættes samtidig med sin tekst, læses
+// ofte op tomt (samme grund som .pick-status i GroupResultsPanel).
 const generationDone = ref('');
 const stopBtn = ref(null);
 let focusBeforeGeneration = null;
 // Reserven, hvis knappen, der startede kørslen, er væk bagefter (fx "Dan
-// matrixen igen" i en advarsel, der forsvinder med kørslen) — se
+// matrixen igen" i en advarsel, der forsvinder med kørslen). Se
 // setFocusFallback i useModalFocus.js.
 let focusFallbackAfterGeneration = null;
 
@@ -108,7 +100,7 @@ watch(() => state.isGenerating, async (running) => {
         stopBtn.value?.focus();
         // Siden bagved er inert, mens laget står (skærmlæserens læsemarkør
         // går uden om Tab-fastholdelsen). Kun hvis kørslen ikke allerede er
-        // slut — ellers ville siden blive hængende inert.
+        // slut, ellers ville siden blive hængende inert.
         if (state.isGenerating && stopBtn.value?.isConnected) {
             setBlockingOverlay(stopBtn.value.closest('.processing-overlay'));
         }
@@ -117,10 +109,9 @@ watch(() => state.isGenerating, async (running) => {
     // FØR fokus gives tilbage nedenfor: knappen ligger i den inerte side
     setBlockingOverlay(null);
 
-    // Fokus tilbage til knappen der startede kørslen — men KUN hvis det stadig
-    // står på "Stop". Er markøren endt et andet sted undervejs — en
-    // skærmlæser flytter den, og browserens egen søgefelt-genvej gør det
-    // også — ville vi ellers rive den væk fra læreren.
+    // Fokus tilbage til knappen, der startede kørslen, men KUN hvis det stadig
+    // står på "Stop". Har en skærmlæser eller browserens søgefelt flyttet
+    // markøren undervejs, ville vi ellers rive den væk fra læreren.
     const takeFocusBack = !!stopBtn.value && document.activeElement === stopBtn.value;
     const back = focusBeforeGeneration;
     focusBeforeGeneration = null;
@@ -128,14 +119,10 @@ watch(() => state.isGenerating, async (running) => {
     focusFallbackAfterGeneration = null;
 
     // NYE GRUPPER? Kun en kørsel, der lykkedes, lægger et NYT gruppesæt i
-    // tilstanden (generation.js erstatter hele listen). Før talte vi bare de
-    // grupper, der stod på skærmen — men en stoppet kørsel, en motorfejl og
-    // et skift til en anden klasse undervejs efterlader alle nogle grupper:
-    // de gamle, eller den anden klasses. Så sagde skærmlæseren "6 grupper
-    // dannet." lige efter toasten "Gruppedannelsen blev stoppet. Dine
-    // nuværende grupper er urørte." Nu siges der kun noget, når listen er
-    // skiftet ud i den samme klasse; alt andet siger toasten selv
-    // (role=alert/status), og en ekstra melding her ville være forkert.
+    // tilstanden (generation.js erstatter hele listen). En stoppet kørsel, en
+    // motorfejl og et skift til en anden klasse efterlader også grupper på
+    // skærmen. Derfor siges der kun noget, når listen er skiftet ud i den
+    // samme klasse. Alt andet siger toasten selv (role=alert/status).
     const groups = shownGroups();
     const replaced = groups !== groupsBeforeGeneration
         && (state.currentClass?.filename || null) === classBeforeGeneration;
@@ -175,8 +162,7 @@ const currentViewComponent = computed(() => {
     <!-- Topbjælken -->
     <AppTopbar />
 
-    <!-- Fælles stil, og telefonbeskeden én gang -->
-    <AppStyles />
+    <!-- Telefonbeskeden én gang -->
     <SmallScreenNotice v-if="showSmallScreenNotice" />
 
     <!-- Indholdet -->
@@ -192,20 +178,20 @@ const currentViewComponent = computed(() => {
         <!-- Lag mens grupperne dannes -->
         <!-- @keydown.tab: dialogen har præcis ÉN knap, og alt andet på siden
              ligger bag den slørede flade. Uden fastholdelsen tabber man ud i
-             en side, man ikke kan se — og aria-modal="true" har allerede sagt
+             en side, man ikke kan se, og aria-modal="true" har allerede sagt
              til skærmlæseren, at resten ikke er der. -->
         <div v-if="state.isGenerating" class="processing-overlay"
              role="dialog" aria-modal="true" aria-labelledby="generation-title"
              @keydown.tab.prevent="stopBtn?.focus()">
             <div class="spinner"></div>
-            <div class="processing-text" id="generation-title">{{ nextRun.stopping ? 'Stopper …' : 'Danner grupper …' }}</div>
+            <div class="processing-text" id="generation-title">{{ engineRunState.stopping ? 'Stopper …' : 'Danner grupper …' }}</div>
             <!-- Fremgangen fra motoren: læreren kan se, at der sker noget,
                  og stoppe, når grupperne er gode nok. -->
-            <p v-if="nextRun.active && nextProgressText" class="processing-progress" role="status" aria-live="polite">{{ nextProgressText }}</p>
+            <p v-if="engineRunState.active && progressText" class="processing-progress" role="status" aria-live="polite">{{ progressText }}</p>
             <!-- Udgangen. En kørsel kan tage minutter på et stort hold, og
                  uden den her knap er genindlæsning af fanen det eneste svar
                  på "jeg valgte forkert" og på en motor der er gået i stå. -->
-            <button class="cancel-generation" ref="stopBtn" :disabled="nextRun.stopping" @click="onCancelGeneration">{{ nextRun.active ? 'Stop og behold de bedste' : 'Stop' }}</button>
+            <button class="cancel-generation" ref="stopBtn" :disabled="engineRunState.stopping" @click="onCancelGeneration">{{ engineRunState.active ? 'Stop og behold de bedste' : 'Stop' }}</button>
         </div>
 
         <!-- Resultatet af kørslen, kun for skærmlæsere. Se kommentaren ved
@@ -237,7 +223,7 @@ const currentViewComponent = computed(() => {
     background-size: 40px 40px;
 }
 
-/* Læses op, ses ikke. Ikke display:none og ikke hidden — begge dele tager
+/* Læses op, ses ikke. Ikke display:none og ikke hidden: begge dele tager
    teksten ud af skærmlæserens verden, og så melder den ingenting. */
 .visually-hidden {
     position: absolute;
@@ -251,24 +237,15 @@ const currentViewComponent = computed(() => {
     border: 0;
 }
 
-/* FIXED, IKKE ABSOLUTE — og det er ikke en smagssag.
+/* FIXED, IKKE ABSOLUTE.
  *
- * Overlayet lå med `position: absolute` inde i `.main-content`, som selv
- * ruller (`overflow-y: auto`). Så er `top: 0` toppen af INDHOLDET, ikke af
- * skærmen, og `height: 100%` er kun én skærmfuld. Målt i browseren med 60
- * elever: rul 600 px ned midt i en kørsel, og overlayet stod fra -535 til
- * 120 px — altså over skærmkanten. Fra 120 px og ned lå elevtabellen fri:
- * `elementFromPoint()` svarede `td.cell-data "Elev 16"`. Læreren kunne rette
- * et navn, sætte flueben ved fraværende eller slette en elev, MENS motoren
- * regnede på den liste — og resultatet lander bagefter med en elev, der ikke
- * findes længere (hun står som sit interne id, `r7`, på gruppekortet).
- * Samtidig var "Stop" rullet ud af skærmen, så en lang kørsel ikke kunne
- * standses uden at rulle op igen.
- *
- * `position: fixed` + `inset: 0` binder overlayet til skærmen i stedet for
- * til indholdet: det dækker alt, uanset hvor der er rullet hen, og "Stop" er
- * altid at se. Det er også først nu, at `aria-modal="true"` på dialogen taler
- * sandt — topbaren lå før uden for fladen og kunne klikkes.
+ * `.main-content` ruller selv (`overflow-y: auto`). Med `position: absolute`
+ * derinde ville `top: 0` være toppen af INDHOLDET, og en rullet side ville
+ * lade elevtabellen ligge fri under overlayet. Læreren kunne så rette eller
+ * slette elever, MENS motoren regner på listen, og "Stop" kunne rulle ud af
+ * skærmen. `position: fixed` + `inset: 0` binder overlayet til skærmen: det
+ * dækker alt, også topbaren, så `aria-modal="true"` taler sandt, og "Stop" er
+ * altid at se.
  *
  * z-index 2500: over regel- og emneskufferne (2100/2200) og over vinduerne
  * (2000), men under indlæseren (9999) og notifikationerne (10000), som skal
@@ -354,12 +331,10 @@ const currentViewComponent = computed(() => {
 }
 
 .error-banner {
-    /* Lige UNDER topbjælken og over siden. Banneret stod før med top: 0 og
-       z-index 100 — men topbjælken er sticky med z-index 1000, så banneret lå
-       BAG den: i siden, men aldrig på skærmen (målt 24/9: midtpunktet ramte
-       .nav-center). Enhver fejl, som fejlfangeren i App.vue tog, var tavs.
-       Under bjælken i stedet for oven på den, så klassevælger og menuer
-       stadig kan nås, mens beskeden står. Modaler (2000) ligger stadig over. */
+    /* Lige UNDER topbjælken og over siden. Topbjælken er sticky med z-index
+       1000, så med top: 0 ville banneret ligge skjult bag den. Under bjælken
+       og ikke oven på den, så klassevælger og menuer stadig kan nås, mens
+       beskeden står. Modaler (2000) ligger over. */
     position: fixed;
     inset-block-start: var(--header-height);
     inset-inline-start: 0;

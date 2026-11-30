@@ -19,18 +19,16 @@ export function mergeTogether(agreements = []) {
 }
 
 /**
- * De aftaler, der ikke gør noget længere — og derfor må ryddes op.
+ * De aftaler, der ikke gør noget længere og derfor må ryddes op.
  *
  * En "Undgå hinanden" er død, når under to af dens elever står i klassen.
  * En "Skal sammen" er det IKKE nødvendigvis: overlap samles på tværs af
  * aftalerne, også gennem en slettet elev (se togetherComponents nedenfor).
- * Anna+Bo og Bo+Sara holder Anna og Sara sammen, selv når Bo er slettet —
- * og så har hver af de to aftaler kun én elev tilbage i klassen, men fjerner
- * man dem, skilles Anna og Sara. Aftalevinduet kaldte dem "Gælder ikke
- * længere" og tilbød at fjerne dem, mens motoren stadig brugte dem.
+ * Anna+Bo og Bo+Sara holder Anna og Sara sammen, selv når Bo er slettet,
+ * selvom hver aftale kun har én elev tilbage i klassen.
  *
  * Reglen her: under to elever i klassen, OG ingen af aftalens slettede
- * elever nævnes i en anden aftale — for kun gennem dem kan den binde noget.
+ * elever nævnes i en anden aftale, for kun gennem dem kan den binde noget.
  * Det gør også den samlede oprydning sikker: en død aftales slettede elever
  * står ingen andre steder, så at fjerne den rører ikke de andre.
  *
@@ -73,7 +71,7 @@ export function togetherConflict(components, separations = [], lockedGroups = []
         for (const sep of separations) {
             const inside = [...new Set((sep.ids || []).map(String).filter(id => members.has(id)))];
             if (inside.length > 1) {
-                // `pair`: de to elever, aftalerne er uenige om — så en besked kan
+                // `pair`: de to elever, aftalerne er uenige om, så en besked kan
                 // nævne netop dem i stedet for hele aftalens elever.
                 return { ids, pair: [inside[0], inside[1]], reason: 'Eleverne har både en Skal sammen-aftale og en undgåelse. Ret en af aftalerne under Elevliste → Aftaler.' };
             }
@@ -86,12 +84,9 @@ export function togetherConflict(components, separations = [], lockedGroups = []
     return null;
 }
 
-// HER lå `togetherRuleConflict()` og `togetherRuleConflictText()`: Skal
-// sammen mod en Adskil-regel, tjekket i appen for at give navnene, som den
-// gamle motor (Python) ikke kunne. Ingen kaldte dem efter 3/11 2026 — motoren
-// i JavaScript finder selv konflikten (`together-vs-separate` i
-// motor/engine/feasibility.js) og siger navnene (messages.js). Fjernet i
-// 165. gennemsyn, så ingen tror, at tjekket stadig kører her.
+// Skal sammen mod en Adskil-regel tjekkes ikke her. Motoren finder selv
+// konflikten (`together-vs-separate` i motor/engine/feasibility.js) og siger
+// navnene (messages.js).
 
 export function brokenTogether(groups, agreements, students) {
     if (!groups?.length) return [];

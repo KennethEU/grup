@@ -5,19 +5,18 @@ import { togetherComponents, togetherConflict, togetherPath } from './together.j
 import { namesText } from './recipe.js';
 import { ensureRowIds, ROW_ID, memberDisplayName, orderIdsByRow, teacherColumns } from './students.js';
 
-// Ting der venter på at blive skrevet ind i klassen, når fanen lukkes.
+// Ting, der venter på at blive skrevet ind i klassen, når fanen lukkes.
 //
-// Flere steder i UI'et samler vi kald sammen med debounce() — 30 tastetryk i
-// en celle skal ikke blive til 30 gem. Prisen er, at ændringen i et kort
-// øjeblik KUN findes i hukommelsen, og Grupper har ingen server at hente den
-// fra bagefter. Her kan sådan et sted melde sig, så flushPendingWrites()
+// Flere steder i UI'et samles kald med debounce(), så 30 tastetryk i en celle
+// ikke bliver til 30 gem. Prisen er, at ændringen i et kort øjeblik kun
+// findes i hukommelsen. Her kan sådan et sted melde sig, så flushPendingWrites()
 // kan nå at køre det, inden siden forsvinder.
 const pendingWrites = new Set();
 
 /**
- * Meld en udskudt skrivning til. Returnerer en funktion der framelder igen —
- * kald den i komponentens onUnmounted, ellers holder vi liv i en komponent
- * der er væk.
+ * Meld en udskudt skrivning til. Returnerer en funktion, der framelder igen.
+ * Kald den i komponentens onUnmounted, ellers holdes en komponent, der er
+ * væk, i live.
  */
 export function registerPendingWrite(flushFn) {
     pendingWrites.add(flushFn);
@@ -25,18 +24,17 @@ export function registerPendingWrite(flushFn) {
 }
 
 /**
- * Kør de udskudte skrivninger NU — men gem ikke klassen bagefter.
+ * Kør de udskudte skrivninger nu, men gem ikke klassen bagefter.
  *
- * Kaldes, før klassen på skærmen skiftes (selectClass i AppTopbar.vue). En
+ * Kaldes, før klassen på skærmen skiftes (selectClass i useClasses.js). En
  * udskudt skrivning slår klassen op, når den kører, ikke da læreren lavede
- * ændringen. Kørte den efter skiftet, ramte den den NYE klasse (som intet nyt
- * havde) eller blev droppet, og en regel lagt ind i 2.a lige før et skift til
- * 3.b var væk uden en lyd (117. gennemsyn, e2e/klasseskift_gemmer.spec.ts).
+ * ændringen. Kørte den efter skiftet, ville den ramme den nye klasse eller
+ * blive droppet (e2e/klasseskift_gemmer.spec.ts).
  *
  * Hvorfor ikke flushPendingWrites(): den slutter med et autoSave(), uanset om
  * noget ventede. selectClass() nås også lige efter en gendannelse fra backup,
  * og har den skrevet oven i den åbne klasse, er det, fanen har i hukommelsen,
- * den GAMLE udgave. Et autoSave dér ville skrive den gamle oven i den
+ * den gamle udgave. Et autoSave dér ville skrive den gamle oven i den
  * gendannede. Her gemmes kun det, der faktisk ventede.
  *
  * Gentages, til intet venter: opskriftens flush sender indstillingerne til
@@ -62,16 +60,15 @@ export function flushPendingEdits() {
  *
  * Rækkefølgen er ikke tilfældig:
  *
- *  1. TAG FOKUS fra det felt der redigeres. Elevtabellens celler er
+ *  1. Tag fokus fra det felt, der redigeres. Elevtabellens celler er
  *     contenteditable, og teksten skrives først ind i klassen ved `blur`.
- *     Lukker læreren fanen med markøren stående i cellen, fyrer der aldrig
- *     et blur, og det sidst tastede navn har aldrig eksisteret uden for
- *     skærmen. `blur()` udløser cellens egen handler synkront, så værdien er
- *     i klassen, inden vi går videre.
- *  2. KØR DE UDSKUDTE opdateringer, så de når at skrive deres ændring ind i
+ *     Lukker læreren fanen med markøren i cellen, fyrer der aldrig et blur.
+ *     `blur()` udløser cellens egen handler synkront, så værdien er i
+ *     klassen, inden koden går videre.
+ *  2. Kør de udskudte opdateringer, så de når at skrive deres ændring ind i
  *     klassen (fx gruppestørrelsen, der venter 0,3 s på flere klik).
- *  3. GEM klassen én gang. Alle de debouncede veje ender alligevel her, så
- *     ét kald dækker dem alle — også elevtabellens celleredigering.
+ *  3. Gem klassen én gang. Alle de debouncede veje ender alligevel her, så
+ *     ét kald dækker dem alle, også elevtabellens celleredigering.
  */
 export function flushPendingWrites() {
     const active = typeof document !== 'undefined' ? document.activeElement : null;
@@ -84,7 +81,7 @@ export function flushPendingWrites() {
         try {
             flush();
         } catch (e) {
-            // Én komponent der fejler, må ikke forhindre gemmet nedenfor.
+            // Én komponent, der fejler, må ikke forhindre gemmet nedenfor.
             console.error('[classActions] Udskudt skrivning fejlede:', e);
         }
     }
@@ -95,18 +92,15 @@ export function flushPendingWrites() {
 /**
  * Sæt Vis-kolonnen (det navn, der står på gruppekortene) ud fra klassen.
  *
- * Prioritet: (1) den kolonne, læreren gemte med klassen (`id_column` — det
- * gamle feltnavn, hvis værdi altid har været lærerens valg), (2) et valg,
- * der stadig er gyldigt, (3) ellers den første synlige kolonne.
+ * Prioritet: (1) den kolonne, læreren gemte med klassen (`id_column`, hvis
+ * værdi er lærerens valg), (2) et valg, der stadig er gyldigt, (3) ellers
+ * den første synlige kolonne.
  *
- * Kaldes, når klassen indlæses (AppTopbar `selectClass`), og fra ClassView,
- * når klassen skifter. Før 10/11 2026 skete det KUN i ClassView, og den
- * findes kun, mens læreren står i klassen. Blev siden genindlæst, mens hun
- * stod i Hjælp (eller Import & backup), stod Vis-kolonnen tom, og næste gem —
- * også det sidste, når fanen lukkes — skrev den første kolonne ind i
- * stedet for hendes eget valg ("Vis: Fornavn" blev til "Navn"). Og fordi
- * det var en ændring, skrev fanen HELE sin udgave af klassen, også over
- * det, en anden fane havde rettet imens.
+ * Kaldes, når klassen indlæses (`selectClass` i useClasses.js), og fra
+ * ClassView, når klassen skifter. ClassView findes kun, mens læreren står i
+ * klassen. Uden kaldet ved indlæsning står Vis-kolonnen tom efter en
+ * genindlæsning i Hjælp eller Import & backup, og næste gem skriver den
+ * første kolonne ind i stedet for lærerens eget valg.
  */
 export function syncDisplayColumn() {
     const cls = state.currentClass;
@@ -144,10 +138,8 @@ export function autoSave() {
         state.currentClass.rules = rawRules;
     }
 
-    // Klassens `id_column`-felt gemmer lærerens VISNINGSkolonne. Identiteten
-    // (_rowId) ligger på selve elevrækkerne og skal ikke persisteres separat.
-    // Feltnavnet er beholdt, fordi dets værdi altid har været lærerens valg —
-    // gamle klasser læses dermed korrekt uden en migreringsrunde.
+    // Klassens `id_column`-felt gemmer lærerens visningskolonne. Identiteten
+    // (_rowId) ligger på selve elevrækkerne og gemmes ikke separat.
     const displayColValue = state.displayColumn
         || (state.currentClass.columns && state.currentClass.columns[0])
         || '';
@@ -175,7 +167,6 @@ export function autoSave() {
             columns: state.currentClass.columns || []
         }
     ).then(() => {
-        // Save button feedback is handled by Vue via reactivity if needed
     });
 }
 
@@ -186,28 +177,21 @@ export function handleAddRow() {
         state.currentClass.columns.forEach(col => newRow[col] = "");
     }
     if (!state.currentClass.data) state.currentClass.data = [];
-    state.currentClass.data.unshift(newRow); // Add to TOP
-    // Den nye elev skal have sin egen identitet med det samme — ellers deler
+    state.currentClass.data.unshift(newRow); // øverst
+    // Den nye elev skal have sin egen identitet med det samme. Ellers deler
     // to tomme rækker nøgle, og markering/redigering ville smitte mellem dem.
     ensureRowIds(state.currentClass.data);
     autoSave();
 }
 
-// BEMÆRK: her lå `handleAddCol(name)` og `handleDeleteCol()`. Ingen af dem
-// blev kaldt — værktøjslinjen gør begge dele selv (StudentToolbar.confirmAddCol
-// og modalActions.openDeleteColumn). handleAddCol var værre end ubrugt: den
-// tilføjede en kolonne UDEN validateColumnName (et navn med "_" foran ville
-// blive læst som et internt felt) og UDEN at nulstille fortryd-stakken, som
-// enhver skema-ændring skal — netop den fejl, gennemsynet fandt to levende
-// steder. En død skrivevej ind i lærerens data, der endda gør det forkert,
-// er farligere end den er nyttig. (Gennemsyn 2026-09-01.)
+// Kolonner tilføjes og slettes i værktøjslinjen (StudentToolbar.confirmAddCol
+// og modalActions.openDeleteColumn), ikke her.
 
 /**
- * De `_rowId` der faktisk står i klassen lige nu.
+ * De `_rowId`, der faktisk står i klassen lige nu.
  *
- * Begge aftale-veje spørger om det samme — "er eleven her stadig?" — og skal
- * svare ens. Før havde kun "Skal sammen" vagten, og den læste id'et uden at
- * trimme; en undgåelse kunne derfor skrives med et dødt id i sig.
+ * Begge aftale-veje spørger om det samme, "er eleven her stadig?", og skal
+ * svare ens.
  */
 function knownRowIds(data) {
     const rows = Array.isArray(data) ? data : [];
@@ -227,13 +211,11 @@ function idsCoveredByRule(ids, rule) {
 
 // En undgåelse med flere elever dækker alle sine delmængder: ingen af dem må
 // sidde sammen. Den mindre regel gør derfor ingen forskel, så længe den store
-// står — men den er LÆRERENS, og hun har ikke trukket den tilbage.
+// står. Men den er lærerens, og hun har ikke trukket den tilbage.
 //
-// HVORFOR VI IKKE SLETTER DEN: den forrige udgave fjernede den mindre regel i
-// stilhed og gemte med det samme, også bare fordi listen blev åbnet. Fjernede
-// læreren senere den store regel igen, var løftet om de to elever væk uden at
-// nogen havde sagt det. Vi peger rækken ud i listen i stedet og lader hende
-// selv bestemme. (Gennemsyn 2026-09-06.)
+// Derfor slettes den ikke: fjerner læreren senere den store regel, skal
+// løftet om de to elever stadig stå. Rækken peges ud i listen, og læreren
+// bestemmer selv.
 export function coveredSeparationIndexes(rules = []) {
     const covered = new Set();
     rules.forEach((rule, index) => {
@@ -243,7 +225,7 @@ export function coveredSeparationIndexes(rules = []) {
             if (index === otherIndex) return false;
             const otherIds = normalizedRuleIds(other);
             if (otherIds.length < ids.length) return false;
-            // Ved helt ens regler er det den FØRSTE der dækker de øvrige.
+            // Ved helt ens regler er det den første, der dækker de øvrige.
             if (otherIds.length === ids.length && otherIndex > index) return false;
             return ids.every(id => otherIds.includes(id));
         });
@@ -252,24 +234,21 @@ export function coveredSeparationIndexes(rules = []) {
     return covered;
 }
 
-// Se modalActions.openAgreements — ét vindue, to faner.
+// Se modalActions.openAgreements: ét vindue, to faner.
 const openAgreements = (tab) => modalActions.openAgreements(tab);
 
 export function handleSeparateAction() {
     const cls = state.currentClass;
     if (!cls) return;
-    // Kun elever der stadig ER i klassen. Markeringen peger på _rowId, og
-    // id'et overlever eleven — så en undgåelse kunne blive skrevet med et
-    // dødt id i sig. Den kan aldrig gå i brug (generation.js filtrerer den
-    // fra), men den står i listen, tælles i badget, og dækker en rigtig
-    // undgåelse af de samme elever, så DEN ikke kan tilføjes bagefter.
-    // `pruneSelection()` rydder op i markeringen ved sletningen; det her er
-    // den samme vagt som handleTogetherAction() nedenfor har haft hele tiden,
-    // på det sted hvor aftalen faktisk skrives.
+    // Kun elever, der stadig er i klassen. Markeringen peger på _rowId, og
+    // id'et overlever eleven. En undgåelse med et dødt id kan aldrig gå i
+    // brug (generation.js filtrerer den fra), men den står i listen, tælles i
+    // badget og dækker en rigtig undgåelse af de samme elever. Samme vagt som
+    // i handleTogetherAction() nedenfor, på det sted, hvor aftalen skrives.
     const known = knownRowIds(cls.data);
     // Rækkefølge = elevlistens, ikke id'ets. Se orderIdsByRow() i students.js:
     // sammenligningerne nedenfor sorterer deres egne kopier, så den gemte
-    // orden er ren visning — og den skal følge det, læreren ser.
+    // orden er ren visning, og den skal følge det, læreren ser.
     const ids = orderIdsByRow(
         [...state.selectedForAction].filter(id => known.has(String(id ?? '').trim())),
         cls.data);
@@ -289,9 +268,7 @@ export function handleSeparateAction() {
             [{ ids }]
         );
         if (conflict) {
-            // Siger det højt, at INTET blev gemt, og hvem det gælder — ikke
-            // bare at "eleverne har begge aftaler", som lød som en advarsel
-            // om noget, der var gemt.
+            // Siger tydeligt, at intet blev gemt, og hvem det gælder.
             const [a, b] = conflict.pair || conflict.ids;
             const nameOf = (id) => memberDisplayName(id, cls.data, state.displayColumn);
             const via = togetherPath(togetherGroups, a, b);
@@ -304,8 +281,8 @@ export function handleSeparateAction() {
 
     if (!cls.separations) cls.separations = [];
 
-    // Findes reglen allerede — også som del af en større undgåelse — er der
-    // intet at tilføje. Vi siger det, og lader listen være.
+    // Findes reglen allerede, også som del af en større undgåelse, er der
+    // intet at tilføje. Læreren får det at vide, og listen står urørt.
     if (cls.separations.some(sep => idsCoveredByRule(ids, sep))) {
         window.notifyInfo?.('Denne undgåelse findes allerede eller er dækket af en større undgåelse.');
         return;
@@ -314,9 +291,8 @@ export function handleSeparateAction() {
     cls.separations.push({ ids: ids, timestamp: Date.now() });
     autoSave();
     state.selectedForAction.clear();
-    // Enten vinduet ELLER en besked — aldrig begge dele. Beskederne ligger
-    // øverst på skærmen og dækkede vinduets titel, faner og luk-knap på en
-    // telefon i de fire sekunder de lever. Vinduet viser selv den nye række.
+    // Enten vinduet eller en besked, aldrig begge dele. Vinduet viser selv
+    // den nye række.
     openAgreements('separate');
 }
 
@@ -329,8 +305,8 @@ export function handleTogetherAction() {
     const ids = orderIdsByRow([...state.selectedForAction].filter(id => known.has(String(id ?? '').trim())), cls.data);
     if (ids.length < 2) { window.notifyInfo?.('Vælg mindst 2 elever.'); return; }
     const agreements = cls.togetherGroups || [];
-    // Dublet-tjekket skal være ligeglad med rækkefølgen — derfor sorteres
-    // BEGGE sider hver for sig her, og ikke i det der gemmes.
+    // Dublet-tjekket skal være ligeglad med rækkefølgen. Derfor sorteres
+    // begge sider hver for sig her, og ikke i det, der gemmes.
     const sameSet = JSON.stringify([...ids].sort());
     if (agreements.some(a => JSON.stringify([...a.ids].sort()) === sameSet)) {
         window.notifyInfo?.('Denne Skal sammen-aftale findes allerede.');
@@ -352,6 +328,6 @@ export function handleTogetherAction() {
     cls.togetherGroups = next;
     autoSave();
     state.selectedForAction.clear();
-    // Vinduet fortæller selv, hvad aftalen betyder — se openAgreements().
+    // Vinduet fortæller selv, hvad aftalen betyder. Se openAgreements().
     openAgreements('together');
 }

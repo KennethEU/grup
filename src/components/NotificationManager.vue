@@ -8,28 +8,24 @@ import { topModalPanel } from '../composables/useModalFocus.js';
 const notifications = computed(() => notificationState.notifications);
 
 // ─── Under båndet, ikke oven på det ─────────────────────────────────────────
-// Stakken lå lige under topbaren — og i klassevisningen ligger båndet netop
-// dér: Emner, Regler og Generér i Grupper-fanen, Elev/Kolonne/Flyt/Slet i
-// elevlisten. En besked efter en gruppedannelse ("Fordel på 'Køn' kan ikke gå
-// helt op …") lagde sig altså hen over Generér, og læreren kunne ikke danne
-// grupper igen, før den var væk. Målt 23/9 på 1280×720: toasten dækkede både
-// Generér og Regler. Fundet med den realistiske testklasse, fordi den — i
-// modsætning til de pæne testklasser — altid giver en besked efter en kørsel.
+// I klassevisningen ligger båndet lige under topbaren: Emner, Regler og
+// Generér i Grupper-fanen, Elev/Kolonne/Flyt/Slet i elevlisten. Stakken står
+// derfor under båndet, så en besked efter en gruppedannelse ikke dækker
+// Generér.
 //
 // Båndets hoved er sticky, men det er der ikke altid, og dets højde er ikke
 // fast: det brydes over på flere linjer på en smal skærm. En måling i det
-// øjeblik beskeden kommer, er ikke nok — "Klasse oprettet!" kommer, MENS appen
-// skifter til klassevisningen, før båndet findes, og båndet dukkede så op lige
-// under beskeden (målt: toast på y=76, båndet til y=110, Generér dækket i 5,6
-// sek.). Derfor måles bunden løbende, så længe der ER beskeder på skærmen —
-// ét opslag tre gange i sekundet, og slet intet, når stakken er tom. Uden bånd
-// (forsiden, importen) står stakken, hvor den altid har stået.
+// øjeblik, beskeden kommer, er ikke nok: "Klasse oprettet!" kommer, MENS appen
+// skifter til klassevisningen, før båndet findes. Derfor måles bunden
+// løbende, så længe der ER beskeder på skærmen: ét opslag tre gange i
+// sekundet, og slet intet, når stakken er tom. Uden bånd (forsiden, importen)
+// står stakken under topbaren.
 const RIBBON = '.groups-header-sticky, .students-header-sticky';
 const containerTop = ref(null);
 const containerEl = ref(null);
 function measureRibbon() {
-    // Uden bånd måles topbaren selv: står der noget over den (den gamle
-    // udgaves bjælke "forsvinder 2. november"), passer den faste højde ikke.
+    // Uden bånd måles topbaren selv, så stakken også passer, hvis der står
+    // noget over den.
     const band = document.querySelector(RIBBON) || document.querySelector('.topbar');
     const bottom = band ? band.getBoundingClientRect().bottom : 0;
     const next = bottom > 0 ? `${Math.round(bottom) + 2}px` : null;
@@ -37,8 +33,8 @@ function measureRibbon() {
         containerTop.value = next;
         // Sættes også direkte på elementet, FØR Vue tegner igen. Ellers tager
         // transition-group sit "før"-billede af beskedernes plads med den gamle
-        // top og regner containerens flytning for en bevægelse: toasten gled
-        // hen over båndet i 0,28 sek. (opstod med Vue 3.5.44).
+        // top og regner containerens flytning for en bevægelse, og toasten
+        // glider hen over båndet.
         const el = containerEl.value;
         if (el) {
             if (next) el.style.setProperty('--toast-top', next);
@@ -49,14 +45,11 @@ function measureRibbon() {
 // ─── Inde i et åbent <dialog> ───────────────────────────────────────────────
 // Opskriftens vindue (og Nyheder, telefonbeskeden og importens to spørgsmål)
 // er et rigtigt <dialog> åbnet med showModal(). Det står i browserens øverste
-// lag — over ALT, også en z-index på 10000 — og alt uden for det er inert.
-// En besked givet, mens vinduet stod åbent (fx "Browserens lagerplads er
-// fuld!", når en regelændring ikke kunne gemmes), lå derfor dæmpet bag
-// vinduets mørke baggrund, delvist dækket af vinduet, og kunne hverken
-// lukkes eller læses op af en skærmlæser (set på skærmbillede og målt
-// 10/11 2026 ved 1280×600 og 800×480). Samme løsning som guiden
-// (RecipeGuide.vue): stakken flytter ind i selve vinduet, mens det står
-// åbent, og tilbage til <body>, når det lukker.
+// lag, over ALT, også en z-index på 10000, og alt uden for det er inert.
+// En besked givet, mens vinduet står åbent, ville ligge dæmpet bag vinduets
+// mørke baggrund og kunne hverken lukkes eller læses op af en skærmlæser.
+// Samme løsning som guiden (RecipeGuide.vue): stakken flytter ind i selve
+// vinduet, mens det står åbent, og tilbage til <body>, når det lukker.
 //
 // Kun <dialog>-elementer: Vue-vinduerne (.modal-overlay) er almindelige lag
 // under stakken og har deres egen regel (body.has-modal nedenfor).
@@ -77,11 +70,10 @@ function updateHost() {
 
 // ─── Kassen tager kun musen, når den kan rulle ──────────────────────────────
 // Kassen om beskederne har luft hele vejen rundt (til skyggen) og mellem
-// beskederne. Tog den altid imod musen, ramte et klik i den luft kassen i
-// stedet for det, der stod bagved — fx elevlistens slet-kryds, mens "Klasse
-// oprettet!" stod nederst til højre (målt 10/11 2026). Beskederne tager selv
-// imod klik; kassen skal kun, når den har noget at rulle, for så skal hjulet
-// og rullebjælken virke (se `pointer-events` i stilen nedenfor).
+// beskederne. Tog den altid imod musen, ville et klik i den luft ramme kassen
+// i stedet for det, der står bagved (fx elevlistens slet-kryds). Beskederne
+// tager selv imod klik. Kassen skal kun, når den har noget at rulle, for så
+// skal hjulet og rullebjælken virke (se `pointer-events` i stilen nedenfor).
 const canScroll = ref(false);
 function measureScroll() {
     const el = containerEl.value;
@@ -90,21 +82,17 @@ function measureScroll() {
 
 // ─── Ved siden af et Vue-vindue, ikke oven på dets knapper ──────────────────
 // Mens et af de almindelige vinduer står åbent (body.has-modal), står stakken
-// nederst til højre. Målt 10/11 2026 med fem blivende fejlbeskeder: i Aftaler
-// lå stakken over "Fjern aftale"-krydsene ved 1280×600, 1024×700, 800×480 og
-// 375×700, i "Gem session" over selve Gem-knappen ved 1024×700 og 800×480 (og
-// over feltet og Annuller på en telefon), og i "Gem som kolonne" over feltet
-// og knappen ved 800×480. Fejlbeskeder bliver stående, til de klikkes væk —
-// læreren måtte lukke dem alle, før vinduet kunne bruges.
+// nederst til højre og kan dække vinduets knapper og felter (fx "Fjern
+// aftale"-krydsene eller Gem-knappen). Fejlbeskeder bliver stående, til de
+// klikkes væk, så læreren skulle lukke dem alle, før vinduet kunne bruges.
 //
 // Derfor måles panelet, og stakken flytter, hvis der er plads:
 //   1. til HØJRE for panelet, hvis beskederne dér kan være mindst 240 px
-//      brede (smallere er svære at læse) — så får de hele højden;
+//      brede (smallere er svære at læse). Så får de hele højden;
 //   2. ellers UNDER panelet, hvis den højeste besked kan stå hel dér;
-//   3. ellers som før, oven på panelet. Ved 800×480 er der hverken plads ved
-//      siden af eller under Aftaler og "Gem session" — så er det bedre, at
-//      beskederne kan ses og lukkes, end at de klemmes ned i en stribe, der
-//      kun viser en halv besked.
+//   3. ellers oven på panelet. Det er bedre, at beskederne kan ses og
+//      lukkes, end at de klemmes ned i en stribe, der kun viser en halv
+//      besked.
 // Valget skrives som `data-modal-room` og to mål direkte på elementet (ikke
 // gennem Vue), af samme grund som `--toast-top` ovenfor: Vue må ikke tegne
 // imellem, ellers glider beskederne hen over vinduet.
@@ -114,11 +102,9 @@ const GAP = 8;            // luft mellem panelet og stakken
 // ─── Vælg kun igen, når noget har ændret sig ────────────────────────────────
 // Valget kræver, at stakken et øjeblik står på sin almindelige plads (se
 // chooseModalRoom), og det tvinger browseren til at regne layoutet ud to gange
-// og tegne de fem beskeders slørede baggrund igen — hvert 300. ms, så længe et
-// vindue og beskederne stod åbne. Målt 10/11 2026 i Chromium med fem fejl og
-// "Gem session" åben: 6,8 layout-beregninger i sekundet og ca. 6 ms CPU i
-// sekundet ved 4× neddrosling (uden beskeder: 0 og 0,4 ms). Intet var flyttet.
-// Derfor huskes, hvad valget blev truffet ud fra: hvilken slags vindue,
+// og tegne beskedernes slørede baggrund igen, og det hvert 300. ms, så længe
+// et vindue og beskederne står åbne. Derfor huskes, hvad valget blev truffet
+// ud fra: hvilken slags vindue,
 // panelets kanter, vinduets størrelse og beskedernes højder. Er alt det
 // det samme, står valget ved magt, og intet røres. Ændrer noget sig (vinduet
 // vokser, skærmen drejes, en besked kommer eller går), vælges der igen.
@@ -141,25 +127,24 @@ function measureModalRoom() {
     if (roomKey(el) === lastRoomKey) return;
     // Målingen sætter kassen tilbage til sin almindelige størrelse et
     // øjeblik, og browseren klipper så rulningen til den. Uden at huske den
-    // sprang stakken til toppen hvert 300. ms — en lærer, der havde rullet ned
-    // til den nederste besked for at lukke den, nåede det ikke (målt 10/11
-    // 2026). Den skrives tilbage, når valget er truffet; intet tegnes imellem.
+    // ville stakken springe til toppen hvert 300. ms, mens læreren ruller ned
+    // til en besked. Den skrives tilbage, når valget er truffet, og intet
+    // tegnes imellem.
     const scrolled = el.scrollTop;
     try {
         chooseModalRoom(el);
     } finally {
         el.scrollTop = scrolled;
     }
-    // Nøglen læses EFTER valget, i den tilstand stakken nu står i — det er
+    // Nøglen læses EFTER valget, i den tilstand stakken nu står i. Det er
     // den, næste måling sammenligner med (ved siden af er beskederne smallere
     // og dermed højere end på den almindelige plads).
     lastRoomKey = roomKey(el);
 }
 function chooseModalRoom(el) {
     // Står stakken inde i et <dialog>, er det selve vinduet, der skal holdes
-    // fri: opskriftens "Dan grupper" og importens to spørgsmål havde ellers
-    // fem blivende fejl hen over deres knapper ved 800×480 og 375×700 (målt
-    // 10/11 2026). Dialogen er sit eget panel — opskriftens er gennemsigtig
+    // fri, så beskederne ikke dækker fx opskriftens "Dan grupper". Dialogen
+    // er sit eget panel. Opskriftens er gennemsigtig
     // med panelet i fuld størrelse indeni. Stakken er `position: fixed` uden
     // en transform imellem, så målene er de samme som skærmens.
     const { panel } = currentPanel();
@@ -173,7 +158,7 @@ function chooseModalRoom(el) {
         && box.top < p.bottom + GAP && box.bottom > p.top;
     if (!overlaps) return;
     // Kassens kanter: 10 px fra skærmens kant og 10 px luft indeni hver side
-    // (se `padding` i stilen) — beskederne selv står 20 px inde.
+    // (se `padding` i stilen). Beskederne selv står 20 px inde.
     const beside = window.innerWidth - p.right - GAP - 10 - 20;
     if (beside >= MIN_BESIDE) {
         el.style.setProperty('--toast-modal-inline', `${Math.floor(beside)}px`);
@@ -189,11 +174,10 @@ function chooseModalRoom(el) {
 }
 
 // ─── En lang besked: kan læses til ende ─────────────────────────────────────
-// En besked ruller efter ca. seks linjer (`.toast-message` i AppStyles.vue).
-// Målt 15/11 2026 ved 1280×720 og 1440×900 (157. gennemsyn): importens fulde
-// besked er 9 linjer (3 under kanten), og motorens stop-fejl med tre problemer
-// er 8 (det tredje problem stod helt under kanten). Rullebjælken ses ikke på
-// macOS, og i Safari kan tastaturet ikke rulle et felt, der ikke kan få fokus.
+// En besked ruller efter ca. seks linjer (`.toast-message` i app.css), og
+// nogle beskeder er længere (importens fulde besked, motorens stop-fejl).
+// Rullebjælken ses ikke på macOS, og i Safari kan tastaturet ikke rulle et
+// felt, der ikke kan få fokus.
 // Derfor måles, hvilke beskeder der ruller: de får tabindex (tastaturet kan
 // rulle dem), og stilen giver dem en skygge nederst, så længe der er mere.
 const overflowing = ref(new Set());
@@ -205,7 +189,7 @@ function measureMessages() {
         const msg = t.querySelector('.toast-message');
         if (msg && msg.scrollHeight > msg.clientHeight + 1) next.add(Number(t.dataset.noteId));
     });
-    // Kun en ny Set, når noget har ændret sig — ellers tegnede Vue beskederne
+    // Kun en ny Set, når noget har ændret sig. Ellers tegner Vue beskederne
     // om tre gange i sekundet.
     const same = next.size === overflowing.value.size && [...next].every(id => overflowing.value.has(id));
     if (!same) overflowing.value = next;
@@ -226,8 +210,8 @@ function stopFollowing() {
     lastRoomKey = null;
 }
 watch(() => notifications.value.length, (n, old) => {
-    // Straks ved hver NY besked — så den aldrig vises ét interval det forkerte
-    // sted — og derefter løbende, indtil stakken er tom.
+    // Straks ved hver NY besked, så den aldrig vises ét interval det forkerte
+    // sted, og derefter løbende, indtil stakken er tom.
     if (n > (old || 0)) follow();
     // Den nye besked står først i siden efter Vues næste tegning; mål
     // rulningen dér, ikke først ved næste interval.
@@ -236,27 +220,27 @@ watch(() => notifications.value.length, (n, old) => {
     else if (n === 0) {
         stopFollowing();
         // Tom stak: intet at rulle. Målingen nedenfor ser stadig beskeder,
-        // der glider ud, og intervallet er stoppet — uden denne linje kunne
+        // der glider ud, og intervallet er stoppet. Uden denne linje kunne
         // `can-scroll` blive hængende på den tomme kasse (20×20 px luft).
         canScroll.value = false;
         return;
     }
 }, { flush: 'sync' });
 
-// Åbner eller lukker et vindue, flytter stakken med det samme — ikke først
+// Åbner eller lukker et vindue, flytter stakken med det samme, ikke først
 // ved næste måling. Lytter kun på 'open'-attributten; det koster intet.
 let dialogObserver = null;
 function onDialogOpen() {
     updateHost();
     // Stakken flytter ind i (eller ud af) vinduet med det samme, men dens
     // plads ved siden af/under vinduet måles først, når vinduet har sin
-    // størrelse — ellers stod den ét interval (op til 300 ms) med valget fra
+    // størrelse. Ellers står den ét interval (op til 300 ms) med valget fra
     // det sted, den kom fra.
     if (notifications.value.length) requestAnimationFrame(follow);
 }
 // Det samme for de almindelige vinduer: de sætter `has-modal` på <body>.
 // Kun <body>s egen class-attribut (ikke hele siden), og kun når der står
-// beskeder — uden beskeder er der intet at flytte. requestAnimationFrame:
+// beskeder, for uden beskeder er der intet at flytte. requestAnimationFrame:
 // vinduet er sat ind i siden, men dets panel har først sin plads, når
 // browseren har regnet layoutet.
 let modalObserver = null;
@@ -278,22 +262,17 @@ onBeforeUnmount(() => {
     stopFollowing();
 });
 
-// En besked hører til det sted, den blev givet. En gammel hint-besked
-// fulgte læreren med til de andre faner og lå hen over vinduer og gruppekort.
-// Skifter fanen, ryddes alt undtagen fejl (de bliver, til de klikkes væk).
-// `flush: 'sync'`, så kun de beskeder, der ALLEREDE står, ryddes — en besked,
-// der gives i samme øjeblik som fanen skifter, overlever.
+// En besked hører til det sted, den blev givet. Skifter fanen, ryddes alt
+// undtagen fejl (de bliver, til de klikkes væk). `flush: 'sync'`, så kun de
+// beskeder, der ALLEREDE står, ryddes. En besked, der gives i samme øjeblik,
+// som fanen skifter, overlever.
 //
 // Kun et skifte MELLEM klassens faner rydder. En import åbner den nye klasse
 // på Elevliste: navView går fra 'import' til 'class', og classViewTab sættes
-// i samme åndedrag. Stod læreren på Grupper eller Historik, før hun gik til
-// Import & backup, var det et fanskifte — og importens beskeder ("1 klasse
-// oprettet!", at en skjult kolonne som CPR kom med, at skjulte rækker kom
-// med, at flettede celler blev fyldt ud) forsvandt i samme øjeblik, de kom.
-// De blev givet FØR skiftet: loadClasses() venter på klasselisten, før den
-// åbner klassen. Ved en fil er beskeden det eneste, læreren får at vide
-// (målt 15/11 2026, 156. gennemsyn). Beskederne hører til importen, og
-// importen ender i den nye klasse.
+// i samme åndedrag. Importens beskeder ("1 klasse oprettet!", skjulte
+// kolonner og rækker, flettede celler) gives FØR skiftet, fordi loadClasses()
+// venter på klasselisten, før den åbner klassen. De hører til importen, og
+// importen ender i den nye klasse, så de skal blive.
 //
 // Derfor afgøres det først, når alt i samme øjeblik er sat (queueMicrotask):
 // er navView den samme som før, var det et fanskifte i klassen. Det gør ikke
@@ -302,7 +281,7 @@ onBeforeUnmount(() => {
 // ryddes, låses ved det FØRSTE skifte.
 let pendingTabChange = null;
 watch(() => [appState.navView, appState.classViewTab], (_, [oldNav, oldTab]) => {
-    if (pendingTabChange) return;   // samme øjeblik — allerede noteret
+    if (pendingTabChange) return;   // samme øjeblik, allerede noteret
     pendingTabChange = {
         nav: oldNav,
         tab: oldTab,
@@ -317,10 +296,10 @@ watch(() => [appState.navView, appState.classViewTab], (_, [oldNav, oldTab]) => 
     });
 }, { flush: 'sync' });
 
-// ─── Fokus efter luk (169. gennemsyn, tematik (198)) ───────────────────────
+// ─── Fokus efter luk ────────────────────────────────────────────────────────
 // Krydset og beskedens egen knap forsvinder med beskeden. Havde de fokus
-// (tastatur eller skærmlæser), stod fokus bagefter på <body>, og læreren
-// begyndte forfra øverst på siden. Nu går fokus til krydset på den besked,
+// (tastatur eller skærmlæser), ville fokus ende på <body>, og læreren
+// begynde forfra øverst på siden. Derfor går fokus til krydset på den besked,
 // der rykker op (eller den ovenover, hvis den nederste lukkes), og når den
 // sidste er lukket, tilbage dertil, hvor læreren kom fra.
 //
@@ -349,7 +328,7 @@ function focusTargetAfter(id) {
     // Står et vindue åbent, bliver fokus i det. Ellers intet: kom fokus fra
     // <body> (fx et klik med musen), er der intet sted at vende tilbage til,
     // og et tilfældigt felt på siden ville få en fokusring, læreren ikke
-    // bad om (målt: elevlistens Vis-vælger i Chromium).
+    // bad om.
     const root = topModalPanel() || host.value;
     return root?.querySelector(FOCUSABLE) || null;
 }
@@ -393,16 +372,16 @@ function releaseByFocus(note, event) {
     notificationActions.release(note.id);
 }
 // En besked, der lukkes eller ryddes, mens musen er i den, får aldrig sin
-// pointerleave — glem den, når den forsvinder.
+// pointerleave. Glem den, når den forsvinder.
 watch(() => notifications.value.map(n => n.id), ids => {
     const alive = new Set(ids);
     [...pointerIn].forEach(id => { if (!alive.has(id)) pointerIn.delete(id); });
 });
 
-// Beskedens egen knap: kør handlingen, og luk beskeden — den er besvaret.
+// Beskedens egen knap: kør handlingen, og luk beskeden, for den er besvaret.
 // Fokus flyttes FØR handlingen: åbner den et vindue, husker vinduet den knap,
 // der havde fokus, og giver fokus tilbage dertil, når det lukker. Var det
-// beskedens knap, var den væk, og fokus endte på <body> ét skridt senere.
+// beskedens knap, ville den være væk, og fokus ende på <body>.
 function runAction(note) {
     keepFocus(note.id);
     notificationActions.remove(note.id);
@@ -416,8 +395,7 @@ function runAction(note) {
          høfligt (role=status) uden at blive læst op to gange.
          Teleporteret til <body> og data-modal-keep: når et vindue gør siden
          bagved inert (useModalFocus), skal beskederne stadig kunne læses op
-         og klikkes væk. Inde i #app blev de inerte sammen med resten, så snart
-         et bekræft- eller navngiv-vindue (som ligger i <body>) var åbent. -->
+         og klikkes væk. Inde i #app ville de blive inerte sammen med resten. -->
     <Teleport :to="host || 'body'">
     <div ref="containerEl" class="notification-container" :class="{ 'in-dialog': host, 'can-scroll': canScroll }" data-modal-keep :style="containerTop ? { '--toast-top': containerTop } : null" @focusin="onStackFocusin">
         <transition-group name="toast">
@@ -458,50 +436,35 @@ function runAction(note) {
 <style scoped>
 .notification-container {
     position: fixed;
-    /* Under topbaren, ikke oven på den. Toasts'ene ligger i højre side —
-       præcis hvor topbarens ikoner sidder — og en fejlbesked bliver stående
-       til den klikkes væk. Den dækkede altså Nyheder, guide, GDPR, hjælp og
-       tema-knappen, indtil man fandt det lille kryds. `--header-height` er
-       topbarens egen højde, så de følges ad hvis den nogensinde ændres. */
-    inset-block-start: var(--toast-top, calc(var(--header-height, 64px) + 2px));
     z-index: 10000;
     display: flex;
     flex-direction: column;
     gap: 8px;
 
-    /* Stakken må ikke løbe ud over skærmkanten. Målt på 1280×720 med fem
-       beskeder fra en generering med flere advarsler: 782 px høj — 62 px
-       under kanten. Den nederste var en fejl, og fejl forsvinder først, når
-       man klikker på krydset. Krydset lå uden for skærmen, og beskeden kunne
-       altså aldrig komme væk igen. Derfor et loft på pladsen under topbaren,
-       og en rulning når det ikke passer.
+    /* Stakken må ikke løbe ud over skærmkanten. Fejl forsvinder først, når
+       man klikker på krydset, og et kryds uden for skærmen kan ikke nås.
+       Derfor et loft på pladsen under topbaren, og en rulning, når det ikke
+       passer.
 
        Kassen tager kun imod musen (`pointer-events: auto`), mens den KAN
        rulle (klassen `can-scroll`, målt i measureScroll): så skal hjulet og
        rullebjælken virke, også i luften mellem beskederne. Ellers går et
-       klik i rammen og mellemrummene igennem til det, der står bagved —
-       beskederne selv tager stadig imod klik (`.toast` har sit eget `auto`).
-       Før tog rammen altid klik: "Klasse oprettet!" dækkede de første
-       sekunder elevlistens slet-kryds med sin 10 px luft (målt 10/11 2026).
+       klik i rammen og mellemrummene igennem til det, der står bagved.
+       Beskederne selv tager stadig imod klik (`.toast` har sit eget `auto`).
 
        LUFTEN INDENI er ikke pynt: `overflow-y` gør også den vandrette akse til
-       en rullecontainer, og uden luft blev beskedernes bløde skygge skåret af
-       langs siderne — i ALLE tilfælde, ikke kun når der rulles.
+       en rullecontainer, og uden luft skæres beskedernes bløde skygge af
+       langs siderne, i ALLE tilfælde, ikke kun når der rulles.
 
-       De 10 px er trukket fra afstanden til kanterne (20 − 10 og 12 − 10), så
-       beskederne står nøjagtig, hvor de altid har stået — målt på 1280×720 og
-       på 375×812: venstre kant, bredde og topkant er de samme tal som før.
+       De 10 px er trukket fra afstanden til kanterne (20 - 10 og 12 - 10), så
+       beskederne står samme sted som uden luften.
 
        Prøv ikke at give skyggen mere luft. `max-inline-size` er content-box og
-       måler beskeden selv, så luften lægges OVEN I de 92vw. Med 16 px hver
-       side sprængte kassen en 375 px-skærm: beskeden blev 6 px smallere, og
-       dens venstre kant rykkede 6 px ind (målt — 345 → 339 px). Med 10 px går
-       regnestykket lige op fra 375 px og op (92vw + 30 ≤ 100vw), og på
-       smallere skærme skrumper beskeden ganske lidt, som den også gjorde før. */
+       måler beskeden selv, så luften lægges OVEN I de 92vw. Med 10 px går
+       regnestykket lige op fra 375 px og op (92vw + 30 ≤ 100vw). Mere luft
+       sprænger kassen på en smal skærm. */
     inset-inline-end: 10px;
     padding: 10px;
-    max-inline-size: min(92vw, 480px);
-    max-block-size: calc(100dvh - var(--toast-top, calc(var(--header-height, 64px) + 2px)) - 32px);
     overflow-y: auto;
     overscroll-behavior: contain;
     pointer-events: none;
@@ -511,8 +474,7 @@ function runAction(note) {
 }
 
 /* Er der et vindue åbent, flytter stakken ned. Ellers ligger den præcis hen
-   over vinduets titel, faner og luk-knap — på en telefon dækkede to beskeder
-   hele hovedet i de fire sekunder, de lever, og en fejlbesked bliver stående,
+   over vinduets titel, faner og luk-knap, og en fejlbesked bliver stående,
    til den klikkes væk. Klassen sættes ét sted: useModalFocus' stak. */
 body.has-modal .notification-container {
     inset-block-start: auto;
@@ -523,7 +485,7 @@ body.has-modal .notification-container {
 /* Ved siden af eller under vinduets panel, når der er plads (målt i
    measureModalRoom; `data-modal-room` og de to mål sættes derfra). Uden
    plads gælder reglen ovenfor uændret. Attribut-vælgeren gør reglen tungere
-   end bredden i AppStyles.vue (html.grup). */
+   end bredden i app.css (html.grup). */
 body.has-modal .notification-container[data-modal-room="beside"] {
     max-inline-size: var(--toast-modal-inline, min(92vw, 400px));
 }
@@ -532,11 +494,9 @@ body.has-modal .notification-container[data-modal-room="under"] {
 }
 
 /* En åben menu ligger OVER beskederne, mens den står åben. Stakken står
-   nederst til højre og vokser opad — præcis dér, hvor Gem-menuen åbner over
-   bundlinjen, og hvor "Lav aftale"-menuen falder ned i elevlisten. Målt 10/11
-   2026 med fem blivende fejlbeskeder: begge punkter i Gem-menuen var dækket
-   ved 1280×720, 1280×600 og 800×480, og "Undgå hinanden" ved 800×480 — et
-   klik på dem ramte beskeden. Menuerne sidder inde i bjælkernes egne lag
+   nederst til højre og vokser opad, præcis dér, hvor Gem-menuen åbner over
+   bundlinjen, og hvor "Lav aftale"-menuen falder ned i elevlisten. Et klik
+   på menuen må ikke ramme en besked. Menuerne sidder inde i bjælkernes egne lag
    (bundlinjen 1000, elevlistens værktøjslinje 100), så de kan kun komme
    øverst, hvis stakken går UNDER bjælkerne, så længe menuen står åben. 99
    er stadig over alt andet på siden. Beskederne bliver stående og kan læses
@@ -550,16 +510,16 @@ body:not(.has-modal):has([data-popup-menu]) .notification-container {
 
 /* Inde i et åbent <dialog> (se updateHost): nederst til højre som ved de
    andre vinduer. z-index 1, ikke 10000: inde i vinduet er det vinduets egne
-   lag, stakken skal under — opskriftens ordvælger (60) og guiden — mens den
+   lag, stakken skal under (opskriftens ordvælger (60) og guiden), mens den
    stadig står over vinduets almindelige indhold. `dialog[open] >` gør reglen
-   tungere end body.has-modal og reglen i AppStyles.vue. */
+   tungere end body.has-modal og reglen i app.css. */
 dialog[open] > .notification-container.in-dialog {
     z-index: 1;
     inset-block-start: auto;
     inset-block-end: 10px;
     max-block-size: min(50dvh, calc(100dvh - var(--header-height, 64px) - 34px));
 }
-/* Ved siden af eller under vinduet, når der er plads — samme måling og samme
+/* Ved siden af eller under vinduet, når der er plads. Samme måling og samme
    valg som ved Vue-vinduerne ovenfor (measureModalRoom). Attributten gør
    reglerne tungere end den foregående. */
 dialog[open] > .notification-container.in-dialog[data-modal-room="beside"] {
@@ -575,21 +535,7 @@ dialog[open] > .notification-container.in-dialog[data-modal-room="under"] {
     grid-template-columns: auto 1fr auto;
     gap: 10px;
     align-items: start;
-    padding: 14px 12px 14px 16px;
-    border-radius: 10px;
-    border: 1px solid var(--border-medium);
-    border-inline-start-width: 4px;
-    background: var(--bg-modal);
-    backdrop-filter: blur(16px);
-    box-shadow: 0 4px 24px oklch(0 0 0 / 15%);
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--text-main);
 }
-
-.toast.success { border-inline-start-color: var(--color-success); }
-.toast.error   { border-inline-start-color: var(--color-error); }
-.toast.info    { border-inline-start-color: oklch(0.55 0.18 250); }
 
 .toast-icon {
     flex-shrink: 0;
@@ -598,7 +544,6 @@ dialog[open] > .notification-container.in-dialog[data-modal-room="under"] {
 }
 .toast.success .toast-icon { color: var(--color-success); }
 .toast.error   .toast-icon { color: var(--color-error); }
-.toast.info    .toast-icon { color: oklch(0.55 0.18 250); }
 
 .toast-message {
     white-space: pre-wrap;

@@ -48,9 +48,9 @@ for (const mode of ['async', 'sync', 'ingen']) test(`en hjælpetråd kaster (${m
     await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
     await page.evaluate(() => { (window as any).appDebug.state.currentClass.rules = [{ type: 'distribute', column: 'Køn' }]; });
     await page.locator('dialog.recipe-dialog[open] .recipe__go').click();
-    await page.waitForFunction(() => (window as any).appDebug.nextStats || document.querySelector('.toast--error, .toast.error'), null, { timeout: 90000 }).catch(() => {});
+    await page.waitForFunction(() => (window as any).appDebug.engineStats || document.querySelector('.toast--error, .toast.error'), null, { timeout: 90000 }).catch(() => {});
     await page.waitForFunction(() => !(window as any).appDebug.state.isGenerating, null, { timeout: 90000 });
-    const out = await page.evaluate(() => ({ groups: ((window as any).appDebug.state.storedStandardGroups || []).length, stats: (window as any).appDebug.nextStats, hc: navigator.hardwareConcurrency }));
+    const out = await page.evaluate(() => ({ groups: ((window as any).appDebug.state.storedStandardGroups || []).length, stats: (window as any).appDebug.engineStats, hc: navigator.hardwareConcurrency }));
     const toasts = await page.locator('.toast').allInnerTexts();
     await new Promise(done => server.close(done));
     expect(helperHits, 'hjælpetrådens fil blev aldrig hentet').toBeGreaterThan(0);

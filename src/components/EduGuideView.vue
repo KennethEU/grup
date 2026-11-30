@@ -95,9 +95,7 @@ import RuleMark from './app/RuleMark.vue';
                 …</em> — og opdel efter den.
             </p>
 
-            <!-- Indtil 3/11 2026 stod her "Der sorteres kun efter ÉN kolonne": den gamle
-                 motor byggede grupperne efter én af Balancér/Ensartede/Saml. Den nye
-                 motor regner dem alle med, i trinene ovenfor. -->
+            <!-- Motoren regner alle regler med, i trinene ovenfor. -->
             <strong class="info-box__label info-box__label--blue">Flere talregler på én gang</strong>
             <p class="muted-text muted-text--tight">
                 Du kan godt have flere af <strong>Balancér</strong>, <strong>Ensartede</strong> og

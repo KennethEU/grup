@@ -10,10 +10,8 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { nextTick } from 'vue';
-import {
-    engineCheck, runEngine, isEngineRunning, dropIdleEngineWorker,
-    CHECK_RETRY_MS, CHECK_MAX_RETRIES,
-} from './engineRun.js';
+import { engineCheck, CHECK_RETRY_MS, CHECK_MAX_RETRIES } from './engineCheck.js';
+import { runEngine, isEngineRunning, dropIdleEngineWorker } from './engineRun.js';
 import { state } from './state.js';
 
 if (window.happyDOM) window.happyDOM.settings.handleDisabledFileLoadingAsSuccess = true;

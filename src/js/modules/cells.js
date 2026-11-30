@@ -1,30 +1,29 @@
-// cells.js — cellerne: samme stavemåde, tal (komma er to ting) og sortering.
-// (Delt ud af utils.js 30/11 2026. Al kode er flyttet uændret.)
+// cells.js: cellerne. Samme stavemåde, tal (komma er to ting) og sortering.
 import { parseNumber } from '../../../motor/engine/values.js';
 import { isInternalField, teacherColumns } from './students.js';
 
 /**
- * Den form en celles tekst gemmes i.
+ * Den form, en celles tekst gemmes i.
  *
- * Det samme bogstav kan skrives på to måder: "å" som ÉT tegn, eller som "a"
+ * Det samme bogstav kan skrives på to måder: "å" som ét tegn, eller som "a"
  * efterfulgt af en kombinerende ring. De ser ens ud på skærmen, men for
  * computeren er "Århus" og "Århus" to forskellige ord. Den anden form kommer
  * typisk med tekst, der er kopieret ud af en PDF på en Mac. NFC vælger den
- * første form — den et dansk tastatur selv skriver.
+ * første form, den et dansk tastatur selv skriver.
  */
 export function nfc(text) {
     return String(text ?? '').normalize('NFC');
 }
 
 /**
- * Gem alle tekst-celler i klassen i NFC-form (se `nfc()`). Til klasser, der
- * blev importeret før 2026-09-24, hvor "å" kunne stå som a + ring. Kun
- * lærerens egne celler røres — interne felter (`_rowId`, `_excluded`) og
+ * Gem alle tekst-celler i klassen i NFC-form (se `nfc()`), til klasser, hvor
+ * "å" står som a + ring. Kun lærerens egne celler røres. Interne felter
+ * (`_rowId`, `_excluded`) og
  * kolonnenavnene står, som de står: et kolonnenavn bruges også af regler,
  * skjulte kolonner og rækkefølger, og de peger alle på det samme navn.
  *
  * Retter rækkerne på stedet og returnerer, hvor mange celler der blev ændret
- * (0 på en klasse, der allerede er i orden — så kalderen ved, om der skal gemmes).
+ * (0 på en klasse, der allerede er i orden, så kalderen ved, om der skal gemmes).
  */
 export function normalizeCellText(data) {
     let changed = 0;
@@ -41,13 +40,12 @@ export function normalizeCellText(data) {
 }
 
 /**
- * Elevens celle i kolonnen — men KUN hvis rækken selv har den.
+ * Elevens celle i kolonnen, men kun hvis rækken selv har den.
  *
  * `row[kolonne]` spørger også objektets arv. Hedder kolonnen "constructor",
- * "toString" eller "valueOf" (navne ethvert JavaScript-objekt har), og
- * mangler cellen på rækken, svarer `row[kolonne]` med en indbygget funktion
- * i stedet for ingenting — og den blev til teksten
- * "function Object() { [native code] }", som om eleven havde skrevet det.
+ * "toString" eller "valueOf" (navne, ethvert JavaScript-objekt har), og
+ * mangler cellen på rækken, svarer `row[kolonne]` med en indbygget funktion,
+ * der bliver til teksten "function Object() { [native code] }".
  * Svarer `null` for en manglende celle.
  */
 export function ownCell(row, col) {
@@ -58,11 +56,11 @@ export function ownCell(row, col) {
 /**
  * Giv hver elevrække en tom celle i de kolonner, den mangler.
  *
- * Alt, der i dag skriver en række (import, "+ Kolonne", ny elev,
- * "Gem som kolonne", "Kategorisér"), skriver en celle i HVER kolonne. Men en
- * klasse gemt af en ældre udgave, eller en håndredigeret backup, kan have
- * rækker, hvor en celle mangler helt. Det er normalt ligegyldigt (en manglende
- * celle og en tom celle læses ens) — undtagen i en kolonne med et navn,
+ * Alt, der skriver en række (import, "+ Kolonne", ny elev,
+ * "Gem som kolonne", "Kategorisér"), skriver en celle i hver kolonne. Men en
+ * håndredigeret backup kan have rækker, hvor en celle mangler helt. Det er
+ * normalt ligegyldigt (en manglende celle og en tom celle læses ens),
+ * undtagen i en kolonne med et navn,
  * JavaScript selv bruger (se ownCell). Kaldes, når klassen åbnes, så hullerne
  * er væk ét sted, i stedet for at hvert eneste læsested skal huske det.
  *
@@ -70,12 +68,12 @@ export function ownCell(row, col) {
  * (`__MatrixSource__`, `__Rang:…__`) opfindes ikke på rækker uden dem.
  *
  * Kolonnerne må ikke flytte sig: den gemte rækkefølge læses af rækkernes
- * nøgler (columnsOfRows, første række først). En række MED huller skrives
+ * nøgler (columnsOfRows, første række først). En række med huller skrives
  * derfor om i kolonnelistens rækkefølge, og andre nøgler (`_rowId`,
  * `_excluded`, skjulte kolonner) lægges bagest i deres egen rækkefølge.
  * Rækker uden huller røres ikke.
  *
- * @returns {number} hvor mange celler der blev tilføjet (0 = intet at gemme)
+ * @returns {number} hvor mange celler, der blev tilføjet (0 = intet at gemme)
  */
 export function fillMissingCells(data, columns) {
     const cols = teacherColumns(Array.isArray(columns) ? columns : []);
@@ -105,18 +103,18 @@ export function valueKey(raw) {
 }
 
 /**
- * En kolonnes værdier, ÉN pr. `valueKey()`, i den stavemåde der står flest
+ * En kolonnes værdier, én pr. `valueKey()`, i den stavemåde, der står flest
  * gange (lige mange: den alfabetisk første). Kortet går fra nøgle til
  * stavemåde. Tomme celler er ikke en værdi og kommer ikke med.
  *
- * Bruges af motorens ensretning (classStore) OG af rullelisterne i regel-
- * rækken og "Kategoriser" — så det læreren vælger, er præcis den stavemåde
- * motoren får. Før havde hver sin kopi af beregningen.
+ * Bruges af motorens ensretning (classStore) og af rullelisterne i regel-
+ * rækken og "Kategoriser", så det, læreren vælger, er præcis den stavemåde,
+ * motoren får.
  */
 export function canonicalSpellings(rows, col) {
     const groups = new Map();   // nøgle -> Map<stavemåde, antal>
     for (const row of (Array.isArray(rows) ? rows : [])) {
-        // Kun en celle rækken SELV har (se ownCell). Ellers tilbød rullelisten
+        // Kun en celle, rækken selv har (se ownCell). Ellers tilbyder rullelisten
         // "function Object() { [native code] }" i en kolonne kaldt "constructor".
         const raw = ownCell(row, col);
         if (raw == null) continue;
@@ -137,58 +135,43 @@ export function canonicalSpellings(rows, col) {
 }
 
 /**
- * Er cellen et tal? Motorens EGEN tolkning (`parseNumber` i
+ * Er cellen et tal? Motorens egen tolkning (`parseNumber` i
  * motor/engine/values.js, spec. 3.2): kun cifre, evt. fortegn og højst ét
- * decimaltegn (komma eller punktum). "7,5" og "7.5" er 7,5; "7 dage", "nan",
+ * decimaltegn (komma eller punktum). "7,5" og "7.5" er 7,5. "7 dage", "nan",
  * "0x1A" og "1.000,5" er tekst.
  *
- * Til 13/11 2026 havde appen sin egen læsning her (fra tiden med Python-
- * motoren), og de to var uenige to steder: appen læste "1e3" som 1000
- * (motoren: tekst), og motoren læser "- 5" som -5 (appen: tekst). Så kunne
- * gruppekortets snit, sorteringen og advarslerne regne en celle med, som
- * motoren placerede frit, og omvendt. Nu er der én definition.
+ * Appen og motoren deler én definition, så gruppekortets snit, sorteringen
+ * og advarslerne regner med præcis de celler, motoren regner med.
  */
 export function cellIsNumber(raw) {
     return cellNumber(raw) !== null;
 }
 
 /**
- * Cellens TALVÆRDI — eller `null`, hvis den ikke er et tal.
+ * Cellens talværdi, eller `null`, hvis den ikke er et tal.
  *
- * Samme tolkning som `cellIsNumber()` ovenfor; de deler krop, så de to aldrig
- * kan sige hver sit om den samme celle. Brug den overalt hvor en celleværdi
- * skal regnes på, og brug ALDRIG `parseFloat()` direkte:
+ * Samme tolkning som `cellIsNumber()` ovenfor. De deler krop, så de to aldrig
+ * kan sige hver sit om den samme celle. Brug den overalt, hvor en celleværdi
+ * skal regnes på, og brug aldrig `parseFloat()` direkte:
  *
  *   parseFloat("7,5")  → 7      (kommaet stopper læsningen)
  *   parseFloat("7 dage") → 7    (resten smides væk)
  *   cellNumber("7,5")  → 7.5
  *   cellNumber("7 dage") → null
- *
- * Netop `parseFloat` stod på gruppekortets snit-udregning, og på en dansk
- * karakterkolonne (7,5 · 2,5) viste kortet 4,5, hvor motoren havde balanceret
- * på 5,0 — se `GroupCard.vue`.
  */
 export function cellNumber(raw) {
     return parseNumber(raw);
 }
 
 /**
- * Sorteringsnøglens sammenligning af to celler — tal som tal, tekst som tekst.
+ * Sorteringsnøglens sammenligning af to celler: tal som tal, tekst som tekst.
  *
- * Elevtabellen sorterede før med `parseFloat`, og den læser en celle på en
- * TREDJE måde end resten af appen: den standser ved det første tegn der ikke
- * kan være et tal, og beholder det den nåede. "20 99 99 99" og "20 11 11 11"
- * blev derfor begge til tallet 20, sammenligningen svarede "ens", og de to
- * rækker blev stående i den rækkefølge de tilfældigvis stod i. En
- * telefonkolonne så altså sorteret ud uden at være det — og en lærer der
- * leder efter et nummer, leder i en liste hun tror er ordnet.
+ * `cellNumber()` siger nej til hele cellen "20 99 99 99" (et telefonnummer),
+ * og så falder den igennem til collatoren, som med `numeric: true` sorterer
+ * "20 11 11 11" før "20 99 99 99". `parseFloat` ville læse begge som 20 og
+ * lade rækkerne stå i tilfældig orden.
  *
- * `cellNumber()` siger nej til hele cellen i stedet, og så falder den
- * igennem til collatoren, som med `numeric: true` sorterer "20 11 11 11" før
- * "20 99 99 99". Det er samme rettelse som gruppekortets snit fik (se
- * `GroupCard.vue`) — dér var det "7,5", der blev læst som 7.
- *
- * Collatoren skal blive: uden tal-grenen ville "7,5" komme EFTER "7,25"
+ * Collatoren skal blive: uden tal-grenen ville "7,5" komme efter "7,25"
  * (collatoren sammenligner 5 med 25), og på karakterskalaen ville "02" komme
  * før "-3".
  *
@@ -205,12 +188,12 @@ export function compareCellValues(a, b) {
 }
 
 /**
- * Hvor mange af de UDFYLDTE celler i kolonnen er tal?
+ * Hvor mange af de udfyldte celler i kolonnen er tal?
  *
- * Tomme celler tælles ikke med — "ikke udfyldt" er sin egen tilstand.
+ * Tomme celler tælles ikke med. "Ikke udfyldt" er sin egen tilstand.
  *
  * @returns {{numeric: number, filled: number, examples: string[]}}
- *          `examples` er op til tre udfyldte værdier, der IKKE er tal.
+ *          `examples` er op til tre udfyldte værdier, der ikke er tal.
  */
 export function columnNumericStats(rows, col) {
     const out = { numeric: 0, filled: 0, examples: [] };
@@ -220,7 +203,7 @@ export function columnNumericStats(rows, col) {
         if (text === '') continue;
         out.filled++;
         if (cellIsNumber(text)) out.numeric++;
-        // FORSKELLIGE eksempler: står der "ukendt" i 18 celler, hjælper det
+        // Forskellige eksempler: står der "ukendt" i 18 celler, hjælper det
         // ingen at få det at vide tre gange.
         else if (out.examples.length < 3 && !out.examples.includes(text)) out.examples.push(text);
     }
@@ -228,12 +211,11 @@ export function columnNumericStats(rows, col) {
 }
 
 /**
- * Kan kolonnen bære en TAL-regel — er FLERTALLET af værdierne tal?
+ * Kan kolonnen bære en tal-regel? Er flertallet af værdierne tal?
  *
- * Flertallet, ikke "mindst én": da spørgsmålet var "er der mindst ÉN celle
- * med et tal?", kunne én enkelt celle
- * med "3" i stedet for "Middel" slukke både advarslen og knappen "Ranger værdierne…"
- * for hele klassen.
+ * Flertallet, ikke "mindst én", så én enkelt celle med "3" i stedet for
+ * "Middel" ikke slukker både advarslen og knappen "Ranger værdierne…" for
+ * hele klassen.
  */
 export function columnIsNumeric(rows, col) {
     const { numeric, filled } = columnNumericStats(rows, col);

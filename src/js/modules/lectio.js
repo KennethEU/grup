@@ -1,47 +1,41 @@
-// lectio.js — genkend en elevliste kopieret fra Lectio.
+// lectio.js: genkend en elevliste kopieret fra Lectio.
 //
 // Lectio skriver én elev pr. linje med holdet bagefter:
 //   "Fornavn Mellemnavn Efternavn, 2Tz 04 (2Tz)"
-// Importen skal kun have navnene. Funktionerne lå før inde i
-// ImportSection.vue, hvor intet kunne teste dem — og det er den indgang,
-// forsiden selv peger på ("Indsæt klasseliste direkte fra Lectio").
+// Importen skal kun have navnene.
 // Værn: lectio.test.js med testdata/lectio_elevliste.txt og Lectios to
 // sider (testdata/lectio_lektion.txt og lectio_laerere_og_elever*.txt).
 
 import { HEADER_WORDS } from './headerWords.js';
 
 // Holdet til sidst på linjen: ", <hold> <nr> (<hold>)". Genkendelsen kræver
-// også et navn FØR kommaet — en linje med kun holdet er ikke en elev.
+// også et navn FØR kommaet: en linje med kun holdet er ikke en elev.
 //
-// Holdnavnet må have mellemrum ("2a SA 04 (2a SA)"). Før krævede mønstret et
-// hold uden mellemrum, og så blev en sådan liste slet ikke genkendt: holdet
-// kom med ind i navnekolonnen. Holdet må bare ikke indeholde komma eller
-// parentes — så kan mønstret ikke række ind i selve navnet. Parentesen skal
+// Holdnavnet må have mellemrum ("2a SA 04 (2a SA)"), men ikke komma eller
+// parentes. Så kan mønstret ikke række ind i selve navnet. Parentesen skal
 // ikke være ens med holdet foran; vi ved ikke, om Lectio altid skriver det
 // samme begge steder.
 const LECTIO_SUFFIX = /,\s*[^,()]*\S\s+\d+\s+\([^()]*\S[^()]*\)\s*$/;
 
 /**
- * Har linjen holdet til sidst OG et navn foran? Før stod det som ét mønster
- * ("^.*\S.*" + holdet), men de to `.*` gjorde det kvadratisk: en indsat
- * Excel-liste på 300 × 20 celler kostede ca. 40 ms ved hver ændring i feltet,
- * én lang linje 150–200 ms. Holdet til sidst kan kun begynde ét sted (der er
- * intet komma og ingen parentes mellem dets komma og parentesen), så det er
- * samme svar at finde holdet og så se efter et navn foran det.
+ * Har linjen holdet til sidst OG et navn foran? To trin og ikke ét mønster
+ * ("^.*\S.*" + holdet): de to `.*` ville gøre det kvadratisk, og tjekket kører
+ * ved hver ændring i feltet. Holdet til sidst kan kun begynde ét sted, så det
+ * er samme svar at finde holdet og så se efter et navn foran det.
  */
 function isLectioLine(line) {
     const match = LECTIO_SUFFIX.exec(line);
     return match !== null && /\S/.test(line.slice(0, match.index));
 }
 
-/** Ikke-tomme linjer — også når teksten kommer med Windows-linjeskift. */
+/** Ikke-tomme linjer, også når teksten kommer med Windows-linjeskift. */
 function lines(text) {
     return String(text ?? '').trim().split('\n').filter(l => l.trim());
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// Lectio har to sider med elevlisten (set i Kenneths kopier 14/11 2026,
-// testdata/lectio_*.txt med opdigtede navne):
+// Lectio har to sider med elevlisten (testdata/lectio_*.txt, med opdigtede
+// navne):
 //
 // 1. Lektionens side: "Elever:" efterfulgt af én elev pr. linje, som ovenfor.
 //    Markerer læreren hele blokken, kommer sidens andre linjer med
@@ -52,9 +46,7 @@ function lines(text) {
 //    person. Læreren står der også ("Lærer"), og over og under står sidens
 //    menu og "Antal elever: 29, …".
 //
-// Før blev ingen af dem genkendt: lektionssiden gav 44 "elever" med
-// sidens tekst imellem, og tabellen gav hele rækken i én celle og læreren
-// som elev (61). readLectio() er DEN ene læsning; genkendelsen
+// readLectio() er DEN ene læsning; genkendelsen
 // (isLectioFormat, kører ved hvert tastetryk) og importen
 // (extractLectioNames) bruger den begge, så de ikke kan være uenige.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -62,8 +54,8 @@ function lines(text) {
 /**
  * Er linjen tekst fra Lectios side og ikke en elev? Et kolon ("Type:
  * Lektion", "Antal elever: 29") eller et punktum til sidst ("Ingen
- * forløb."). Et navn skrevet til i hånden har ingen af delene — heller ikke
- * "Hansen, Bo" — så det kommer stadig med.
+ * forløb."). Et navn skrevet til i hånden har ingen af delene, heller ikke
+ * "Hansen, Bo", så det kommer stadig med.
  */
 function isPageText(line) {
     return line.includes(':') || /\.\s*$/.test(line);
@@ -76,18 +68,16 @@ function nameOnLine(line) {
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// Lærerens egen liste ved siden af en Lectio-liste (161. gennemsyn, (185))
+// Lærerens egen liste ved siden af en Lectio-liste
 //
 // Indsætter læreren en Lectio-liste og sin egen liste fra Excel i samme felt
 // (fx "Ida Lund" + tabulator + "Pige" over eller under), læses det hele som
-// Lectio, og kun navnene kommer med. Før blev en sådan linje til ÉN elev,
-// der hed "Ida Lund<tabulator>Pige", og under "Lærere og elever" forsvandt
-// den helt i stilhed sammen med sidens menu.
+// Lectio, og kun navnene kommer med.
 //
 // Tabulatoren er tegnet: et navn fra Lectio har aldrig en tabulator (kun
 // "Elever:" + tabulator foran den første, og den linje er allerede
-// genkendt). Et komma er IKKE et tegn — "Hansen, Bo" er ét navn, med vilje.
-// Nu bliver første celle navnet, og mærket under feltet siger, hvor mange
+// genkendt). Et komma er IKKE et tegn: "Hansen, Bo" er ét navn, med vilje.
+// Første celle bliver navnet, og mærket under feltet siger, hvor mange
 // linjer der havde flere kolonner, så læreren ved, at fx Køn ikke kom med.
 // En linje med kun kolonnenavne ("Navn" + tabulator + "Køn") er ikke en elev.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -95,7 +85,7 @@ function nameOnLine(line) {
 /**
  * En linje fra lærerens egen liste: celler adskilt af tabulator. Svaret er
  * første ikke-tomme celle (navnet), om der var flere celler med indhold, og
- * om alle cellerne er kolonnenavne — eller null uden tabulator. Linjen
+ * om alle cellerne er kolonnenavne, eller null uden tabulator. Linjen
  * skal være den rå linje: trim() fjerner tomme celler til sidst og dermed
  * tabulatoren i "Ida Lund" + tabulator + tabulator.
  *
@@ -114,17 +104,15 @@ function ownRow(line) {
 
 /**
  * Side 1: linjer med holdet til sidst. Linjerne mellem den første og den
- * sidste elev tæller alle med (en linje skrevet til i hånden dér er en elev,
- * som før). Uden for dem springes sidens tekst over (isPageText), men et navn
+ * sidste elev tæller alle med (en linje skrevet til i hånden dér er en elev). Uden for dem springes sidens tekst over (isPageText), men et navn
  * skrevet til i hånden før eller efter listen kommer stadig med. Mindst 80 %
  * af de linjer, der kommer med, skal have holdet til sidst, og mindst to.
  *
  * To lektionssider efter hinanden (fx to hold, der skal i grupper sammen)
  * har sidens tekst midt i: "Antal elever: 29", "Tidspunkt: …", "Ingen
- * forløb." … Før kom de linjer med som elever, og så faldt 80 %-reglen, så
- * HELE teksten blev læst som en almindelig liste: 90 "elever" med
- * "Tidspunkt:" øverst og holdet i en kolonne for sig (159. gennemsyn, (182)).
- * Nu springes sådan et stykke over (pageGaps) — men kun et stykke på mindst
+ * forløb." … Kom de med som elever, ville 80 %-reglen falde, og hele teksten
+ * blive læst som en almindelig liste. Sådan et stykke springes derfor over
+ * (pageGaps), men kun et stykke på mindst
  * to linjer, der ALLE er sidens tekst, med mindst to elever på hver side.
  * Én linje skrevet til i hånden mellem eleverne er stadig en elev.
  */
@@ -138,7 +126,7 @@ function readLectioLines(all) {
     const names = [];
     let hits = 0;
     let skipped = 0;
-    let trimmed = 0;        // linjer fra lærerens egen liste med flere kolonner (185)
+    let trimmed = 0;        // linjer fra lærerens egen liste med flere kolonner
     all.forEach((raw, i) => {
         const line = raw.trim();
         if (matched[i]) { hits++; names.push(nameOnLine(line)); return; }
@@ -160,7 +148,7 @@ function readLectioLines(all) {
  *
  * Kravet om to elever på hver side er værnet mod, at en tekst med to
  * tilfældige Lectio-agtige linjer og nogle klokkeslæt ("10:09") imellem
- * bliver til Lectio — så ville resten forsvinde i stilhed.
+ * bliver til Lectio. Så ville resten forsvinde i stilhed.
  *
  * @returns {boolean[]} true for linjer i sådan et stykke
  */
@@ -198,7 +186,7 @@ function isTableHeader(line) {
  * Efternavn". Læreren, sidens menu over tabellen og optællingen under den
  * springes over; en linje uden tabulator skrevet til i hånden efter
  * overskriften kommer med (samme regel som side 1). Celler med kun et hårdt
- * mellemrum (U+00A0, som Lectio fylder tomme kolonner med) er tomme —
+ * mellemrum (U+00A0, som Lectio fylder tomme kolonner med) er tomme:
  * trim() fjerner det.
  */
 function readLectioTable(all) {
@@ -208,9 +196,8 @@ function readLectioTable(all) {
     if (header < 0) return null;
 
     // En lektionsside FØR tabellen (fx to hold, hvor læreren har kopieret
-    // fra hver sin side) læses som side 1. Før regnedes alt over overskriften
-    // for menu, så lektionens elever forsvandt i stilhed (160. gennemsyn,
-    // (184)). Kun op til og med den sidste elev med holdet til sidst: linjerne
+    // fra hver sin side) læses som side 1, så lektionens elever ikke
+    // forsvinder som menu. Kun op til og med den sidste elev med holdet til sidst: linjerne
     // derefter er tabelsidens egen menu ("Lærere og elever", "menu" …), som
     // ellers ville blive elever. Et navn skrevet til i hånden lige dér
     // springes derfor også over.
@@ -228,7 +215,7 @@ function readLectioTable(all) {
         trimmed = before.trimmed;
         menuFrom = lastBefore + 1;
     }
-    // … og lærerens egen liste med tabulator (185). Lectios menu har ingen
+    // … og lærerens egen liste med tabulator. Lectios menu har ingen
     // tabulator; har den alligevel, står der et kolon ("Vis:") og den er
     // sidens tekst.
     for (const raw of all.slice(menuFrom, header)) {
@@ -240,13 +227,13 @@ function readLectioTable(all) {
     // Linjer skrevet til i hånden siden sidste elev. Kommer der en
     // overskrift igen (siden kopieret to gange, fx to hold), var de i stedet
     // den næste sides menu ("Lærere og elever", "menu" …) og springes over,
-    // ligesom menuen over den første overskrift (159. gennemsyn, (182)).
+    // ligesom menuen over den første overskrift.
     let loose = [];
     for (const raw of all.slice(header + 1)) {
         const line = raw.trim();
-        // En lektionsside EFTER tabellen: elever med holdet til sidst. Før kom
-        // de med holdet i navnet (", 2a 02 (2a)"), og den første ("Elever:" +
-        // tabulator) forsvandt (184). Resten af lektionssiden har kolon,
+        // En lektionsside EFTER tabellen: elever med holdet til sidst, læst
+        // uden holdet, også den første efter "Elever:" + tabulator. Resten af
+        // lektionssiden har kolon,
         // punktum eller tabulator og springes over nedenfor.
         if (isLectioLine(line)) {
             names.push(...loose, nameOnLine(line));
@@ -265,7 +252,7 @@ function readLectioTable(all) {
             if (name) { names.push(...loose, name); loose = []; students++; continue; }
         }
         if (cells.length === 1 && !isPageText(line)) { loose.push(line); continue; }
-        // Lærerens egen liste under tabellen (185). Før forsvandt den her.
+        // Lærerens egen liste under tabellen.
         const own = ownTableRow(raw);
         if (own && !own.header) { names.push(own.name); if (own.dropped) trimmed++; continue; }
         skipped++;
@@ -276,8 +263,8 @@ function readLectioTable(all) {
 }
 
 /**
- * En række fra lærerens egen liste ved siden af tabellen "Lærere og elever"
- * (185) — men ikke tabellens egne rækker (typen "Elev" eller "Lærer" i første
+ * En række fra lærerens egen liste ved siden af tabellen "Lærere og elever",
+ * men ikke tabellens egne rækker (typen "Elev" eller "Lærer" i første
  * celle, overskriften) og ikke sidens tekst (kolon eller punktum).
  */
 function ownTableRow(raw) {
@@ -287,7 +274,7 @@ function ownTableRow(raw) {
     return type === 'elev' || type === 'lærer' ? null : own;
 }
 
-/** Sidste plads før `end`, hvor test(linje) er sand — ellers -1. */
+/** Sidste plads før `end`, hvor test(linje) er sand, ellers -1. */
 function findLastIndex(all, end, test) {
     for (let i = end - 1; i >= 0; i--) if (test(all[i])) return i;
     return -1;
@@ -296,8 +283,8 @@ function findLastIndex(all, end, test) {
 /**
  * Læs en tekst som en Lectio-liste. Svaret er navnene (én pr. elev),
  * antallet af linjer fra Lectios side, der er sprunget over, og antallet af
- * linjer fra lærerens egen liste, hvor kun første kolonne kom med (185) —
- * eller null, når teksten ikke er fra Lectio.
+ * linjer fra lærerens egen liste, hvor kun første kolonne kom med. Eller
+ * null, når teksten ikke er fra Lectio.
  *
  * @returns {{ names: string[], skipped: number, trimmed: number } | null}
  */
@@ -316,17 +303,16 @@ export function isLectioFormat(text) {
 }
 
 /**
- * Navnene alene, én pr. linje — holdet bagefter fjernet.
+ * Navnene alene, én pr. linje, uden holdet bagefter.
  *
  * Teksten læses bagefter som CSV (createClass), og den gætter skilletegnet.
- * Et navn med komma — fx en linje skrevet til i hånden, "Hansen, Bo" — fik
- * så HELE klassen to kolonner: "Hansen" i Navn, "Bo" i en ny "Info 1", og
- * en tom "Info 1" hos alle de andre. Et navn med skilletegn sættes derfor i
- * anførselstegn (CSV's egen måde at sige "ét felt" på).
+ * Et navn med komma ("Hansen, Bo") ville give hele klassen en kolonne mere.
+ * Et navn med skilletegn sættes derfor i anførselstegn (CSV's egen måde at
+ * sige "ét felt" på).
  */
 export function extractLectioNames(text) {
     const read = readLectio(text);
-    // Ikke fra Lectio: som før, linjerne med et evt. hold fjernet. Kalderen
+    // Ikke fra Lectio: linjerne med et evt. hold fjernet. Kalderen
     // spørger altid isLectioFormat() først, så det sker kun i testene.
     const names = read ? read.names : lines(text).map(nameOnLine);
     return names.map(asOneField).join('\n');

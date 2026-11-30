@@ -10,9 +10,8 @@ import { Package, FileSpreadsheet } from 'lucide-vue-next';
 // --- Tilstand ---
 const classes = ref([]);
 
-// Samme sortering som klassemenuen i topbaren. To lister over de samme
-// klasser i hver sin rækkefølge er værre end ingen sortering: man leder
-// efter 2.b det sted, den stod sidst.
+// Samme sortering som klassemenuen i topbaren, så 2.b står samme sted i
+// begge lister.
 const classCollator = new Intl.Collator('da', { numeric: true });
 const sortedClasses = computed(() =>
     [...classes.value].sort((a, b) => classCollator.compare(a.name || '', b.name || '')));
@@ -56,15 +55,15 @@ const allSelected = () => classes.value.length > 0 && selectedFilenames.value.si
 
 // --- Eksport ---
 
-// todayStamp() og safeFileName() bor i utils.js — Del-menuens Excel-filer
+// todayStamp() og safeFileName() bor i utils.js, fordi Del-menuens Excel-filer
 // skal have samme dato-stempel og samme filnavne-regel.
 
 /**
- * Gør klassenavnet til et lovligt filnavn — og hold det UNIKT inden for zip'en.
+ * Gør klassenavnet til et lovligt filnavn, og hold det unikt inden for zip'en.
  *
- * To klasser der kun adskiller sig ved et tegn der bliver renset væk ("3.a" og
- * "3/a" bliver begge til "3_a") ville ellers få samme navn i zip'en, og den ene
- * klasse ville lydløst mangle i backuppen.
+ * To klasser, der kun adskiller sig ved et tegn, der bliver renset væk ("3.a"
+ * og "3/a" bliver begge til "3_a"), ville ellers få samme navn i zip'en, og
+ * den ene klasse ville lydløst mangle i backuppen.
  */
 function uniqueZipName(rawName, taken) {
     const base = safeFileName(rawName);
@@ -76,9 +75,9 @@ function uniqueZipName(rawName, taken) {
 }
 
 /**
- * Et kolonnenavn der ikke findes i arket i forvejen.
+ * Et kolonnenavn, der ikke findes i arket i forvejen.
  *
- * Har klassen sin egen kolonne der hedder det samme, ville vi ellers
+ * Har klassen sin egen kolonne, der hedder det samme, ville vi ellers
  * overskrive lærerens data med vores egen. Navnet reserveres i `taken`, så to
  * tilføjede kolonner heller ikke kan kollidere med hinanden.
  */
@@ -92,8 +91,8 @@ function uniqueColName(base, taken) {
 /**
  * Byg opslaget "elev-id → gruppenavn (emne)" for ét gruppesæt.
  *
- * @returns {Map<string,string>|null} null hvis klassen ingen grupper har —
- *   så udelades kolonnen helt i stedet for at stå tom på hver eneste række.
+ * @returns {Map<string,string>|null} null hvis klassen ingen grupper har.
+ *   Så udelades kolonnen helt i stedet for at stå tom på hver eneste række.
  */
 function groupLookup(groups, groupTopics, prefix) {
     if (!Array.isArray(groups) || groups.length === 0) return null;
@@ -108,7 +107,7 @@ function groupLookup(groups, groupTopics, prefix) {
         const label = groupTopic ? `${displayName} (${groupTopic})` : displayName;
         (g.members || []).forEach(m => {
             // Et medlem er enten et rent id ("r7") eller {id, name} fra en
-            // gemt session — begge former findes i lageret.
+            // gemt session. Begge former findes i lageret.
             const id = (m && typeof m === 'object') ? m.id : m;
             if (id != null) map.set(String(id), label);
         });
@@ -169,7 +168,7 @@ async function exportSelected(format = 'json') {
                 
                 if (sheetData.length === 0) {
                     // Tom klasse: der er ingen ark at skrive. Husk den, så vi
-                    // kan sige det højt i stedet for at aflevere en zip hvor
+                    // kan sige det højt i stedet for at aflevere en zip, hvor
                     // klassen bare ikke er der.
                     skipped.push(cls.name || cls.filename);
                     continue;
@@ -189,18 +188,16 @@ async function exportSelected(format = 'json') {
                 // lærerens Excel-fil som rå true/false-kolonner. Fraværet vises
                 // i stedet som en læsbar "Til stede"-kolonne.
                 //
-                // Har klassen allerede sin EGEN kolonne med det navn, ville vi
+                // Har klassen allerede sin egen kolonne med det navn, ville vi
                 // overskrive lærerens data. Vi scanner alle rækker, ikke kun den
-                // første — en kolonne kan være tilføjet efter import og mangler
-                // derfor på de tidligste rækker.
+                // første, for en kolonne kan være tilføjet efter import og
+                // mangler derfor på de tidligste rækker.
                 const existingCols = new Set(columnsOfRows(sheetData));
                 const attendanceCol = uniqueColName('Til stede', existingCols);
 
-                // Grupperne er hele pointen med værktøjet, men de lå kun i
-                // localStorage — Excel-filen indeholdt elevlisten som den kom
-                // ind, uden et ord om hvem der endte hvor. Findes der grupper
-                // for klassen, kommer de med som to kolonner. Emnet står i
-                // parentes, når gruppen har et ("Gruppe 2 (Liberalisme)").
+                // Findes der grupper for klassen, kommer de med som to
+                // kolonner, så Excel-filen viser, hvem der endte hvor. Emnet
+                // står i parentes, når gruppen har et ("Gruppe 2 (Liberalisme)").
                 const standardById = groupLookup(groups?.standard, cls.groupTopics, 'S_');
                 // En gammel matrix hører ikke til de nye stamgrupper. Bevar den
                 // i JSON-backup med sit flag, men giv den ingen Excel-kolonne.
@@ -217,7 +214,7 @@ async function exportSelected(format = 'json') {
                         o[k] = row[k];
                     }
                     o[attendanceCol] = row._excluded ? 'Nej' : 'Ja';
-                    // Opslaget sker på _rowId — elevens identitet. To elever
+                    // Opslaget sker på _rowId, elevens identitet. To elever
                     // må gerne hedde det samme.
                     const rowId = row._rowId != null ? String(row._rowId) : null;
                     if (standardById) o[standardCol] = (rowId && standardById.get(rowId)) || '';
@@ -236,8 +233,8 @@ async function exportSelected(format = 'json') {
             }
 
             // Ingen ark = ingen brugbar zip. En tom fil med et "Eksporteret!"
-            // ovenpå ser ud som om det lykkedes, og læreren opdager først at
-            // backuppen er tom den dag den skal bruges.
+            // ovenpå ser ud, som om det lykkedes, og læreren opdager først, at
+            // backuppen er tom, den dag den skal bruges.
             if (takenNames.size === 0) {
                 if (window.notifyError) window.notifyError(
                     'Ingen af de valgte klasser har elever — der er ikke noget at eksportere.'
@@ -267,8 +264,8 @@ async function exportSelected(format = 'json') {
             a.click();
             document.body.removeChild(a);
             // Adressen slippes først om lidt: kaldt lige efter klikket kan
-            // nogle browsere nå at miste filen, før hentningen er begyndt —
-            // og backuppen er lærerens eneste kopi. (file-saver venter også.)
+            // nogle browsere nå at miste filen, før hentningen er begyndt, og
+            // backuppen er lærerens eneste kopi. (file-saver venter også.)
             setTimeout(() => URL.revokeObjectURL(url), 40000);
             reportExport("Backup downloadet!");
         }
@@ -305,8 +302,7 @@ async function exportSelected(format = 'json') {
             
             <div class="class-list">
                 <!-- <label> om det hele: så bærer afkrydsningen klassens navn,
-                     og hele rækken er stadig et klikmål. Før hed feltet bare
-                     "afkrydsning", og navnet stod i en søskende, ingen læste. -->
+                     og hele rækken er et klikmål. -->
                 <label v-for="c in sortedClasses" :key="c.filename" class="class-item">
                     <input type="checkbox" :checked="selectedFilenames.has(c.filename)" @change="toggleSelection(c.filename)">
                     <span class="class-name">{{ c.name }}</span>
@@ -343,7 +339,7 @@ async function exportSelected(format = 'json') {
    (app/screens/historik-filer.css), som vinder over de scoped regler. Her
    står kun det, arket ikke sætter. */
 
-/* Ikonet foran knapteksten (var inline-style) */
+/* Ikonet foran knapteksten */
 .btn-icon-lead { vertical-align: -3px; }
 
 .export-container {

@@ -9,47 +9,39 @@ import { classStore } from './classStore.js';
 import { watchForNewBuild } from './newBuild.js';
 import { preparePage } from './page.js';
 
-// --- INITIALIZATION ---
-// Initialize Global Tooltip
 initGlobalTooltip();
 
-// En ny udgave lagt op, mens fanen stod åben — se newBuild.js
+// En ny udgave lagt op, mens fanen stod åben: se newBuild.js.
 watchForNewBuild();
 
-// Expose Debug Helper
+// Til fejlfinding i browserens konsol.
 window.appDebug = { classStore, state, undo, redo };
 
 // Rolig-temaet og klassen html.grup, som stilarkene hænger på (se page.js).
 preparePage();
 
-// Mount Root Vue App
 const app = createApp(App);
 app.mount('#app');
 
-// --- GLOBAL EVENT LISTENERS ---
-
 // Sidste chance for at gemme, når fanen lukkes eller genindlæses.
 //
-// HVORFOR ÉT STED: flere flader udskyder deres skrivning et øjeblik (celler i
-// elevtabellen, regler og indstillinger på Grupper-fanen), og elevtabellen var
-// den eneste, der selv huskede at skrive ned ved lukning. En regel tilføjet
-// og en fane lukket i samme sekund var væk — og der er ingen server med en
-// kopi. Her gælder det uanset hvilken fane læreren står på.
+// Ét sted for alle flader: flere udskyder deres skrivning et øjeblik (celler i
+// elevtabellen, regler og indstillinger på Grupper-fanen), og der er ingen
+// server med en kopi. Her gælder det uanset hvilken fane læreren står på.
 //
-// BÅDE `pagehide` OG `beforeunload`: `beforeunload` er den, der findes overalt,
-// men den springes over på iOS/Safari, når fanen ryddes væk. `pagehide` fyrer
-// begge steder. At gemme to gange koster ingenting — autoSave skriver bare
-// det samme igen.
+// Både `pagehide` og `beforeunload`: Safari springer `beforeunload` over, når
+// fanen ryddes væk, men `pagehide` fyrer begge steder. At gemme to gange
+// koster ingenting.
 window.addEventListener('pagehide', () => {
     flushPendingWrites();
     // Efter gemmet: kommer siden tilbage via Tilbage-knappen, ses der efter,
-    // om en anden fane har ændret noget imens — se storage.js.
+    // om en anden fane har ændret noget imens. Se storage.js.
     rememberStorageAtHide();
 });
 window.addEventListener('pageshow', checkStorageAfterRestore);
 window.addEventListener('beforeunload', flushPendingWrites);
 
-// Undo/Redo keyboard shortcuts
+// Genvejene til fortryd og gentag.
 document.addEventListener('keydown', (e) => {
     const action = undoShortcut(e);
     if (!action) return;
@@ -59,44 +51,32 @@ document.addEventListener('keydown', (e) => {
     // tastaturhåndtering dér).
     //
     // Et flueben har INGEN egen historik, så det tæller ikke med. Chrome,
-    // Edge og Safari giver fluebenet fokus, når man klikker det — og før
-    // sprang genvejen derfor over ALLE <input>: klik en elev fraværende i
-    // elevlisten, tryk Ctrl+Z, og intet skete. Firefox på Mac fokuserer ikke
-    // fluebenet, så dér virkede det.
+    // Edge og Safari giver fluebenet fokus, når man klikker det, og så skal
+    // Ctrl+Z stadig virke efter et klik på "fraværende".
     const active = document.activeElement;
     const tag = active?.tagName;
     const isToggle = tag === 'INPUT' && (active.type === 'checkbox' || active.type === 'radio');
     if ((tag === 'INPUT' && !isToggle) || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.target.isContentEditable) return;
 
-    // Herfra er der INGEN redigering i gang — og så skal browserens egen
+    // Herfra er der INGEN redigering i gang, og så skal browserens egen
     // fortryd holdes væk fra elevlisten, uanset om vi selv gør noget.
     //
-    // HVORFOR: cellerne i elevlisten ER contenteditable, og Chromium fører
-    // sin egen fortryd-historik for dem på hele dokumentet. Lod vi tasten
-    // gå videre, rullede browseren den seneste indtastning tilbage i DOM'en,
-    // uden at hverken Vue eller `currentClass.data` opdagede det: teksten i
-    // cellen og værdien i klassen kom fra hinanden, og appens egen
-    // fortryd-stak fik oveni et snapshot af en ændring, der aldrig skete.
-    // Målt med et åbent vindue, hvor vi netop IKKE vil fortryde noget.
+    // Cellerne i elevlisten er contenteditable, og Chromium fører sin egen
+    // fortryd-historik for dem på hele dokumentet. Går tasten videre, ruller
+    // browseren den seneste indtastning tilbage i DOM'en, uden at Vue eller
+    // `currentClass.data` opdager det, og cellen og klassen kommer fra
+    // hinanden.
     e.preventDefault();
 
     // Ligger der et vindue over elevlisten, må Ctrl+Z ikke fortryde noget i
-    // tabellen bagved. Målt: rediger en celle, åbn "Flyt kolonner", tryk
-    // Ctrl+Z — den forrige, helt urelaterede ændring blev rullet tilbage bag
-    // et vindue der dækkede den, og læreren så det først ved at lukke.
-    // Vinduerne har deres egen fortryd-vej: knappen "Annuller".
-    // `isModalOpen()` frem for et klasse-opslag: Undgåelser-vinduet hedder
-    // ikke `.modal-overlay`, og var derfor det ENE vindue, hvor Ctrl+Z stadig
-    // kunne rulle en usynlig celleredigering tilbage bagved.
+    // tabellen bagved, som læreren ikke kan se. Vinduerne har deres egen
+    // fortryd-vej: knappen "Annuller". `isModalOpen()` frem for et
+    // klasse-opslag, fordi ikke alle vinduer hedder `.modal-overlay`.
     if (isModalOpen() || document.querySelector('dialog[open]')) return;
 
-    // Og fortryd hører til ELEVLISTEN — det er kun elevrækkerne, stakken
-    // gemmer. Står læreren på Dashboard, på Grupper, i kørselshistorikken
-    // eller i hjælpen, er der intet på skærmen et Ctrl+Z kan ændre, men det
-    // rullede alligevel den seneste celleredigering tilbage ét skærmbillede
-    // væk. Samme fejltype som vinduerne ovenfor: en ændring man ikke kan se
-    // ske, og som først opdages når man går tilbage til listen.
+    // Fortryd hører til ELEVLISTEN: stakken gemmer kun elevrækkerne. På
+    // andre sider ville Ctrl+Z ændre noget, læreren ikke kan se.
     if (state.navView !== 'class' || state.classViewTab !== 'students') return;
 
     if (action === 'undo') {

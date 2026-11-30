@@ -13,9 +13,7 @@ import { UI_NAMES } from '../js/modules/page.js';
             Det korte svar: <strong>Elevernes oplysninger forlader aldrig din computer.</strong>
         </p>
         <!-- Privatlivspolitikken står øverst her, bag skjoldet "Privatliv & GDPR"
-             i topbjælken. Før lagde den fælles /privacy-link.js et løst felt
-             nederst til højre oven på Grupper; det er fjernet (10/11 2026).
-             Relativ, så den peger på grup.dk/privatliv.html. -->
+             i topbjælken. Relativ, så den peger på grup.dk/privatliv.html. -->
         <p class="content-text">
             <!-- Afstanden står i stilen: Vue fjerner mellemrummet mellem ikonet og
                  linket, når de står på hver sin linje -->

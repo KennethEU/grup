@@ -1,4 +1,4 @@
-// storage.js — lagring i localStorage.
+// storage.js: lagring i localStorage.
 // Skriver via safeStorageSet i classStore.js (tåler fuld lagerplads).
 // Rydder i historikken, så den ikke vokser uden grænse.
 
@@ -43,12 +43,11 @@ function _invalidateTopicCache() {
 }
 
 // Har læreren appen åben i to faner, skriver de i det SAMME localStorage.
-// Emnekortet gemmes under ét — `saveTopic()` læser hele kortet, sætter én
-// nøgle og skriver det HELE tilbage. Uden den her lytter ville fane B's cache
-// aldrig opdage, at fane A har skrevet et emne, og B's næste emne-rettelse
-// ville sende det forældede kort tilbage: A's emne væk uden en lyd.
-// Skrivninger læser desuden direkte fra lageret: hændelsen kan stadig vente
-// i køen, når læreren gemmer. Lytteren holder de efterfølgende læsninger ajour.
+// Emnekortet gemmes under ét: `saveTopic()` læser hele kortet, sætter én
+// nøgle og skriver det HELE tilbage. Lytteren nulstiller cachen, når en anden
+// fane skriver, så et forældet kort ikke skriver den anden fanes emne væk.
+// Skrivninger læser desuden direkte fra lageret, fordi hændelsen kan vente
+// i køen, når læreren gemmer.
 if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('storage', (e) => {
         // e.key er null når en anden fane har kaldt localStorage.clear().
@@ -64,34 +63,26 @@ const _foreignGroupsWarned = new Map();
 /**
  * Har den ANDEN fane dannet grupper i den klasse, vi står i?
  *
- * `grupdk_groups_<fil>` skrives under ét: hele gruppesættet ovenpå, uden et
- * tidsstempel at sammenligne med. Har læreren samme klasse åben to steder,
- * genererer i fane A og bagefter flytter én elev i fane B, lægger B's gem sin
- * gamle fordeling ovenpå — kørslen fra A er væk, sammen med de emner og
- * flytninger der hørte til den. Uden en lyd.
+ * `grupdk_groups_<fil>` skrives under ét, uden et tidsstempel. Har læreren
+ * samme klasse åben i to faner, danner grupper i fane A og flytter bagefter en
+ * elev i fane B, skriver B's gem kørslen fra A væk.
  *
- * Hændelsen er den billige vej til at opdage det: den fyres KUN i de andre
- * faner, aldrig i den der skrev. Derfor kan den ikke give falsk alarm på
- * fanens egne skrivninger — og der skal hverken læses eller parses noget for
- * hver gang grupperne gemmes (det sker ved hvert træk, hvert emne, hver lås).
+ * Storage-hændelsen fyres KUN i de andre faner, aldrig i den, der skrev. Den
+ * kan altså ikke give falsk alarm på fanens egne skrivninger, og der skal
+ * intet læses, hver gang grupperne gemmes.
  *
- * Vi retter ikke skærmen af os selv: det ville rive lærerens arbejde væk midt
- * i en time. Hun får beskeden og bestemmer selv — med en knap, "Hent de nye
- * grupper", der henter den anden fanes grupper ind her.
+ * Skærmen rettes ikke af sig selv, for det ville rive lærerens arbejde væk
+ * midt i en time. Hun får beskeden og en knap, "Hent de nye grupper".
  *
- * Hvornår kommer den igen? Når den anden fane gemmer en ANDEN fordeling end
- * den, vi sidst sagde til om. Den anden fane gemmer ved hvert emne og hver
- * lås, og de gemninger skal ikke give en ny besked hver gang. Men før kom den
- * kun én gang pr. klasse, til læreren trykkede "Hent": lukkede hun den med
- * krydset, var den brugt op, og en NY kørsel i den anden fane blev skrevet
- * væk af næste træk her uden en lyd. (Står beskeden stadig på skærmen,
- * lægges der ikke en til; notificationState springer dubletter over.)
+ * Beskeden kommer igen, når den anden fane gemmer en ANDEN fordeling end den,
+ * der sidst blev sagt til om. Gemninger ved hvert emne og hver lås giver ikke
+ * en ny besked. Står beskeden stadig på skærmen, springer notificationState
+ * dubletten over.
  */
 function _noticeForeignGroups(e) {
     if (!e.key || !e.key.startsWith(GROUPS_PREFIX)) return;
-    // newValue er null, når nøglen blev SLETTET — det er en klasse-sletning,
-    // og den har sin egen besked (AppTopbar lukker klassen). To beskeder om
-    // det samme er værre end én.
+    // newValue er null, når nøglen blev SLETTET. Det er en klasse-sletning,
+    // og den har sin egen besked (AppTopbar lukker klassen).
     if (e.newValue === null) return;
     if (!state.currentClass || !state.currentClass.filename) return;
     if (e.key !== `${GROUPS_PREFIX}${state.currentClass.filename}`) return;
@@ -100,12 +91,11 @@ function _noticeForeignGroups(e) {
     try { incoming = _incomingMemberLists(e.newValue); } catch { incoming = null; }
     if (incoming !== null && _foreignGroupsWarned.get(state.currentClass.filename) === incoming) return;
     // Viser fanen allerede de samme grupper, er der intet at sige. Den anden
-    // fane gemmer flere gange pr. kørsel, og efter "Hent de nye grupper" kom
-    // beskeden ellers straks igen om grupper, læreren lige havde hentet.
-    // Det koster ét JSON.parse, men kun i de ANDRE faner og kun for netop
-    // denne klasse — ikke ved fanens egne gemninger.
-    // Glem samtidig det, vi sidst sagde til om: ændrer den anden fane grupperne
-    // tilbage til netop den fordeling, er det nyt igen.
+    // fane gemmer flere gange pr. kørsel, og efter "Hent de nye grupper" skal
+    // beskeden ikke komme straks igen. Det koster ét JSON.parse, kun i de
+    // ANDRE faner og kun for denne klasse.
+    // Glem samtidig, hvad der sidst blev sagt til om: ændrer den anden fane
+    // grupperne tilbage til netop den fordeling, er det nyt igen.
     if (_sameGroupsAsShown(e.newValue)) { _foreignGroupsWarned.delete(state.currentClass.filename); return; }
     _foreignGroupsWarned.set(state.currentClass.filename, incoming);
 
@@ -121,22 +111,19 @@ function _noticeForeignGroups(e) {
 
 // --- TILBAGE-KNAPPEN (browserens hurtig-cache, "bfcache") ---
 //
-// Går læreren fra Grupper til en anden side i SAMME fane og trykker Tilbage,
-// kan browseren vise siden fra hukommelsen i stedet for at indlæse den igen
-// (målt i Firefox 10/11 2026: `pageshow` med `persisted === true`, og
-// gruppemotorens tråde forhindrer det ikke). Mens siden ligger dér, får den
-// INGEN storage-hændelser — og de kommer heller ikke bagefter. Dannede hun
-// grupper i en anden fane imens, fik den her fane aldrig beskeden, og hendes
-// næste træk her skrev den anden fanes grupper væk. Uden en lyd.
+// Går læreren til en anden side i SAMME fane og trykker Tilbage, kan
+// browseren vise siden fra hukommelsen (`pageshow` med `persisted === true`,
+// set i Firefox; motorens tråde forhindrer det ikke). Mens siden ligger dér,
+// får den INGEN storage-hændelser, heller ikke bagefter. Så ville en anden
+// fanes nye grupper blive skrevet væk ved næste træk her.
 //
-// Derfor husker vi, hvad der stod i lageret, da siden blev gemt væk, og ser
+// Derfor huskes, hvad der stod i lageret, da siden blev gemt væk, og der ses
 // efter, når den kommer frem igen. Er det ændret, kan det KUN være en anden
-// fane: en side i hurtig-cachen kører ingen kode og skriver intet.
+// fane: en side i hurtig-cachen kører ingen kode.
 //
-// HVORFOR IKKE ved hver `visibilitychange`: dér ville et mislykket gem i
-// fanen selv (fuldt lager) få lageret og skærmen til at være forskellige, og
-// læreren fik en falsk "ændret i en anden fane". Her sammenlignes lageret med
-// lageret selv (før og efter), så fanens egne fejlede gemninger tæller ikke.
+// Ikke ved hver `visibilitychange`: dér ville et mislykket gem i fanen selv
+// (fuldt lager) give en falsk "ændret i en anden fane". Her sammenlignes
+// lageret med sig selv før og efter.
 
 /** Det, der stod under klassens gruppenøgle, da siden blev gemt væk. */
 let _groupsAtHide = null;
@@ -154,9 +141,9 @@ export function rememberStorageAtHide() {
 
 /**
  * Siden er kommet frem igen. Gør kun noget, når den kom fra hurtig-cachen
- * (`persisted`) — en almindelig indlæsning læser alt forfra alligevel.
+ * (`persisted`). En almindelig indlæsning læser alt forfra alligevel.
  *
- * Vi sender de hændelser, siden gik glip af, gennem de SAMME lyttere som en
+ * De hændelser, siden gik glip af, sendes gennem de SAMME lyttere som en
  * rigtig hændelse, så der ikke er en ekstra vej at holde ens:
  *  - én med `key: null` ("alt kan være ændret"): klasselisten og emnerne
  *    læses forfra, og AppTopbar ser efter, om klassen er slettet imens.
@@ -179,13 +166,13 @@ export function checkStorageAfterRestore(e) {
     if (raw !== null && raw !== seen.raw) send({ key: seen.key, newValue: raw, oldValue: seen.raw });
 }
 
-// Hvem står i hvilken gruppe — det eneste, der afgør, om grupperne er de samme.
+// Hvem står i hvilken gruppe. Det eneste, der afgør, om grupperne er de samme.
 function _memberLists(groups) {
     return JSON.stringify((groups || []).map(g => (g && g.members) || []));
 }
 
 // Stamgrupper og matrix under ét, så de kan sammenlignes som én tekst.
-// Kaster ved ulæselig JSON — kalderen afgør, hvad det betyder.
+// Kaster ved ulæselig JSON. Kalderen afgør, hvad det betyder.
 function _incomingMemberLists(newValue) {
     const saved = JSON.parse(newValue);
     return _memberLists(saved?.standard) + '|' + _memberLists(saved?.matrix);
@@ -204,26 +191,20 @@ function _sameGroupsAsShown(newValue) {
 /**
  * "Hent de nye grupper": læs grupperne, den anden fane har gemt, ind her.
  *
- * Lageret ER allerede det nyeste (den anden fane skrev det), så vi henter dem
- * bare, som når klassen åbnes (selectClass i AppTopbar.vue). Er læreren skiftet
- * til en anden klasse, før hun trykkede, sker der intet — knappen hørte til den
- * klasse, beskeden handlede om.
+ * Lageret ER allerede det nyeste (den anden fane skrev det), så grupperne
+ * hentes som når klassen åbnes (selectClass i useClasses.js). Er læreren
+ * skiftet til en anden klasse, før hun trykkede, hentes intet.
  *
- * Knappen afløste rådet "Genindlæs siden". Derfor skal alt, hvad der beskriver
- * grupperne på skærmen og kun lever i hukommelsen, se ud bagefter, som det ville
- * efter en genindlæsning (samme prøve som i classMemory.js). Og det er et skift
- * af fordelingen som en ny kørsel, så det går gennem pushRun() som de andre:
+ * Alt, hvad der beskriver grupperne på skærmen og kun lever i hukommelsen,
+ * skal bagefter se ud som efter en genindlæsning (samme prøve som i
+ * classMemory.js). Skiftet går gennem pushRun() som en ny kørsel:
  *   - pushRun() lægger DENNE fanes grupper i kørselsmenuen, så et klik for
- *     meget kan fortrydes, og slipper en markeret elev ("Flyt hertil" stod
- *     ellers på kortene og flyttede intet).
- *   - Aftrykket af stamgrupperne, matrixen blev dannet ud fra, er denne fanes.
- *     Den anden fanes matrix hører til DENS stamgrupper, så det gamle aftryk
- *     gav en falsk "Stamgrupperne er ændret, siden matrixen blev dannet" — med
- *     en knap, der dannede den rigtige matrix om. Ukendt = null = tavshed.
- *   - Optagelsen og en igangværende afspilning er denne fanes kørsel og ville
- *     blive vist oven på de nye grupper.
- *   - Aftrykket af sidste kørsel fik kørselsmenuen til at kalde de hentede
- *     grupper "rørt i hånden" og spørge "er du sikker?" for ingenting.
+ *     meget kan fortrydes, og slipper en markeret elev.
+ *   - Aftrykket af de stamgrupper, matrixen blev dannet ud fra, glemmes. Den
+ *     anden fanes matrix hører til DENS stamgrupper. Ukendt = null = intet hint.
+ *   - Optagelsen og en igangværende afspilning hører til denne fanes kørsel.
+ *   - Aftrykket af sidste kørsel glemmes, så kørselsmenuen ikke kalder de
+ *     hentede grupper "rørt i hånden".
  * Kendt rest: emnekortet læses fra lageret, så kørslen, pushRun() lægger til
  * side, får den anden fanes emner med, hvis den har skrevet nogen.
  *
@@ -236,12 +217,9 @@ export function adoptForeignGroups(filename) {
         if (typeof window !== 'undefined' && window[kind]) window[kind](msg);
     };
     // Beskeden bliver stående, når læreren åbner en anden klasse (fejl ryddes
-    // kun med krydset). Et klik dér lukkede beskeden og gjorde så ingenting —
-    // uden en lyd. Der er intet at hente ind i den åbne klasse, men intet er
-    // heller tabt: åbnes klassen igen, læses grupperne fra lageret
-    // (selectClass i AppTopbar.vue) — altså de sidst gemte, som er den anden
-    // fanes, medmindre læreren flyttede en elev her bagefter. Det skal
-    // læreren have at vide (150. gennemsyn).
+    // kun med krydset). Intet er tabt: åbnes klassen igen, læses de sidst
+    // gemte grupper fra lageret (selectClass i useClasses.js). Det får
+    // læreren at vide.
     if (!state.currentClass || state.currentClass.filename !== filename) {
         notify('notifyInfo', 'Beskeden handlede om en klasse, der ikke er åben længere. '
             + 'Åbn klassen igen: den viser de grupper, der sidst blev gemt.');
@@ -249,8 +227,7 @@ export function adoptForeignGroups(filename) {
     }
     _foreignGroupsWarned.delete(filename);
     // Har læreren flyttet en elev HER efter beskeden, står denne fanes grupper
-    // i lageret igen (beskeden advarede om netop det). Så er der intet nyt at
-    // hente, og "hentet" ville være usandt.
+    // i lageret igen. Så er der intet nyt at hente.
     let raw = null;
     try { raw = localStorage.getItem(`${GROUPS_PREFIX}${filename}`); } catch { /* låst lager */ }
     if (!raw || _sameGroupsAsShown(raw)) {
@@ -301,8 +278,8 @@ function getTopicMap(forWrite = false) {
         _topicMapCache = map;
         _topicMapCacheKey = key;
         topicReadWarningKey = null;
-        // Skrivninger arbejder på en kopi: en afvist skrivning må hverken
-        // ændre læsecachen eller snige sig med i næste vellykkede gem.
+        // Skrivninger arbejder på en kopi, så en afvist skrivning hverken
+        // ændrer læsecachen eller sniger sig med i næste vellykkede gem.
         return forWrite ? { ...map } : map;
     } catch (e) {
         _invalidateTopicCache();
@@ -322,8 +299,8 @@ function getTopicMap(forWrite = false) {
 
 /**
  * Læs hele emne-kortet for klassen ({ 'S_Group 1': 'Liberalisme', ... }).
- * Bruges af kørselshistorikken, som gemmer og gendanner kortet under ét —
- * emnerne hører til den kørsel de blev dannet sammen med.
+ * Bruges af kørselshistorikken, som gemmer og gendanner kortet under ét,
+ * fordi emnerne hører til den kørsel, de blev dannet sammen med.
  */
 export function readTopicMap() {
     return { ...getTopicMap() };
@@ -332,9 +309,8 @@ export function readTopicMap() {
 /**
  * Overskriv hele emne-kortet på én gang.
  *
- * VIGTIGT: cachen SKAL nulstilles. `getTopicMap()` husker kortet mellem kald,
- * så uden nulstillingen ville næste getTopic() servere de gamle emner videre,
- * og kortene ville vise ét emne mens badges og matrixfordeling læste et andet.
+ * Cachen SKAL nulstilles. `getTopicMap()` husker kortet mellem kald, og ellers
+ * ville næste getTopic() servere de gamle emner.
  *
  * @returns {boolean} false hvis skrivningen blev afvist (fuld lagerplads)
  */
@@ -403,9 +379,8 @@ function _populateDatalistNow() {
     });
 }
 
-// 250 ms føltes rigtigt: hurtigt nok til, at forslagene er opdateret, før
-// lærerens blik når ned til feltet, og langsomt nok til at samle hurtige
-// rettelser i ét kald.
+// 250 ms: hurtigt nok til, at forslagene er opdateret, før læreren kigger på
+// feltet, og langsomt nok til at samle hurtige rettelser i ét kald.
 const schedulePopulateDatalist = debounce(_populateDatalistNow, 250);
 
 export function populateDatalistFromStorage() {
@@ -417,10 +392,9 @@ export function populateDatalistFromStorage() {
 /**
  * Samme opdatering, men samlet sammen.
  *
- * `<datalist>`'en er ÉT element i body, delt af alle gruppekort — og hvert
- * kort byggede den forfra i sin setup(). Ved 50 grupper var det 50 identiske
- * genopbygninger af den samme DOM-liste, midt i den gentegning læreren venter
- * på. De 250 ms er usynlige: feltet skal klikkes på, før listen kan bruges.
+ * `<datalist>`'en er ÉT element i body, delt af alle gruppekort. Samles
+ * kaldene, bygges den én gang i stedet for én gang pr. kort. De 250 ms er
+ * usynlige: feltet skal klikkes på, før listen kan bruges.
  */
 export function refreshTopicDatalistSoon() {
     schedulePopulateDatalist();
@@ -433,15 +407,13 @@ export function saveGroupsToStorage() {
     const data = {
         standard: state.storedStandardGroups,
         matrix: state.storedMatrixGroups,
-        // "Matrixen skal dannes forfra" skal overleve en genindlæsning. Levede
-        // flaget kun i hukommelsen, stod det på false næste morgen, og den
-        // gamle matrix blev vist, udskrevet og gemt, som om den hørte til de
-        // nye stamgrupper. Læses igen i selectClass() (AppTopbar.vue).
+        // "Matrixen skal dannes forfra" skal overleve en genindlæsning, så den
+        // gamle matrix ikke vises som gyldig. Læses igen i selectClass()
+        // (useClasses.js).
         matrixStale: !!state.matrixGroupsStale,
     };
     // Nu står DENNE fanes grupper i lageret. Gemmer den anden fane bagefter
-    // den fordeling, vi sagde til om sidst, er den væk igen ved næste træk
-    // her — så skal beskeden kunne komme igen.
+    // den fordeling, der sidst blev sagt til om, skal beskeden kunne komme igen.
     _foreignGroupsWarned.delete(state.currentClass.filename);
     return safeSave(`${GROUPS_PREFIX}${state.currentClass.filename}`, JSON.stringify(data)) !== false;
 }
@@ -451,17 +423,17 @@ export function loadGroupsFromStorage() {
     try {
         const str = localStorage.getItem(`${GROUPS_PREFIX}${state.currentClass.filename}`);
         const saved = str ? JSON.parse(str) : null;
-        // En forkert form behandles som en ulæselig nøgle: ingen grupper. Før
-        // kunne en gruppe, der var `null`, eller en elevliste, der var tekst,
-        // vælte selve åbningen af klassen (classShape.js, 121. gennemsyn).
+        // En forkert form behandles som en ulæselig nøgle: ingen grupper. Så
+        // kan en gruppe, der er `null`, eller en elevliste, der er tekst, ikke
+        // vælte åbningen af klassen (classShape.js).
         if (!isStoredGroups(saved)) {
             console.error('Group Storage Error: gemte grupper har ikke den forventede form');
             return null;
         }
         // Navnet er gruppens identitet (kortenes key, træk-og-slip, emnekortet).
-        // To grupper med samme navn eller en uden navn — kun muligt fra en
-        // håndrettet backup — får et ledigt "Group N" (classShape.js, 122.
-        // gennemsyn). Gemmes, næste gang grupperne gemmes.
+        // To grupper med samme navn eller en uden navn (kun muligt fra en
+        // håndrettet backup) får et ledigt "Group N" (classShape.js). Gemmes,
+        // næste gang grupperne gemmes.
         if (saved) {
             giveUsableGroupNames(saved.standard);
             giveUsableGroupNames(saved.matrix);
@@ -479,7 +451,7 @@ export function getLastClassFilename() {
     return localStorage.getItem(LAST_CLASS_KEY) || null;
 }
 
-// Gammel reserve: lageret brugte før et løbenummer i stedet for filnavnet
+// Reserve: den sidste klasse som løbenummer i stedet for filnavn.
 export function saveLastClassIndex(index) {
     safeSave(LAST_CLASS_INDEX_KEY, String(index));
 }
@@ -494,11 +466,10 @@ export function getLastClassIndex() {
  * De to lofter over en klasses gemte sessioner, som ren funktion: højst
  * MAX_HISTORY_SESSIONS stykker, og ingen ældre end MAX_HISTORY_AGE_DAYS.
  *
- * Skilt ud fra saveHistory(), fordi gendannelse fra backup skal håndhæve
- * PRÆCIS de samme to lofter — se writeClassExtras(). Den vej skrev før
- * direkte i lageret, og en backup kender ingen grænser.
+ * Egen funktion, fordi gendannelse fra backup skal håndhæve PRÆCIS de samme
+ * to lofter (writeClassExtras()).
  *
- * @returns {{ kept: Array, dropped: Array }} `dropped` er dem der ryger ud;
+ * @returns {{ kept: Array, dropped: Array }} `dropped` er dem, der ryger ud;
  *   kaldstedet afgør, om deres payload skal slettes (saveHistory) eller
  *   aldrig skrives (writeClassExtras).
  */
@@ -506,22 +477,20 @@ export function pruneHistoryMeta(historyMetaArray) {
     const entries = (Array.isArray(historyMetaArray) ? historyMetaArray : [])
         .filter(e => e && typeof e === 'object' && !Array.isArray(e));
 
-    // Luger ud: fjern sessioner ældre end MAX_HISTORY_AGE_DAYS
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - MAX_HISTORY_AGE_DAYS);
 
     let kept = entries.filter(entry => {
         if (!entry.date) return true;
         const t = new Date(entry.date).getTime();
-        // En ulæselig dato er ikke det samme som "for gammel". Uden dette
-        // tjek gav sammenligningen `false` på en Invalid Date, og sessionen
-        // blev smidt ud selvom den var gemt i går.
+        // En ulæselig dato er ikke det samme som "for gammel": en Invalid
+        // Date ville ellers give `false` og smide sessionen ud.
         if (Number.isNaN(t)) return true;
         return t >= cutoff.getTime();
     });
 
-    // Loft på antallet. Sorteringen sker KUN når loftet er ramt — ellers
-    // ville listen blive ombyttet på hver eneste skrivning.
+    // Loft på antallet. Der sorteres KUN, når loftet er ramt, så listen ikke
+    // bytter rækkefølge ved hver skrivning.
     if (kept.length > MAX_HISTORY_SESSIONS) {
         // En ulæselig eller manglende dato tæller som NYESTE (samme valg som
         // aldersfilteret: den smides ikke ud). Med NaN i sammenligningen er
@@ -546,29 +515,23 @@ export function pruneHistoryMeta(historyMetaArray) {
  * Luger automatisk ud ud over de to lofter (se pruneHistoryMeta).
  *
  * @returns {boolean} false hvis skrivningen blev afvist (fuld lagerplads).
- *   Kaldstederne SKAL forgrene sig på svaret — en fejlet skrivning må ikke
- *   se ud som en succes. Før svarede funktionen ingenting, og et omdøb eller
- *   en sletning der aldrig nåede lageret, gav samme tavse kvittering som en
- *   der gjorde: listen så rigtig ud, indtil læreren genindlæste siden.
+ *   Kaldstederne SKAL forgrene sig på svaret, så en fejlet skrivning ikke
+ *   ser ud som en succes.
  */
 export function saveHistory(historyMetaArray) {
     if (!state.currentClass || !state.currentClass.filename) return false;
 
     const { kept, dropped } = pruneHistoryMeta(historyMetaArray);
 
-    // Listen FØRST. Før blev de udlugede payloads slettet inden, og blev
-    // skrivningen så afvist (fuldt lager), stod den gamle liste tilbage med
-    // sessioner, hvis indhold var væk: "Kunne ikke hente session data!".
+    // Listen FØRST. Afvises skrivningen (fuldt lager), står den gamle liste
+    // og alle dens sessioner urørt.
     if (safeSave(`${HISTORY_PREFIX}${state.currentClass.filename}`, JSON.stringify(kept)) === false) {
         return false;
     }
 
-    // Slet payloaden for de sessioner udrensningen lige har luget ud —
-    // både dem alderen tog og dem antallet tog. Kun antals-udrensningen
-    // gjorde det før, så en session der faldt for 90-dages-grænsen
-    // efterlod sin tunge payload i lageret: usynlig i listen, men den fyldte
-    // stadig. Det er præcis den plads læreren mangler, når kvoten løber fuld.
-    // Men kun hvis ingen anden klasse også har sessionen (se sessionUsedElsewhere).
+    // Slet payloaden for de sessioner, udrensningen lige har luget ud, både
+    // efter alder og antal, så de ikke fylder usynligt i lageret. Men kun,
+    // hvis ingen anden klasse også har sessionen (sessionUsedElsewhere).
     dropped.forEach(entry => {
         if (entry.id && !sessionUsedElsewhere(entry.id)) deleteSessionPayload(entry.id);
     });
@@ -579,12 +542,11 @@ export function saveHistory(historyMetaArray) {
  * Nævner en ANDEN klasses historik denne session?
  *
  * Nøglen `grupdk_session_<id>` er fælles for alle klasser, og en kopi
- * ("3.b (kopi)") kan have en historik med de samme id'er som originalen. Slettede læreren så en session i kopien (eller
- * blev den luget ud dér), forsvandt den også fra originalen, hvor den stadig
- * stod i listen: "Kunne ikke hente session data!". Samme værn som i
- * cleanupClassStorage().
+ * ("3.b (kopi)") kan have en historik med de samme id'er som originalen.
+ * En session, der slettes i kopien, må ikke forsvinde fra originalen. Samme
+ * værn som i cleanupClassStorage().
  *
- * @returns {boolean} true også, hvis en anden liste ikke kan læses — så ved
+ * @returns {boolean} true også, hvis en anden liste ikke kan læses. Så ved
  *   vi ikke, hvad den nævner, og intet må slettes.
  */
 export function sessionUsedElsewhere(sessionId) {
@@ -599,9 +561,8 @@ export function getHistory() {
     try {
         const str = localStorage.getItem(`${HISTORY_PREFIX}${state.currentClass.filename}`);
         const parsed = str ? JSON.parse(str) : [];
-        // Gyldig JSON er ikke nødvendigvis en liste. Et objekt eller null her
-        // fik Historik-fanen til at kaste ved `[...liste]` og "Gem session" ved
-        // `.some()` — samme udfald som ulæselig JSON skal give: en tom liste.
+        // Gyldig JSON er ikke nødvendigvis en liste. Et objekt eller null
+        // giver det samme som ulæselig JSON: en tom liste.
         return Array.isArray(parsed) ? parsed.filter(e => e && typeof e === 'object') : [];
     } catch (e) { console.error("History Error", e); return []; }
 }
@@ -641,11 +602,10 @@ export function cleanupClassStorage(filename) {
     // 2. Grupper
     localStorage.removeItem(`${GROUPS_PREFIX}${filename}`);
 
-    // 3. Historik og alle sessioners payloads — men kun dem, ingen anden
-    //    klasses historik nævner. Nøglen `grupdk_session_<id>` er fælles for
-    //    alle klasser, og en kopi ("3.b (kopi)") kan have en historik med
-    //    de samme id'er som originalen. Uden
-    //    tjekket tog sletningen af kopien originalens gemte sessioner med.
+    // 3. Historik og sessionernes payloads, men kun dem, ingen anden klasses
+    //    historik nævner. Nøglen `grupdk_session_<id>` er fælles for alle
+    //    klasser, og en kopi ("3.b (kopi)") kan have de samme id'er som
+    //    originalen.
     const historyKey = `${HISTORY_PREFIX}${filename}`;
     try {
         const history = JSON.parse(localStorage.getItem(historyKey));
@@ -664,7 +624,7 @@ export function cleanupClassStorage(filename) {
 }
 
 /**
- * Alle session-id'er, som historik-listerne nævner — undtagen listen under
+ * Alle session-id'er, som historik-listerne nævner, undtagen listen under
  * `skipKey`. `ids` er null, hvis bare én liste ikke kunne læses: så ved vi
  * ikke, hvad den kendte, og intet må slettes ud fra svaret.
  */
@@ -688,17 +648,17 @@ function sessionIdsInHistories(skipKey) {
 
 /**
  * Hold løftet om "højst 50 pr. klasse, ingen ældre end 90 dage" for ALLE
- * klasser — også dem, læreren ikke har åbnet i et halvt år.
+ * klasser, også dem, læreren ikke har åbnet længe.
  *
- * Udrensningen sker ellers kun i saveHistory(), altså når læreren gemmer en
- * ny session i netop den klasse. En klasse fra august, der aldrig blev rørt
- * igen, beholdt derfor sine sessioner — med elevernes navne — for evigt,
- * selvom GDPR-siden og privatlivspolitikken siger "højst 90 dage".
+ * saveHistory() rydder kun i den klasse, der gemmes i. Uden denne funktion
+ * ville en klasse, der aldrig blev rørt igen, beholde sine sessioner med
+ * elevernes navne, selvom GDPR-siden og privatlivspolitikken siger
+ * "højst 90 dage".
  *
  * Kører ved opstart. Det er de samme to lofter (pruneHistoryMeta), så intet
  * forsvinder, som ikke var forsvundet ved klassens næste gem.
  *
- * FORSIGTIGHEDEN er den samme som i oprydningen af slettede klasser:
+ * Forsigtigheden er den samme som i oprydningen af slettede klasser:
  *  - ligger der en ulæselig klasseliste til side, ryddes intet (læreren er
  *    måske midt i at redde sine klasser);
  *  - en ulæselig historik-liste røres ikke;
@@ -737,11 +697,10 @@ export function pruneStaleHistories() {
     let removed = 0;
     plans.forEach(({ key, raw, kept, dropped }) => {
         // Har en anden fane gemt en session i klassen, siden listen blev
-        // læst, ville vores udgave skrive den væk — og dens payload blev så
-        // ryddet som forældreløs ved næste opstart. Så venter vi til næste gang.
+        // læst, ville denne udgave skrive den væk. Så ventes til næste gang.
         if (localStorage.getItem(key) !== raw) return;
         // Listen FØRST. Afvises skrivningen (fuldt lager), står både listen
-        // og sessionerne, som de stod — og der prøves igen ved næste opstart.
+        // og sessionerne, som de stod, og der prøves igen ved næste opstart.
         if (safeSave(key, JSON.stringify(kept)) === false) return;
         removed += dropped.length;
         // Kunne en anden liste ikke læses, ved vi ikke, om den nævner
@@ -760,26 +719,16 @@ export function pruneStaleHistories() {
 // --- TOPIC PRUNING ---
 
 /**
- * Skriv emnerne for ÉT prefix ned i ÉN skrivning — og ryd samtidig ud i de
+ * Skriv emnerne for ÉT prefix ned i ÉN skrivning, og ryd samtidig ud i de
  * emner, der ikke længere har en gruppe.
  *
- * HVORFOR DEN FINDES: emnekortet er ÉN nøgle i lageret. `saveTopic()` læser
- * hele kortet, sætter én nøgle og skriver det HELE tilbage. Kaldt i en løkke
- * over grupperne — som gendannelse, kørselsgendannelse og emne-tildelingen
- * ved generering gjorde — bliver det N fulde skrivninger af det samme kort,
- * plus en `pruneTopics()` oveni. Målt på en klasse med 220 elever: 17
- * tastetryk i ét emnefelt gav 34 skrivninger (17 af kortet, 17 af hele
- * gruppe-blobben à ~3,9 KB).
- *
- * Tiden er ikke problemet — 34 skrivninger tog 0,1 ms. Problemet er, at hver
- * enkelt af dem kan blive AFVIST for sig (fuld kvote, Safari i privat
- * browsing). Så står kortet halvskrevet: gruppe 1-4 har sessionens emner,
- * gruppe 5-10 har dem fra i forgårs, og skærmen viser en tredje ting. Med én
- * skrivning findes kun to udfald — hele det nye kort, eller det gamle urørt —
+ * Emnekortet er ÉN nøgle i lageret. `saveTopic()` i en løkke over grupperne
+ * ville give N skrivninger, og hver af dem kan blive AFVIST for sig (fuld
+ * kvote, Safari i privat browsing). Så ville kortet stå halvskrevet. Med én
+ * skrivning findes kun to udfald, hele det nye kort eller det gamle urørt,
  * og ét svar at forgrene sig på.
  *
- * Udrensningen er med her MED VILJE: `pruneTopics()` bagefter ville være
- * endnu en skrivning, og den kan fejle alene.
+ * Udrensningen er med her, fordi en skrivning mere bagefter kunne fejle alene.
  *
  * @param {string} prefix 'S_' (stamgrupper) eller 'M_' (matrix)
  * @param {Array<{name: string, topic?: string|null}>} groups grupperne som de
@@ -794,8 +743,8 @@ export function replaceTopicsForPrefix(prefix, groups) {
     if (map === null) return false;
     const next = {};
 
-    // Behold alt der hører til det ANDET prefix urørt — stamgruppernes emner
-    // og matrixens ligger i samme kort.
+    // Behold alt, der hører til det ANDET prefix: stamgruppernes og matrixens
+    // emner ligger i samme kort.
     Object.keys(map).forEach(k => {
         if (!k.startsWith(prefix)) next[k] = map[k];
     });
@@ -841,7 +790,7 @@ export function clearTopics(prefix) {
 /**
  * Ligger der en ulæselig klasseliste til side (classStore._keepUnreadableCopy)?
  * Så ved vi ikke, hvilke klasser den kendte, og oprydningen ved opstart må
- * ikke kalde nogen af dem forældreløse — den nye liste kan være en enkelt
+ * ikke kalde nogen af dem forældreløse. Den nye liste kan være en enkelt
  * gendannet klasse, mens grupperne og historikken for resten stadig ligger her.
  */
 function unreadableListKept() {
@@ -853,8 +802,8 @@ function unreadableListKept() {
 }
 
 /**
- * Den ulæselige klasseliste, der er lagt til side — som rå tekst, eller null,
- * når der ingen er (eller lageret ikke kan læses).
+ * Den ulæselige klasseliste, der er lagt til side, som rå tekst. null, når
+ * der ingen er (eller lageret ikke kan læses).
  *
  * Boksen "En klasseliste, der ikke kunne læses" under Import & backup viser
  * sig kun, når der er noget her (UnreadableCopyNotice.vue).
@@ -868,9 +817,9 @@ export function unreadableCopy() {
 }
 
 /**
- * Slet den ulæselige kopi — kun når læreren selv beder om det i boksen.
+ * Slet den ulæselige kopi. Kun når læreren selv beder om det i boksen.
  *
- * Kopien indeholder elevnavne for alle klasserne dengang, også dem læreren
+ * Kopien indeholder elevnavne for alle klasserne dengang, også dem, læreren
  * siden har slettet, og så længe den findes, rydder opstarten ikke op efter
  * slettede klasser og gamle sessioner (unreadableListKept ovenfor). Appen
  * sletter den derfor aldrig selv: det er lærerens sidste vej til de gamle
@@ -893,17 +842,15 @@ export function deleteUnreadableCopy() {
  * En klasse fylder fire slags nøgler: `grupdk_groups_<fil>`,
  * `grupdk_topics_<fil>`, `grupdk_history_<fil>` og en
  * `grupdk_session_<id>` pr. gemt session. `cleanupClassStorage()` fjerner
- * dem alle, når læreren sletter klassen — men kun hvis sletningen kommer
- * dertil. To faner kunne før skrive en gruppe eller et emne ned igen, EFTER
- * oprydningen var kørt i den anden fane, og så blev gruppekortene liggende
- * med elevernes navne under en klasse, læreren havde slettet. Præcis det,
- * GDPR-siden lover ikke sker.
+ * dem alle, når læreren sletter klassen. Men en anden fane kan skrive en
+ * gruppe eller et emne ned igen EFTER oprydningen, og så ligger elevernes
+ * navne tilbage under en slettet klasse. Det lover GDPR-siden ikke sker.
  *
  * Kører ved opstart. Sammenligner med klasselisten og rydder resten.
  *
- * FORSIGTIGHEDEN: der ryddes KUN, hvis klasselisten kunne læses OG faktisk
- * står i lageret. Findes nøglen slet ikke, mens der ligger klasse-nøgler,
- * er listen gået tabt — ikke klasserne. Dét er den situation, hvor
+ * Der ryddes KUN, hvis klasselisten kunne læses OG faktisk står i lageret.
+ * Findes nøglen slet ikke, mens der ligger klasse-nøgler, er listen gået
+ * tabt, ikke klasserne. Det er den situation, hvor
  * `_warnClassesUnreadable()` beder læreren om ikke at lukke fanen, og hvor
  * grupperne og historikken er det eneste, der er tilbage af hendes arbejde.
  *
@@ -925,8 +872,8 @@ export function cleanupOrphanedClassData() {
 
     const PREFIXES = [GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX];
     const orphans = new Set();
-    // Ét gennemløb, og sletningen sker FØR nøglelisten røres — at fjerne en
-    // nøgle midt i `key(i)`-løkken flytter de øvrige og springer poster over.
+    // Sletningen sker EFTER gennemløbet. At fjerne en nøgle midt i
+    // `key(i)`-løkken flytter de øvrige og springer poster over.
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (!key) continue;
@@ -936,7 +883,7 @@ export function cleanupOrphanedClassData() {
         if (filename && !known.has(filename)) orphans.add(filename);
     }
 
-    // cleanupClassStorage() tager alle fire slags nøgler for én klasse —
+    // cleanupClassStorage() tager alle fire slags nøgler for én klasse,
     // også de gemte sessioners payloads, som historik-listen peger på.
     orphans.forEach(filename => cleanupClassStorage(filename));
     if (orphans.size > 0) {
@@ -950,25 +897,18 @@ export function cleanupOrphanedClassData() {
 /**
  * Ryd op i de to måder en gemt session kan gå i stykker på.
  *
- * 1. PAYLOAD UDEN LISTE — en session der ligger og fylder, uden at nogen
- *    historik-liste kender den. Ren spildplads; slettes.
- * 2. LISTE UDEN PAYLOAD — en linje i historikken hvis data er væk. Den kan
- *    ikke gendannes og svarer "Kunne ikke hente session data!", når læreren
- *    klikker. Det sker fx når `saveHistory()` har slettet payloaden for en
- *    udrenset session, men selve liste-skrivningen bagefter blev afvist
- *    (fuld lagerplads) — så overlevede den GAMLE liste med en død linje i.
- *    Linjen fjernes, så listen kun viser sessioner der faktisk kan hentes.
+ * 1. PAYLOAD UDEN LISTE: en session, som ingen historik-liste kender. Ren
+ *    spildplads, så den slettes.
+ * 2. LISTE UDEN PAYLOAD: en linje i historikken, hvis data er væk. Den kan
+ *    ikke gendannes og svarer "Kunne ikke hente session data!". Linjen
+ *    fjernes, så listen kun viser sessioner, der faktisk kan hentes.
  *
- * Ét gennemløb over NØGLELISTEN (`localStorage.key(i)`): den kan være flere
- * hundrede poster dyb efter et år i brug, og vi vil ikke scanne den to gange.
- * Trin 2 læser kun historik-nøglerne igen — dem er der én af pr. klasse.
+ * Ét gennemløb over nøglelisten (`localStorage.key(i)`), som kan være flere
+ * hundrede poster lang. Trin 2 læser kun historik-nøglerne igen, én pr. klasse.
  *
- * VIGTIGT om ulæselige historik-lister: en `grupdk_session_<id>`-nøgle
- * siger ikke selv hvilken klasse den hører til, så vi kan kun kalde den
- * forældreløs, hvis ALLE historik-lister blev læst. Kan bare én af dem ikke
- * parses, ved vi ikke, hvad den kendte til — og sletter derfor ingenting.
- * Før slettede en enkelt ulæselig liste hver eneste gemte session for den
- * klasse, automatisk og uden besked, første gang appen blev åbnet.
+ * En `grupdk_session_<id>`-nøgle siger ikke selv, hvilken klasse den hører
+ * til. Den kan kun kaldes forældreløs, hvis ALLE historik-lister blev læst.
+ * Kan bare én ikke læses, slettes ingen payloads.
  *
  * @returns {number} Antal forældreløse payloads der blev slettet
  */
@@ -990,9 +930,9 @@ export function cleanupOrphanedPayloads() {
                         if (entry && entry.id) knownIds.add(entry.id);
                     });
                 } else if (history != null) {
-                    // Læsbar JSON, men ikke en liste — vi ved ikke hvad den
-                    // indeholdt. `null` (tom nøgle) er derimod bare "ingen
-                    // sessioner" og skal ikke spærre for oprydningen.
+                    // Læsbar JSON, men ikke en liste, så indholdet er ukendt.
+                    // `null` (tom nøgle) er bare "ingen sessioner" og spærrer
+                    // ikke for oprydningen.
                     unreadableHistory = true;
                 }
             } catch (e) {
@@ -1019,24 +959,22 @@ export function cleanupOrphanedPayloads() {
         }
     }
 
-    // 2. Liste-linjer hvis payload er væk. Uafhængig af punkt 1 — her læses
+    // 2. Liste-linjer, hvis payload er væk. Uafhængig af punkt 1: her læses
     //    hver enkelt liste for sig, så en ulæselig liste ét sted ikke
     //    forhindrer oprydningen af en anden klasses døde linjer.
-    const liveIds = new Set([...sessionKeys.map(k => k.slice(SESSION_PREFIX.length))]);
+    const liveIds = new Set(sessionKeys.map(k => k.slice(SESSION_PREFIX.length)));
     historyKeys.forEach(key => {
         let history;
         try {
             history = JSON.parse(localStorage.getItem(key));
         } catch (e) { return; }
         if (!Array.isArray(history)) return;
-        // Kun linjer der HAR et id, men hvis payload er væk, fjernes. En linje
-        // helt uden id er fra en meget gammel version — den kan heller ikke
-        // gendannes, men den er ikke vores at slette her.
+        // Kun linjer, der HAR et id, men hvis payload er væk, fjernes. En linje
+        // helt uden id kan heller ikke gendannes, men slettes ikke her.
         const keptSet = history.filter(e => !e || !e.id || liveIds.has(e.id));
         if (keptSet.length === history.length) return;
         // Skrivningen kan afvises (fuld lagerplads). Så bliver de døde linjer
-        // stående til næste gang — det er en kosmetisk oprydning, ikke noget
-        // der må stoppe opstarten.
+        // stående til næste gang. Oprydningen må ikke stoppe opstarten.
         if (safeSave(key, JSON.stringify(keptSet)) !== false) {
             console.log(`[Storage] Fjernede ${history.length - keptSet.length} død(e) linje(r) fra ${key}.`);
         }
@@ -1049,8 +987,8 @@ export function cleanupOrphanedPayloads() {
 
 /**
  * Læs de eksisterende emner pr. gruppe for den aktuelle klasse og returnér en
- * liste uden dubletter. Bruges til engangsmigreringen fra den gamle model (et
- * emne pr. gruppe) til klassens egen emneliste.
+ * liste uden dubletter. Bruges til at danne klassens emneliste ud fra
+ * emnerne pr. gruppe.
  * @returns {string[]} Unikke emnenavne i vilkårlig rækkefølge
  */
 export function deriveClassTopicsFromGroupTopics() {
@@ -1060,23 +998,21 @@ export function deriveClassTopicsFromGroupTopics() {
         .filter(key => key.startsWith('S_'))
         .map(key => map[key])
         .filter(v => v && typeof v === 'string');
-    // Dubletter findes uden hensyn til store/små bogstaver (første stavemåde
-    // vinder) — mergeClassTopics, så "Liberalisme" og "liberalisme" ikke
-    // bliver to klasse-emner.
+    // Dubletter findes uden hensyn til store og små bogstaver (første
+    // stavemåde vinder), så "Liberalisme" og "liberalisme" ikke bliver to.
     return mergeClassTopics([], stamTopics);
 }
 
 // --- GROUP TOPIC HYDRATION ---
 
 /**
- * Sæt hver gruppes emne ind fra det separate emnelager (D).
- * D er den autoritative kilde for per-gruppe topics — hvis et topic mangler i
- * D, betragtes gruppen som "uden emne", uanset hvad der måtte ligge i C
- * (groups-blob). Dette undgår at en mislykket clearTopics-operation lader
- * spøgelses-topics overleve i C og blive genindlæst ved næste reload.
+ * Sæt hver gruppes emne ind fra emnekortet (`grupdk_topics_<fil>`).
+ * Emnekortet vinder over emnet i de gemte grupper: mangler et emne dér, er
+ * gruppen "uden emne". Så kan en mislykket clearTopics() ikke lade gamle
+ * emner overleve i grupperne og komme tilbage ved næste genindlæsning.
  *
- * Alle nuværende mutations-paths (saveTopic + g.topic = X) holder D og C
- * synkrone, så det er sikkert at lade D vinde.
+ * Alle skriveveje (saveTopic og g.topic = X) holder de to ens, så det er
+ * sikkert at lade emnekortet vinde.
  *
  * @param {Array} groups - listen af gruppe-objekter
  * @param {string} prefix - 'S_' eller 'M_'
@@ -1096,7 +1032,7 @@ export function hydrateGroupTopics(groups, prefix) {
 // --- BACKUP: DET DER LIGGER UDEN FOR KLASSE-OBJEKTET ---
 //
 // En klasse gemmes IKKE ét sted. `grupdk_classes` holder elevrækkerne,
-// reglerne og indstillingerne — men grupperne, emnekortet og de gemte
+// reglerne og indstillingerne, mens grupperne, emnekortet og de gemte
 // sessioner ligger i deres egne nøgler pr. klasse:
 //
 //   grupdk_groups_<filnavn>   grupperne som de står lige nu
@@ -1104,17 +1040,12 @@ export function hydrateGroupTopics(groups, prefix) {
 //   grupdk_history_<filnavn>  listen over gemte sessioner
 //   grupdk_session_<id>       den enkelte sessions indhold
 //
-// Backup-filen indeholdt kun det første. Læreren fik altså en fil der lovede
-// "alt data, regler og historik", men som efter en gendannelse efterlod
-// klassen uden grupper, uden emner og uden en eneste gemt session — og der
-// findes ingen server med en kopi. De to funktioner her læser og skriver
-// netop de nøgler, med FILNAVN som argument (resten af filen arbejder på
-// `state.currentClass`, men en backup rører klasser der ikke er åbne).
-
-/** Et JSON-opslag, ikke en liste eller null. */
-// isRecord, isStoredGroups og isTopicMap bor i classShape.js: læsningen
-// herunder, gendannelsens skrivning og indlæsningen af en klasse skal kræve
-// PRÆCIS den samme form (121. gennemsyn).
+// Backup-filen skal have dem alle med, for der findes ingen server med en
+// kopi. De to funktioner her læser og skriver netop de nøgler, med FILNAVN
+// som argument: en backup rører klasser, der ikke er åbne.
+//
+// isRecord, isStoredGroups og isTopicMap bor i classShape.js, så læsningen,
+// gendannelsens skrivning og indlæsningen af en klasse kræver PRÆCIS samme form.
 
 /**
  * Læs klassens grupper, emner og historik til backup. Manglende nøgler er
@@ -1122,11 +1053,10 @@ export function hydrateGroupTopics(groups, prefix) {
  * skal nævne, selv om resten af klassen stadig kan reddes i filen.
  */
 export function readClassExtras(filename) {
-    const getItem = (key) => localStorage.getItem(key);
     const failed = new Set();
     const read = (key, fallback, label, valid) => {
         try {
-            const raw = getItem(key);
+            const raw = localStorage.getItem(key);
             if (raw === null) return fallback;
             const value = JSON.parse(raw);
             if (valid(value)) return value;
@@ -1162,19 +1092,17 @@ export function readClassExtras(filename) {
  *
  * Sessionerne får NYE id'er. Nøglen `grupdk_session_<id>` er global på
  * tværs af klasser, så en gendannelse med de gamle id'er kunne overskrive en
- * session der hører til en anden klasse — fx når backuppen lægges ind under
- * et nyt filnavn ("_gendannet_"), og begge klasser dermed findes samtidig.
+ * session, der hører til en anden klasse, fx når backuppen lægges ind under
+ * et nyt filnavn ("_gendannet_"), og begge klasser findes samtidig.
  *
  * Skrivningen er "så meget som muligt": grupperne er vigtigere end
  * historikken, så de skrives først. Løber lagerpladsen tør undervejs,
- * fortæller returværdien hvad der ikke nåede med — en halv gendannelse må
+ * fortæller returværdien, hvad der ikke nåede med, så en halv gendannelse
  * ikke kvitteres som en hel.
  *
- * Sessionerne skrives NYESTE FØRST. Listen i lageret står ældst først (en
- * ny session lægges bagerst), og blev den skrevet i den rækkefølge, var det
- * de ældste, der kom med, når pladsen slap op: målt 3/11 i Chromium med
- * næsten fuldt lager — 3 af 12 sessioner kom ind, og det var de tre ældste.
- * Listen selv skrives stadig i sin egen rækkefølge.
+ * Sessionerne skrives NYESTE FØRST, så det er de nyeste, der kommer med, når
+ * pladsen slipper op. Listen i lageret står ældst først og skrives i sin
+ * egen rækkefølge.
  *
  * @returns {{written: string[], failed: string[], prunedSessions: number,
  *   sessionsRestored: number, sessionsMissing: number}}
@@ -1184,13 +1112,10 @@ export function readClassExtras(filename) {
 export function writeClassExtras(filename, extras) {
     const written = [];
     const failed = [];
-    // Hvor mange gemte sessioner udrensningen tog. Den skete tavst før: en
-    // backup med et års historik kunne bære 200 sessioner, appen selv aldrig
-    // ville have beholdt, og læreren fik en grøn kvittering på "gendannet"
-    // uden at vide, at halvdelen aldrig kom med.
+    // Hvor mange gemte sessioner udrensningen tog, så kvitteringen kan sige
+    // det. En backup kan bære flere sessioner, end appen selv beholder.
     let prunedSessions = 0;
-    // Tallene til kvitteringen: "3 af 12 gemte sessioner" kan læreren handle
-    // på; "historik kunne ikke gendannes" var heller ikke sandt, når tre kom ind.
+    // Tallene til kvitteringen: "3 af 12 gemte sessioner" kan læreren handle på.
     let sessionsRestored = 0;
     let sessionsMissing = 0;
     if (!filename || !extras || typeof extras !== 'object') {
@@ -1203,10 +1128,9 @@ export function writeClassExtras(filename, extras) {
     };
 
     // Grupper og emner skrives kun, når de har den form, appen selv kan læse
-    // (classShape.js). Før blev alt, der var et objekt, skrevet: en backup
-    // med `{ standard: "abc" }` eller en gruppe, der var `null`, gav en
-    // klasse, der ikke kunne åbnes — under en grøn kvittering. Nu lades den
-    // del ude, og 'grupper'/'emner' i `failed` giver kvitteringens "Bemærk".
+    // (classShape.js). Ellers kunne en backup med `{ standard: "abc" }` give
+    // en klasse, der ikke kan åbnes. Delen lades ude, og 'grupper'/'emner' i
+    // `failed` giver kvitteringens "Bemærk".
     if (extras.groups != null) {
         if (isStoredGroups(extras.groups)) put(`${GROUPS_PREFIX}${filename}`, extras.groups, 'grupper');
         else failed.push('grupper');
@@ -1215,7 +1139,7 @@ export function writeClassExtras(filename, extras) {
     if (extras.groupTopics != null) {
         if (isTopicMap(extras.groupTopics)) {
             put(`${TOPICS_PREFIX}${filename}`, extras.groupTopics, 'emner');
-            // Cachen kan holde et emnekort fra den klasse der lå her før.
+            // Cachen kan holde et emnekort fra den klasse, der lå her før.
             _invalidateTopicCache();
         } else {
             failed.push('emner');
@@ -1225,28 +1149,22 @@ export function writeClassExtras(filename, extras) {
     if (extras.history != null && !Array.isArray(extras.history)) failed.push('historik');
     if (Array.isArray(extras.history) && extras.history.length > 0) {
         const sessions = isRecord(extras.sessions) ? extras.sessions : {};
-        // Den nye id pr. indgang i listen — kun for de sessioner, der kom ind.
+        // Den nye id pr. indgang i listen, kun for de sessioner, der kom ind.
         const newIds = new Map();
         let payloadFailures = 0;
 
-        // De to lofter (50 sessioner, 90 dage) håndhæves af saveHistory() på
-        // alt appen selv gemmer. Gendannelsen skrev udenom — direkte i
-        // lageret — så en backup kunne lægge lige så mange sessioner ind, som
-        // filen indeholdt. Hver session er en fuld gruppedannelse, og pladsen
-        // deles med ALLE dida.dk-værktøjer: en gammel eller håndredigeret
-        // backup kunne dermed fylde kvoten op med sessioner, appen selv for
-        // længst ville have luget ud. Samme værn, samme sted som import og
-        // klasserækker fik det.
+        // De samme to lofter (50 sessioner, 90 dage), som saveHistory()
+        // håndhæver, så en gammel eller håndredigeret backup ikke fylder
+        // lageret med sessioner, appen selv ville have luget ud.
         //
-        // Udrensningen sker FØR payloadene skrives, ikke efter: de tunge
-        // objekter skal slet ikke i lageret, og der er ikke plads til at
-        // fortryde bagefter.
+        // Udrensningen sker FØR payloadene skrives: de tunge objekter skal
+        // slet ikke i lageret.
         const { kept: historyToWrite, dropped } = pruneHistoryMeta(extras.history);
         prunedSessions = dropped.length;
         if (historyToWrite.length + dropped.length !== extras.history.length) failed.push('historik');
 
         // Nyeste først (se ovenfor). En ulæselig dato tæller som nyest, som i
-        // pruneHistoryMeta(); ved samme tid vinder den, der står bagerst.
+        // pruneHistoryMeta(). Ved samme tid vinder den, der står bagerst.
         const when = (e) => {
             const t = new Date(e && e.date).getTime();
             return Number.isNaN(t) ? Infinity : t;
@@ -1275,13 +1193,10 @@ export function writeClassExtras(filename, extras) {
             newIds.set(entry, newId);
         });
         // Til sidst listen. Den er lille, men payloadene kan have brugt
-        // pladsen helt op, og uden listen kan ingen af dem åbnes. Kan den
-        // ikke gemmes, gives den ÆLDSTE gendannede session tilbage, og der
-        // prøves igen — hellere 2 af 12 sessioner end 0 af 12, fordi listen
-        // manglede plads. Kommer listen slet ikke ind, er alle de nye
-        // payloads ryddet igen, så et genforsøg ikke først kræver en
-        // genindlæsning for at få den knappe plads tilbage. Andre sessioner
-        // røres ikke.
+        // pladsen op, og uden listen kan ingen af dem åbnes. Kan den ikke
+        // gemmes, gives den ÆLDSTE gendannede session tilbage, og der prøves
+        // igen: hellere 2 af 12 sessioner end 0. Kommer listen slet ikke ind,
+        // er alle de nye payloads ryddet igen. Andre sessioner røres ikke.
         const keep = newestFirst.map(({ entry }) => entry).filter(entry => newIds.has(entry));
         let listSaved = false;
         while (keep.length > 0) {

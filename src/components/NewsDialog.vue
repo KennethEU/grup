@@ -1,12 +1,12 @@
 <script setup>
-// Nyheder — lærervendt ændringslog for Grupper-værktøjet.
-// Vises i en native <dialog> der åbnes via Sparkles-knappen i AppTopbar.
+// Nyheder: ændringsloggen til læreren.
+// Vises i en native <dialog>, der åbnes med Sparkles-knappen i AppTopbar.
 //
-// 🔔 OBLIGATORISK: Tilføj en entry øverst i NEWS ved HVER user-facing
-// ændring (nye funktioner og bugfixes lærerne kan se). Skriv pædagogisk —
-// ingen tekniske udtryk ("modal", "view", "regenerering", komponentnavne).
+// OBLIGATORISK: Tilføj en entry øverst i NEWS ved HVER ændring, lærerne kan
+// se (nye funktioner og rettelser). Skriv pædagogisk, uden tekniske udtryk
+// ("modal", "view", "regenerering", komponentnavne).
 //
-// SELVE LISTEN bor i js/modules/news.js — ikke her. "Om Grupper" læser den
+// SELVE LISTEN bor i js/modules/news.js, ikke her. "Om Grupper" læser den
 // samme liste for at vise, hvornår programmet sidst blev opdateret.
 //
 // Se fulde retningslinjer i docs/grupper.md → "Nyheder-dialog", inkl.
@@ -27,19 +27,17 @@ const dialogRef = ref(null);
 
 // Filteret: "Alt" eller "Kun nye funktioner".
 //
-// HVORFOR: rettelser fylder langt de fleste nyheder, så de nye funktioner
-// drukner i dem. Vil man se hvad programmet er blevet i stand til — fx efter
-// en sommerferie — er man nødt til at scrolle forbi 20 fejlrettelser for hver
-// funktion. Filteret gemmer ikke noget væk permanent; "Alt" er stadig
-// udgangspunktet, og knappen siger hvor mange rettelser der er.
+// Rettelser fylder langt de fleste nyheder, så de nye funktioner drukner i
+// dem. Filteret gemmer ikke noget væk permanent. "Alt" er udgangspunktet, og
+// knappen siger, hvor mange rettelser der er.
 const ONLY_NEW = 'features';
 
-// Lageret kan være slået helt fra (nogle skoleprofiler blokerer alt hvad en
-// side gemmer lokalt — se App.vue). Et filtervalg er ikke vigtigt nok til at
+// Lageret kan være slået helt fra (nogle skoleprofiler blokerer alt, hvad en
+// side gemmer lokalt). Et filtervalg er ikke vigtigt nok til at
 // vælte noget, så begge veje er pakket ind.
 function readChoice() {
     try {
-        // Bevar filtervalget fra før de interne værdier blev engelske.
+        // 'nye' er samme valg, gemt under det danske navn.
         const saved = localStorage.getItem(FILTER_KEY);
         return saved === ONLY_NEW || saved === 'nye' ? ONLY_NEW : 'all';
     } catch { return 'all'; }
@@ -52,13 +50,13 @@ function setFilter(v) {
     try { localStorage.setItem(FILTER_KEY, v); } catch { /* ligegyldigt */ }
 }
 
-// NEWS ændrer sig ikke, mens siden er åben — tallet regnes én gang.
+// NEWS ændrer sig ikke, mens siden er åben, så tallet regnes én gang.
 const fixCount = NEWS.filter(n => n.type === 'fix').length;
 const visibleNews = computed(() =>
     filter.value === ONLY_NEW ? NEWS.filter(n => n.type === 'feature') : NEWS);
 
-// Teksten delt i ændringer: én pr. linje, uden tomme linjer og uden et
-// gammelt "– " foran (nogle ældre nyheder skrev selv deres tankestreger).
+// Teksten delt i ændringer: én pr. linje, uden tomme linjer og uden en
+// tankestreg foran (nogle nyheder skriver den selv).
 function bodyLines(entry) {
     return String(entry.body || '').split('\n')
         .map(line => line.replace(/^\s*[–-]\s+/, '').trim())
@@ -82,9 +80,9 @@ function onDialogClose() {
     if (props.open) emit('close');
 }
 
-// Et tryk der starter inde i teksten (man markerer en nyhed) og slippes uden for
-// vinduet rammer også <dialog>-elementet som "klik". Derfor huskes, hvor
-// knappen blev trykket NED — kun tryk der både startede og sluttede på
+// Et tryk, der starter inde i teksten (man markerer en nyhed) og slippes uden for
+// vinduet, rammer også <dialog>-elementet som "klik". Derfor huskes, hvor
+// knappen blev trykket NED. Kun tryk, der både startede og sluttede på
 // baggrunden lukker (samme regel som i useModalFocus).
 let pressedOnBackdrop = false;
 function onBackdropMousedown(e) {
@@ -160,7 +158,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 </template>
 
 <style scoped>
-/* Farver, skrift, luft og knappernes udseende står i AppStyles.vue og
+/* Farver, skrift, luft og knappernes udseende står i app.css og
    vinduernes ark (app/screens/vinduer.css), som vinder over de scoped regler.
    Her står kun opbygningen. */
 .news-dialog {
@@ -208,7 +206,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 /* Fingerstørrelse på telefon. Knapperne er under det anbefalede 44 px for et
-   tryk — og nyhederne læses ofte på telefonen. Kun under 640px, så knapperne
+   tryk, og nyhederne læses ofte på telefonen. Kun under 640px, så knapperne
    ikke bliver klodsede på skærmen ved siden af den øvrige tætte brugerflade. */
 @media (max-width: 640px) {
     .filter-btn {

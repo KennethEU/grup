@@ -1,8 +1,8 @@
 <script setup>
-// Opskriftens regellinjer — én linje pr. regel, i prioriteret rækkefølge.
+// Opskriftens regellinjer: én linje pr. regel, i prioriteret rækkefølge.
 // Bruges af både stamgruppe-opskriften (klassens `rules`) og matrix-runden
 // (`matrixRules`). Ændringerne sker på listen selv via recipe.js, med de
-// samme regler som den almindelige regelliste (kun én Opdel, øverst; ingen
+// samme regler som den almindelige regelliste (kun én Opdel, øverst, og ingen
 // Opdel i matrix). Forælderen gemmer, når der kommer `changed`.
 import { computed, nextTick, ref } from 'vue';
 import { ChevronUp, ChevronDown, GripVertical, Info, X } from 'lucide-vue-next';
@@ -30,14 +30,13 @@ const emit = defineEmits(['changed']);
 
 const rows = computed(() => state.currentClass?.data || []);
 // Har klassen aftaler om bestemte elever? Så forklarer "Hvorfor?" også dem
-// (kun i stamgrupperne — Skal sammen gælder ikke matrix-runden).
+// (kun i stamgrupperne, for Skal sammen gælder ikke matrix-runden).
 const hasAgreements = computed(() => !props.isMatrix
     && ((state.currentClass?.togetherGroups || []).length + (state.currentClass?.separations || []).length) > 0);
 const hasAggregate = computed(() => props.rules.some(r => r?.type === RULE_TYPES.AGGREGATE));
-// En gammel gemt "Opdel" i matrix-runden gør ingenting (motoren får den
-// aldrig). Advarslen øverst i opskriften siger det og har "Fjern reglen";
-// linjen selv står dæmpet og gennemstreget, så den ikke ligner en regel, der
-// virker (110. gennemsyn, forslag 94 — kun udseende).
+// En gemt "Opdel" i matrix-runden gør ingenting (motoren får den aldrig).
+// Advarslen øverst i opskriften siger det og har "Fjern reglen". Linjen selv
+// står dæmpet og gennemstreget, så den ikke ligner en regel, der virker.
 const isIgnored = (rule) => props.isMatrix && MATRIX_EXCLUDED_RULES.includes(rule?.type);
 
 const columnOptions = computed(() =>
@@ -51,10 +50,10 @@ function valueOptions(rule) {
 // Rullelisten i den almindelige opsætning matcher uden hensyn til store/små
 // bogstaver (valueKey), så "høj" på reglen og "Høj" i kolonnen er samme valg.
 const isCurrentValue = (rule, v) => !!rule.value && valueKey(v) === valueKey(String(rule.value).trim());
-// En værdi, der allerede har sin egen Adskil-linje, er gråt — den ville være en tvilling.
+// En værdi, der allerede har sin egen Adskil-linje, er grå. Den ville være en tvilling.
 const valueTaken = (rule, v, index) => !isCurrentValue(rule, v) && findTwinRule(props.rules, rule.type, rule.column, v, index) >= 0;
 
-// Hvad klassen indeholder lige nu — så ruleSentence kan se, hvad der er blevet slettet.
+// Hvad klassen indeholder lige nu, så ruleSentence kan se, hvad der er blevet slettet.
 const sentenceContext = computed(() => ({
     columns: teacherColumns(state.currentClass?.columns),
     rows: rows.value,
@@ -63,7 +62,7 @@ const sentenceContext = computed(() => ({
 const orders = computed(() => state.currentClass?.columnOrders || {});
 
 // Linjerne i den rækkefølge, de vises: i trin efter type (ruleDisplayOrder i
-// recipe.js), og INDEN FOR et trin som i listen — der er rækkefølgen en
+// recipe.js), og INDEN FOR et trin som i listen, for dér er rækkefølgen en
 // prioritering (se "Rækkefølgen inden for et trin" i recipe.js). Motoren får
 // reglerne i præcis den rækkefølge (buildEngineInput).
 const displayed = computed(() => {
@@ -87,7 +86,7 @@ const tierCounts = computed(() => {
 const tierMovable = (tier) => tierIsOrdered(tier) && (tierCounts.value[tier] || 0) >= 2;
 const anyMovable = computed(() => Object.keys(tierCounts.value).some(tierMovable));
 // Hvad blev opfyldt ved sidste kørsel? (null, når opskriften, klassen eller
-// grupperne er ændret siden — se runStatusFor i engineRun.js)
+// grupperne er ændret siden, se runStatusFor i engineRun.js)
 // Under et træk vises ingen mærker: de hører til regler, der lige nu er på
 // vej et andet sted hen.
 const marks = computed(() => (dragPositions.value.length ? null : runStatusFor(props.isMatrix)?.rules || null));
@@ -98,7 +97,7 @@ const noteFor = (index) => (ruleHints.value[index] || []).map(h => h.text).join(
 
 // Står den samme regel allerede i en ANDEN linje? To ens linjer gør intet
 // ekstra (hints.js advarer om netop det), så valget er gråt med linjen i
-// stedet. "Ens" er type + kolonne + (for Adskil) værdi — se findTwinRule.
+// stedet. "Ens" er type + kolonne + (for Adskil) værdi. Se findTwinRule.
 // Svarer med en tekst til menuen, eller ''.
 function twinLine(type, column, value, index) {
     const at = findTwinRule(props.rules, type, column, value, index);
@@ -131,12 +130,12 @@ function typeOptions(rule, index) {
         });
 }
 
-// Kolonnerne, med dem der ikke kan bruges til reglen gråt ud. En tekstkolonne
+// Kolonnerne, med dem, der ikke kan bruges til reglen, gråt ud. En tekstkolonne
 // til Ensartede/Balancér kan rangeres direkte herfra.
 function columnChoices(rule, index) {
     return columnOptions.value.map(c => {
         const f = fit(c, rule.type);
-        // Skifter kolonnen, tømmes værdien (updateRuleField) — så tvillingen måles uden.
+        // Skifter kolonnen, tømmes værdien (updateRuleField), så tvillingen måles uden.
         const twin = c !== rule.column ? twinLine(rule.type, c, '', index) : '';
         const ok = (f.ok || c === rule.column) && !twin;
         const note = !f.ok ? f.note : (twin ? `står i ${twin}` : '');
@@ -145,15 +144,15 @@ function columnChoices(rule, index) {
 }
 function rank(column, close) {
     close?.(false);
-    // Opskriften lukkes først — Ranger-vinduet er et almindeligt lag og
-    // åbnede ellers usynligt bag opskriftens vindue (browserens øverste lag).
+    // Opskriften lukkes først. Ranger-vinduet er et almindeligt lag og ville
+    // ellers åbne usynligt bag opskriftens vindue (browserens øverste lag).
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
     modalActions.openColumnOrder(column);
 }
 
 // Fokus efter en ændring med tastaturet. Linjerne har nøgle efter deres plads
 // i listen, så efter en flytning står den knap, man trykkede på, ved en ANDEN
-// regel: endnu et tryk på "Flyt ned" flyttede reglen tilbage igen. Og forsvinder
+// regel, og endnu et tryk på "Flyt ned" ville flytte reglen tilbage. Og forsvinder
 // linjen (Fjern reglen på den sidste) eller flytter Vue den i DOM'en, falder
 // fokus ud af vinduet. Derfor findes knappen igen på reglens nye plads.
 // `list` er linjernes <ol>, læst FØR ændringen (knappen kan være væk bagefter).
@@ -190,7 +189,7 @@ function onMove(index, delta, e) {
     const target = moveRuleInTier(props.rules, index, delta);
     if (target < 0) return;
     emit('changed');
-    // Samme pil først; står reglen nu øverst/nederst, er den grå, og så den anden.
+    // Samme pil først. Står reglen nu øverst/nederst, er den grå, og så den anden.
     // Fra trækhåndtaget (pil op/ned på tastaturet) bliver fokus på håndtaget.
     const fromHandle = e?.currentTarget?.classList?.contains('recipe__grip');
     const names = fromHandle ? ['Træk for at flytte'] : (delta < 0 ? ['Flyt op (vigtigere)', 'Flyt ned'] : ['Flyt ned', 'Flyt op (vigtigere)']);
@@ -200,7 +199,7 @@ function onDelete(index, e) {
     const list = listOf(e);
     if (!deleteRule(props.rules, index)) return;
     emit('changed');
-    // Næste regels kryds — det forrige, hvis det var den sidste
+    // Næste regels kryds, eller det forrige, hvis det var den sidste
     refocus(list, Math.min(index, props.rules.length - 1), ['Fjern reglen']);
 }
 const tierAt = (i) => { const p = tierPositions(props.rules, i); return { p, at: p.indexOf(i) }; };
@@ -208,15 +207,14 @@ const canMoveUp = (i) => tierAt(i).at > 0;
 const canMoveDown = (i) => { const { p, at } = tierAt(i); return at >= 0 && at < p.length - 1; };
 
 // ─── Træk-og-slip inden for et trin ─────────────────────────────────────────
-// Kenneth vil kunne trække med musen; pilene er vejen for tastaturet. Den
+// Reglerne kan trækkes med musen. Pilene er vejen for tastaturet. Den
 // fælles useReorderDrag (som Ranger-vinduet og kolonnelisterne) skubber
 // listen undervejs og lægger den tilbage, hvis man slipper uden for den. Her
 // arbejder den på TRINNETS regler, og linjerne viser dens rækkefølge
 // (displayed ovenfor). Klassens liste ændres først, når reglen slippes
-// (setTierOrder) — skrev hvert lille ryk i klassen, ændrede opsætningen sig
-// under musen: "Sidste dannelse" og mærkerne forsvandt, advarsler kom frem, og
-// vinduet skiftede højde og sprang (Kenneth 3/11 2026). Et træk ind i et
-// andet trin bliver ikke til noget.
+// (setTierOrder). Skrev hvert lille ryk i klassen, ville opsætningen ændre sig
+// under musen: mærkerne ville forsvinde, advarsler komme frem, og vinduet
+// skifte højde. Et træk ind i et andet trin bliver ikke til noget.
 const dragWork = ref([]);
 const dragPositions = ref([]);
 const drag = useReorderDrag(dragWork, {

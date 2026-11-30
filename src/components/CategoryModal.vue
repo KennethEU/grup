@@ -13,22 +13,16 @@ const emit = defineEmits(['close']);
 const columns = ref([]);
 const sourceCol = ref('');
 const newColName = ref('');
-// `values` er en LISTE af valgte celleværdier — ikke en kommasepareret streng.
-//
-// HVORFOR: feltet var før et fritekstfelt, hvor værdierne blev skilt ad på
-// komma. En celleværdi der SELV indeholder et komma — "Hansen, Bo",
-// "Ja, med støtte", karakteren "7,5" — blev derfor til to værdier, der ingen
-// af dem findes i klassen, og kategorien ramte ingenting. Læreren fik ingen
-// fejl; kolonnen blev bare fyldt med "Andet".
-//
-// Nu vælges værdierne blandt dem, der FAKTISK står i kildekolonnen. Så er
-// kommaet aldrig et skilletegn, og hun kan heller ikke skrive forkert.
+// `values` er en LISTE af valgte celleværdier, ikke en kommasepareret streng.
+// En celleværdi kan selv indeholde et komma ("Ja, med støtte", karakteren
+// "7,5"). Værdierne vælges blandt dem, der FAKTISK står i kildekolonnen, så
+// kommaet er aldrig et skilletegn, og hun kan ikke skrive forkert.
 const mappings = ref([
     { id: Date.now(), values: [], label: '' }
 ]);
 
-// Samme faldgrube som i "Gem som kolonne": et navn der allerede findes
-// betyder at DEN kolonnes indhold bliver erstattet — og alt der ikke rammer
+// Samme faldgrube som i "Gem som kolonne": et navn, der allerede findes,
+// betyder, at DEN kolonnes indhold bliver erstattet, og alt, der ikke rammer
 // en kategori, bliver til "Andet". Skrives kildekolonnens eget navn, er
 // originalværdierne væk. Advarslen står mens navnet skrives.
 const willOverwrite = computed(() => {
@@ -42,9 +36,9 @@ onMounted(() => {
     if (state.currentClass && state.currentClass.columns) {
         columns.value = teacherColumns(state.currentClass.columns);
         // Udgangspunktet er første kolonne med få forskellige værdier (fx Køn).
-        // Første kolonne er næsten altid Navn, og så blev reglernes valg til
-        // alle elevernes navne — ubrugeligt som kategori. Findes ingen, står
-        // vælgeren tom, og læreren vælger selv.
+        // Første kolonne er næsten altid Navn, og elevernes navne er
+        // ubrugelige som kategori. Findes ingen, står vælgeren tom, og
+        // læreren vælger selv.
         sourceCol.value = pickDefaultSource(columns.value);
     }
 });
@@ -73,9 +67,8 @@ const removeMapping = async (index) => {
         mappings.value[0].values = [];
         mappings.value[0].label = '';
     }
-    // Krydset forsvinder med rækken, og så stod fokus på <body> midt i
-    // vinduet (168. gennemsyn). Fokus til krydset i rækken, der rykker op,
-    // eller i den nye sidste række.
+    // Krydset forsvinder med rækken, og fokus ville ende på <body>. Fokus går
+    // til krydset i rækken, der rykker op, eller i den nye sidste række.
     await nextTick();
     const crosses = overlayRef.value?.querySelectorAll('.btn-icon.delete') || [];
     crosses[Math.min(index, crosses.length - 1)]?.focus();
@@ -84,7 +77,7 @@ const removeMapping = async (index) => {
 // Kildekolonnens værdier, som de FAKTISK står i klassen.
 //
 // Store og små bogstaver foldes sammen (samme greb som opskriftens værdi-valg), og
-// den hyppigste stavemåde vinder — så "Dreng" og "dreng" er ét valg, ikke to.
+// den hyppigste stavemåde vinder, så "Dreng" og "dreng" er ét valg, ikke to.
 // Tomme celler er ikke en kategori og står derfor ikke på listen.
 const valueOptions = computed(() => {
     const rows = state.currentClass?.data;
@@ -94,7 +87,7 @@ const valueOptions = computed(() => {
 });
 
 // Skifter læreren kildekolonne, peger de valgte værdier på en kolonne, der
-// ikke er der mere. De ryddes — ellers ville "Opret kolonne" ramme ingenting,
+// ikke er der mere. De ryddes, ellers ville "Opret kolonne" ramme ingenting,
 // uden at noget på skærmen røbede hvorfor.
 watch(sourceCol, () => {
     mappings.value.forEach(m => { m.values = []; });
@@ -116,7 +109,7 @@ const apply = () => {
     const colName = newColName.value.trim();
     if (!state.currentClass) return;
 
-    // Tom liste med vilje — se willOverwrite: en eksisterende kolonne er et
+    // Tom liste med vilje. Se willOverwrite: en eksisterende kolonne er et
     // valg her, et tomt eller internt "_"-navn er en fejl.
     const check = validateColumnName(colName, []);
     if (!check.ok) {
@@ -129,10 +122,8 @@ const apply = () => {
         return;
     }
 
-    // En halvt udfyldt regelrække blev før sprunget stille over. Havde
-    // læreren klikket værdierne, men glemt kategoriens navn, blev HELE
-    // kolonnen "Andet" — med "oprettet!" som kvittering. Det er den samme
-    // tavse fejl, som kommaet gav før 6/9. Nu siges det, før noget skrives.
+    // En halvt udfyldt regelrække (værdier uden kategoriens navn) siges, før
+    // noget skrives. Ellers ville hele kolonnen tavst blive "Andet".
     for (let i = 0; i < mappings.value.length; i++) {
         const m = mappings.value[i];
         const hasValues = m.values.length > 0;
@@ -169,11 +160,11 @@ const apply = () => {
         state.currentClass.columns.push(colName);
         // Ny kolonne = skema-ændring. Fortryd-stakken indeholder rækker uden
         // den nøgle, og et Ctrl+Z bagefter ville tømme kolonnen for hele
-        // klassen og ved næste gem fjerne den helt — se den samme forklaring
+        // klassen og ved næste gem fjerne den helt. Se den samme forklaring
         // i SaveColumnModal.vue og i "+ Kolonne" i StudentToolbar.vue.
         clearUndoHistory();
     } else {
-        // Overskrivning — skemaet er uændret, så fortryd kan bruges bagefter.
+        // Overskrivning: skemaet er uændret, så fortryd kan bruges bagefter.
         pushUndo();
     }
 
@@ -182,10 +173,9 @@ const apply = () => {
         // valueKey: et tal 0 i cellen er en værdi, ikke en tom celle.
         const sourceVal = valueKey(student[sourceCol.value]);
 
-        // En tom celle betyder "ikke udfyldt" — ikke en kategori (VIGTIGT
-        // invariant, se docs/grupper.md). Den blev før til "Andet", og så
-        // samlede Fordel og Klyng eleverne uden en værdi som en rigtig
-        // kategori. Tom ind, tom ud.
+        // En tom celle betyder "ikke udfyldt", ikke en kategori (VIGTIG
+        // invariant, se docs/grupper.md). Som "Andet" ville Fordel og Klyng
+        // samle eleverne uden en værdi som en rigtig kategori. Tom ind, tom ud.
         if (sourceVal === '') {
             student[colName] = '';
             return;
@@ -206,7 +196,7 @@ const apply = () => {
 };
 
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
-// til den knap der åbnede det ved luk — se useModalFocus.js.
+// til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('close') });
 </script>
@@ -277,9 +267,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                     class="map-input label"
                     :aria-label="`Regel ${index + 1}: ny kategori`"
                   >
-                  <!-- tabindex=-1 er fjernet: den gjorde knappen umulig at nå
-                       uden mus, så en regelrække kunne kun tilføjes med
-                       tastaturet — aldrig fjernes igen. -->
+                  <!-- Ingen tabindex=-1: knappen skal kunne nås med tastaturet,
+                       ellers kan en regelrække ikke fjernes uden mus. -->
                   <button
                     class="btn-icon delete"
                     @click="removeMapping(index)"
@@ -321,28 +310,19 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   inset-inline-start: 0;
   inline-size: 100%;
   block-size: 100%;
-  background: var(--bg-modal-overlay);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 2000;
-  backdrop-filter: blur(6px);
 }
 
 .modal-content {
-  background: var(--bg-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  padding: 32px;
-  border-radius: var(--radius-lg);
   inline-size: 90%;
   max-inline-size: 600px;
   position: relative;
-  box-shadow: var(--shadow-float), var(--glass-inset);
   max-block-size: 90vh;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-medium);
-  color: var(--text-main);
 }
 
 /* ── Typografi ── */

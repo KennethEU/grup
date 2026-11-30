@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { applyColumnOrders, rankingAffectsColumn, rankSteps, RANK_PREFIX } from './columnOrders.js';
 import { RULE_TYPES } from './ruleTypes.js';
-import { buildEngineInput } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
 import { buildTask } from '../../../motor/engine/task.js';
 
 const LEVEL_COLUMN = ['Lav', 'Middel', 'Høj'];

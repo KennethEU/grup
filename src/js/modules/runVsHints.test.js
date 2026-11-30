@@ -20,18 +20,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./classActions.js', () => ({ autoSave: vi.fn() }));
 vi.mock('./generation.js', () => ({ generateMatrixGroups: vi.fn(), generateWithoutTogether: vi.fn() }));
 // engineCheck er normalt svaret fra motorens tråd. Her er det en ref, testen
-// selv fylder med svaret fra check() — resten af engineRun.js er den ægte.
-vi.mock('./engineRun.js', async (importOriginal) => {
+// selv fylder med svaret fra check() — resten af engineCheck.js er den ægte.
+vi.mock('./engineCheck.js', async (importOriginal) => {
     const original = await importOriginal();
     const { ref } = await import('vue');
     return { ...original, engineCheck: ref(null) };
 });
 
-import {
-    buildEngineInput, engineCheck, APP_OWNED_CODES, freeNumbers, fillMessageText, severityOf, noteKeys,
-    dedupeAnswerMessages, lastRunStatus, inputFingerprint, replacedByResult, issueKey, isResultNote,
-    shownLastNotes, lastRunApplies,
-} from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
+import { engineCheck } from './engineCheck.js';
+import { APP_OWNED_CODES, fillMessageText, severityOf, noteKeys, dedupeAnswerMessages, replacedByResult, issueKey, isResultNote } from './engineAnswer.js';
+import { freeNumbers, lastRunStatus, inputFingerprint, shownLastNotes, lastRunApplies } from './engineRun.js';
 import { state } from './state.js';
 import { brokenSeparations, groupDisplayName } from './groups.js';
 import { valueKey } from './cells.js';

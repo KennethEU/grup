@@ -1,36 +1,33 @@
-// useBarMenuDismiss.js — hvornår en menu over bundbjælken lukker, og hvor
+// useBarMenuDismiss.js: hvornår en menu over bundbjælken lukker, og hvor
 // fokus så skal hen.
 //
-// HVORFOR DEN LIGGER FOR SIG: bundbjælken har fire menuer — kørselshistorikken,
-// afspilningen, Del og Gem — og de skal lukke efter de SAMME regler. Før 4/11
-// havde kørselshistorikken og afspilningen hver deres kopi, og begge kopier
-// blev rettet for de samme fejl hver for sig (2/9, 4/9 og to gange 4/11).
-// Kopier driver fra hinanden: historikken manglede fx stadig spørgsmålet om
-// et modalvindue ovenpå (Escape), som afspilningen fik 4/9. Nu bor reglerne
-// kun her.
+// Bundbjælken har fire menuer (kørselshistorikken, afspilningen, Del og Gem),
+// og de skal lukke efter de samme regler. Derfor bor reglerne kun her, så
+// kopier ikke kan drive fra hinanden.
 //
-// REGLERNE:
-//  - Escape lukker — medmindre et modalvindue ligger ovenpå; så ejer det tasten.
-//    Uden spørgsmålet lukkede Escape menuen BAG vinduet, mens vinduet blev
+// Reglerne:
+//  - Escape lukker, medmindre et modalvindue ligger ovenpå. Så ejer det
+//    tasten. Ellers ville Escape lukke menuen bag vinduet, mens vinduet blev
 //    stående (lytteren sidder i capture-fasen og stopper udbredelsen).
-//  - Klik udenfor lukker. Lytter på pointerdown, IKKE click — og det er ikke
-//    en detalje. Browseren afvikler et microtask-checkpoint MELLEM to
+//  - Klik udenfor lukker. Lytter på pointerdown, ikke click, og det er ikke
+//    en detalje. Browseren afvikler et microtask-checkpoint mellem to
 //    klik-lyttere, så når en knap i menuen har skiftet menuens indhold (fx
 //    kørselshistorikkens chip → spørgsmåls-trinnet), har Vue allerede
 //    gentegnet og taget knappen ud af DOM'en, inden en click-lytter her ville
-//    køre. `contains()` sagde så nej til et element, der lige HAVDE været inde
-//    i menuen, og menuen lukkede sig selv. pointerdown falder før alt det.
-//  - Fokus der forlader menuen, lukker den. `focusin` på document er den
-//    præcise lytter; `onRootFocusOut` (bindes til @focusout på roden) er
+//    køre. `contains()` ville så sige nej til et element, der lige havde været
+//    inde i menuen, og menuen ville lukke sig selv. pointerdown falder før
+//    alt det.
+//  - Fokus, der forlader menuen, lukker den. `focusin` på document er den
+//    præcise lytter. `onRootFocusOut` (bindes til @focusout på roden) er
 //    bagstopperen. <body> tæller ikke som "udenfor": fokus falder dertil et
 //    øjeblik, når en knap forsvinder eller slås fra under fingeren.
-//  - KNAPPEN der åbnede menuen, regnes som "inde". Ellers lukker pointerdown
-//    menuen, og knappens eget klik åbner den igen med det samme — et klik på
-//    knappen kunne aldrig lukke menuen. Får knappen fokus, kaldes
+//  - Knappen, der åbnede menuen, regnes som "inde". Ellers lukker pointerdown
+//    menuen, og knappens eget klik åbner den igen med det samme, så et klik
+//    på knappen kunne aldrig lukke menuen. Får knappen fokus, kaldes
 //    `onOpenerFocus` (hvis menuen har en): kørselshistorikken slipper dér sin
 //    forhåndsvisning, selvom menuen bliver stående.
-//  - Fokus ind i menuen ved åbning, og tilbage til knappen ved lukning — men
-//    KUN hvis det ellers ville falde på <body>. Har læreren tabbet videre til
+//  - Fokus ind i menuen ved åbning, og tilbage til knappen ved lukning, men
+//    kun hvis det ellers ville falde på <body>. Har læreren tabbet videre til
 //    noget andet, står markøren dér, hvor hun satte den.
 
 import { onMounted, onUnmounted, nextTick } from 'vue';
@@ -88,7 +85,7 @@ export function useBarMenuDismiss(rootRef, { anchorClass, onClose, onOpenerFocus
     }
 
     /**
-     * Første knap der kan bruges. Er alle slået fra, tager roden selv imod
+     * Første knap, der kan bruges. Er alle slået fra, tager roden selv imod
      * fokus (den skal have tabindex="-1" og et navn), så menuen ikke åbner
      * sig tavst for en skærmlæser.
      */
@@ -106,17 +103,16 @@ export function useBarMenuDismiss(rootRef, { anchorClass, onClose, onOpenerFocus
     onMounted(() => {
         previouslyFocused = document.activeElement;
         document.addEventListener('keydown', onKeydown, true);
-        // focusin lytter FRA FØRSTE ØJEBLIK. Menuens egen fokusflytning i
-        // nextTick lander inde i menuen og lukker den derfor ikke. Før 4/11 lå
-        // lytteren i timeren nedenfor — men browseren kan lade en
-        // setTimeout(…, 0) vente, mens tastetryk kommer hurtigt (målt i
-        // Chromium), og så nåede et Tab ud af menuen at ske, før nogen
-        // lyttede: menuen blev stående åben med fokus et helt andet sted.
+        // focusin lytter fra første øjeblik. Menuens egen fokusflytning i
+        // nextTick lander inde i menuen og lukker den derfor ikke. Lytteren må
+        // ikke vente på timeren nedenfor: browseren kan lade en
+        // setTimeout(…, 0) vente, mens tastetryk kommer hurtigt, og så kunne
+        // et Tab ud af menuen ske, før nogen lyttede.
         document.addEventListener('focusin', onFocusOutside);
         nextTick(focusFirstControl);
-        // Klik udenfor venter et lille ophold, så det tryk der ÅBNEDE menuen
-        // ikke selv lukker den. Timeren gemmes: lukker menuen inden opholdet
-        // er ovre, ville lytteren ellers blive tilføjet EFTER oprydningen og
+        // Klik udenfor venter et lille ophold, så det tryk, der åbnede menuen,
+        // ikke selv lukker den. Timeren gemmes: lukker menuen, inden opholdet
+        // er ovre, ville lytteren ellers blive tilføjet efter oprydningen og
         // aldrig fjernet igen.
         outsideTimer = setTimeout(() => {
             document.addEventListener('pointerdown', onClickOutside);

@@ -1,10 +1,10 @@
 <script setup>
-// Runde 2: matrix — opskriften for at blande stamgrupperne.
+// Runde 2, matrix: opskriften for at blande stamgrupperne.
 //
 // Indstillingerne står i `matrixSettings` (matrixStrategy,
 // matrixRepresentationType, groupMode/groupTarget/groupMod) og reglerne i
 // `matrixRules` (uden Opdel).
-// Første linje siger, hvordan der blandes; resten er reglerne.
+// Første linje siger, hvordan der blandes. Resten er reglerne.
 import { computed, ref, watch, onUnmounted, onBeforeUnmount, nextTick } from 'vue';
 import { Users } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
@@ -36,20 +36,18 @@ const hasHomeGroups = computed(() => homeGroups.value.length > 0);
 // Matrixens egen kopi, IKKE state.groupMode. Det felt er stamgruppernes
 // tilstand ("Elever pr. gruppe" / "Antal grupper"): AppTopbar og RecipePanel
 // læser det fra `settings`, motoren bruger det kun til stamgrupperne, og
-// kørselshistorikken gemmer det med stamgruppernes indstillinger. Til
-// 15/11 2026 skrev matrix-runden sin værdi ind i det, bare ved at blive vist
-// (loadSettings). Så stod en kørsel med "3 grupper" i Kørsler-menuen som
-// "3 pr. gruppe", og et klik på den spurgte, om indstillingerne skulle med,
-// selv om intet var ændret (141. gennemsyn, e2e/run_history.spec.ts).
-// I matrix følger tilstanden blot måden at blande på (setStrategy).
+// kørselshistorikken gemmer det med stamgruppernes indstillinger. Skrev
+// matrix-runden i det, ville Kørsler-menuen vise stamgruppernes kørsler
+// forkert (e2e/run_history.spec.ts). I matrix følger tilstanden blot måden
+// at blande på (setStrategy).
 const groupMode = ref('size');
 const groupTarget = ref(4);
 const groupMod = ref('+');
-// Aftaler om at undgå hinanden: kun antallet, navnene står i Aftaler-vinduet.
+// Aftaler om at undgå hinanden: kun antallet. Navnene står i Aftaler-vinduet.
 const separationCount = computed(() => (state.currentClass?.separations || []).length);
 function openSeparations() {
     // Opskriften lukkes først: den står i browserens øverste lag (showModal),
-    // og Aftaler-vinduet åbnede ellers usynligt bag den (som i RecipePanel).
+    // og Aftaler-vinduet ville ellers åbne usynligt bag den (som i RecipePanel).
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
     modalActions.openAgreements('separate', [], true);
 }
@@ -83,8 +81,8 @@ function loadSettings() {
 watch(() => state.currentClass, loadSettings, { immediate: true });
 // Indstillingerne kan blive skiftet ud UDEN at klassen gør det: "Ja, tag alt
 // med" i kørselshistorikken (restoreRun) sætter et helt nyt matrixSettings-
-// objekt. Uden den her lytter stod panelet med de gamle tal, og næste klik
-// skrev dem tilbage oven i dem, læreren lige havde hentet frem. Panelets EGEN skrivning kommer
+// objekt. Uden den her lytter ville panelet stå med de gamle tal, og næste
+// klik skrive dem tilbage. Panelets EGEN skrivning kommer
 // også retur her (et nyt objekt hver gang) og må ikke læses ind igen: står
 // feltet et øjeblik tomt midt i en indtastning, ville det snappe tilbage.
 // Derfor sammenlignes VÆRDIERNE med dem, panelet sender (clampedTarget, ikke
@@ -111,9 +109,9 @@ const unregisterPending = registerPendingWrite(saveSoon.flush);
 
 // Hver handling herunder sender KUN noget, når en værdi faktisk ændres. Et
 // klik på det, der allerede er valgt, eller et klik i feltet og videre, må
-// ikke gemme klassen: med samme klasse åben i to faner skrev den gamle fane
-// ellers hele sin udgave over den nye fanes rettelser (målt 10/11 2026,
-// e2e/to_faner.spec.ts).
+// ikke gemme klassen: med samme klasse åben i to faner ville den gamle fane
+// ellers skrive hele sin udgave over den nye fanes rettelser
+// (e2e/to_faner.spec.ts).
 function setStrategy(s) {
     if (s === strategy.value) return;
     strategy.value = s;
@@ -133,7 +131,7 @@ function stepTarget(d) {
     saveSoon();
 }
 // Det indtastede er allerede sendt (@input). Blur retter kun et tal uden for
-// grænserne — og sender kun, hvis det faktisk blev rettet.
+// grænserne, og sender kun, hvis det faktisk blev rettet.
 function onTargetBlur() {
     const clamped = clampedTarget();
     if (clamped === groupTarget.value) return;
@@ -143,12 +141,11 @@ function onTargetBlur() {
 function toggleMod() { groupMod.value = groupMod.value === '-' ? '+' : '-'; saveSoon(); }
 
 // Kommer der emner på stamgrupperne (eller forsvinder de), skifter det viste
-// valg med — til det samme, som tjekket og prøvekørslen regner på
-// (shownMatrixRepType). Kun det viste valg skiftes — der gemmes ikke. Før
-// gemte det hele klassen, så snart matrix-opskriften blev vist (klasse uden
-// emner), og en gammel fane skrev så sin udgave over den nye fanes rettelser
-// bare ved at åbne Matrix-runden (målt 10/11 2026). Dannelsen bruger panelets
-// valg (generate()), og valget gemmes med næste rigtige ændring eller dannelse.
+// valg med, til det samme, som tjekket og prøvekørslen regner på
+// (shownMatrixRepType). Kun det viste valg skiftes, der gemmes ikke, så en
+// gammel fane ikke skriver over en nyere bare ved at vise Matrix-runden.
+// Dannelsen bruger panelets valg (generate()), og valget gemmes med næste
+// rigtige ændring eller dannelse.
 watch(hasTopics, (has) => {
     repType.value = shownMatrixRepType(state.currentClass?.matrixSettings?.matrixRepresentationType, has);
 });
@@ -187,7 +184,7 @@ const parts = computed(() => matrixSentence({
 }));
 const targetHints = computed(() => hintsFor(ANCHOR_TARGET));
 
-// Klassens emner kommer fra stamgrupperne og ændres dér — her vises de kun.
+// Klassens emner kommer fra stamgrupperne og ændres dér. Her vises de kun.
 const classTopics = computed(() => (state.currentClass?.topics || []).filter(t => t && String(t).trim()));
 const topicsLine = computed(() => namesText(classTopics.value));
 
@@ -218,17 +215,17 @@ function generate() {
         matrixStrategy: strategy.value, matrixRepresentationType: repType.value,
     });
 }
-// ⌘/Ctrl + Enter danner matrixgrupper — se useGenerateShortcut.js.
+// ⌘/Ctrl + Enter danner matrixgrupper. Se useGenerateShortcut.js.
 useGenerateShortcut(generate);
 const shortcut = GENERATE_SHORTCUT;
 // Forlader læreren Grupper-fanen (Elevliste, Historik, Import) inden for
 // 0,3 sek., skal ændringen med. I onBeforeUnmount, ikke onUnmounted: Vue
-// sender ikke et emit fra en komponent, der allerede er væk (117. gennemsyn).
+// sender ikke et emit fra en komponent, der allerede er væk.
 onBeforeUnmount(() => { saveSoon.flush(); });
 onUnmounted(unregisterPending);
 
 // Advarsler om opsætningen (regler, aftaler, hvad der kan gå op) står her i
-// opskriften — før man danner grupper — og tælles i bjælken.
+// opskriften, før man danner grupper, og tælles i bjælken.
 // Noterne fra sidste dannelse er med i stakken (lastRunHints i hints.js).
 const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).length);
 </script>
@@ -239,7 +236,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
             <button type="button" class="recipe__textbtn" @click="emit('switchView', 'standard')">← Stamgrupperne</button>
             <!-- En forældet matrix hører til de forrige stamgrupper og må ikke på
                  smartboardet (udskriften og Del-menuen udelader den også); hintet
-                 matrixStaleHint i hints.js siger hvorfor (132. gennemsyn). -->
+                 matrixStaleHint i hints.js siger hvorfor. -->
             <button v-if="hasGroups && !state.matrixGroupsStale" type="button" class="recipe__soft" @click="emit('showClass')">
                 <Users :size="14" aria-hidden="true" /> Vis for klassen
             </button>
@@ -295,8 +292,8 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
                         </span>
                     </li>
                     <!-- Undgå hinanden gælder også i matrixen (buildEngineInput sender
-                         dem med); Skal sammen gør ikke. Linjen stod kun i stamgruppernes
-                         opskrift, så læreren kunne tro, de var glemt her (24/11 2026). -->
+                         dem med). Skal sammen gør ikke. Linjen står her, så læreren
+                         ikke tror, de er glemt i matrixen. -->
                     <li v-if="separationCount" class="recipe__line recipe__line--agreements">
                         <span class="recipe__no"></span>
                         <span class="recipe__text">
@@ -315,7 +312,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
 
         <template #footer="{ close }">
             <button type="button" class="recipe__textbtn" @click="close">Luk</button>
-            <!-- I bunden, så den altid kan ses — også med mange regler -->
+            <!-- I bunden, så den altid kan ses, også med mange regler -->
             <span v-if="hasHomeGroups" class="recipe__add"><button type="button" class="recipe__textbtn recipe__textbtn--accent" @click="onAddRule">+ Tilføj regel</button></span>
             <span class="recipe__spacer"></span>
             <button type="button" class="recipe__go" :disabled="state.isGenerating || !hasHomeGroups" @click="generate">

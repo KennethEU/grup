@@ -11,7 +11,8 @@
 // emner på de nye grupper. Løftet her: hvad grupperne har som emne, er
 // præcis det, der står i lageret — og beskeden siger det, der faktisk står.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { tryEngine, abortEngine, buildEngineInput } from './engineRun.js';
+import { tryEngine, abortEngine } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { clearRuns } from './runHistory.js';

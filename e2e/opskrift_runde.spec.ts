@@ -15,7 +15,7 @@ async function openGroups(page: Page) {
     await page.waitForFunction(
         () => (window as any).appDebug?.classStore !== undefined,
         null,
-        { timeout: 120000 },
+        { timeout: 30000 },
     );
     await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
 }

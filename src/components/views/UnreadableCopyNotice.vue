@@ -2,11 +2,9 @@
 // Boksen øverst i Import & backup, der kun vises, når en klasseliste, som
 // browseren ikke kunne læse, ligger gemt til side (classStore._keepUnreadableCopy).
 //
-// HVORFOR: kopien indeholder elevnavne for alle klasserne dengang, også dem
-// læreren siden har slettet, og appen sletter den aldrig selv. Før kunne
-// læreren kun komme af med den ved at rydde browserdata for grup.dk. Nu kan
-// hun gemme den som fil (fx til at få hjælp) og så slette den.
-// Kenneth sagde ja 13/11 2026.
+// Kopien kan indeholde elevnavne for klasser, læreren siden har slettet, og
+// appen sletter den aldrig selv. Her kan hun gemme den som fil (fx til at få
+// hjælp) og så slette den.
 import { ref, onMounted, onUnmounted } from 'vue';
 import { FileWarning, Download, Trash2 } from 'lucide-vue-next';
 import { unreadableCopy, deleteUnreadableCopy } from '../../js/modules/storage.js';
@@ -40,7 +38,7 @@ function saveAsFile() {
     const raw = unreadableCopy();
     if (raw === null) { refresh(); return; }
     // Den rå tekst, præcis som den lå. Den kunne ikke læses som en
-    // klasseliste, så den skrives ikke om — det er hele pointen med kopien.
+    // klasseliste, så den skrives ikke om. Det er hele pointen med kopien.
     const blob = new Blob([raw], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -57,7 +55,7 @@ function saveAsFile() {
 // Bekræftelsen siger, hvad sletningen også betyder: mens kopien ligger her,
 // rydder opstarten ikke op (cleanupOrphanedClassData og pruneStaleHistories i
 // storage.js). Er den væk, sletter næste opstart grupper, emner og sessioner
-// for de klasser, der kun stod i den gamle liste (109. gennemsyn).
+// for de klasser, der kun stod i den gamle liste.
 function confirmDelete() {
     showConfirm.value = false;
     if (deleteUnreadableCopy()) {

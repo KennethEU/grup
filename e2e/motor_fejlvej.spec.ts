@@ -69,7 +69,7 @@ test('tråden dør midt i Dan grupper: grupperne, historikken og "Sidste dannels
     // Næste tryk virker (en ny tråd startes; den døde lukkes).
     await clearToasts(page);
     await clickGenerate(page);
-    await expect.poll(() => page.evaluate(() => (window as any).appDebug.nextStats?.status), { timeout: 60000 }).toBe('ok');
+    await expect.poll(() => page.evaluate(() => (window as any).appDebug.engineStats?.status), { timeout: 60000 }).toBe('ok');
     expect(await page.evaluate(() => (window as any).appDebug.state._runHistory.length)).toBe(runsBefore + 1);
 });
 

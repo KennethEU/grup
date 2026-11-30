@@ -1,10 +1,8 @@
-// ruleMarks.js — hvad blev opfyldt ved sidste kørsel?
+// ruleMarks.js: hvad blev opfyldt ved sidste kørsel?
 //
-// Kenneth spurgte 3/11: "er der et sted, man kan se, hvad der blev opfyldt?"
-// Før stod kun det, der IKKE gik op ("Sidste dannelse"). Motoren svarer med
-// en linje pr. regel ({ rule, met: true | false | null }, kontrakten 3.5) og
-// med beskederne; her bliver det til et lille mærke pr. regel i opskriften og
-// "4 af 4 aftaler holdt" ved aftalerne.
+// Motoren svarer med en linje pr. regel ({ rule, met: true | false | null },
+// kontrakten 3.5) og med beskederne. Her bliver det til et lille mærke pr.
+// regel i opskriften og "4 af 4 aftaler holdt" ved aftalerne.
 //
 // Ren omregning uden Vue og uden tilstand, så den kan prøves for sig
 // (ruleMarks.test.js). Om mærkerne stadig hører til det, der står på skærmen,
@@ -13,7 +11,7 @@
 import { RULE_TYPES } from './ruleTypes.js';
 import { valueKey } from './cells.js';
 
-/** Regler, motoren giver ét resultat pr. pulje med Opdel (spørgsmål 50). */
+/** Regler, motoren giver ét resultat pr. pulje med Opdel. */
 const PER_POOL_TYPES = new Set([RULE_TYPES.SEPARATE, RULE_TYPES.STRICT_SEPARATE, RULE_TYPES.CLUSTER, RULE_TYPES.DISTRIBUTE]);
 
 /**
@@ -30,7 +28,7 @@ export function poolCount(input) {
 /**
  * Hvor slemt er et "ikke opfyldt"? Rødt ('fix') kun for det, læreren skal
  * rette; 'best', når alle brud var uundgåelige (eller nok det bedste); ellers
- * 'open' (blå pil — en ny dannelse kan måske gøre det bedre). Fælles for
+ * 'open' (blå pil: en ny dannelse kan måske gøre det bedre). Fælles for
  * reglerne og aftalerne.
  */
 function failureState(messages, severityOf, status) {
@@ -46,7 +44,7 @@ const STATE_TAIL = { best: ' — det bedst mulige', fix: ' — skal rettes', ope
  * Mærket for én regel.
  *   state 'met'        opfyldt
  *   state 'best'       ikke helt, men det bedst mulige (unavoidable/likelyBest)
- *   state 'open'       ikke opfyldt — en ny dannelse kan måske gøre det bedre
+ *   state 'open'       ikke opfyldt, men en ny dannelse kan måske gøre det bedre
  *   state 'fix'        ikke opfyldt, og det er noget, læreren skal rette (rød)
  *   state 'unmeasured' ikke målt (fx en talregel uden tal)
  * `label` er teksten til skærmlæseren og værktøjstippet.
@@ -70,7 +68,7 @@ function markFor(rule, met, messages, pools, severityOf, status) {
  * @param input       det input, motoren fik
  * @param answer      motorens svar ("ok" eller "stopped")
  * @param sources     for hver regel i input: dens plads i klassens liste
- * @param severityOf  engineRun.severityOf (rød/blå) — sendt med for at
+ * @param severityOf  engineAnswer.severityOf (rød/blå), sendt med for at
  *                    undgå en import-kreds
  * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenIds, mark } }}
  */
@@ -86,7 +84,7 @@ export function ruleMarks(input, answer, sources, severityOf) {
     }
     // Aftalerne: Skal sammen brydes aldrig i et svar med grupper (så er det
     // "impossible"). Undgå hinanden giver én rule-not-met pr. brudt aftale og
-    // pulje, med aftalens elever (spørgsmål 50).
+    // pulje, med aftalens elever.
     // Tælles på de aftaler, motoren fik (to ens Undgå-aftaler er to aftaler,
     // selv om motoren kun sender én besked om dem).
     const together = input?.agreements?.together || [];

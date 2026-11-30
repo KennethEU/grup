@@ -24,16 +24,15 @@ onMounted(() => {
 });
 
 // Enter skal stoppes (.prevent i skabelonen). Ellers lukker vinduet, fokus
-// springer tilbage til knappen der åbnede det, og browseren lader så samme
-// Enter "klikke" på knappen — vinduet åbnede straks igen, og det næste man
-// skrev, blev til endnu en kolonne.
+// springer tilbage til knappen, der åbnede det, og browseren lader så samme
+// Enter "klikke" på knappen, så vinduet åbner straks igen.
 function onSubmit() {
     const val = inputValue.value.trim();
     if (val) emit('confirm', val);
 }
 
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
-// til den knap der åbnede det ved luk — se useModalFocus.js.
+// til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cancel') });
 </script>
@@ -66,16 +65,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
 <style scoped>
 .modal-overlay {
   position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  background: var(--bg-modal-overlay);
   display: flex; justify-content: center; align-items: center;
-  z-index: 2000; backdrop-filter: blur(6px);
+  z-index: 2000;
 }
 .modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy);
-  padding: 32px; border-radius: 16px;
   inline-size: 90%; max-inline-size: 420px; position: relative;
-  box-shadow: var(--shadow-float), var(--glass-inset);
-  border: 1px solid var(--border-medium); color: var(--text-main);
   animation: modalPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes modalPop {

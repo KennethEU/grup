@@ -25,8 +25,8 @@ const tokenText = computed(() => {
 const input = ref(null);
 const newTopic = ref('');
 // Emnet, der allerede står på listen, når læreren prøver at tilføje det igen
-// ("eu", når "EU" står der). Før blev feltet tømt uden et ord, og det så ud,
-// som om emnet var tilføjet (142. gennemsyn, småting (o)).
+// ("eu", når "EU" står der). Det siges, så det ikke ser ud, som om emnet blev
+// tilføjet.
 const duplicate = ref('');
 watch(newTopic, () => { duplicate.value = ''; });
 function add() {
@@ -44,9 +44,9 @@ function add() {
     input.value?.focus();
 }
 
-// Krydset forsvinder med emnet, og så faldt fokus ud af menuen (til siden
-// selv). Nu får næste emnes kryds fokus — det forrige, hvis det var det
-// sidste, og feltet, når der ikke er flere.
+// Krydset forsvinder med emnet, og fokus ville falde ud af menuen. Derfor får
+// næste emnes kryds fokus, det forrige, hvis det var det sidste, og feltet,
+// når der ikke er flere.
 async function remove(i) {
     const pop = input.value?.closest('.rtok__pop');
     removeClassTopic(i);

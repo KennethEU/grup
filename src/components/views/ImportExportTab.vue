@@ -29,9 +29,8 @@ function updateIndicator() {
 watch(activeSubTab, () => nextTick(() => requestAnimationFrame(updateIndicator)));
 
 // Den gemte kopi er slettet, og boksen er væk med sin "Slet den"-knap. Vinduet
-// giver fokus tilbage til knappen, men den findes ikke mere, så fokus stod på
-// <body>: med tastatur eller skærmlæser startede læreren forfra øverst på
-// siden (168. gennemsyn, tematik 197). Fokus til den valgte fane lige over.
+// giver fokus tilbage til knappen, men den findes ikke mere, så fokus ville
+// stå på <body>. Fokus går i stedet til den valgte fane lige over.
 async function focusAfterCopyDeleted() {
     await nextTick();
     const a = document.activeElement;
@@ -50,12 +49,11 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
                     <div class="ribbon-content">
                         <div class="ribbon-zone">
                             <div class="ribbon-group">
-                                <!-- aria-pressed: "Importer" og "Eksporter" lød
-                                     ordret ens for en skærmlæser, uanset hvilken
-                                     af dem der var markeret — den eneste forskel
-                                     var farven. Samme mønster som båndet i
-                                     Grupper; se begrundelsen dér for, hvorfor
-                                     det ikke er en role=radiogroup. -->
+                                <!-- aria-pressed: ellers lyder "Importer" og
+                                     "Eksporter" ens for en skærmlæser, uanset
+                                     hvilken der er markeret. Samme mønster som
+                                     båndet i Grupper. Se begrundelsen dér for,
+                                     hvorfor det ikke er en role=radiogroup. -->
                                 <div class="pill-group" ref="pillGroupRef" role="group" aria-label="Import &amp; backup">
                                     <span class="slide-indicator"></span>
                                     <button class="pill-btn" :class="{ active: activeSubTab === 'import' }" :aria-pressed="activeSubTab === 'import'" @click="activeSubTab = 'import'" title="Importér data fra fil eller indsæt tekst">
@@ -93,10 +91,6 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
     position: sticky;
     inset-block-start: 0;
     z-index: 100;
-    background: var(--bg-surface-glass);
-    backdrop-filter: blur(20px) saturate(200%);
-    border-block-end: 1px solid var(--border-subtle);
-    box-shadow: var(--shadow-subtle);
 }
 
 .header-inner {
@@ -107,7 +101,7 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
     padding: 0 24px;
 }
 
-/* ── Båndet — nulstiller de fælles .settings-panel-regler ── */
+/* ── Båndet: nulstiller de fælles .settings-panel-regler ── */
 .settings-panel {
     display: flex;
     justify-content: center;

@@ -1,15 +1,13 @@
 <script setup>
-// Flyt kolonner — rækkefølgen på SPALTERNE i elevlisten.
+// Flyt kolonner: rækkefølgen på SPALTERNE i elevlisten.
 //
 // IKKE at forveksle med "Ranger værdier" (ColumnOrderModal), der handler om
-// rækkefølgen på værdierne INDE i én kolonne (Lav < Middel < Høj). To
-// forskellige ting, to forskellige knapper — derfor to navne der ikke ligner
-// hinanden.
+// rækkefølgen på værdierne INDE i én kolonne (Lav < Middel < Høj).
 //
 // Hele indgrebet ligger i reorderColumns() i columnActions.js, hvor det er
-// dækket af unit-tests. Grunden til at det ikke bare er en sortering af
-// `columns`: den rækkefølge der overlever en genindlæsning, er nøglerne i
-// elevrækkerne. Se funktionens egen forklaring.
+// dækket af unit-tests. Det er ikke bare en sortering af `columns`: den
+// rækkefølge, der overlever en genindlæsning, er nøglerne i elevrækkerne.
+// Se funktionens egen forklaring.
 import { ref, computed, onMounted } from 'vue';
 import { GripVertical, ChevronUp, ChevronDown, EyeOff, Lock } from 'lucide-vue-next';
 import { useModalFocus } from '../composables/useModalFocus.js';
@@ -21,14 +19,14 @@ import { movableColumns, reorderColumns } from '../js/modules/columnActions.js';
 
 const emit = defineEmits(['close']);
 
-// Arbejdskopien. Tabellen ændrer sig først, når læreren trykker Gem —
+// Arbejdskopien. Tabellen ændrer sig først, når læreren trykker Gem,
 // samme valg som "Ranger værdier", så et fortrudt træk ikke efterlader
 // elevlisten i en halv tilstand.
 //
 // VIS-kolonnen (det, der står på gruppekortene) er IKKE med i `order`: den
 // står altid først i elevlisten og bliver stående, når listen ruller
-// (StudentTable, Kenneths valg 4/11 2026). Her står den låst øverst, så
-// vinduet viser det samme som tabellen — og intet kan flyttes op over den.
+// (StudentTable). Her står den låst øverst, så vinduet viser det samme som
+// tabellen, og intet kan flyttes op over den.
 const order = ref([]);
 const overlayRef = ref(null);
 
@@ -36,7 +34,7 @@ const hasStudents = computed(() => (state.currentClass?.data || []).length > 0);
 const hiddenSet = computed(() => new Set(state.currentClass?.hiddenColumns || []));
 const displayColumn = computed(() =>
     state.displayColumn || state.currentClass?.columns?.[0] || '');
-// Den låste kolonne — kun hvis den faktisk er en af elevlistens kolonner
+// Den låste kolonne, kun hvis den faktisk er en af elevlistens kolonner
 const pinned = computed(() =>
     movableColumns(state.currentClass?.columns || []).includes(displayColumn.value)
         ? displayColumn.value : '');
@@ -53,11 +51,10 @@ const unchanged = computed(() => {
 });
 
 // Træk-og-slip virker hverken på touch eller tastatur, så pilene er den
-// primære vej — trækket er en genvej for musen.
+// primære vej. Trækket er en genvej for musen.
 //
 // Listen SKUBBER undervejs (useReorderDrag), som gruppekortene gør, når man
-// flytter en elev. Før stod den helt stille under trækket, og man opdagede
-// først ved at slippe, om man ramte rigtigt.
+// flytter en elev, så man ser, hvor kolonnen lander, før man slipper.
 const { draggedIndex, onDragStart, onDragOver, onDrop, onDragEnd } = useReorderDrag(order);
 const { move, onHandleKey } = useReorderKeys(order, overlayRef);
 
@@ -66,7 +63,7 @@ function save() {
     if (unchanged.value) { emit('close'); return; }
 
     // Fortryd-stakken gemmer en kopi af elevrækkerne, og nøglerækkefølgen
-    // følger med i kopien — så Ctrl+Z tager flytningen tilbage uden at vi
+    // følger med i kopien. Så tager Ctrl+Z flytningen tilbage, uden at vi
     // skal bygge noget selv.
     pushUndo();
 

@@ -8,7 +8,8 @@
 // fra resultatet, så hverken "forældet" eller "Stamgrupperne er ændret" kom.
 // Nu står en note under "Sidste dannelse".
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { tryEngine, abortEngine, buildEngineInput, lockedMatrixNote } from './engineRun.js';
+import { tryEngine, abortEngine, lockedMatrixNote } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
 import { lockedMatrixDuplicates, matrixSourceById } from './matrix.js';
 import { setupNotices } from './setupNotices.js';
 import { state } from './state.js';

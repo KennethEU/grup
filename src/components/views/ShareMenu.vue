@@ -1,13 +1,13 @@
 <script setup>
-// Del-menuen — vejene ud af programmet: en udskrift (som også kan gemmes som
+// Del-menuen: vejene ud af programmet. En udskrift (som også kan gemmes som
 // PDF i printvinduet) og en Excel-fil med grupperne i kolonner eller rækker.
 //
 // Hænger over "Del"-knappen i bundbjælken, samme facon som
 // kørselshistorikken. Placeringen deles via useBarPopover, lukning og fokus
 // via useBarMenuDismiss.
 //
-// Menuen bestemmer IKKE selv, hvad der står i filen. Det gør
-// buildGroupTable() i groupExport.js, som "Kopiér" også bruger — så Excel og
+// Menuen bestemmer ikke selv, hvad der står i filen. Det gør
+// buildGroupTable() i groupExport.js, som "Kopiér" også bruger, så Excel og
 // den kopierede liste ikke kan komme til at vise noget forskelligt.
 import { ref, computed, watch } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
@@ -37,15 +37,15 @@ const setOptions = computed(() => [
     { value: 'both', label: 'Begge', disabled: !hasStandard.value || matrixStatus.value !== 'ok' },
 ]);
 
-// Uden nogen matrix er der intet at vælge imellem, og tre knapper hvor de to
+// Uden nogen matrix er der intet at vælge imellem, og tre knapper, hvor de to
 // er slået fra, ville bare være støj for den lærer, der aldrig bruger matrix.
-// En FORÆLDET matrix vises derimod — med en forklaring på, hvorfor den ikke
+// En forældet matrix vises derimod, med en forklaring på, hvorfor den ikke
 // kan vælges.
 const showSetChoice = computed(() => matrixStatus.value !== 'none');
 
 const matrixNote = computed(() => (matrixStatus.value === 'stale' ? STALE_MATRIX_MESSAGE : ''));
 
-/** Den visning læreren står i — ellers det første, der kan vælges. */
+/** Den visning, læreren står i, ellers den første, der kan vælges. */
 function defaultChoice() {
     const wanted = reactiveState.activeView === 'matrix' ? 'matrix' : 'standard';
     const options = setOptions.value;
@@ -135,7 +135,7 @@ async function onExcel(layout) {
 </template>
 
 <style scoped>
-/* Samme ramme som kørselshistorikken (RunHistoryMenu.vue) — de to menuer
+/* Samme ramme som kørselshistorikken (RunHistoryMenu.vue). De to menuer
    hænger på den samme bjælke og skal ligne hinanden. Den faste bredde har
    samme grund som dér: menuen er absolut placeret i et smalt anker. */
 .share-menu {
@@ -146,18 +146,6 @@ async function onExcel(layout) {
     inline-size: 288px;
     box-sizing: border-box;
     padding: 6px;
-    /* DÆKKENDE baggrund: --bg-modal lagt oven på sidens egen baggrund.
-       --bg-modal alene er 95 % dækkende. Kørselsmenuen har kun et par korte
-       tal, men her står der beskrivelser i 10,5 px, og elevnavnene fra
-       gruppekortene bag menuen kunne læses midt i dem (målt 12/9, 375 px).
-       Sløring (backdrop-filter) virker IKKE her: bundbjælken har selv en
-       backdrop-filter og er dermed menuens "backdrop root", så en sløring
-       inde i den slører kun bjælkens eget indhold — ikke kortene bag den.
-       --bg-body er dækkende i både lyst og mørkt tema. */
-    background: linear-gradient(var(--bg-modal), var(--bg-modal)), var(--bg-body);
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    box-shadow: 0 10px 30px oklch(0 0 0 / 18%);
     text-align: start;
 }
 .share-menu:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -272,9 +260,9 @@ async function onExcel(layout) {
     opacity: 0;
     margin: 0;
 }
-/* Kun de felter der IKKE er valgt. Uden :not(.checked) vandt hover-reglen
-   over .checked (højere specificitet), og det valgte felt fik mørk tekst på
-   blå baggrund, så snart musen stod over det. */
+/* Kun de felter, der ikke er valgt. Ellers vinder hover-reglen over .checked
+   (højere specificitet), og det valgte felt får mørk tekst på blå baggrund,
+   så snart musen står over det. */
 .seg-opt:hover:not(.disabled):not(.checked) { color: var(--text-main); }
 .seg-opt.checked {
     background: var(--primary);
@@ -289,12 +277,11 @@ async function onExcel(layout) {
     font-size: 10.5px;
     line-height: 1.45;
     color: var(--text-main);
-    /* Afledt af temaets advarselsfarve, ikke en fast lys ravfarve. Med den
-       faste farve stod --text-main (lys i mørkt tema) på lys baggrund, og
-       boksen så tom ud — målt 12/9 i mørkt tema.
-       color-mix og ikke oklch(from …): den relative farvesyntaks kom først
-       i Safari 18 og Firefox 128, og uden den faldt hele linjen væk — boksen
-       stod uden farve. color-mix virker fra Safari 16.2 og giver det samme. */
+    /* Afledt af temaets advarselsfarve, ikke en fast lys ravfarve. En fast
+       farve ville give --text-main (lys i mørkt tema) på lys baggrund, og
+       boksen ville se tom ud.
+       color-mix og ikke oklch(from …): den relative farvesyntaks kræver
+       Safari 18. color-mix virker fra Safari 16.2 og giver det samme. */
     background: color-mix(in oklch, var(--color-warning) 14%, transparent);
     border: 1px solid color-mix(in oklch, var(--color-warning) 35%, transparent);
     border-radius: 7px;

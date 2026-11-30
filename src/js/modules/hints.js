@@ -1,20 +1,17 @@
 import { brokenTogether, togetherComponents } from './together.js';
-// hints.js — beregningen af de kontekstuelle beskeder, ÉT sted.
+// hints.js: beregningen af de kontekstuelle beskeder, ÉT sted.
 //
-// HVORFOR DEN LIGGER FOR SIG: beskederne vises nu tre steder, og de skal
-// komme fra den samme kilde:
-//   1. et banner over grupperne — kun de RØDE (kind: 'conflict')
+// Beskederne vises tre steder, og de skal komme fra den samme kilde:
+//   1. et banner over grupperne: kun de RØDE (kind: 'conflict')
 //   2. en markering på den knap, beskeden handler om (anchor)
-//   3. en "Bemærk N"-pille i båndet — resten
+//   3. en "Bemærk N"-pille i båndet: resten
 //
-// Lå beregningen stadig inde i HintsStack.vue, skulle indstillingsbåndet enten
-// importere en komponent for at læse dens tal, eller regne det samme ud igen.
-// Det sidste er præcis den fejl, resten af værktøjet er bygget for at undgå:
-// to steder der siger næsten det samme om den samme regel.
+// Så skal ingen komponent regne det samme ud igen, og to steder kan ikke
+// sige næsten det samme om den samme regel.
 //
 // Modul-niveau, ikke en composable-funktion: der ER kun én klasse på skærmen
 // ad gangen, og alle computeds læser den samme reactiveState. En funktion
-// ville lave et nyt sæt pr. kaldsted — altså flere kilder igen.
+// ville lave et nyt sæt pr. kaldsted, altså flere kilder igen.
 
 import { computed, toRaw, watch } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
@@ -33,7 +30,10 @@ import { studentById } from './lookups.js';
 import { generateMatrixGroups, generateWithoutTogether } from './generation.js';
 import { autoSave } from './classActions.js';
 import { dismissedIds, dismiss } from './dismissedHints.js';
-import { engineRowSplit, engineTogetherStop, togetherStopApplies, provideRecipeHintIds, engineCheck, coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleSources, shownLastNotes, lastRunApplies } from './engineRun.js';
+import { engineRowSplit, ruleSources } from './engineInput.js';
+import { engineTogetherStop, togetherStopApplies, provideRecipeHintIds, shownLastNotes, lastRunApplies } from './engineRun.js';
+import { engineCheck } from './engineCheck.js';
+import { coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop } from './engineAnswer.js';
 
 
 // Hvilke beskeder læreren selv har klikket væk i denne klasse. Listen bor i
@@ -41,7 +41,7 @@ import { engineRowSplit, engineTogetherStop, togetherStopApplies, provideRecipeH
 
 // Vis Skal sammen-advarslen igen, også hvis læreren har lukket den: når Dan
 // grupper stopper på en aftale, ER advarslen forklaringen og har knapperne, så
-// den må ikke være væk netop dér — hverken i opskriften (motorens check(),
+// den må ikke være væk netop dér, hverken i opskriften (motorens check(),
 // "engine:together:") eller over grupperne ("hint:engine-together:").
 const TOGETHER_HINT_PREFIXES = ['engine:together:', 'hint:engine-together:'];
 function reshowTogetherHint() {
@@ -52,7 +52,7 @@ function reshowTogetherHint() {
 // i engineRun.js sætter engineTogetherStop).
 watch(engineTogetherStop, (stop) => { if (stop) reshowTogetherHint(); });
 
-// Reglernes navne kommer fra ruleTypeLabel() i recipe.js — samme ord som
+// Reglernes navne kommer fra ruleTypeLabel() i recipe.js: samme ord som
 // regel-menuen, så advarslerne og opskriften siger det samme om en regel.
 
 // Beskeder med en `anchor` hører til en bestemt knap i båndet og vises som en
@@ -74,8 +74,9 @@ const activeRules = computed(() => {
 });
 
 // Opdelingen "med i genereringen" / "låst fast", som alle hints regner på.
-// Selve tællingen ligger i groups.js (splitByLockedGroups), så hints og generation.js ikke kan drive
-// fra hinanden — og så fraværende og spøgelser ikke tæller som låste elever.
+// Selve tællingen ligger i groups.js (splitByLockedGroups), så hints og
+// generation.js ikke kan drive fra hinanden, og så fraværende og spøgelser
+// ikke tæller som låste elever.
 function _split(locked) {
     return splitByLockedGroups(
         state.currentClass && state.currentClass.data,
@@ -84,8 +85,8 @@ function _split(locked) {
     );
 }
 
-// Tomme celler i visningskolonnen. Ikke længere en blokering — hver elev har
-// sit eget _rowId, så gruppedannelsen kører uanset. Men eleven ville stå som
+// Tomme celler i visningskolonnen. Ingen blokering: hver elev har sit eget
+// _rowId, så gruppedannelsen kører uanset. Men eleven ville stå som
 // "(uden navn)" på gruppekortet, og det er værd at kunne nå at rette.
 // Samme _excluded-filtrering som generation.js: fraværende tæller ikke med.
 const unnamedStudentHint = computed(() => {
@@ -109,10 +110,8 @@ const unnamedStudentHint = computed(() => {
 // ─── Flere grupper, end der er elever til at fylde dem ─────────────────────
 //
 // "Antal grupper" gemmes pr. klasse. Et tal valgt til en fuld klasse står der
-// stadig den dag, halvdelen er fraværende — og indtil 4/9 blev det sendt råt
-// til motoren, som lydigt dannede tomme gruppekort (se LOFTET i
-// generation.js). Loftet skærer nu tallet ned, men det er bedre, at læreren
-// kan nå at rette det SELV: hun kan låse en gruppe op, markere nogen til
+// stadig den dag, halvdelen er fraværende. LOFTET i generation.js skærer
+// tallet ned, men det er bedre, at læreren kan nå at rette det SELV: hun kan låse en gruppe op, markere nogen til
 // stede, eller vælge et andet tal. Derfor står beskeden ved måltalsfeltet,
 // FØR hun trykker Generér.
 //
@@ -140,7 +139,7 @@ const tooManyGroupsHint = computed(() => {
     const locked = (groupsForView || []).filter(g => g.locked);
     // De elever gruppedannelsen faktisk skal placere: hverken fraværende
     // eller låst fast i en eksisterende gruppe. Præcis samme udvalg som
-    // generation.js's `generationData`, ellers advarer vi om et loft, der
+    // generation.js' `generationData`, ellers advarer vi om et loft, der
     // ikke er det, motoren møder.
     const free = _split(locked).freeCount;
     if (free <= 0) return null;   // den sag ejes af generation.js' egen besked
@@ -157,7 +156,7 @@ const tooManyGroupsHint = computed(() => {
         kind: 'info',
         anchor: ANCHOR_TARGET,
         // "de 1 gruppe" er ikke dansk. Ental og flertal skrives derfor ud,
-        // frem for at lade `groupCountText()` bære hele sætningen — den kan
+        // frem for at lade `groupCountText()` bære hele sætningen. Den kan
         // kun bøje substantivet, ikke artiklen foran.
         text: `Du beder om ${groupList(total)}, men der er kun ${free} `
             + `${free === 1 ? 'elev' : 'elever'} til rådighed`
@@ -185,7 +184,7 @@ const topicRoundingHint = computed(() => {
     const split = _split(locked);
     const studentCount = split.freeCount;
     if (studentCount <= 0) return null;
-    // Med en "Opdel" regner motoren pr. pulje — beskeden skal regne på de
+    // Med en "Opdel" regner motoren pr. pulje, og beskeden skal regne på de
     // samme puljer, ellers lover den et antal, motoren ikke danner.
     const poolSizes = poolSizesFor(split.free, state.currentClass.rules);
 
@@ -210,7 +209,7 @@ const topicRoundingHint = computed(() => {
         return lo === hi ? `${lo}` : `${lo}–${hi}`;
     };
     // Hvad et fast antal nye grupper betyder for størrelsen (til knapperne,
-    // der skifter til "Antal grupper") — også regnet af motorens funktion.
+    // der skifter til "Antal grupper"), også regnet af motorens funktion.
     const perGroup = (groups) => {
         const plan = plannedNewGroups({ mode: 'number', target: groups + locked.length, poolSizes, lockedCount: locked.length });
         return plan ? sizeRange(plan.sizes) : '';
@@ -244,9 +243,9 @@ const topicRoundingHint = computed(() => {
 
     // FÆRRE GRUPPER END EMNER: her kan størrelsen og emnerne ikke begge holde.
     // Grunden er ikke et "multiplum", men at hvert emne skal have en gruppe.
-    // Motoren gør det kun ved "én elev mindre" (Kenneths svar 41 til motoren);
-    // ved "én elev ekstra" holder den størrelsen og skriver selv, at et emne
-    // ingen gruppe får — så dér er der ingen besked herfra.
+    // Motoren gør det kun ved "én elev mindre". Ved "én elev ekstra" holder
+    // den størrelsen og skriver selv, at et emne ingen gruppe får, så dér er
+    // der ingen besked herfra.
     if (adj.naiveTotal < topics.length && adj.adjustedTotal === topics.length) {
         const lost = topics.length - adj.naiveTotal;
         return {
@@ -263,22 +262,17 @@ const topicRoundingHint = computed(() => {
 
     // Hvad ville det ANDET flueben give?
     //
-    // HVORFOR: banneret sagde kun HVAD der skete ("rundes ned fra 7 til 6"),
-    // ikke at læreren selv kan vælge den anden vej. "+1" runder som
+    // Læreren skal vide, at hun selv kan vælge den anden vej. "+1" runder som
     // udgangspunkt ned og "-1" op, så det er præcis dét flueben, der afgør,
-    // om 28 elever bliver til 6 grupper à 4-5 eller 9 à 3-4. Uden linjen ser
-    // tallet ud som ren aritmetik, og læreren leder efter en knap, hun ikke
-    // ved hun har.
+    // om 28 elever bliver til 6 grupper à 4-5 eller 9 à 3-4.
     //
-    // Regnet ud frem for påstået, og målt på det VALGTE flueben, ikke på
-    // retningen: det andet flueben køres gennem den samme hjælper, så linjen
-    // aldrig lover et tal, dannelsen ikke giver. (Siden 1/11 2026 runder
-    // hjælperen kun, når alle grupper holder lærerens størrelse, så det andet
-    // flueben giver ofte slet ingen afrunding.)
+    // Regnet ud frem for påstået: det andet flueben køres gennem den samme
+    // hjælper, så linjen aldrig lover et tal, dannelsen ikke giver. Hjælperen
+    // runder kun, når alle grupper holder lærerens størrelse, så det andet
+    // flueben giver ofte slet ingen afrunding.
     //
-    // Er fluebenet blankt, er begge veje mulige, så begge prøves. Og linjen
-    // udelades, når alternativet giver det samme tal — et valg der ikke ændrer
-    // noget, er ikke et valg læreren skal forstyrres med.
+    // Er fluebenet blankt, er begge veje mulige, så begge prøves. Linjen
+    // udelades, når alternativet giver det samme tal.
     const currentMod = settings.groupMod || '+';
     const candidates = currentMod === '+' ? ['-'] : (currentMod === '-' ? ['+'] : ['+', '-']);
     let altText = '';
@@ -301,13 +295,13 @@ const topicRoundingHint = computed(() => {
     // Motoren runder kun til et multiplum, der kan dannes (aldrig flere
     // grupper end elever), så totalen ER et multiplum, når vi når hertil. Er
     // der færre grupper end emner, uden at der rundes ("én elev ekstra", eller
-    // færre elever end emner), er vi allerede gået ud længere oppe — dér
+    // færre elever end emner), er vi allerede gået ud længere oppe. Dér
     // skriver motoren selv, at et emne ingen gruppe får (more-topics-than-groups).
     if (adj.adjustedTotal % topics.length !== 0) return null;
 
     // Hvad afrundingen betyder for gruppernes størrelse. Uden den står der kun
     // et gruppetal, og at 7 grupper blev til 10 betyder, at gruppen på 4
-    // pludselig er en gruppe på 2-3 — det skal stå, FØR hun trykker Dan grupper.
+    // pludselig er en gruppe på 2-3. Det skal stå, FØR hun trykker Dan grupper.
     const sizeText = (() => {
         const n = adj.adjustedNew;
         if (!n || n > studentCount) return '';
@@ -321,7 +315,7 @@ const topicRoundingHint = computed(() => {
         kind: 'info',
         // Beskeden handler om måltalsfeltet, og feltet står 40 px derovre i
         // båndet. Den vises som en markering DÉR i stedet for som et banner
-        // over resultatet — se ANCHOR_TARGET nedenfor.
+        // over resultatet. Se ANCHOR_TARGET øverst.
         anchor: ANCHOR_TARGET,
         text: `${topics.length} emner: antal grupper rundes ${dir} fra ${adj.naiveTotal} til `
             + `${adj.adjustedTotal}, så hvert emne får lige mange (multiplum af ${topics.length}).`
@@ -329,12 +323,6 @@ const topicRoundingHint = computed(() => {
             + altText,
     };
 });
-
-// BEMÆRK: her lå `lockedGroupHint` ("Du har låst N grupper"). Den er væk med
-// vilje: hvert låst gruppekort tegner allerede en lukket hængelås, så
-// beskeden fortalte kun det, man kunne se — og den kostede en hel banner-højde
-// hver gang, læreren låste noget. Teksten er ikke flyttet et andet sted hen;
-// den var overflødig.
 
 // Knappen i emne-beskederne: skift til et fast antal grupper. Opskriften
 // lytter på klassens settings og opdaterer selv sit felt (se RecipePanel).
@@ -347,7 +335,7 @@ function useGroupCount(total) {
 }
 
 // I antals-tilstand: sig til, når lærerens tal ikke går op med antal emner.
-// Ét emne får så færre grupper end de andre — og dermed færre matrix-rækker.
+// Ét emne får så færre grupper end de andre og dermed færre matrix-rækker.
 // Beskeden peger på det næste tal, der går op.
 //
 // I antals-tilstand regner generation.js `groupTarget` som det SAMLEDE antal
@@ -356,23 +344,22 @@ function useGroupCount(total) {
 // forkerte tal i den.
 const topicCountMismatchHint = computed(() => {
     if (isMatrix.value || !state.currentClass) return null;
-    if (state.groupMode !== 'number') return null; // size-mode handled by rounding hint
+    if (state.groupMode !== 'number') return null; // størrelse: se topicRoundingHint
 
     const topics = (state.currentClass.topics || []).filter(t => t && String(t).trim());
     if (topics.length === 0) return null;
 
     const settings = state.currentClass.settings || {};
-    const total = parseInt(settings.groupTarget || 0); // teacher's chosen TOTAL
+    const total = parseInt(settings.groupTarget || 0); // lærerens SAMLEDE antal
     if (!total) return null;
 
     const t = topics.length;
     const locked = (state.storedStandardGroups || []).filter(g => g.locked);
 
     // Ti stille, når læreren selv har tilføjet eller fjernet grupper, så det
-    // faktiske antal allerede går op (fx "+ Gruppe" i bundbjælken) — men kun
-    // mens opskriften er den, grupperne blev dannet med (lastRunApplies). Før
-    // 24/11 2026 tav den også, når læreren bagefter ændrede tallet: 6 grupper
-    // med 3 emner, tallet sat til 5, og ingen advarsel før næste dannelse.
+    // faktiske antal allerede går op (fx "+ Gruppe" i bundbjælken), men kun
+    // mens opskriften er den, grupperne blev dannet med (lastRunApplies).
+    // Ændrer læreren tallet bagefter, skal advarslen komme.
     const actualTotal = (state.storedStandardGroups || []).length;
     if (actualTotal > 0 && actualTotal % t === 0 && lastRunApplies(false)) return null;
 
@@ -384,23 +371,20 @@ const topicCountMismatchHint = computed(() => {
         lockedCount: locked.length,
         topicCount: t,
     });
-    if (!sug) return null; // already a perfect multiple
+    if (!sug) return null; // går allerede op
 
     // ET RÅD MAN IKKE KAN FØLGE, ER IKKE ET RÅD.
     //
     // Forslaget er altid NÆSTE multiplum opad. Er der færre elever end det
-    // tal, beder beskeden læreren om noget, loftet i generation.js afviser i
-    // samme øjeblik hun gør det: med 8 tilstedeværende elever, 5 emner og 12
-    // ønskede grupper stod der "Brug 15 grupper for ligelig fordeling" — 15
-    // grupper til 8 elever. Beskeden tier nu i stedet; det ægte problem
-    // (for mange grupper til for få elever) siger `tooManyGroupsHint` allerede
-    // ved det samme felt.
+    // tal, ville beskeden bede om noget, loftet i generation.js afviser
+    // (fx 15 grupper til 8 elever). Så tier den. Det ægte problem (for mange
+    // grupper til for få elever) siger `tooManyGroupsHint` ved det samme felt.
     const split = _split(locked);
     const free = split.freeCount;
     if (sug.nextNew > free) return null;
 
     // Giver en "Opdel" flere puljer, end der er bedt om nye grupper, danner
-    // motoren én gruppe pr. pulje — altså FLERE end det tastede tal — og siger
+    // motoren én gruppe pr. pulje, altså FLERE end det tastede tal, og siger
     // det selv ("… Opdel giver 4 puljer … Der dannes derfor 4 nye grupper").
     // Regnestykket her bygger på det tastede tal og ville stå ved siden af med
     // et antal grupper, der ikke bliver dannet.
@@ -419,7 +403,7 @@ const topicCountMismatchHint = computed(() => {
 // ─── Matrixen er dannet på et andet billede, end det der står nu ────────────
 // Matrixgrupper dannes PÅ TVÆRS af stamgrupperne. Flytter læreren bagefter en
 // elev i hånden, rører det kun stamgrupperne: matrixen bliver stående og er nu
-// skæv — to elever fra samme stamgruppe i én matrixgruppe, og en anden
+// skæv: to elever fra samme stamgruppe i én matrixgruppe, og en anden
 // stamgruppe uden repræsentant.
 //
 // Vi danner IKKE om af os selv. Læreren kan have rettet i matrixen i hånden
@@ -427,7 +411,7 @@ const topicCountMismatchHint = computed(() => {
 // uden varsel. Derfor et hint med en knap: hun bestemmer.
 //
 // Er aftrykket `null`, ved vi ikke hvor matrixen kom fra (typisk efter en
-// genindlæsning — aftrykket lever kun i hukommelsen). Så tier vi: en advarsel
+// genindlæsning, for aftrykket lever kun i hukommelsen). Så tier vi: en advarsel
 // vi ikke kan stå inde for, er værre end ingen.
 const matrixDriftHint = computed(() => {
     if (!isMatrix.value) return null;
@@ -440,16 +424,15 @@ const matrixDriftHint = computed(() => {
     const fingerprint = state.matrixSourceFingerprint;
     if (!fingerprint) return null;
 
-    // Kun elever i matrixen, der har skiftet stamgruppe, tæller — se
-    // matrixOriginDrift i matrix.js (en fraværende eller en ny rækkefølge i et
-    // kort gjorde før matrixen "skæv", 129. gennemsyn).
+    // Kun elever i matrixen, der har skiftet stamgruppe, tæller. Se
+    // matrixOriginDrift i matrix.js.
     const drift = matrixOriginDrift(fingerprint, state.storedStandardGroups, state.storedMatrixGroups);
     if (!drift) return null;
 
     return {
         // Skævheden ligger i id'et, så en NY drift giver et nyt hint. Uden det
-        // ville ét klik på krydset lukke advarslen for resten af timen — også
-        // for de flytninger der kommer bagefter.
+        // ville ét klik på krydset lukke advarslen for resten af timen, også
+        // for de flytninger, der kommer bagefter.
         id: `hint:matrix-drift:${drift}`,
         kind: 'conflict',
         text: 'Stamgrupperne er ændret, siden matrixen blev dannet. Matrixen her '
@@ -466,7 +449,7 @@ const matrixDriftHint = computed(() => {
 // når matrixen dannes igen. Det gælder ikke en LÅST matrixgruppe: den bliver
 // stående, som den er (også med elever fra de gamle stamgrupper), og er alle
 // låst, danner knappen slet intet ("Alle elever er i låste grupper"). Så det
-// siges med (135. gennemsyn). Knappen på kortet hedder "Lås op".
+// siges med. Knappen på kortet hedder "Lås op".
 export function lockedMatrixText(groups) {
     const list = Array.isArray(groups) ? groups.filter(Boolean) : [];
     const locked = list.filter(g => g.locked).length;
@@ -487,9 +470,9 @@ export function lockedMatrixText(groups) {
 // gamle matrix liggende, men den er dannet på tværs af grupper, der ikke
 // findes mere (matrixGroupsStale). Et skift til matrix-runden danner den IKKE
 // forfra af sig selv (setViewMode i groupActions.js); opskriftens vindue åbner
-// bare. Lukkede læreren vinduet, stod den gamle matrix der uden et ord — med
-// mærkater regnet ud fra de NYE stamgrupper, så to elever fra "Grp 3" i samme
-// matrixgruppe så ud som en fejl i programmet (132. gennemsyn).
+// bare. Lukker læreren vinduet, står den gamle matrix der med mærkater regnet
+// ud fra de NYE stamgrupper, og det ligner en fejl i programmet. Derfor
+// beskeden.
 //
 // Udskriften, Excel og Del-menuen udelader allerede en forældet matrix
 // (matrixAvailability i groupExport.js), og "Vis for klassen" vises ikke for
@@ -514,9 +497,8 @@ const matrixStaleHint = computed(() => {
 
 // ─── Mødt, men i ingen gruppe ──────────────────────────────────────────────
 // Den almindelige vej tilbage for en elev, der var væk, er fluebenet i
-// elevlisten. Det lader eleven stå i sin stamgruppe — men blev matrixen dannet,
-// mens eleven var væk, står eleven i INGEN matrixgruppe, og det sagde intet før
-// (131. gennemsyn). Det samme gælder en elev, der er sat ind i klasselisten
+// elevlisten. Det lader eleven stå i sin stamgruppe, men blev matrixen dannet,
+// mens eleven var væk, står eleven i INGEN matrixgruppe. Det samme gælder en elev, der er sat ind i klasselisten
 // efter dannelsen (i begge visninger), og en elev, der er sat tilbage med
 // "Tilføj efternøler" i den anden visning.
 //
@@ -565,7 +547,7 @@ const unplacedHint = computed(() => {
     };
 });
 
-// "Ensartede" og "Balancér" kan KUN arbejde med tal — de har ingen kategorisk
+// "Ensartede" og "Balancér" kan KUN arbejde med tal. De har ingen kategorisk
 // udgave i motoren, så på en tekstkolonne (fx et niveau skrevet Lav/Middel/Høj)
 // gør de bogstaveligt talt ingenting. Læreren skal have det at vide MENS hun
 // vælger kolonnen, ikke først efter en kørsel der ser tilfældig ud.
@@ -574,10 +556,9 @@ const NUMERIC_ONLY_TYPES = ['balance', 'minimizediff'];
 
 // En gammel "Opdel" i matrix-reglerne (fra en ældre udgave eller en
 // importeret klasse). Opskriften tilbyder den ikke i matrix-runden, og
-// motoren får den aldrig (buildEngineInput i engineRun.js og placement.js
-// springer den over) — men den stod i opskriften, som om den virkede.
-// Knappen fjerner den; der gemmes ellers intet, før læreren beder om det
-// (109. gennemsyn, 13/11 2026).
+// motoren får den aldrig (buildEngineInput i engineInput.js og placement.js
+// springer den over), men den står i opskriften, som om den virkede.
+// Knappen fjerner den. Der gemmes intet, før læreren beder om det.
 const matrixExcludedRuleHint = computed(() => {
     if (!isMatrix.value || !state.currentClass) return null;
     const rules = state.currentClass.matrixRules || [];
@@ -606,9 +587,8 @@ const matrixExcludedRuleHint = computed(() => {
 
 // "Adskil" er den ENESTE regel med et værdifelt (RULES_WITHOUT_VALUES i
 // ruleTypes.js), og feltet står tomt, indtil læreren vælger noget. Uden en værdi
-// spreder reglen ingenting — og indtil for nylig meldte resultattabellen den
-// endda 100 % opfyldt. Motoren advarer nu også, men dét sker FØRST efter
-// kørslen; her står det, mens reglen bliver skrevet.
+// spreder reglen ingenting. Motoren advarer også, men FØRST efter kørslen.
+// Her står det, mens reglen bliver skrevet.
 const ruleWithoutValueHint = computed(() => {
     const out = [];
     const seen = new Set();
@@ -643,22 +623,22 @@ const numericRuleOnTextHint = computed(() => {
         const col = r.column || r.attribute || '';
         if (!col || seen.has(type + '|' + col)) continue;
         seen.add(type + '|' + col);
-        // Helt tom kolonne er en anden sag — den har sin egen besked fra motoren.
+        // Helt tom kolonne er en anden sag med sin egen besked fra motoren.
         const hasContent = rows.some(s => String(s[col] ?? '').trim() !== '');
         if (!hasContent) continue;
         // columnIsNumeric, ikke "har kolonnen overhovedet et tal?": ét enkelt
-        // "3" midt i Lav/Middel/Høj slukkede før både denne besked OG knappen
+        // "3" midt i Lav/Middel/Høj må ikke slukke denne besked og knappen
         // "Ranger værdierne…", som er den eneste vej ud af problemet.
         if (columnIsNumeric(rows, col)) {
-            // Kolonnen ER tal for klassen — men motoren ser kun de frie
+            // Kolonnen ER tal for klassen, men motoren ser kun de frie
             // elever (engineRowSplit). Er alle med et tal fraværende eller
             // låst fast, har motoren kun tekst tilbage, og reglen gør
             // ingenting. Motoren siger det selv (text-only-column), men dén
             // besked viser appen aldrig (APP_OWNED_CODES), og den ville sige
             // "kolonnen har ingen tal" om en kolonne fuld af tal. Så siger
-            // appen det her, med den rigtige grund (hullet fra 101.
-            // gennemsyn, lukket i 111.). Ingen "Ranger"-knap: kolonnen skal
-            // ikke rangeres; det er eleverne med tallene, der mangler.
+            // appen det her, med den rigtige grund. Ingen "Ranger"-knap:
+            // kolonnen skal ikke rangeres, det er eleverne med tallene, der
+            // mangler.
             const free = engineRowSplit(rows, isMatrix.value ? state.storedMatrixGroups : state.storedStandardGroups).free;
             const freeText = free.some(s => String(s[col] ?? '').trim() !== '');
             const freeNumber = free.some(s => cellNumber(s[col]) !== null);
@@ -677,15 +657,15 @@ const numericRuleOnTextHint = computed(() => {
         }
         // Har læreren allerede rangeret kolonnen, VIRKER reglen: buildEngineInput
         // sender trinene til motoren, som regner med rangen (1, 2, 3 …).
-        // Bliver advarslen stående alligevel, skælder den ud over noget hun
-        // lige har ordnet — og så holder man op med at læse hints.
+        // Bliver advarslen stående alligevel, skælder den ud over noget, hun
+        // lige har ordnet, og så holder man op med at læse hints.
         //
         // Men rangeringen skal RAMME noget. Er klasselisten skiftet ud med en,
         // der bruger andre ord, står rækkefølgen der stadig uden at passe på en
-        // eneste elev — og så gør reglen lige så lidt som før. Dét skal hintet
-        // blive ved med at sige (og buildEngineInput i engineRun.js sender
-        // ikke rækkefølgen i netop det tilfælde — samme prøve — så motoren
-        // regner på kolonnen, som om den ikke var rangeret).
+        // eneste elev, og så gør reglen lige så lidt som før. Dét skal hintet
+        // blive ved med at sige. buildEngineInput sender heller ikke
+        // rækkefølgen i netop det tilfælde (samme prøve), så motoren regner
+        // på kolonnen, som om den ikke var rangeret.
         if (rankingAffectsColumn(rows, col, (state.currentClass.columnOrders || {})[col])) continue;
         // Står der et tal i NOGLE få celler, gør reglen ikke "ingenting":
         // motoren regner med tal, så snart én celle er et tal (`hasNumbers` i
@@ -703,8 +683,8 @@ const numericRuleOnTextHint = computed(() => {
                     + `i kolonnen: reglen kan kun arbejde med tal, og resten har tekst og placeres frit. ${way}`
                 : `${ruleTypeLabel(type)} på "${col}" gør ingenting: reglen kan kun arbejde `
                     + `med tal, og der står tekst i kolonnen. ${way}`,
-            // Advarslen peger på sin egen udvej. Uden knappen skal læreren selv
-            // gætte hvor rangeringen bor.
+            // Advarslen peger på sin egen udvej, så læreren ikke selv skal
+            // gætte, hvor rangeringen bor.
             action: { label: 'Ranger værdierne…', run: () => modalActions.openColumnOrder(col) },
         });
     }
@@ -714,10 +694,9 @@ const numericRuleOnTextHint = computed(() => {
 // ─── En undgåelse er brudt i de grupper der står her nu ────────────────────
 // Advarslerne ovenfor kigger på REGLERNE, før grupperne dannes. Det her kigger
 // på RESULTATET, og det er en anden sag: undgåelsen er en blød regel for
-// motoren, og der er mindst tre veje uden om den bagefter — læreren flytter
+// motoren, og der er mindst tre veje uden om den bagefter: læreren flytter
 // selv en elev, begge elever står i en låst gruppe (så dropper generation.js
-// undgåelsen tavst), eller en gemt session kommer ind fra dengang undgåelsen
-// ikke fandtes. Fælles for dem alle: der stod ikke ét ord om det nogen steder.
+// undgåelsen tavst), eller en gemt session kommer ind fra før undgåelsen.
 //
 // Måles på grupperne selv, så alle tre veje er dækket af ét tjek.
 const brokenAvoidHint = computed(() => {
@@ -725,7 +704,7 @@ const brokenAvoidHint = computed(() => {
     const groups = isMatrix.value ? state.storedMatrixGroups : state.storedStandardGroups;
     if (!groups || !groups.length) return null;
     // En forældet matrix skal dannes forfra (matrixStaleHint), og så måles
-    // undgåelserne på den nye. Som matrixDriftHint og unplacedHint (132.).
+    // undgåelserne på den nye. Som matrixDriftHint og unplacedHint.
     if (isMatrix.value && state.matrixGroupsStale) return null;
 
     const byId = studentById.value;
@@ -734,7 +713,7 @@ const brokenAvoidHint = computed(() => {
 
     const data = state.currentClass.data;
     const nameOf = (id) => memberDisplayName(id, data, state.displayColumn, byId);
-    // "Anna og Bo", "Anna, Bo og Cecilie" — dansk opremsning (namesText).
+    // "Anna og Bo", "Anna, Bo og Cecilie": dansk opremsning (namesText).
     // groupDisplayName, ikke b.groupName: internt hedder gruppen "Group 1",
     // og advarslen skal sige det samme som kortet ("Gruppe 1").
     const describe = (b) => `${namesText(b.ids.map(nameOf))} i ${groupDisplayName(b.groupName)}`;
@@ -748,7 +727,7 @@ const brokenAvoidHint = computed(() => {
     return {
         // Aftrykket ligger i id'et: retter læreren den ene og bryder en anden,
         // er det et NYT hint. Uden det ville ét klik på krydset lukke
-        // advarslen for resten af timen — også for de brud der kommer bagefter.
+        // advarslen for resten af timen, også for de brud, der kommer bagefter.
         id: `hint:avoid-broken:${brokenList.map(b => b.groupName + ':' + b.ids.join(',')).join('|')}`,
         kind: 'conflict',
         text: brokenList.length === 1
@@ -761,9 +740,8 @@ const brokenAvoidHint = computed(() => {
 
 // ─── En Skal sammen-aftale er brudt i de grupper der står her nu ────────────
 // Modstykket til brokenAvoidHint: læreren flytter selv en elev, eller en gemt
-// session kommer ind fra før aftalen fandtes. Før stod der kun en forældet
-// besked fra sidste dannelse. Måles på grupperne selv. Hører til RESULTATET
-// (står over grupperne), ikke til opskriften: id'et starter med
+// session kommer ind fra før aftalen fandtes. Måles på grupperne selv.
+// Hører til RESULTATET (står over grupperne), ikke til opskriften: id'et starter med
 // `hint:together-broken:`, som ikke er et opskrifts-præfiks.
 const brokenTogetherHint = computed(() => {
     const cls = state.currentClass;
@@ -796,7 +774,7 @@ const brokenTogetherHint = computed(() => {
     };
 });
 
-// Knapperne på en Skal sammen, der ikke kan lade sig gøre — de samme på
+// Knapperne på en Skal sammen, der ikke kan lade sig gøre: de samme på
 // motorens stop og på check()-advarslen.
 function togetherActions(ids) {
     return [
@@ -825,25 +803,20 @@ const engineTogetherHint = computed(() => {
 
 // ─── Motorens check(): advarslerne før kørslen ──────────────────────────────
 //
-// Opskriftens advarsler om REGLERNE og AFTALERNE kommer fra motorens check()
-// — de samme regelmoduler, der danner grupperne, så "før" og "efter" ikke kan
+// Opskriftens advarsler om REGLERNE og AFTALERNE kommer fra motorens check():
+// de samme regelmoduler, der danner grupperne, så "før" og "efter" ikke kan
 // sige hvert sit (konflikter, Klyng/Adskil/Undgå, der ikke kan gå op, Fordel,
 // der ikke går lige op, Opdel-puljer, celler, der ikke er tal, Skal sammen,
 // for mange emner, matrix-kilderne). Appens egne hints ovenfor er dem med en
 // knap eller uden for motorens felt: unnamedStudentHint, ruleWithoutValueHint,
 // matrixStaleHint, matrixDriftHint, unplacedHint, brokenAvoidHint, brokenTogetherHint, togetherRuleCostHint,
 // numericRuleOnTextHint ("Ranger værdierne…"), tooManyGroupsHint,
-// topicRoundingHint, topicCountMismatchHint — motorens koder for de sidste
-// fire (APP_OWNED_CODES i engineRun.js) vises ikke.
-//
-// (Før 3/11 2026 regnede appen selv det samme ud for den gamle motor:
-// ruleConflicts, feasibilityHints, separateTooManyHints, unevenDistributeHints,
-// aggregatePoolHints, clusterSingleHints, mixedNumericHints, togetherHint og
-// topicsFewHint. De er fjernet sammen med den gamle motor.)
+// topicRoundingHint, topicCountMismatchHint. Motorens koder for de sidste
+// fire (APP_OWNED_CODES) vises ikke.
 //
 // Har "Sidste dannelse" resultatet af en sag (samme issueKey, eller for en
-// advarsel om en regel: et resultat på samme plads — resultSlot i
-// engineRun.js), står motorens varsel om den ikke også her.
+// advarsel om en regel: et resultat på samme plads, se resultSlot i
+// engineAnswer.js), står motorens varsel om den ikke også her.
 // Det gælder kun, mens kørslen fik det input, der står nu.
 const engineCheckHints = computed(() => {
     const chk = engineCheck.value;
@@ -862,7 +835,7 @@ const engineCheckHints = computed(() => {
     const lastKeys = new Set(shownLastNotes(isMatrix.value).flatMap(n => n.keys || []));
     const out = [];
 
-    // Skal sammen: alle de umulige blokke i én advarsel, som appens egen —
+    // Skal sammen: alle de umulige blokke i én advarsel, som appens egen,
     // og "Dan grupper uden aftalen" fjerner dem alle på én gang.
     const together = chk.messages.filter(isTogetherStop);
     if (together.length && !isMatrix.value) {
@@ -875,14 +848,14 @@ const engineCheckHints = computed(() => {
         });
     }
 
-    // Svaret ligger i en ref, så input er Vues proxy — WeakMap'en kender kun
+    // Svaret ligger i en ref, så input er Vues proxy. WeakMap'en kender kun
     // det rå objekt (toRaw), ellers fandt ingen note sin linje.
     const sources = ruleSources.get(toRaw(chk.input)) || [];
     // "N elever har en værdi, der ikke er et tal" står ikke ved siden af
     // appens egen advarsel om samme regel og kolonne (den med "Ranger
-    // værdierne…"). Efter kørslen og i prøvekørslen blev den allerede sorteret
-    // fra (coveredByRecipeHint); her i det hurtige tjek stod de to side om
-    // side til 13/11 2026. Har læreren lukket appens advarsel, vises motorens.
+    // værdierne…"), hverken her eller efter kørslen og i prøvekørslen
+    // (coveredByRecipeHint). Har læreren lukket appens advarsel, vises
+    // motorens.
     const ownIds = numericRuleOnTextHint.value.map(h => h.id).filter(id => !dismissedIds.value.has(id));
     for (const m of chk.messages) {
         if (isTogetherStop(m)) continue;
@@ -902,9 +875,9 @@ const engineCheckHints = computed(() => {
 });
 
 // Prøvekørslen i baggrunden (trialRun.js): det, en kort gruppedannelse fandt
-// ud over tjekket. Står i SAMME stak og ser ud som de andre advarsler —
-// Kenneth 12/11: advarsler skal stå ét sted, og læreren skal ikke kunne se
-// forskel på, hvor de kommer fra. Derfor samme id-forstavelse ("engine:", se
+// ud over tjekket. Står i SAMME stak og ser ud som de andre advarsler:
+// advarsler skal stå ét sted, og læreren skal ikke kunne se forskel på, hvor
+// de kommer fra. Derfor samme id-forstavelse ("engine:", se
 // isRecipeHint i recipe.js) og samme farver som tjekkets.
 const trialHints = computed(() => trialNotes(isMatrix.value).map(n => ({
     id: `engine:trial:${n.key}|${n.text}`,
@@ -913,11 +886,9 @@ const trialHints = computed(() => trialNotes(isMatrix.value).map(n => ({
 })));
 
 // Noterne fra sidste dannelse: hvad motoren sagde om opsætningen og om de
-// grupper, kørslen gav. Stod før under "Sidste dannelse" nederst i
-// opskriften; Kenneth sagde ja 13/11 2026 til at samle dem i stakken øverst,
-// så alt, læreren skal være opmærksom på, står ét sted — før og efter Dan
-// grupper. Kun mens sidste kørsel stadig gælder (shownLastNotes). Står aldrig
-// samtidig med prøvekørslens (trialHints): den holder pause netop dér.
+// grupper, kørslen gav. De står i stakken øverst, så alt, læreren skal være
+// opmærksom på, står ét sted, før og efter Dan grupper. Kun mens sidste
+// kørsel stadig gælder (shownLastNotes). Står aldrig samtidig med prøvekørslens (trialHints): den holder pause netop dér.
 //
 // Id'et har kørslens nummer (lastRunNo) med: lukker læreren en note med
 // krydset, gælder det DEN kørsel. Ved næste dannelse kommer den igen, også
@@ -927,8 +898,8 @@ const trialHints = computed(() => trialNotes(isMatrix.value).map(n => ({
 // Tallet efter kørslens nummer tæller kun noter med SAMME tekst (0 for den
 // første), ikke pladsen i listen. Pladsen flytter sig, når noterne om
 // resultatet fjernes (forgetRunResults: en gendannet session, Gendan
-// grupper, "Hent de nye grupper"), og så kom en lukket note om opsætningen
-// tilbage, fordi dens id var et andet (109. gennemsyn, 13/11 2026).
+// grupper, "Hent de nye grupper"), og så ville en lukket note om opsætningen
+// komme tilbage med et andet id.
 const lastRunHints = computed(() => {
     const view = isMatrix.value ? 'matrix' : 'standard';
     const runNo = setupNotices.lastRunNo[view];
@@ -946,9 +917,9 @@ const lastRunHints = computed(() => {
 });
 
 // "Fordel på X kan ikke gå helt lige op" står ved reglens linje som et lille
-// i i stedet for i stakken over opskriften. Kenneth 4/11: syv af dem stod
-// over opskriften og skubbede den ned — og de beder ikke læreren om noget,
-// det er bare regnestykket (3 elever på 4 grupper). Kun den slags: en blå
+// i i stedet for i stakken over opskriften. Mange af dem ville skubbe
+// opskriften ned, og de beder ikke læreren om noget: det er bare
+// regnestykket (3 elever på 4 grupper). Kun den slags: en blå
 // note, motoren selv kalder uundgåelig, om én bestemt regel. Kan reglens
 // linje ikke findes (sources mangler), bliver beskeden i stakken, så den
 // aldrig forsvinder helt.
@@ -962,7 +933,7 @@ function ruleAnchorFor(m, sources) {
 // Aftaler begrænser hvilke elever motoren må flytte, men et par værdier
 // beviser ikke, at en regel er umulig. To ens værdier kan netop være den
 // rigtige andel i Fordel, og Klyng tillader flere værdier, når ingen er alene.
-// Derfor kun en mulig afvejning for Fordel/Saml/Ensartede — ingen påstand
+// Derfor kun en mulig afvejning for Fordel/Saml/Ensartede, ingen påstand
 // om opfyldelsesprocent eller om årsagen til motorens resultat.
 const togetherRuleCostHint = computed(() => {
     const cls = state.currentClass;
@@ -979,30 +950,25 @@ const togetherRuleCostHint = computed(() => {
         const spreading = type === 'distribute';
         // En RANGERET tekstkolonne (Lav < Middel < Høj) sammenlignes på
         // teksten: gruppedannelsen regner den om til rangen, og to forskellige
-        // ord er to forskellige rang. Læst som tal var hvert ord "ingenting",
-        // og hintet tav om en aftale, der binder Ensartede på niveauet.
+        // ord er to forskellige rang. Læst som tal ville hvert ord være
+        // "ingenting", og hintet ville tie om en aftale, der binder.
         const order = (cls.columnOrders || {})[attr];
         // Kun en rækkefølge, der rammer noget, sendes til motoren (se
-        // buildEngineInput); en forældet tæller ikke som rangeret her heller.
+        // buildEngineInput). En forældet tæller heller ikke som rangeret her.
         // Kun Saml og Ensartede: motoren læser rangeringen alene for tal-
         // reglerne (NUMERIC_TYPES i motor/engine/task.js); Fordel bruger
         // altid teksten, rangeret eller ej.
         const ranked = !spreading && rankingAffectsColumn(cls.data || [], attr, order);
         // Saml regner med tal, så snart ÉN celle i kolonnen er et tal (motorens
-        // `mode` i motor/engine/task.js), ikke først når flertallet er det.
-        // Med flertals-tærsklen (columnIsNumeric) sammenlignede beskeden ord,
-        // som motoren slet ikke ser på i en kolonne med nogle få tal.
-        // Og kun blandt de FRIE elever (engineRowSplit): motoren får hverken de
-        // fraværende eller dem i en låst gruppe. Stod det eneste tal hos en
-        // fraværende elev, regnede motoren Saml som tekst, mens rådet læste
-        // aftalens ord som "intet tal" og tav (113. gennemsyn, rettet i 116.).
+        // `mode` i motor/engine/task.js), ikke først når flertallet er det
+        // (columnIsNumeric). Og kun blandt de FRIE elever (engineRowSplit):
+        // motoren får hverken de fraværende eller dem i en låst gruppe.
         const free = type === 'group_sort' ? engineRowSplit(cls.data, state.storedStandardGroups).free : [];
         const numeric = !ranked && (type === 'minimizediff'
             || (type === 'group_sort' && free.some(row => cellNumber(row?.[attr]) !== null)));
         // Rangeret: kun rangeringens trin har en værdi (rangen), som i motorens
-        // prepareRule — et ord uden for rangeringen er en tom celle dér og
-        // binder ingenting. Ellers sagde hintet "forskellige værdier" om
-        // "Lav" og "Ukendt". Tekst sammenlignes med valueKey (NFC, småt), som
+        // prepareRule. Et ord uden for rangeringen er en tom celle dér og
+        // binder ingenting. Tekst sammenlignes med valueKey (NFC, småt), som
         // motorens normalizeText.
         const rankOf = ranked ? new Map(rankSteps(order).map((v, i) => [valueKey(v), i + 1])) : null;
         const valueOf = raw => {
@@ -1012,9 +978,8 @@ const togetherRuleCostHint = computed(() => {
             return rankOf ? (rankOf.get(key) ?? null) : key;
         };
         // Ingen indsnævring på en valgt værdi: de tre regeltyper her arbejder
-        // alle på HELE kolonnen (RULES_WITHOUT_VALUES i ruleTypes.js), og feltet
-        // findes ikke længere i brugerfladen. Læste hintet stadig en gammel,
-        // gemt værdi, ville det tie om en aftale, motoren rent faktisk bliver
+        // alle på HELE kolonnen (RULES_WITHOUT_VALUES i ruleTypes.js). En gammel,
+        // gemt værdi må ikke få hintet til at tie om en aftale, motoren bliver
         // begrænset af.
         for (const ids of components) {
             // Tomme/ugyldige celler er ingen kategori. Tal læses gennem den
@@ -1039,7 +1004,7 @@ const togetherRuleCostHint = computed(() => {
     };
 });
 
-// Alle beskeder i fast rækkefølge; de tomme (null) falder fra til sidst.
+// Alle beskeder i fast rækkefølge. De tomme (null) falder fra til sidst.
 const allHints = computed(() => [
     unnamedStudentHint.value,
     ...numericRuleOnTextHint.value,
@@ -1068,19 +1033,15 @@ const allHints = computed(() => [
 
 // Vis kun de beskeder, læreren ikke har klikket væk.
 const hints = computed(() => allHints.value.filter(h => !dismissedIds.value.has(h.id)));
-// Den nye motor ser på dem, så en besked ikke står to gange (engineRun.js).
+// Motoren ser på dem, så en besked ikke står to gange (engineRun.js).
 provideRecipeHintIds(() => hints.value.map(h => h.id));
 
 // ─── De to udsnit, brugerfladen viser ──────────────────────────────────────
 // Beskeder med en `anchor` hører til en knap i båndet og vises som en
 // markering DÉR. Alt andet bliver i banneret over grupperne.
 //
-// HVORFOR IKKE OGSÅ EN "BEMÆRK N"-SKUFFE til resten: efter forankringen af de
-// to måltals-beskeder og fjernelsen af "Du har låst N grupper" er der ÉN
-// info-besked tilbage — at N elever står som "(uden navn)" på hvert eneste
-// kort. Den er ikke en bagatel, man kan folde sammen; den betyder, at
-// gruppekortene er ulæselige. En skuffe til én besked, der alligevel skal ses
-// med det samme, er en knap for meget.
+// Ingen "Bemærk N"-skuffe til resten: de beskeder, der er tilbage i banneret,
+// skal ses med det samme.
 const bannerHints = computed(() => hints.value.filter(h => !h.anchor));
 
 /** Beskeder forankret ved ét bestemt sted, fx ANCHOR_TARGET. */

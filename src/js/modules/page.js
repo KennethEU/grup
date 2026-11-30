@@ -1,7 +1,4 @@
-// page.js — siden gøres klar, og knappernes navne står ét sted.
-//
-// (Hed beta.js indtil 30/11 2026, fra dengang den nye skærm med opskriften
-// var en beta ved siden af den gamle. Den gamle skærm er slettet 2/11 2026.)
+// page.js: siden gøres klar, og knappernes navne står ét sted.
 
 /**
  * Gør siden klar: Rolig-temaet og klassen `grup` på <html>, som stilarkene

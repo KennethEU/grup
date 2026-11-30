@@ -1,22 +1,17 @@
-// lookups.js — de opslagskort gruppekortene tegner ud fra.
+// lookups.js: de opslagskort, gruppekortene tegner ud fra.
 //
-// HVORFOR DE FINDES: et gruppemedlem bæres rundt som `_rowId`, og alt hvad der
-// skal STÅ på kortet — navnet, fraværs-markeringen, regel-tags, oprindelsen i
-// stamgruppen — kræver et opslag i elevlisten. Skabelonen spurgte seks gange
-// pr. elev pr. gennemtegning, og hvert spørgsmål var en gennemløbning af HELE
-// elevlisten. Målt i browseren (300 elever, 75 kort, to regler): et skift af
-// visningskolonne tegnede alle kort om på 48,5 ms og en tilføjet elevrække på
-// 53,7 ms — tre-fire tabte billeder, hver gang. Med kortene her er svaret ét
-// Map-opslag, og de samme to handlinger tager 7,6 og 3,5 ms.
+// Et gruppemedlem bæres rundt som `_rowId`, og alt, hvad der står på kortet
+// (navn, fravær, regel-tags, oprindelse i stamgruppen), kræver et opslag i
+// elevlisten. Med kortene her er det ét Map-opslag i stedet for en
+// gennemløbning af hele listen pr. elev. Med 300 elever og 75 kort tager en
+// gentegning få ms i stedet for omkring 50.
 //
-// De er `computed`, ikke almindelige funktioner: Vue genberegner dem KUN når
-// det de læser har ændret sig, og alle kortene deler samme resultat. Bemærk at
-// et kort så kun afhænger af SINE EGNE elevers rækker — før afhang hvert kort
-// af hver eneste elev i klassen, fordi `.find()` rørte dem alle.
+// De er `computed`: Vue genberegner dem kun, når det, de læser, ændrer sig,
+// og alle kortene deler samme resultat. Et kort afhænger så kun af sine egne
+// elevers rækker.
 //
 // Ligger for sig selv (ikke i students.js), fordi hjælperne dér med vilje er
-// fri for både Vue og state — det er dét, der gør den brugbar fra klasse-lageret
-// (classStore.js) og fra de gamle JS-moduler uden cirkulære imports.
+// fri for Vue og state. Så kan classStore.js bruge dem uden cirkulære imports.
 
 import { computed } from 'vue';
 import { state } from './state.js';
@@ -31,16 +26,11 @@ export const studentById = computed(() => buildStudentIndex(state.currentClass?.
  * _rowId → hvad eleven skal have stemplet som oprindelse i Matrix-visningen:
  * stamgruppens emne, ellers dens navn.
  *
- * Før blev ALLE stamgrupper gennemløbet pr. elev pr. gennemtegning — en
- * gruppe fandt sin egen elev efter i snit halvdelen af klassen, og det ganget
- * med antallet af elever er kvadratet på holdets størrelse.
- *
  * BEMÆRK `const topic = sg.topic`: den læses ubetinget, også når emne-kortet i
  * lageret allerede svarede. Vue husker kun de felter, der faktisk blev læst,
- * og hver eneste vej der ændrer et emne (emne-bytte, generering, historik,
- * gendannelse) sætter `g.topic` på de gemte grupper. Læste vi den kun i
- * else-grenen, ville kortet ikke opdage ændringen, og badget blev stående med
- * det gamle emne.
+ * og alle veje, der ændrer et emne (emne-bytte, generering, historik,
+ * gendannelse), sætter `g.topic` på de gemte grupper. Læses den kun i
+ * else-grenen, opdager kortet ikke ændringen, og badget viser det gamle emne.
  */
 export const homeGroupOriginById = computed(() => {
     const map = new Map();
@@ -53,8 +43,7 @@ export const homeGroupOriginById = computed(() => {
                 : sg.name;
         for (const m of sg.members || []) {
             const id = memberIdStr(m);
-            // Første stamgruppe vinder — samme svar som den `break`, det
-            // tidligere gennemløb lavede, hvis en elev stod to steder.
+            // Står en elev i to stamgrupper, vinder den første.
             if (id && !map.has(id)) map.set(id, origin);
         }
     }
@@ -62,13 +51,12 @@ export const homeGroupOriginById = computed(() => {
 });
 
 /**
- * De elever der lige nu sidder sammen med én, de skulle undgå — som
+ * De elever, der lige nu sidder sammen med én, de skulle undgå, som
  * `_rowId`, delt op efter visning.
  *
- * HVORFOR ET KORT OG IKKE ET OPSLAG PR. ELEV: gruppekortene tegner hver
- * eneste elev, og et tjek pr. elev ville løbe hele undgåelses-listen igennem
- * for hver eneste af dem. Sættet bygges én gang og deles af alle kortene —
- * samme disciplin som `studentById` ovenfor.
+ * Et sæt og ikke et tjek pr. elev: et tjek pr. elev ville løbe hele
+ * undgåelses-listen igennem for hver elev. Sættet bygges én gang og deles af
+ * alle kortene, som `studentById` ovenfor.
  *
  * Begge visninger regnes ud, ikke bare den aktive: kortene kender selv deres
  * `variant`, og så kan et matrixkort ikke komme til at læse stamgruppernes

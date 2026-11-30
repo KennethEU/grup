@@ -1,40 +1,24 @@
-<script setup>
-// Appens fælles stil: hentes én gang og er med på alle faner. Komponenten
-// tegner intet. Den samler stilarkene til Elevliste, Historik, Import &
-// backup, vinduerne og infosiderne (screens/) og beskedernes udseende.
-// App.vue indlæser den (defineAsyncComponent).
-//
-// (Hed BetaStyles.vue indtil 30/11 2026. Indtil 26/10 2026 tegnede den et
-// synligt BETA-mærke nederst til venstre.)
-import './screens/elevliste.css';
-import './screens/historik-filer.css';
-import './screens/vinduer.css';
-import './screens/info-sider.css';
-</script>
+/* app.css: appens fælles stil under html.grup, dvs. beskederne, menuerne,
+   bjælkerne og nyhederne. Indlæses i index.html efter rolig-tema.css, så
+   reglerne her vinder ved lige specificitet. De fire filer nedenfor dækker
+   Elevliste, Historik, Import & backup, vinduerne og infosiderne. */
+@import './screens/elevliste.css';
+@import './screens/historik-filer.css';
+@import './screens/vinduer.css';
+@import './screens/info-sider.css';
 
-<template>
-    <span hidden></span>
-</template>
-
-<style>
 /* ── Beskederne (NotificationManager.vue) ────────────────────────────
-   Ikke scoped: de gælder hele appen, og denne komponent er altid med. Komponentens egen styling (fra
-   den gamle skærm, fjernet 2/11 2026) er et stort kort med en 4 px farvet kant og fuld tekst; efter en kørsel stod der
-   tre afsnit om Fordel og Balancér hen over fjerde spalte. Her er de smallere
-   og stillere, og en lang besked ruller efter ca. seks linjer (9em, se
-   `.toast-message` nedenfor). Rullebjælken ses ikke altid (macOS), så det
-   vigtigste skal stå først i en lang besked — se importens fileNotes i
-   ImportSection.vue. */
+   Ikke scoped: de gælder hele appen. Beskederne er smalle og stille, og en
+   lang besked ruller efter ca. seks linjer (9em, se `.toast-message`).
+   Rullebjælken ses ikke altid på macOS, så det vigtigste skal stå først i en
+   lang besked. Se importens fileNotes i ImportSection.vue. */
 html.grup .notification-container { max-inline-size: min(92vw, 400px); }
-/* Nederst til højre, lige over bundlinjen (52 px): foroven dækkede beskeden
-   gruppekortenes titler (øverste højre kort) og knapperne i bjælken. Nederst
-   er der kun luft. Stakken står ikke under bjælken (den vokser nedefra), men
+/* Nederst til højre, lige over bundlinjen (52 px), så beskeden ikke dækker
+   gruppekortenes titler eller knapperne i bjælken. Stakken vokser nedefra.
    `--toast-top` (bjælkens bund + 2 px, målt af NotificationManager) er dens
-   LOFT: 10/11 2026 nåede fem blivende fejlbeskeder (det højeste antal) op over bjælken over
-   grupperne og dækkede "Dan grupper igen", "Vis for klassen" og
-   "Matrix-runde" — loftet regnede kun med topbjælken (64/112 px), ikke med
-   bjælken under den. Regnestykket: 62 px bundlinje + 20 px polstring
-   (kassen er content-box), så kassens top står præcis på `--toast-top`. */
+   loft, så mange fejlbeskeder ikke dækker bjælken over grupperne.
+   Regnestykket: 62 px bundlinje + 20 px polstring (kassen er content-box),
+   så kassens top står præcis på `--toast-top`. */
 html.grup .notification-container {
     inset-block-start: auto;
     inset-block-end: 62px;
@@ -56,21 +40,17 @@ html.grup .toast.success { border-inline-start-color: var(--color-success); }
 html.grup .toast.error { border-inline-start-color: var(--color-error); }
 html.grup .toast.info { border-inline-start-color: var(--primary); }
 html.grup .toast.info .toast-icon { color: var(--ink-3); }
-/* En lang besked ruller i stedet for at blive klippet med "…": browserens
-   ellipse efter en sætning, der selv slutter med punktum, blev til "....",
-   og en fejl skal kunne læres i sin helhed. */
+/* En lang besked ruller i stedet for at blive klippet med "…". En fejl skal
+   kunne læses i sin helhed. */
 html.grup .toast .toast-message {
     display: block;
     max-block-size: 9em;
     overflow-y: auto;
-    /* Rullebjælken ses ikke på macOS, så en besked, der ruller, viste ikke,
-       at der var mere: importens fulde besked havde 3 af 9 linjer under
-       kanten, og motorens stop-fejl hele sit tredje problem (målt 15/11 2026,
-       157. gennemsyn). Derfor en skygge i kanten, så længe der er mere at
-       rulle — nederst før rulningen, øverst efter, begge midt i. Kun CSS:
-       de to dækflader (`local`) ruller med teksten og dækker skyggerne
-       (`scroll`), når kanten er nået; uden rulning dækker de altid, og en kort
-       besked ser ud, som den altid har gjort. Baggrunden er beskedens egen. */
+    /* Rullebjælken ses ikke på macOS. Derfor en skygge i kanten, så længe der
+       er mere at rulle: nederst før rulningen, øverst efter, begge midt i.
+       Kun CSS: de to dækflader (`local`) ruller med teksten og dækker
+       skyggerne (`scroll`), når kanten er nået. Uden rulning dækker de altid.
+       Baggrunden er beskedens egen. */
     background:
         linear-gradient(var(--paper) 30%, color-mix(in oklch, var(--paper) 0%, transparent)) center top / 100% 28px no-repeat local,
         linear-gradient(color-mix(in oklch, var(--paper) 0%, transparent), var(--paper) 70%) center bottom / 100% 28px no-repeat local,
@@ -89,10 +69,9 @@ html.grup .toast .toast-message:focus-visible {
 html.class-showing .notification-container { display: none; }
 
 /* ── Papirkurven i bundlinjen ───────────────────────────────────────────────
-   Den er et MÅL for træk (en elev slippes på den for at blive meldt fraværende),
-   ikke en knap — men stod den der hele tiden, lignede den en knap, der ikke
-   gjorde noget. Den vises kun, mens en elev trækkes, yderst i linjen, så
-   knapperne ikke flytter sig under musen. */
+   Den er et mål for træk (en elev slippes på den for at blive meldt
+   fraværende), ikke en knap. Den vises kun, mens en elev trækkes, yderst i
+   linjen, så knapperne ikke flytter sig under musen. */
 html.grup .floating-action-bar .trash-zone-floating { display: none; }
 html.grup .floating-action-bar .trash-zone-floating.dragging {
     display: flex;
@@ -103,9 +82,8 @@ html.grup .floating-action-bar .trash-zone-floating.dragging {
 }
 
 /* ── Tags: altid under navnet ───────────────────────────────────────────────
-   Tags stod nogle gange ved siden af navnet (til højre) og nogle gange på egen
-   linje (til venstre), alt efter hvor meget plads der var — det så tilfældigt
-   ud. De står altid under navnet, venstrestillet. */
+   Tags står altid under navnet, venstrestillet, uanset hvor meget plads der
+   er. Ellers skifter de tilfældigt mellem ved siden af og nedenunder. */
 html.grup .group-members-list li:not(.picked) .member-name { flex: 1 1 100%; }
 html.grup .group-members-list .student-tags {
     flex: 1 1 100%;
@@ -121,8 +99,7 @@ html.grup .group-members-list .student-tags {
 
 /* ── Bundlinjen: én størrelse, og Gem er blød ───────────────────────────────
    36 px / radius 8 som knapperne i bjælken øverst, i Elevliste og i vinduerne.
-   Gem var fyldt blå ved siden af "Dan grupper igen" — to hovedhandlinger på
-   samme skærm. Dan grupper er hovedhandlingen; Gem er en blød knap. */
+   "Dan grupper igen" er hovedhandlingen, så Gem er en blød knap. */
 html.grup .floating-action-bar .action-pill-group :is(.action-pill, .trash-zone-floating) {
     block-size: 36px;
     border-radius: 8px;
@@ -145,8 +122,8 @@ html.grup .floating-action-bar .action-pill.primary-pill:hover:not(:disabled) {
 html.grup #matrix-display { padding-block-start: 12px; }
 
 /* ── Tom tilstand i Grupper ─────────────────────────────────────────────────
-   Før der er grupper: ikke en stiplet grå kasse, men tekst direkte på arket
-   — som Historiks tomme tilstand (screens/historik-filer.css). */
+   Før der er grupper: tekst direkte på arket, ikke en stiplet grå kasse.
+   Som Historiks tomme tilstand (screens/historik-filer.css). */
 html.grup .group-grid .empty-state {
     background: transparent;
     border: 0;
@@ -212,8 +189,8 @@ html.grup .share-menu .share-heading {
     letter-spacing: 0.14em;
     color: var(--ink-3);
 }
-/* Valget af gruppesæt: samme segment som i opskriftens menuer (.recipe-seg) —
-   blød bund, den valgte er en hvid flade med ink-tekst, ikke fyldt blå */
+/* Valget af gruppesæt: samme segment som i opskriftens menuer (.recipe-seg).
+   Blød bund, og den valgte er en hvid flade med ink-tekst, ikke fyldt blå. */
 html.grup .share-menu .seg {
     border: 0;
     border-radius: 8px;
@@ -325,7 +302,7 @@ html.grup .news-content .news-intro {
 /* Luft og en hårlinje under filteret, så listen ikke ser ud til at glide ind
    under knapperne, når man ruller. */
 html.grup .news-content .news-filter { padding: 12px 28px; gap: 4px; border-block-end: 1px solid var(--rule); }
-/* Filteret: stille bløde knapper — den valgte er en let flade med ink-tekst */
+/* Filteret: stille bløde knapper. Den valgte er en let flade med ink-tekst. */
 html.grup .news-content .filter-btn {
     border: 0;
     border-radius: 8px;
@@ -369,4 +346,3 @@ html.grup .news-content .news-entry h3 { font-size: 14px; font-weight: 600; colo
 html.grup .news-content .news-entry p,
 html.grup .news-content .news-items { font-size: 13px; color: var(--ink-2); }
 html.grup .news-content .news-items li::marker { color: var(--ink-4); }
-</style>

@@ -1,5 +1,4 @@
-// topics.js — emnerne: samme emne uanset stavemåde, og hvor mange grupper emnerne kræver.
-// (Delt ud af utils.js 30/11 2026. Al kode er flyttet uændret.)
+// topics.js: emnerne. Samme emne uanset stavemåde, og hvor mange grupper emnerne kræver.
 import { nfc } from './cells.js';
 import { plannedNewGroups } from './groups.js';
 
@@ -10,9 +9,8 @@ import { plannedNewGroups } from './groups.js';
  * i enderne og tegnformen for å/é er ligegyldige). Tomme er aldrig ens.
  * Brug den overalt, hvor emner sammenlignes, så forskelle i bogstaverne (fx
  * mellem det læreren skrev, og en gendannet session) ikke stille deler emnet i to.
- *
- * Før 13/11 2026 uden NFC: "Århus" tastet og "Århus" kopieret ud af en PDF
- * på en Mac (a + ring) var to emner her, men ét i matrix-tællingen (topicKey).
+ * NFC gør "Århus" tastet og "Århus" kopieret ud af en PDF på en Mac (a + ring)
+ * til ét emne, som i matrix-tællingen.
  */
 export function eqTopic(a, b) {
     if (!a || !b) return false;
@@ -35,9 +33,8 @@ export function topicKey(topic) {
  * hvis det ikke findes, eller emnet er tomt.
  *
  * Vigtigt for motoren: buildEngineInput sender en låst gruppes emne i KLASSENS
- * stavemåde (fundet her), og motoren sammenligner tegn for tegn. Uden NFC her
- * blev en låst gruppe med "Århus" (a + ring) regnet for at stå uden emne og
- * fik et nyt, selv om klassen havde "Århus".
+ * stavemåde (fundet her), og motoren sammenligner tegn for tegn. Derfor NFC,
+ * så en låst gruppe med "Århus" (a + ring) ikke regnes for at stå uden emne.
  */
 export function findTopicIndex(classTopics, topic) {
     if (!topic || !Array.isArray(classTopics)) return -1;
@@ -50,24 +47,22 @@ export function findTopicIndex(classTopics, topic) {
 }
 
 /**
- * Flet emner ind i klassens emneliste — uden hensyn til store og små bogstaver.
+ * Flet emner ind i klassens emneliste uden hensyn til store og små bogstaver.
  *
- * Klassens egne emner beholder deres plads og stavemåde; nye kommer bagerst.
+ * Klassens egne emner beholder deres plads og stavemåde. Nye kommer bagerst.
  * "Liberalisme" og "liberalisme" er ÉT emne, også når de begge står i
  * `incoming`: emnelisten runder gruppeantallet til et multiplum af antal
  * emner, så et emne for meget giver forkerte gruppestørrelser.
  *
  * Bruges af alle tre veje tilbage (kørselshistorik, gemt session, "Gendan
- * grupper"). De havde hver sin kopi, og kun den ene huskede de emner, den
- * selv lagde til.
+ * grupper"), så de fletter ens.
  *
  * @returns {string[]} en NY liste
  */
 export function mergeClassTopics(classTopics, incoming) {
     const merged = Array.isArray(classTopics) ? [...classTopics] : [];
-    // topicKey (også NFC): ellers kom "Århus" (a + ring) fra en gendannet
-    // session ind ved siden af klassens "Århus" — et emne for meget, og
-    // gruppeantallet rundes til et forkert multiplum.
+    // topicKey (også NFC), så "Århus" (a + ring) fra en gendannet session
+    // ikke kommer ind ved siden af klassens "Århus" som et emne for meget.
     const seen = new Set(merged.map(t => topicKey(t)));
     (incoming || []).forEach(t => {
         const trimmed = nfc(String(t ?? '').trim());
@@ -80,11 +75,11 @@ export function mergeClassTopics(classTopics, incoming) {
 }
 
 /**
- * Emnet med KLASSENS stavemåde, hvis klassen har det — ellers uændret.
+ * Emnet med KLASSENS stavemåde, hvis klassen har det. Ellers uændret.
  *
  * Emnevælgeren på gruppekortet er en <select> med klassens emner som
- * valgmuligheder, og den matcher præcist: stod der "klima" på gruppen og
- * "Klima" i emnelisten, var vælgeren TOM, selvom gruppen havde et emne.
+ * valgmuligheder, og den matcher præcist: står der "klima" på gruppen og
+ * "Klima" i emnelisten, er vælgeren TOM, selvom gruppen har et emne.
  */
 export function classTopicSpelling(classTopics, topic) {
     const i = findTopicIndex(classTopics, topic);
@@ -96,14 +91,14 @@ export function classTopicSpelling(classTopics, topic) {
  * størrelse. Returnerer null, når der intet er at regne på (ingen emner eller
  * elever).
  *
- * Begge tal kommer fra plannedNewGroups ovenfor — altså fra motoren selv:
+ * Begge tal kommer fra plannedNewGroups (groups.js), altså fra motoren selv:
  * det rå antal er motorens tal UDEN emner, det justerede er tallet MED.
  * hints.js forklarer forskellen, og recipe.js (expectedNewGroups) viser det
  * justerede som skøn i opskriften.
  *
  * Motorens regler (spec. 4.4, Kenneths svar 40 og 41): totalen (med de låste)
- * rundes til et multiplum af antal emner — ned ved "én elev ekstra", op ved
- * "én elev mindre" — men kun når alle grupper bagefter holder lærerens
+ * rundes til et multiplum af antal emner (ned ved "én elev ekstra", op ved
+ * "én elev mindre"), men kun når alle grupper bagefter holder lærerens
  * størrelse. Én undtagelse: giver "én elev mindre" færre grupper end emner,
  * får hvert emne alligevel én gruppe. Ved "én elev ekstra" bliver størrelsen
  * stående, og motoren skriver selv, at et emne ingen gruppe får.

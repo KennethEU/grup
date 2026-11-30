@@ -1,17 +1,13 @@
-// useBarPopover.js — placeringen af en popup over en knap i bundbjælken.
+// useBarPopover.js: placerer en popup over en knap i bundbjælken.
 //
-// HVORFOR DEN LIGGER FOR SIG: to menuer hænger nu på den flydende
-// værktøjslinje — kørselshistorikken og afspilningen af en kørsel — og de skal
-// stå præcis samme sted i forhold til hver sin knap. Regnestykket stod
-// oprindeligt inde i RunHistoryMenu; skrevet af to gange ville de før eller
-// siden drive fra hinanden, og det er netop den slags, der ikke opdages, før
-// den ene menu står halvt uden for skærmen på en telefon.
+// Kørselshistorikken og afspilningen af en kørsel deler regnestykket, så de
+// står ens i forhold til hver sin knap.
 //
-// DET SVÆRE, DEN LØSER: menuen er `position: absolute` inde i et anker, der kun
-// er ikonknappens 34 px bredt. Et absolut placeret element krymper til sin
-// containing block, så en automatisk bredde blev 13-17 px med ét ord pr.
-// linje. Derfor: fast bredde, og den vandrette placering måles i JS med
-// bjælken (offsetParent) som holdepunkt.
+// Menuen er `position: absolute` i et anker, der kun er ikonknappens 34 px
+// bredt. Et absolut placeret element krymper til sin containing block, så en
+// automatisk bredde giver ét ord pr. linje. Derfor får menuen en fast bredde,
+// og den vandrette placering måles i JS med bjælken (offsetParent) som
+// holdepunkt.
 
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 
@@ -31,9 +27,8 @@ export function useBarPopover(rootRef, anchorClass, preferredWidth = 296) {
         if (!menu || !anchor || !bar) return;
 
         const gap = 8;
-        // Skærmbredden. Falder tilbage på den ønskede bredde, hvis browseren
-        // svarer 0 eller noget meningsløst — en menu i fuld bredde er stadig
-        // bedre end en på nul pixels.
+        // Svarer browseren 0 eller noget meningsløst, bruges den ønskede
+        // bredde. Det er bedre end en menu på nul pixels.
         const screenWidth = window.innerWidth || document.documentElement.clientWidth || 0;
         const width = screenWidth > 120
             ? Math.min(preferredWidth, screenWidth - 2 * gap)
@@ -46,8 +41,8 @@ export function useBarPopover(rootRef, anchorClass, preferredWidth = 296) {
         const buttonCenter = aRect.left + aRect.width / 2;
         let left = buttonCenter - width / 2;
 
-        // Hold menuen inden for skærmen — men kun når der ER en skærm at måle
-        // imod, ellers ville klemningen skubbe den et vilkårligt sted hen.
+        // Hold menuen inden for skærmen, men kun når der er en skærm at måle
+        // imod. Ellers skubber klemningen den et vilkårligt sted hen.
         if (screenWidth > 0) {
             left = Math.max(gap, Math.min(left, screenWidth - width - gap));
         }

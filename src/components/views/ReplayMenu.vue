@@ -1,21 +1,20 @@
 <script setup>
-// Optagelse og afspilning af en kørsel — hele funktionen bor her.
+// Optagelse og afspilning af en kørsel. Hele funktionen bor her.
 //
 // Menuen har to tilstande: selve afspilleren, mens den kører, og "Se
-// kørslen" med en forklaring, når den ikke kan køre. Siden 15/11 2026 starter
-// filmklappen på bundbjælken afspilningen med det samme (GroupResultsPanel,
+// kørslen" med en forklaring, når den ikke kan køre. Filmklappen på
+// bundbjælken starter afspilningen med det samme (GroupResultsPanel,
 // toggleReplayMenu), så "Se kørslen" ses næsten kun slået fra: ingen
-// optagelse endnu, eller grupperne er ændret siden. Der er ikke længere et flueben —
-// optagelsen er altid slået til, fordi den koster 1,5 % ekstra tid, og fordi
-// et flueben man skulle huske FØR kørslen var den sikreste måde at opdage
-// funktionen for sent.
+// optagelse endnu, eller grupperne er ændret siden. Optagelsen er altid slået
+// til, fordi den kun koster 1,5 % ekstra tid, og et flueben, man skulle
+// huske før kørslen, ville få læreren til at opdage funktionen for sent.
 //
-// Virker for både stamgrupper og matrix; optagelsen slås op pr. visning, så
+// Virker for både stamgrupper og matrix. Optagelsen slås op pr. visning, så
 // en matrix-kørsel ikke smider stamgruppernes optagelse væk.
 //
 // Bor over bundbjælken, samme sted og samme facon som kørselshistorikken
 // (RunHistoryMenu), og deler placeringen med den (useBarPopover). Bevidst
-// ikke et modalvindue: man skal kunne SE gruppekortene, mens den kører.
+// ikke et modalvindue: man skal kunne se gruppekortene, mens den kører.
 //
 // Selve logikken ligger i replay.js. Herinde er der kun knapper.
 import { ref, computed, watch, nextTick } from 'vue';
@@ -31,9 +30,9 @@ const props = defineProps({
     canReplay: { type: Boolean, default: false },
     recordingMatches: { type: Boolean, default: false },
     blockedReason: { type: String, default: null },
-    // Den nye motor: "Forsøg 13 af 20 – det bedste. 9 andre forsøg endte
-    // lige så godt." Afspilningen viser kun det vindende forsøg, så her står,
-    // hvilket det var, og at de andre ikke var bedre. Tom med den nuværende.
+    // Fx "Forsøg 13 af 20, det bedste. 9 andre forsøg endte lige så godt."
+    // Afspilningen viser kun det vindende forsøg, så her står, hvilket det
+    // var, og at de andre ikke var bedre. Tom, når der ikke er nogen tekst.
     attemptsText: { type: String, default: '' },
 });
 
@@ -65,15 +64,13 @@ const status = computed(() => {
     const parts = [`Bytte ${r.frameIndex - r.dealCount} af ${r.total - r.dealCount}`];
     // Reglen er den, byttet hjalp mest på det trin i rangordenen, der afgjorde
     // det (lastRule i motor/engine/state.js). Kun trin, der gør grupperne
-    // bedre, har en regel. Før 3/11 2026 stod der "under X": den gamle
-    // Python-motor kendte kun den regel, den var i gang med, ikke den, der
-    // fik byttet til at ske (133. gennemsyn).
+    // bedre, har en regel.
     if (e.rule) parts.push(`hjælper ${e.rule}`);
     // Motoren kan flytte én elev uden en makker.
     if (e.isMove) parts.push(`flytter til gruppe ${e.groupIndex + 1}`);
     // Et blok-bytte: en Skal sammen-aftale flytter samlet, så den ikke
-    // splittes. Uden linjen lignede det et almindeligt bytte, der tilfældigvis
-    // flyttede fire elever på én gang.
+    // splittes. Uden linjen ville det ligne et almindeligt bytte, der
+    // tilfældigvis flyttede fire elever på én gang.
     if (e.pairCount > 1) parts.push(`Skal sammen flytter samlet (${e.pairCount} elever hver vej)`);
     return parts.join(' · ');
 });
@@ -88,13 +85,12 @@ const kindLabel = computed(() => {
     return r && r.last ? (KIND_TEXT[r.last.kind] || '') : '';
 });
 
-// Hastighedsfeltet har sin EGEN tekst, så det aldrig skrives om, mens læreren
-// taster. Før var det bundet direkte til den gemte hastighed (altid et helt tal
-// fra 1 til 2000): slettede man tallet for at skrive et nyt, blev det tomme felt
-// til 60 med det samme, og "5" blev til "605" (139. gennemsyn). Nu gælder et
-// gyldigt tal med det samme (setSpeed klemmer det ind i grænserne), et tomt
-// felt ændrer intet, og først når feltet forlades, viser det den hastighed,
-// der faktisk gælder.
+// Hastighedsfeltet har sin egen tekst, så det aldrig skrives om, mens læreren
+// taster. Var det bundet direkte til den gemte hastighed (altid et helt tal
+// fra 1 til 2000), ville et tømt felt straks blive til 60, og "5" til "605".
+// Et gyldigt tal gælder med det samme (setSpeed klemmer det ind i grænserne),
+// et tomt felt ændrer intet, og først når feltet forlades, viser det den
+// hastighed, der faktisk gælder.
 const currentSpeed = computed(() => (rp.value ? rp.value.speed : replay.DEFAULT_SPEED_MS));
 const speedText = ref(String(currentSpeed.value));
 const speedEditing = ref(false);
@@ -111,24 +107,21 @@ function onSpeedBlur() {
 }
 
 // Escape, klik udenfor, fokus der forlader menuen, fokus ind ved åbning og
-// tilbage til knappen ved lukning — reglerne bor i useBarMenuDismiss.js, som
+// tilbage til knappen ved lukning: reglerne bor i useBarMenuDismiss.js, som
 // alle fire menuer på bundbjælken deler.
 //
-// HVORFOR TASTATURET SKAL KUNNE LUKKE DEN (4/9): musen havde en vej ud (klik
-// udenfor lukker, og lukningen stopper afspilningen). Tastaturet havde ingen:
-// Tab bar fokus videre ud i bundbjælken, mens menuen blev stående OG
-// afspilningen kørte videre. Målt: start afspilningen, flyt fokus til
-// "Kopiér", tryk Enter — på skærmen står NUL gruppekort (motoren er midt i at
-// dele ud), og udklipsholderen får alle tre grupper med tolv elever.
-// Afspilningen er et kig, ikke en tilstand: slipper den, når man går væk fra
-// menuen, kan ingen udgang længere være uenig med skærmen.
+// Tastaturet skal kunne lukke den, ikke kun musen. Ellers kunne Tab føre
+// fokus videre ud i bundbjælken, mens menuen blev stående og afspilningen
+// kørte videre, og fx "Kopiér" ville kopiere andre grupper end dem på
+// skærmen. Afspilningen er et kig, ikke en tilstand: slipper den, når man
+// går væk fra menuen, kan ingen udgang være uenig med skærmen.
 //
-// Menuen skifter selv indhold, når afspilningen starter — "Se kørslen"
+// Menuen skifter selv indhold, når afspilningen starter: "Se kørslen"
 // forsvinder under fingeren, og fokus falder et øjeblik på <body>. Derfor
 // tæller <body> ikke som "udenfor" (ellers stoppede afspilningen i samme
 // sekund, den blev startet), og fokus flyttes til Pause nedenfor.
 //
-// Er der ingen optagelse, er "Se kørslen" slået fra og kan ikke få fokus; så
+// Er der ingen optagelse, er "Se kørslen" slået fra og kan ikke få fokus. Så
 // tager roden selv imod fokus (den har `tabindex="-1"` og et navn), og
 // forklaringen inde i menuen bliver læst op.
 const { onRootFocusOut } = useBarMenuDismiss(rootRef, {
@@ -138,15 +131,14 @@ const { onRootFocusOut } = useBarMenuDismiss(rootRef, {
 
 // Når afspilningen starter, byttes "Se kørslen" ud med afspillerens fem
 // knapper. Den knap, læreren lige trykkede på, forsvinder altså under hende,
-// og fokus falder på <body> — målt: `document.activeElement` er BODY, og de
-// fem nye knapper er der uden at noget peger på dem. Fokus flyttes derfor til
-// Pause, den knap man skal bruge som det næste.
+// og fokus falder på <body>. Fokus flyttes derfor til Pause, den knap, man
+// skal bruge som det næste.
 watch(() => !!rp.value, (running) => {
     if (!running) return;
     nextTick(() => {
         const inside = rootRef.value?.contains(document.activeElement);
-        // Kun hvis fokus faldt på gulvet eller stod i menuen i forvejen —
-        // ellers ville vi rive markøren væk fra et helt andet sted på siden.
+        // Kun hvis fokus faldt på gulvet eller stod i menuen i forvejen.
+        // Ellers ville vi rive markøren væk fra et helt andet sted på siden.
         if (document.activeElement !== document.body && !inside) return;
         rootRef.value?.querySelector('.play-toggle')?.focus();
     });
@@ -155,12 +147,11 @@ watch(() => !!rp.value, (running) => {
 
 <template>
   <!-- role="group": et <div> uden rolle er `generic`, og ARIA forbyder et
-       navn på den — så `aria-label` blev droppet igen, og menuen åbnede sig
-       tavst for en skærmlæser, netop i det tilfælde hvor roden selv tager imod
-       fokus (ingen optagelse => "Se kørslen" er slået fra og kan ikke
-       fokuseres). Med en rigtig rolle bliver navnet læst op, og
-       aria-describedby sørger for, at FORKLARINGEN følger med — det var det,
-       fokus på roden skulle opnå. -->
+       navn på den. Uden rollen ville menuen åbne sig tavst for en
+       skærmlæser, netop når roden selv tager imod fokus (ingen optagelse =>
+       "Se kørslen" er slået fra og kan ikke fokuseres). Med en rigtig rolle
+       bliver navnet læst op, og aria-describedby sørger for, at forklaringen
+       følger med. -->
   <div ref="rootRef" class="replay-menu" data-popup-menu :style="menuStyle" @focusout="onRootFocusOut"
        tabindex="-1" role="group" aria-label="Se kørslen"
        :aria-describedby="rp ? null : 'replay-menu-intro'">
@@ -236,17 +227,17 @@ watch(() => !!rp.value, (running) => {
 </template>
 
 <style scoped>
-/* Flade, ramme, skygge og knappernes udseende står i AppStyles.vue (samme
+/* Flade, ramme, skygge og knappernes udseende står i app.css (samme
    som de andre menuer, der svæver), som vinder over de scoped regler. */
 .replay-menu {
     position: absolute;
-    /* Lige over knappen — samme mål som kørselshistorikken. */
+    /* Lige over knappen, samme mål som kørselshistorikken. */
     inset-block-end: calc(100% + 10px);
     inset-inline-start: 0;
     z-index: 20;
     padding: 10px;
     box-sizing: border-box;
-    /* Fast bredde — se begrundelsen i useBarPopover.js. Sættes også i JS,
+    /* Fast bredde. Se begrundelsen i useBarPopover.js. Sættes også i JS,
        som skrumper den på en smal skærm. */
     inline-size: 320px;
     display: flex;
@@ -295,7 +286,7 @@ watch(() => !!rp.value, (running) => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    /* 44 px er minimum for en finger — knappen er lille, så feltet omkring
+    /* 44 px er minimum for en finger. Knappen er lille, så feltet omkring
        den bærer resten. */
     min-inline-size: 34px;
     min-block-size: 30px;
@@ -351,8 +342,8 @@ watch(() => !!rp.value, (running) => {
 }
 
 /* Farven bærer forklaringen: næsten halvdelen af bytterne er motoren, der
-   gør det VÆRRE med vilje for at slippe ud af en blindgyde. Uden den skelnen
-   ser afspilningen ud som om programmet flytter rundt i blinde. */
+   gør det værre med vilje for at slippe ud af en blindgyde. Uden den skelnen
+   ser afspilningen ud, som om programmet flytter rundt i blinde. */
 .kind {
     margin: 0;
     align-self: flex-start;

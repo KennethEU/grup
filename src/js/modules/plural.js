@@ -1,4 +1,4 @@
-// Ental og flertal på dansk — i stedet for "2 klasse(r)", som ser ud som en
+// Ental og flertal på dansk i stedet for "2 klasse(r)", som ligner en
 // halvfærdig skabelon. Bruges overalt, hvor en besked tæller noget op.
 
 /**

@@ -1,9 +1,8 @@
-// state.js - appens fælles tilstand
+// state.js: appens fælles tilstand.
 // Klassen og grupperne, fortryd/gentag i elevlisten og nogle UI-flag.
 //
-// VIGTIGT: `state` er pakket ind i Vues reactive(), så Vue-komponenterne og
-// den almindelige JS-kode deler den SAMME reaktive proxy. Enhver ændring af
-// `state.*` tegner automatisk skærmen om.
+// `state` er pakket i Vues reactive(), så komponenterne og den øvrige kode
+// deler SAMME reaktive proxy. Enhver ændring af `state.*` tegner skærmen om.
 
 import { reactive, markRaw, toRaw } from 'vue';
 import { ROW_ID } from './students.js';
@@ -11,10 +10,10 @@ import { ROW_ID } from './students.js';
 /** Så mange fortryd-trin gemmes højst */
 const MAX_UNDO_STEPS = 50;
 
-// Dyb kopi. structuredClone er ~2-3× hurtigere end JSON-vejen — men den kaster
-// DataCloneError, hvis værdien indeholder en Vue-proxy (det sker, når et
-// reaktivt array spredes: `[...arr]` lægger proxyer ned i det nye array).
-// Uden faldet tilbage ville ét sådant tilfælde slå fortryd helt ud af drift.
+// Dyb kopi. structuredClone er 2-3 gange hurtigere end JSON-vejen, men kaster
+// DataCloneError, hvis værdien indeholder en Vue-proxy (fx når et reaktivt
+// array spredes med `[...arr]`). JSON-vejen er faldet tilbage, så fortryd
+// stadig virker.
 const deepClone = (v) => {
     if (typeof structuredClone === 'function') {
         try { return structuredClone(v); } catch { /* falder igennem */ }
@@ -22,11 +21,9 @@ const deepClone = (v) => {
     return JSON.parse(JSON.stringify(v));
 };
 
-// Det rå objekt bag proxyen (eksporteres ikke — alt går gennem proxyen).
-// _undoStack / _redoStack er pakket i markRaw(), så Vue IKKE laver proxyer af
-// hvert gemt øjebliksbillede. Skærmen læser aldrig stakkene direkte, kun via
-// canUndo()/canRedo() — så det er sikkert og sparer O(N×felter) proxyer pr.
-// fortryd-trin.
+// Det rå objekt bag proxyen. Det eksporteres ikke, alt går gennem proxyen.
+// _undoStack og _redoStack er pakket i markRaw(), så Vue ikke laver proxyer af
+// hvert øjebliksbillede. Skærmen læser kun stakkene via canUndo()/canRedo().
 const _rawState = {
     // Data
     currentClass: null,
@@ -50,20 +47,18 @@ const _rawState = {
     agreementHighlight: [],
     importViewTab: 'import', // 'import', 'export'
     // Hvilken importform Import & backup skal åbne på ('drop' | 'paste'), når
-    // læreren kommer fra en "Indsæt fra Excel"-genvej. Brugt én gang af
-    // ImportSection og så nulstillet, så et almindeligt besøg stadig åbner på
-    // Upload.
+    // læreren kommer fra en "Indsæt fra Excel"-genvej. ImportSection bruger den
+    // én gang og nulstiller den, så et almindeligt besøg åbner på Upload.
     importModeRequest: null,
     // "Matrixen er dannet ud fra ANDRE stamgrupper og skal dannes forfra."
     // Gemmes med grupperne (saveGroupsToStorage), så det overlever en
-    // genindlæsning — den gamle matrix ligger stadig i storedMatrixGroups, og
+    // genindlæsning. Den gamle matrix ligger stadig i storedMatrixGroups, og
     // uden flaget ville den blive vist, udskrevet og gemt som gyldig.
     matrixGroupsStale: false,
-    // Aftryk af, hvilken stamgruppe hver elev i den NUVÆRENDE matrix kom fra —
-    // se matrixOrigins() i matrix.js. Driver hintet "stamgrupperne er
-    // ændret, siden matrixen blev dannet". Lever kun i hukommelsen: efter en
-    // genindlæsning ved vi ikke hvor matrixen kom fra, og så er tavshed
-    // ærligere end en advarsel vi ikke kan stå inde for.
+    // Aftryk af, hvilken stamgruppe hver elev i den NUVÆRENDE matrix kom fra
+    // (matrixOrigins() i matrix.js). Driver hintet "stamgrupperne er ændret,
+    // siden matrixen blev dannet". Kun i hukommelsen: efter en genindlæsning
+    // ved vi ikke, hvor matrixen kom fra, og så vises intet hint.
     matrixSourceFingerprint: null,
     isGenerating: false,
     // Job-id'et for den gruppedannelse, der kører lige nu. Starter læreren en
@@ -71,36 +66,30 @@ const _rawState = {
     // når frem senere. Så kan et sent svar ikke overskrive storedStandardGroups.
     activeJobId: null,
 
-    // Elev-identiteten. ALTID ROW_ID — læreren vælger den ikke længere, og den
-    // svarer ikke til nogen synlig kolonne. Feltet er bevaret (frem for at
-    // skrive ROW_ID direkte ud i hvert opslag), fordi hele identitets-
-    // plumbingen — låse, undgåelser, historik, matrix — allerede læser det.
+    // Elev-identiteten. Altid ROW_ID, som ikke svarer til nogen synlig kolonne.
+    // Låse, undgåelser, historik og matrix læser feltet.
     idColumn: ROW_ID,
 
     // Kolonnen der VISES: på gruppekortene, i undgåelses-listen og i historik.
-    // Det er den læreren vælger i "Vis:"-menuen, og den har ingen krav om at
-    // være unik eller udfyldt. Persisteres i klassens `id_column`-felt, som
-    // netop indeholdt lærerens valg i forvejen — derfor migrerer gamle klasser
-    // helt af sig selv.
+    // Læreren vælger den i "Vis:"-menuen, og den behøver ikke være unik eller
+    // udfyldt. Gemmes i klassens `id_column`-felt.
     displayColumn: '',
 
     // De markerede elever (til "Lav aftale": undgåelser og Skal sammen)
     selectedForAction: new Set(),
 
-    // Fortryd/gentag-stakkene til elevlisten — rå (ikke reaktive), så vi ikke
-    // betaler for proxyer til 50 øjebliksbilleder, som intet på skærmen læser.
+    // Fortryd/gentag-stakkene til elevlisten. Rå (ikke reaktive), så Vue ikke
+    // laver proxyer til 50 øjebliksbilleder, som intet på skærmen læser.
     _undoStack: markRaw([]),
     _redoStack: markRaw([]),
-    // Stakkene er ikke reaktive, så knapperne "Fortryd" og "Gentag" kan ikke
-    // se, når de ændrer sig. Tallet her tælles op ved HVER ændring af dem, og
-    // canUndo()/canRedo() læser det — så slukker og tænder knapperne af sig selv.
+    // Stakkene er ikke reaktive. Tallet her tælles op ved HVER ændring af dem,
+    // og canUndo()/canRedo() læser det, så knapperne "Fortryd" og "Gentag"
+    // tænder og slukker af sig selv.
     undoVersion: 0,
 
     // Kørselshistorik: de seneste gruppedannelser i DENNE fane.
-    // Bevidst kun i hukommelsen — den overlever ikke en genindlæsning, og
-    // kan derfor aldrig æde af den localStorage-kvote alle dida.dk-værktøjer
-    // deler. markRaw af samme grund som stakkene ovenfor: UI'et læser
-    // listen gennem listRuns(), aldrig snapshottene selv.
+    // Kun i hukommelsen, så den aldrig fylder i browserens lager. markRaw af
+    // samme grund som stakkene: UI'et læser listen gennem listRuns().
     _runHistory: markRaw([]),
 
     // Aftryk af grupperne som de sidst kom fra motoren (eller fra en
@@ -109,9 +98,8 @@ const _rawState = {
     _lastGeneratedFingerprint: null,
 
     // Regler og indstillinger som de var, da grupperne på skærmen blev dannet.
-    // Gemmes ved hver generering, fordi kørselshistorikken tager sit snapshot
-    // FØRST ved den næste generering — og til den tid kan læreren allerede
-    // have ændret dem.
+    // Gemmes ved hver generering, fordi kørselshistorikken først tager sit
+    // øjebliksbillede ved den næste, og til den tid kan læreren have ændret dem.
     _lastRunInputs: null,
 
     // Hvilken tidligere kørsel der lige nu FORHÅNDSVISES på gruppekortene.
@@ -119,29 +107,27 @@ const _rawState = {
     // skal tegne sig om, når den ændrer sig.
     previewRunIndex: null,
 
-    // Optagelsen af den seneste gruppedannelse — læreren kan afspille den og
-    // se motoren arbejde (motorens afspilning → replay.js). Én pr. visning: en
-    // matrix-kørsel må ikke smide stamgruppernes optagelse væk, og omvendt.
+    // Optagelsen af den seneste gruppedannelse, som læreren kan afspille
+    // (replay.js). Én pr. visning: en matrix-kørsel må ikke smide
+    // stamgruppernes optagelse væk, og omvendt.
     //
-    // KUN I HUKOMMELSEN, med vilje. En optagelse fylder op mod to megabyte,
-    // og alle dida.dk-værktøjer deler den samme localStorage-kvote; "Lagerplads
-    // fuld" er allerede en kendt fejlvej her (se emne-tildelingen i
-    // generation.js). Den forsvinder ved en genindlæsning, og afspilleren
-    // siger det i stedet for at lade som ingenting.
+    // Kun i hukommelsen. En optagelse fylder op mod to megabyte, og
+    // browserens lager er begrænset. Efter en genindlæsning siger
+    // afspilleren, at optagelsen er væk.
     lastRecording: { standard: null, matrix: null },
     // Aftryk af de grupper, hver optagelse hører til. Passer det ikke længere
     // (læreren har flyttet en elev i hånden), må afspilningen ikke starte:
     // den ville køre hen mod en placering, kortene ikke har.
     lastRecordingFingerprint: { standard: null, matrix: null },
 
-    // Den igangværende afspilning. null = ingen. Se replay.js — afspilningen
-    // ejer aldrig grupperne, den lægger sig kun oven på dem.
+    // Den igangværende afspilning. null = ingen. Afspilningen (replay.js) ejer
+    // aldrig grupperne, den lægger sig kun oven på dem.
     replay: null,
 
 };
 
-// Den reaktive proxy — DEN er den ene sandhed. Vue-komponenterne og den
-// øvrige kode importerer det samme objekt.
+// Den reaktive proxy. Vue-komponenterne og den øvrige kode importerer det
+// samme objekt.
 export const state = reactive(_rawState);
 
 /**
@@ -152,7 +138,7 @@ export function pushUndo() {
     if (!state.currentClass || !state.currentClass.data) return;
 
     // toRaw() pakker proxyen ud, så structuredClone ikke går gennem hver
-    // getter — hurtigere og uden bivirkninger.
+    // getter. Hurtigere og uden bivirkninger.
     const snapshot = deepClone(toRaw(state.currentClass.data));
     state._undoStack.push(snapshot);
 
@@ -170,17 +156,13 @@ export function pushUndo() {
  * Lad `columns` følge nøglerækkefølgen i de rækker vi lige har lagt tilbage.
  *
  * `columns` er en afledt kopi: den rækkefølge der GEMMES, udledes af
- * rækkernes nøgler i `updateClass()` (`columnsOfRows`, første række
- * bestemmer rækkefølgen). Et fortryd bytter hele
- * `data`-arrayet ud, og har handlingen flyttet kolonnerne om
- * (`reorderColumns`), står `columns` tilbage i den NYE orden, mens rækkerne
- * er tilbage i den gamle. Tabellen ville så vise én rækkefølge, mens en helt
- * anden blev skrevet ned — og forskellen dukkede først op efter næste
- * genindlæsning.
+ * rækkernes nøgler i `updateClass()` (`columnsOfRows`, første række bestemmer).
+ * Et fortryd bytter hele `data`-arrayet ud. Har handlingen flyttet kolonnerne
+ * om (`reorderColumns`), skal `columns` følge med tilbage, ellers viser
+ * tabellen én rækkefølge og gemmer en anden.
  *
- * Vi sorterer kun; der tilføjes og fjernes ingen kolonner. En kolonne der
- * mangler i række 0 (huller i et regneark) skal ikke forsvinde ud af listen
- * her — det er en anden sag end rækkefølgen.
+ * Der sorteres kun, ingen kolonner tilføjes eller fjernes. En kolonne, der
+ * mangler i række 0 (huller i et regneark), bliver i listen.
  */
 function syncColumnOrderFromData(cls) {
     if (!cls || !Array.isArray(cls.columns) || !Array.isArray(cls.data)) return;
@@ -188,8 +170,8 @@ function syncColumnOrderFromData(cls) {
     if (!firstRow) return;
 
     const rank = new Map(Object.keys(firstRow).map((k, i) => [k, i]));
-    // Kolonner der ikke står i række 0, bliver hvor de er — derfor et stort
-    // tal, så de lander bagest uden at bytte plads indbyrdes.
+    // Kolonner, der ikke står i række 0, får et stort tal, så de lander bagest
+    // uden at bytte plads indbyrdes.
     const LAST = Number.MAX_SAFE_INTEGER;
     cls.columns = [...cls.columns].sort((a, b) =>
         (rank.has(a) ? rank.get(a) : LAST) - (rank.has(b) ? rank.get(b) : LAST));
@@ -198,19 +180,13 @@ function syncColumnOrderFromData(cls) {
 /**
  * Smid markeringer af elever, der ikke er i klassen længere.
  *
- * Markeringen (`selectedForAction`) er en liste af `_rowId` — den peger på
- * elever, ikke på rækker på skærmen. Forsvinder en elev, mens hun er
- * markeret, bliver id'et liggende: sletter læreren én af tre markerede
- * elever, står der stadig tre.
+ * Markeringen (`selectedForAction`) er en liste af `_rowId`. Den peger på
+ * elever, ikke på rækker på skærmen, så et id bliver liggende, når eleven
+ * forsvinder. Ellers bliver "Lav aftale"-knappen stående med for få elever,
+ * og "Undgå hinanden" laver en aftale med døde id'er, som tælles i badget og
+ * spærrer for den rigtige aftale.
  *
- * Følgen kunne ses to steder. "Lav aftale"-knappen vises fra to markerede og
- * blev stående, også når der kun var ÉN elev tilbage. Og "Undgå hinanden"
- * lavede så en undgåelse med de døde id'er i: den kan aldrig gå i brug
- * (generation.js filtrerer den fra), men den står i listen, tælles i badget
- * ved siden af "Aftaler" — og dækker en rigtig undgåelse af de samme elever,
- * så den ikke kan tilføjes bagefter.
- *
- * Kaldes hvert sted elevrækker kan forsvinde: sletningen i elevlisten, og
+ * Kaldes hvert sted, elevrækker kan forsvinde: sletningen i elevlisten og
  * fortryd/gentag, som bytter hele listen ud.
  */
 export function pruneSelection() {
@@ -240,10 +216,10 @@ export function undo() {
 /**
  * Smid det øverste øjebliksbillede væk uden at lægge det tilbage.
  *
- * Til en celle i elevlisten, hvor læreren fortryder det, hun er ved at skrive:
- * billedet blev taget ved første tastetryk, og klassens data er stadig urørt
- * (cellen skrives først ved blur). Billedet er altså det samme som det, der
- * står, og et undo() ville bare bytte rækkerne ud med en kopi af dem selv.
+ * Til en celle i elevlisten, hvor læreren fortryder det, hun er ved at skrive.
+ * Billedet blev taget ved første tastetryk, og klassens data er stadig urørt
+ * (cellen skrives først ved blur), så et undo() ville bare bytte rækkerne ud
+ * med en kopi af dem selv.
  */
 export function discardLastUndo() {
     if (state._undoStack.length === 0) return;
@@ -272,12 +248,9 @@ export function redo() {
  * Bruges af BÅDE den globale lytter i main.js og cellerne i elevlisten, så de
  * to aldrig kan læse genvejen forskelligt.
  *
- * HVORFOR toLowerCase(): `e.key` er det tegn, tasten skriver — og med Shift
- * nede er det et STORT "Z". Før sammenlignede vi med 'z', så Ctrl+Shift+Z
- * (gentag i Windows, på Chromebooks og i Firefox) aldrig blev genkendt:
- * intet skete uden for cellerne, og inde i en celle tog browserens egen
- * gentag over bag om appens stak. Caps Lock gør det samme ved Ctrl+Z i
- * Windows. Målt i Chromium: tasten kom som 'Z' med shiftKey sand.
+ * toLowerCase(), fordi `e.key` er det tegn, tasten skriver. Med Shift eller
+ * Caps Lock er det et stort "Z", og Ctrl+Shift+Z (gentag i Windows, på
+ * Chromebooks og i Firefox) skal også genkendes.
  */
 export function undoShortcut(e) {
     const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;

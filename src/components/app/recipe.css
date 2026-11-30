@@ -1,7 +1,7 @@
-/* Opskriften i grup.dk — fælles stil for RecipePanel, RecipeRules og
-   MatrixRecipePanel. Global (ikke scoped), fordi tre komponenter deler den;
-   derfor begynder alle klasser med "recipe", så de ikke rammer andre dele af
-   appen (fx Del-menuens egen .seg). Hentes sammen med opskriften. */
+/* Opskriften: fælles stil for RecipePanel, RecipeRules og MatrixRecipePanel.
+   Global (ikke scoped), fordi tre komponenter deler den. Derfor begynder alle
+   klasser med "recipe", så de ikke rammer andre dele af appen (fx Del-menuens
+   egen .seg). */
 .recipe {
     --r-mono: var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
     background: var(--paper);
@@ -12,10 +12,10 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    /* Planens mono-etiket — den samme som vinduernes (screens/vinduer.css).
+    /* Planens mono-etiket, den samme som vinduernes (screens/vinduer.css).
        --mono og ikke --r-mono: etiketten i bjælken og i vinduets hoved står
-       uden for .recipe, hvor --r-mono ikke findes; en udefineret variabel i en
-       font-genvej gør hele erklæringen ugyldig, så etiketten blev ikke mono. */
+       uden for .recipe, hvor --r-mono ikke findes. En udefineret variabel i en
+       font-genvej gør hele erklæringen ugyldig. */
     font: 500 10.5px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -56,8 +56,8 @@
     letter-spacing: -0.012em;
     color: var(--ink-2);
 }
-/* Margenen med tal fylder kun, når mindst én linje HAR et tal (rækkefølgen er en
-   prioritering). Ellers er alle spans tomme og skubbede teksten 30 px væk fra
+/* Margenen med tal fylder kun, når mindst én linje har et tal (rækkefølgen er
+   en prioritering). Ellers ville de tomme spans skubbe teksten 30 px væk fra
    etiketten, advarslerne og "Luk". Er der tal, beholder de tomme linjer
    pladsen, så al tekst står i samme kolonne. */
 .recipe__lines:not(:has(.recipe__no:not(:empty))) .recipe__no { display: none; }
@@ -70,7 +70,7 @@
     color: var(--ink-4);
     text-align: end;
 }
-/* "4 af 4 holdt" ved aftalerne — stille, som en bisætning. */
+/* "4 af 4 holdt" ved aftalerne: stille, som en bisætning. */
 .recipe__agreed {
     margin-inline-start: 6px;
     font-size: 0.72em;
@@ -78,8 +78,8 @@
     color: var(--ink-3);
     white-space: nowrap;
 }
-/* Den nye motor: hvordan gik det med reglen ved sidste kørsel (RuleMark.vue).
-   Mærket står i margenen til venstre for nummeret, så linjen ikke flytter sig. */
+/* Hvordan det gik med reglen ved sidste kørsel (RuleMark.vue). Mærket står i
+   margenen til venstre for nummeret, så linjen ikke flytter sig. */
 .recipe__no .rule-mark {
     position: absolute;
     inset-inline-end: calc(100% + 3px);
@@ -105,8 +105,8 @@
     color: var(--ink-3);
 }
 
-/* Værktøjer på en regellinje: synlige ved hover og fokus. De ligger OVEN PÅ
-   linjens ende i stedet for at have en egen plads — ellers tog de ~90 px, og
+/* Værktøjer på en regellinje: synlige ved hover og fokus. De ligger oven på
+   linjens ende i stedet for at have en egen plads. Ellers tog de ~90 px, og
    hver regel brød over på to linjer længe før den var fuld. */
 .recipe__tools {
     position: absolute;
@@ -138,7 +138,7 @@
 .recipe__tools button:hover:not(:disabled) { background: var(--paper-3); color: var(--ink); }
 .recipe__tools button:disabled { opacity: 0.3; cursor: default; }
 .recipe__tools button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-/* Den nye motor: trækhåndtaget inden for et trin (RecipeRules.vue). */
+/* Trækhåndtaget inden for et trin (RecipeRules.vue). */
 .recipe__tools .recipe__grip { cursor: grab; }
 .recipe__tools .recipe__grip:active { cursor: grabbing; }
 .recipe__line--rule.is-dragging { opacity: 0.4; }
@@ -159,7 +159,7 @@
 .recipe-flip:hover, .recipe-tokenlike:hover { background: color-mix(in oklch, var(--primary) 15%, transparent); }
 .recipe-flip:focus-visible, .recipe-tokenlike:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* "+ Tilføj regel" — står i vinduets bund ved siden af "Luk" */
+/* "+ Tilføj regel": står i vinduets bund ved siden af "Luk" */
 .recipe__add {
     display: flex;
     flex-wrap: wrap;
@@ -169,7 +169,7 @@
     border: none;
     background: transparent;
     font-family: inherit;
-    /* Annuller/Luk: ink-2, 13px/500 — samme tekstknap i alle vinduer */
+    /* Annuller/Luk: ink-2, 13px/500. Samme tekstknap i alle vinduer */
     font-size: 13px;
     font-weight: 500;
     color: var(--ink-2);
@@ -186,8 +186,7 @@
     align-items: center;
     gap: 12px;
     /* 36 px / radius 8 overalt: bjælken, vinduets fod og de andre skærme
-       skal have den samme hovedknap. Vinduets fod fik før en større (48 px);
-       den læste som en tilfældig forskel, ikke som en bevidst vægt. */
+       har den samme hovedknap. */
     block-size: 36px;
     padding-inline: 18px;
     border: none;
@@ -213,8 +212,8 @@
     padding-inline: 14px;
     border: none;
     border-radius: 8px;
-    /* Blød knap = --paper-3 overalt. Den blå tone var en andenrangs hovedknap
-       ved siden af den fyldte blå, og der skal kun være én pr. skærm. */
+    /* Blød knap = --paper-3 overalt. Der skal kun være én blå hovedknap pr.
+       skærm. */
     background: var(--paper-3);
     color: var(--ink);
     font-family: inherit;
@@ -286,7 +285,7 @@
     block-size: 34px;
     border: none;
     border-radius: 8px;
-    /* Kun tegnet: ingen flade, før musen er over (én ramme er nok — feltets) */
+    /* Kun tegnet: ingen flade, før musen er over (feltets ramme er nok) */
     background: transparent;
     color: var(--ink-2);
     font-size: 18px;
@@ -363,9 +362,9 @@
 .recipe-seg button:disabled { opacity: 0.4; cursor: not-allowed; }
 /* Skønnet under matrix-linjen: en stille note på sin egen række (som
    emne-afrundingen i stamgrupperne), så sætningen får hele bredden. Resten af
-   stilen — 13 px, ink-3, indrykning — kommer fra .recipe__hints. */
+   stilen (13 px, ink-3, indrykning) kommer fra .recipe__hints. */
 .recipe__note { color: var(--ink-3); }
-/* Valget i en besked ved størrelsen, fx "Brug 5 grupper (5–6 elever)". */
+/* Valget i en besked ved størrelsen, fx "Brug 5 grupper (5-6 elever)". */
 .recipe__hintbtns {
     display: flex;
     flex-wrap: wrap;
@@ -418,9 +417,8 @@
 .recipe-opt__rank:hover { background: color-mix(in oklch, var(--primary) 15%, transparent); }
 
 /* ── Rammen: fast bjælke øverst, opskriften i et panel til venstre ─────────
-   (RecipeLayout.vue). Bjælken spænder over hele fanen ligesom båndet i den
-   almindelige Grupper — derfor de negative marginer, der modsvarer fanens
-   egen polstring (16px 32px). */
+   (RecipeLayout.vue). Bjælken spænder over hele fanen. Derfor de negative
+   marginer, der modsvarer fanens egen polstring (16px 32px). */
 .recipe-bar.groups-header-sticky {
     position: sticky;
     inset-block-start: 0;
@@ -438,8 +436,8 @@
 }
 .recipe-bar .recipe__go { padding-inline: 16px; }
 /* Handlingerne (elevtal, Matrix-runde, Vis for klassen, Dan grupper) holdes
-   sammen og skubbes til højre. Bryder bjælken, står de samlet på næste række
-   — stadig til højre, så "Dan grupper" har samme plads som på én række. */
+   sammen og skubbes til højre. Bryder bjælken, står de samlet på næste række,
+   stadig til højre, så "Dan grupper" har samme plads som på én række. */
 .recipe-bar__actions {
     display: flex;
     align-items: center;
@@ -469,8 +467,8 @@
 .recipe-bar__open:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .recipe-bar__edit { font-size: 12px; font-weight: 600; color: var(--primary); }
 
-/* Vinduet. Ingen overgange og intet @starting-style — Safari viser ellers
-   ikke dialogen (CLAUDE.md, Dialog-regler). */
+/* Vinduet. Ingen overgange og intet @starting-style, ellers viser Safari
+   ikke dialogen (docs/grupper.md). */
 .recipe-dialog {
     border: none;
     padding: 0;
@@ -481,10 +479,10 @@
     overflow: visible;
     color: var(--ink);
 }
-/* Vinduet står fast øverst i stedet for midt på skærmen: skifter indholdet
-   højde (en regel flyttes, "Sidste dannelse" forsvinder, en advarsel kommer),
-   vokser eller krymper det nedad, og toppen — med reglen under musen — bliver,
-   hvor den er. Midtstillet sprang hele vinduet op og ned (Kenneth 3/11 2026). */
+/* Vinduet står fast øverst i stedet for midt på skærmen. Skifter indholdet
+   højde (en regel flyttes, en advarsel kommer), vokser eller krymper det
+   nedad, og toppen med reglen under musen bliver, hvor den er. Midtstillet
+   ville hele vinduet springe op og ned. */
 .recipe-dialog[open] {
     display: flex;
     margin-block: 6dvh auto;
@@ -531,9 +529,9 @@
     border-block-start: 1px solid var(--rule);
 }
 
-/* Linjerne i vinduet: ingen streg mellem hver række — det gjorde alle rækker
-   lige vigtige. En hårlinje står kun FORAN en ny gruppe (trinoverskrifterne
-   som "Mål" og emne-linjen), og afstanden gør resten. */
+/* Linjerne i vinduet: ingen streg mellem hver række, så ikke alle rækker
+   ser lige vigtige ud. En hårlinje står kun foran en ny gruppe
+   (trinoverskrifterne som "Mål" og emne-linjen), og afstanden gør resten. */
 .recipe-dialog .recipe__lines { gap: 0; }
 .recipe-dialog .recipe__line {
     font-size: 18px;
@@ -578,8 +576,7 @@
 .recipe__punct { margin-inline-start: -3px; }
 
 /* Noterne fra sidste dannelse står i stakken øverst (lastRunHints i
-   hints.js). Motorens tekster kan have linjeskift, så de bevares her, som de
-   gjorde under det gamle "Sidste dannelse" nederst i vinduet. */
+   hints.js). Motorens tekster kan have linjeskift, så de bevares her. */
 .recipe-dialog .gh-hint--last .gh-hint-text { white-space: pre-line; }
 
 /* Trinene i regellisten (RecipeRules.vue), når motoren ordner efter type:
@@ -614,8 +611,8 @@
 @media (max-width: 700px) {
     /* Bjælken: to rene rækker. Øverst opsummeringen (knappen, der åbner
        opskriften), nederst handlingerne med "Dan grupper" som den brede.
-       Etiketten, guiden, elevtallet og tastaturgenvejen er gemt væk — de
-       fyldte en hel række hver for sig. */
+       Etiketten, guiden, elevtallet og tastaturgenvejen er gemt væk, da de
+       ellers fylder en hel række hver. */
     .recipe-bar.groups-header-sticky {
         gap: 8px;
         padding-block: 8px;
@@ -655,7 +652,7 @@
 }
 
 /* Motorens note ved en regel før kørslen (RecipeRules.vue): et stille i lige
-   efter sætningen — en forklaring, ikke en fejl, så samme grå som noterne. */
+   efter sætningen. En forklaring, ikke en fejl, så samme grå som noterne. */
 .recipe__rulenote {
     display: inline-grid;
     place-items: center;

@@ -10,20 +10,20 @@ import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } f
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
 
 // Når en klasse er skrevet, sendes `classCreated` på document med den
-// klasses filnavn i `detail` — AppTopbar åbner så netop den klasse.
+// klasses filnavn i `detail`. AppTopbar åbner så netop den klasse.
 function announceClassCreated(filename) {
     document.dispatchEvent(new CustomEvent('classCreated', { detail: { filename } }));
 }
 
-// Grænsen for antal elever hentes fra classStore — den samme konstant som
-// importen selv tjekker mod. Stod den skrevet af her, kunne de to tal drifte
-// fra hinanden, og advarslen ville tale om en grænse der ikke findes.
+// Grænsen for antal elever (MAX_ROWS_PER_CLASS) hentes fra classStore, den
+// samme konstant som importen selv tjekker mod, så de to tal ikke kan drifte
+// fra hinanden.
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 // Formularens tilstand
 // Indsat tekst eller filvalg. Indsæt kommer først og er valgt fra start: de
 // fleste lærere kopierer klasselisten fra Lectio eller Excel. Beder en genvej
-// om en bestemt form, står ønsket i state.importModeRequest — det bruges her
+// om en bestemt form, står ønsket i state.importModeRequest. Det bruges her
 // én gang og nulstilles.
 const activeImportMode = ref(state.importModeRequest === 'drop' ? 'drop' : 'paste');
 state.importModeRequest = null;
@@ -33,10 +33,9 @@ const errorMessage = ref('');
 const isLoading = ref(false);
 const createFileInput = ref(null);
 const rawData = ref('');
-// "Første linje er overskrifter" er ikke længere et valg: importen afgør det
-// selv (looksLikeHeaderRow i importData.js), og udsnittet under feltet viser,
-// hvad den har valgt. Kenneth 15/11 2026: et flueben, programmet selv kan
-// regne ud, kan kun ødelægge noget.
+// Om første linje er overskrifter, afgør importen selv (looksLikeHeaderRow i
+// importData.js), og udsnittet under feltet viser, hvad den har valgt. Et
+// flueben, programmet selv kan regne ud, kan kun ødelægge noget.
 const isDragging = ref(false);
 let disposed = false;
 // Lukning må ikke efterlade en ventende dialog eller starte næste fil i baggrunden.
@@ -70,7 +69,7 @@ syncDialog(() => collisionDialog.value.open, collisionDialogEl);
 
 // Ark-valg: et regneark med flere ark kan ikke gættes rigtigt.
 // Et forsideark har også indhold, så "det første ark med data" rammer stadig
-// forsiden — og "det største ark" ville gætte på lærerens vegne. Så vi spørger.
+// forsiden, og "det største ark" ville gætte på lærerens vegne. Så vi spørger.
 const sheetDialog = ref({ open: false, filename: '', sheets: [], selected: '', resolve: null });
 const sheetDialogEl = ref(null);
 syncDialog(() => sheetDialog.value.open, sheetDialogEl);
@@ -78,10 +77,9 @@ syncDialog(() => sheetDialog.value.open, sheetDialogEl);
 /** @returns {Promise<string|null>} arkets navn, eller null hvis filen springes over */
 function askForSheet(filename, sheets) {
     return new Promise((resolve) => {
-        // INTET forvalgt ark. Stod det første ark valgt på forhånd, ville et
-        // hurtigt klik på den blå knap give præcis den gamle fejl igen — og
-        // det første ark er netop det, forsiden plejer at ligge på. Dialogen
-        // dukker kun op, når valget faktisk skal træffes.
+        // Intet forvalgt ark. Ellers ville et hurtigt klik på den blå knap
+        // vælge det første ark, og det er netop det, forsiden plejer at ligge
+        // på. Dialogen dukker kun op, når valget faktisk skal træffes.
         sheetDialog.value = { open: true, filename, sheets, selected: '', resolve };
     });
 }
@@ -113,9 +111,9 @@ function addFiles(files) {
         return;
     }
 
-    // Frasorterede filer skal NÆVNES. Trækker læreren fire filer ind og den
-    // ene er en .pdf, blev den før tavst væk — og kvitteringen bagefter sagde
-    // "3 klasser oprettet!", som om det var alle fire.
+    // Frasorterede filer skal nævnes. Trækker læreren fire filer ind, og den
+    // ene er en .pdf, må kvitteringen ikke sige "3 klasser oprettet!", som om
+    // det var alle fire.
     const ignored = files.filter(f => !allowed.includes(f));
     if (ignored.length > 0 && window.notifyInfo) {
         window.notifyInfo(`${plural(ignored.length, 'fil blev', 'filer blev')} sprunget over (understøttes ikke): ` +
@@ -169,7 +167,7 @@ async function handleImport() {
         hasHeaders: 'auto',
         className: files.length === 1 ? uploadClassName.value.trim() : '',
     };
-    // Filnavnene på de klasser, der faktisk blev skrevet — i den rækkefølge.
+    // Filnavnene på de klasser, der faktisk blev skrevet, i den rækkefølge.
     const writtenFiles = [];
     try {
         const jsonFiles = files.filter(file => /\.json$/i.test(file.name));
@@ -187,9 +185,9 @@ async function handleImport() {
         if (!disposed && writtenFiles.length > 0) {
             uploadFiles.value = [];
             uploadClassName.value = '';
-            // Signalet kan lukke/afmontere importen. Send det først, når ALLE
+            // Signalet kan lukke/afmontere importen. Send det først, når alle
             // valgte filer er færdige, også efter et backup-sammenstød. Den
-            // SIDST skrevne klasse åbnes — også når den blev skrevet oven i en
+            // sidst skrevne klasse åbnes, også når den blev skrevet oven i en
             // eksisterende og derfor ikke står sidst i listen.
             announceClassCreated(writtenFiles.at(-1));
         }
@@ -251,11 +249,11 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     const nameOf = (filename) => entries.find(e => e.filename === filename)?.name || filename;
     const res = await api.restoreBackup(tagged, { collisionMode, shownCollisions });
     // Har backuppen skrevet oven i den klasse, der er åben, er det, fanen har
-    // i hukommelsen, den GAMLE udgave — og lageret kalder nu den gendannede
+    // i hukommelsen, den gamle udgave, og lageret kalder nu den gendannede
     // for fanens egen (classStore._seenContent). Et gem herfra, fx når fanen
-    // lukkes, mens næste fils "Disse klasser findes allerede" står åben,
-    // skrev den gamle udgave oven i den gendannede uden en lyd. Så slip den
-    // gamle; klassen hentes frisk, når importen er færdig (117. gennemsyn).
+    // lukkes, mens næste fils "Disse klasser findes allerede" står åben, ville
+    // skrive den gamle udgave oven i den gendannede uden en lyd. Så slip den
+    // gamle. Klassen hentes frisk, når importen er færdig.
     const open = state.currentClass?.filename;
     if (open && Array.isArray(res.writtenFilenames) && res.writtenFilenames.includes(open)) {
         state.currentClass = null;
@@ -277,7 +275,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
 
     // Backuppen kan indeholde flere gemte sessioner, end appen selv beholder
     // (højst 50, og ingen ældre end 90 dage). De luges væk ved gendannelsen,
-    // og det siges her — en tavs udrensning ligner et tab af data, når
+    // og det siges her. En tavs udrensning ligner et tab af data, når
     // læreren tæller sessionerne efter.
     if (res.prunedSessions > 0) {
         msg += ` ${plural(res.prunedSessions, 'gammel session', 'gamle sessioner')} fra filen blev ikke `
@@ -285,7 +283,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     }
 
     // Klassen kom ind, men grupper/emner/historik gjorde det ikke helt.
-    // Nævnes eksplicit — ellers står læreren med en klasse der ser rigtig ud,
+    // Nævnes eksplicit, ellers står læreren med en klasse, der ser rigtig ud,
     // men hvor de gemte sessioner mangler uden varsel.
     const partial = Array.isArray(res.partial) ? res.partial : [];
     // Pr. klasse, med tal når de kendes: "for 3.a kom kun 3 af de 12 gemte
@@ -295,8 +293,8 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
             ' Behold backup-filen; der kan mangle indhold i filen eller plads i browseren.';
     }
 
-    // En gammel backup uden grupper og gemte sessioner er skrevet oven i en
-    // klasse, der havde nogle: de er væk nu (se `emptied` i restoreBackup).
+    // En backup uden grupper og gemte sessioner er skrevet oven i en klasse,
+    // der havde nogle: de er væk nu (se `emptied` i restoreBackup).
     const emptied = Array.isArray(res.emptied) ? res.emptied : [];
     for (const e of emptied) {
         const what = e.hadGroups && e.hadSessions ? 'grupper og gemte sessioner'
@@ -305,8 +303,8 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
             + ` så klassens ${what} her er fjernet sammen med den gamle udgave af klassen.`;
     }
 
-    // Nogle klasser kunne ikke skrives (typisk fyldt lagerplads). Det MÅ ikke
-    // kvitteres som en succes — læreren gendanner netop en backup, fordi
+    // Nogle klasser kunne ikke skrives (typisk fyldt lagerplads). Det må ikke
+    // kvitteres som en succes, for læreren gendanner netop en backup, fordi
     // hen ikke har dataene andre steder.
     const failed = Array.isArray(res.failed) ? res.failed : [];
     if (failed.length > 0) {
@@ -315,7 +313,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
             ' Frigør plads (slet en gammel klasse eller ryd historikken) og prøv igen.';
         if (window.notifyError) window.notifyError(msg);
     } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0) {
-        // Grøn kvittering ville skjule at noget mangler — også når det
+        // Grøn kvittering ville skjule, at noget mangler, også når det
         // manglende er de sessioner, lofterne lugede væk. notifyInfo bliver
         // stående længe nok til at blive læst.
         if (window.notifyInfo) window.notifyInfo(msg);
@@ -339,19 +337,20 @@ function resolveCollision(mode) {
 }
 
 /**
- * Læs en tekstfil med det tegnsæt den faktisk er gemt i.
+ * Læs en tekstfil med det tegnsæt, den faktisk er gemt i.
  *
- * `file.text()` afkoder ALTID som UTF-8. Det er rigtigt for de fleste filer —
+ * `file.text()` afkoder altid som UTF-8. Det er rigtigt for de fleste filer,
  * men Excel på Windows gemmer "CSV (kommasepareret)" i ANSI (windows-1252),
- * og dér er æ, ø og å enkelte bytes der ikke findes i UTF-8. Resultatet var
- * en klasseliste hvor "Søren Kjærgård" stod som "S?ren Kj?rg?rd" — og de
- * ødelagte navne fulgte med hele vejen til gruppekortene og udskriften.
+ * og dér er æ, ø og å enkelte bytes, der ikke findes i UTF-8. Så ville
+ * "Søren Kjærgård" stå som "S?ren Kj?rg?rd" hele vejen til gruppekortene og
+ * udskriften.
  *
  * Fremgangsmåden er sikker, fordi UTF-8 er selvkontrollerende: er filen
  * gyldig UTF-8, vinder den altid (streng afkodning uden fejl). Først når den
- * strenge afkodning FEJLER, ved vi at filen ikke er UTF-8, og så er
+ * strenge afkodning fejler, ved vi, at filen ikke er UTF-8, og så er
  * windows-1252 det oplagte gæt for en dansk Excel-fil.
  *
+ * @returns {{ text: string, note: string|null }}
  * @returns {{ text: string, note: string|null }}
  */
 async function readTextFile(file) {
@@ -390,8 +389,8 @@ async function importExcelOrCsv(excelFiles, options) {
     const errors = [];
     const warnings = [];
 
-    // Excel-biblioteket ligger i src/vendor/ og ikke i package.json — npm's
-    // nyeste udgave (0.18.5) har to kendte huller i netop fil-parsningen.
+    // Excel-biblioteket ligger i src/vendor/ og ikke i package.json, fordi
+    // npm's nyeste udgave (0.18.5) har to kendte huller i netop fil-parsningen.
     // Se src/vendor/README.md.
     let XLSX;
     try {
@@ -412,16 +411,15 @@ async function importExcelOrCsv(excelFiles, options) {
                 nameToUse = options.className;
             }
 
-            // Beskeder om HVORDAN filen blev læst — de skal frem uanset om
+            // Beskeder om, hvordan filen blev læst. De skal frem, uanset om
             // createClass() selv har noget at sige om indholdet.
             //
             // Rækkefølgen er med vilje: det, læreren skal gøre noget ved
             // (skjulte rækker og kolonner, gættede kolonnenavne), står først,
             // så de flettede celler, og til sidst hvilket ark der blev
-            // importeret — det har hun selv valgt sekunder før. En lang besked
-            // ruller efter et par linjer (AppStyles.vue), og uden en synlig
-            // rullebjælke (macOS) ses det nederste ikke. Før stod arket først,
-            // og "Kolonne C var skjult" (fx CPR) lå under kanten (156. gennemsyn).
+            // importeret, som hun selv har valgt sekunder før. En lang besked
+            // ruller efter et par linjer (app.css), og uden en synlig
+            // rullebjælke (macOS) ses det nederste ikke.
             const fileNotes = [];
             let mergedNote = '';
             let sheetNote = '';
@@ -446,8 +444,8 @@ async function importExcelOrCsv(excelFiles, options) {
                 if (names.length > 1) {
                     sheetName = await askForSheet(file.name, names);
                     if (!sheetName) {
-                        // Læreren annullerede — filen springes over uden at
-                        // tælle som en fejl, det var jo et bevidst valg.
+                        // Læreren annullerede. Filen springes over uden at
+                        // tælle som en fejl, for det var et bevidst valg.
                         continue;
                     }
                     const others = names.length - 1;
@@ -458,14 +456,14 @@ async function importExcelOrCsv(excelFiles, options) {
                 const sheet = wb.Sheets[sheetName];
 
                 // Tæl rækker med indhold, ikke højeste rækkenummer. CSV'en må
-                // kun gennemløbe faktiske rækker/kolonner, aldrig det gamle !ref.
+                // kun gennemløbe faktiske rækker/kolonner, aldrig arkets !ref.
                 // sheetToImport giver plads til en titel og kolonnenavne
                 // over eleverne (importData.js).
                 // Flettede celler udfyldes nedad (fillMergedCells i importData.js).
                 const imported = sheetToImport(sheet, XLSX.utils, MAX_ROWS_PER_CLASS);
                 csvContent = imported.csv;
                 // Skjulte eller filtrerede rækker og skjulte kolonner kommer
-                // med — en fil har intet udsnit, så det skal siges her.
+                // med. En fil har intet udsnit, så det skal siges her.
                 const hiddenNote = hiddenSheetNote(sheet, XLSX.utils);
                 if (hiddenNote) fileNotes.push(hiddenNote);
                 mergedNote = mergedCellsNote(imported.mergedFilled);
@@ -500,7 +498,7 @@ async function importExcelOrCsv(excelFiles, options) {
 
     if (failCount > 0) {
         errorMessage.value = `${successCount} oprettet, men ${failCount} fejlede:\n${errors.join('\n')}`;
-        // Beskeden skal overleve at en delvis succes åbner den nye klasse.
+        // Beskeden skal overleve, at en delvis succes åbner den nye klasse.
         window.notifyError?.(errorMessage.value);
     } else if (successCount > 0) {
         window.notifySuccess?.(`${plural(successCount, 'klasse', 'klasser')} oprettet!`);
@@ -511,7 +509,7 @@ async function importExcelOrCsv(excelFiles, options) {
 // ── Genkend elevlister fra Lectio ──
 // Klassekoden efter navnet fjernes automatisk: "Navn Efternavn, 3se3 01 (3se3)".
 // Fra lektionens side og fra "Lærere og elever" springes sidens øvrige tekst
-// og læreren over (61). Selve genkendelsen bor i lectio.js, hvor den er testet.
+// og læreren over. Selve genkendelsen bor i lectio.js, hvor den er testet.
 
 // Hvad bliver der gjort med det indsatte? planPaste() (importData.js) afgør,
 // om det er Lectio, og "Opret klasse" spørger det samme sted.
@@ -533,7 +531,7 @@ const lectioBadgeText = computed(() => {
             + ' (fx overskrifter, lærere og optællingen) springes over';
     }
     // Lærerens egen liste i samme felt (fx Navn + Køn fra Excel): kun navnet
-    // kommer med, og det skal læreren vide (161. gennemsyn, (185)).
+    // kommer med, og det skal læreren vide.
     if (read.trimmed > 0) {
         text += `; ${read.trimmed} ${read.trimmed === 1 ? 'linje havde' : 'linjer havde'} flere kolonner,`
             + ' og kun den første (navnet) kommer med';
@@ -542,16 +540,12 @@ const lectioBadgeText = computed(() => {
 });
 
 // ── Udsnittet: "Sådan bliver klassen" ──
-// Kenneth 14/11 2026: "Første linje er overskrifter" så ud til ikke at
-// betyde noget, da han indsatte en Lectio-liste (det gør det heller ikke dér),
-// og man kunne ikke se, hvad der kom ud af det, før klassen var oprettet.
-// 15/11: fluebenet er væk; udsnittet siger, om første linje er brugt som
-// kolonnenavne, og hvordan man ændrer det.
-// Nu står klassen, som den bliver, under feltet, mens man indsætter og
-// retter: kolonnenavnene, de første elever og de samme advarsler, som ellers
-// først kom bagefter. Udsnittet laves af readClassText() — den samme
-// funktion, som opretter klassen (classStore.createClass) — så det kan ikke
-// vise noget andet end det, der bliver oprettet.
+// Klassen står, som den bliver, under feltet, mens man indsætter og retter:
+// kolonnenavnene, de første elever og de samme advarsler, som ellers først
+// kommer bagefter. Udsnittet siger også, om første linje er brugt som
+// kolonnenavne, og hvordan man ændrer det. Det laves af readClassText(), den
+// samme funktion, som opretter klassen (classStore.createClass), så det kan
+// ikke vise noget andet end det, der bliver oprettet.
 const PREVIEW_ROWS = 6;
 const PREVIEW_COLS = 6;
 const preview = computed(() => {
@@ -598,7 +592,6 @@ const handlePasteSubmit = async () => {
             announceClassCreated(res.filename);
             if (window.notifySuccess) window.notifySuccess('Klasse oprettet!');
             if (res.warning && window.notifyInfo) window.notifyInfo(res.warning);
-            // Ryd formularen
             rawData.value = '';
             uploadClassName.value = '';
         }
@@ -612,9 +605,9 @@ const handlePasteSubmit = async () => {
 // ── Hent skabelon ──
 
 async function downloadTemplate() {
-    // Se src/vendor/README.md for hvorfor biblioteket ligger i repo'et.
+    // Se src/vendor/README.md for, hvorfor biblioteket ligger i repo'et.
     // Kan delen ikke hentes (ingen forbindelse, eller en gammel fane efter en
-    // ny udgave), gjorde linket før ingenting — fejlen gik tabt i konsollen.
+    // ny udgave), skal læreren have en besked, ikke en fejl i konsollen.
     let XLSX;
     try {
         XLSX = await import('../../vendor/xlsx.mjs');
@@ -627,8 +620,8 @@ async function downloadTemplate() {
 
     const templateData = [
         // Tredje kolonne er et eksempel på en almindelig datakolonne, som
-        // regler kan bruge. Den hed før "Emne", men det ord bruger Grupper
-        // allerede om gruppernes emner, så eksemplet lignede en funktion.
+        // regler kan bruge. Den hedder ikke "Emne", for det ord bruger Grupper
+        // om gruppernes emner.
         ['Navn', 'Køn', 'Fag'],
         ['Anna Jensen', 'K', 'Biologi'],
         ['Mikkel Hansen', 'M', 'Fysik'],
@@ -653,8 +646,8 @@ async function downloadTemplate() {
         <p class="description">
             Vælg hvordan du vil importere data. Du kan altid tilføje/rette data senere.
         </p>
-        <!-- aria-pressed: de to knapper skifter hele importformen, men kun
-             farven sagde hvilken der var valgt. -->
+        <!-- aria-pressed: de to knapper skifter hele importformen, og en
+             skærmlæser skal kunne høre, hvilken der er valgt. -->
         <div class="toggle-mode" role="group" aria-label="Sådan importeres data">
             <button :class="{ active: activeImportMode === 'paste' }" :aria-pressed="activeImportMode === 'paste'" :disabled="isLoading" @click="activeImportMode = 'paste'">
                  <ClipboardPaste :size="16" style="margin-right:6px; vertical-align:-3px;" /> Indsæt tekst / Excel
@@ -697,7 +690,7 @@ async function downloadTemplate() {
                 </div>
             </div>
 
-            <!-- Backup (.json) bærer selv klassens navn; feltet gælder kun Excel/CSV -->
+            <!-- Backup (.json) bærer selv klassens navn. Feltet gælder kun Excel/CSV -->
             <div class="form-group" v-if="uploadFiles.length === 1 && !/\.json$/i.test(uploadFiles[0].name)">
                <label for="import-class-name-file">Klassens navn (valgfrit — ellers bruges filnavnet)</label>
                <input id="import-class-name-file" v-model="uploadClassName" :disabled="isLoading" type="text" class="input-full" placeholder="F.eks. 1.g Dansk">
@@ -783,7 +776,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
             </div>
           </div>
 
-          <!-- Udsnittet: klassen, som den bliver (readClassText — samme læsning
+          <!-- Udsnittet: klassen, som den bliver (readClassText, samme læsning
                som "Opret klasse"). Opdateres, mens læreren retter i feltet. -->
           <section v-if="preview" class="paste-preview" aria-labelledby="paste-preview-title" aria-live="polite">
             <h4 id="paste-preview-title" class="paste-preview__title">Sådan bliver klassen</h4>
@@ -840,7 +833,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 <style scoped>
 /* Udsnittet "Sådan bliver klassen": en stille ramme med en tabel i mono-
    etiketter som resten af importen. Rammen ruller vandret, hvis klassen har
-   mange kolonner; siden selv gør ikke. */
+   mange kolonner. Siden selv gør ikke. */
 .paste-preview {
     margin-block: 4px 18px;
     padding: 12px 14px;
@@ -873,8 +866,8 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 .paste-preview__table {
     border-collapse: collapse;
     font-size: 12px;
-    /* Kun så bred som indholdet — en generel tabelregel gjorde den fuld bredde,
-       så kolonnerne stod langt fra hinanden. */
+    /* Kun så bred som indholdet. En generel tabelregel ville gøre den fuld
+       bredde, så kolonnerne stod langt fra hinanden. */
     inline-size: auto;
 }
 .paste-preview__table th,
@@ -1033,7 +1026,7 @@ code {
     cursor: pointer;
 }
 .checkbox-label input { inline-size: 15px; block-size: 15px; flex: none; }
-/* ".form-group label" er en lille versaletiket (display: block); et
+/* ".form-group label" er en lille versaletiket (display: block). Et
    afkrydsningsfelts tekst står på linje med fluebenet */
 .form-group label.checkbox-label {
     display: flex;
@@ -1120,7 +1113,7 @@ code {
     max-block-size: 140px;
     overflow-y: auto;
     font-size: 12px;
-    /* klassenavne og arknavne er almindelig tekst, ikke filnavne */
+    /* Klassenavne og arknavne er almindelig tekst, ikke filnavne */
     font-family: inherit;
     color: var(--text-main);
 }

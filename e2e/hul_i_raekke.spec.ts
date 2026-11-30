@@ -33,7 +33,7 @@ test('et hul i en kolonne kaldt "constructor" vises tomt og gemmes som en tom ce
     });
 
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
     await expect(page.locator('tr').filter({ hasText: 'Anna' })).toBeVisible();
 
     // Ingen funktionstekst i elevlisten.
@@ -50,7 +50,7 @@ test('et hul i en kolonne kaldt "constructor" vises tomt og gemmes som en tom ce
 
     // Og efter endnu en genindlæsning står rækkefølgen stadig.
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
     await expect.poll(() => columns(page)).toEqual(['Navn', 'constructor', 'Hold']);
     await expect(page.locator('table')).not.toContainText('native code');
 });

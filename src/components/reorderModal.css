@@ -1,41 +1,32 @@
-/* reorderModal.css — det fælles udseende for de to vinduer med en liste man
+/* reorderModal.css: det fælles udseende for de to vinduer med en liste, man
    flytter rundt i: "Flyt kolonner" (ColumnLayoutModal) og "Ranger værdier"
-   (ColumnOrderModal). Før stod de samme ~150 linjer i begge filer.
+   (ColumnOrderModal).
 
-   Indlæses scoped fra begge (<style scoped src="./reorderModal.css">), så
-   reglerne kun rammer de to vinduer — præcis som da de stod inde i filerne.
-   Det, der kun findes i det ene vindue, står stadig i dets egen <style>. */
+   Indlæses scoped fra begge (\3c style scoped src="./reorderModal.css">), så
+   reglerne kun rammer de to vinduer. Det, der kun findes i det ene vindue,
+   står i dets egen \3c style>. */
 .modal-overlay {
   position: fixed;
   inset-block-start: 0;
   inset-inline-start: 0;
   inline-size: 100%;
   block-size: 100%;
-  background: var(--bg-modal-overlay);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 2000;
-  backdrop-filter: blur(6px);
 }
 
 .modal-content {
-  background: var(--bg-modal);
-  backdrop-filter: var(--glass-blur-heavy);
-  /* border-box, så de 90% ER den fulde bredde — ellers lægges de 32px
+  /* border-box, så de 90% er den fulde bredde. Ellers lægges de 32px
      polstring oveni, og vinduet bliver bredere end en telefonskærm. */
   box-sizing: border-box;
-  padding: 32px;
-  border-radius: var(--radius-lg);
   inline-size: 90%;
   max-inline-size: 520px;
   position: relative;
-  box-shadow: var(--shadow-float), var(--glass-inset);
   max-block-size: 90vh;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-medium);
-  color: var(--text-main);
 }
 
 h2 {
@@ -91,8 +82,8 @@ h2 {
 .order-row:hover { border-color: var(--primary); }
 .order-row.dragging { opacity: 0.4; }
 
-/* Rækkerne glider på plads, mens man trækker. Kun `transform` animeres —
-   det er den ene egenskab browseren kan flytte uden at tegne siden om. */
+/* Rækkerne glider på plads, mens man trækker. Kun `transform` animeres, for
+   det er den ene egenskab, browseren kan flytte uden at tegne siden om. */
 .reorder-move { transition: transform 0.18s ease; }
 
 @media (prefers-reduced-motion: reduce) {

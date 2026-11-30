@@ -14,13 +14,13 @@ import RestoreGroupsModal from './RestoreGroupsModal.vue';
 import AvoidModal from './AvoidModal.vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
 
-// Aftaler-vinduet lå før under Elevliste-fanen og fandtes derfor kun dér.
-// Advarslen over GRUPPERNE skal kunne åbne det ("Vis aftalen") uden at rive
-// læreren væk fra de grupper, advarslen handler om — så det bor her nu.
+// Aftaler-vinduet bor her og ikke under Elevliste-fanen: advarslen over
+// GRUPPERNE skal kunne åbne det ("Vis aftalen") uden at rive læreren væk fra
+// de grupper, advarslen handler om.
 function closeAgreements() {
     reactiveState.showAgreementsModal = false;
     reactiveState.agreementHighlight = [];
-    // Kom læreren fra opskriften, åbnes den igen — hun lukkede den kun for at
+    // Kom læreren fra opskriften, åbnes den igen. Hun lukkede den kun for at
     // Aftaler kunne ligge øverst.
     if (modalState.agreementsReturnToRecipe) {
         modalState.agreementsReturnToRecipe = false;
@@ -32,12 +32,8 @@ function closeAgreements() {
     }
 }
 
-// ESCAPE LIGGER IKKE HER MERE. Her stod en kæde med et flag pr. vindue, der
-// lukkede det øverste af dem. Den skulle holdes i sync med modalState i
-// hånden — et nyt vindue uden en linje i kæden fik i stilhed ingen Escape —
-// og den lå i en anden fil end de vinduer, den handlede om, så en søgning
-// efter "Escape" i det enkelte vindue fandt ingenting. Hvert vindue lukker
-// nu sig selv gennem useModalFocus(), som også afgør hvem der er øverst.
+// Escape ligger ikke her. Hvert vindue lukker sig selv gennem useModalFocus(),
+// som også afgør, hvem der er øverst.
 </script>
 
 <template>

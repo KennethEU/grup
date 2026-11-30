@@ -1,13 +1,12 @@
-/* grup.dk — "Om programmet", "Pædagogisk guide" og "Privatliv & GDPR" som ark.
-   Kun regler under html.grup, så den almindelige Grupper er urørt.
-   Se docs/grupper-beta-plan.md.
+/* "Om programmet", "Pædagogisk guide" og "Privatliv & GDPR" som ark.
+   Kun regler under html.grup (klassen sættes i index.html).
 
    Siderne er HelpView.vue, EduGuideView.vue og GdprView.vue (alle i
-   PageLayout.vue). I den almindelige udgave er hver et kort med ramme, skygge og
-   afrundede hjørner, og de farvede bokse inde i det har en 4 px blå streg i
-   venstre side. Her står indholdet direkte på papiret, afsnittene adskilles af
-   hårlinjer, og overskrifterne er mono-etiketter — som Grupper-fanen.
-   De scoped regler i komponenterne er (0,2,0); `html.grup #view-…` slår dem
+   PageLayout.vue). Komponenternes egen stil er et kort med ramme og skygge
+   og farvede bokse med en blå streg i venstre side. Her står indholdet
+   direkte på papiret, afsnittene adskilles af hårlinjer, og overskrifterne
+   er mono-etiketter som Grupper-fanen.
+   De scoped regler i komponenterne er (0,2,0). `html.grup #view-…` slår dem
    uden !important. */
 
 /* Læsebredde: den samme 960 px som Historik og Import & backup. PageLayout har

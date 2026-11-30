@@ -14,15 +14,15 @@ import { columnIsNumeric, valueKey, canonicalSpellings } from './cells.js';
 import { rankingAffectsColumn } from './columnOrders.js';
 import { plannedNewGroups } from './groups.js';
 
-/** Navnet på regeltypen — det samme ord i opskriften, regelmenuen og afspilningen. */
+/** Navnet på regeltypen. Det samme ord i opskriften, regelmenuen og afspilningen. */
 export function ruleTypeLabel(type) {
     if (type === RULE_TYPES.STRICT_SEPARATE) return 'Adskil altid';
     return RULE_OPTIONS.find(o => o.value === type)?.label || 'Regel';
 }
 
 // Tegnsætning lige efter et ord ("7 grupper ." / "9-9 grupper , så") må ikke
-// stå med mellemrum: ordets bagkant har selv polstring, og punktummet fik den
-// oveni. `punct` siger til tegningen, at delen skal rykkes ind til ordet.
+// stå med mellemrum: ordets bagkant har selv polstring. `punct` siger til
+// tegningen, at delen skal rykkes ind til ordet.
 const t = (text) => (/^[.,;:!?]/.test(text) ? { text, punct: true } : { text });
 const tok = (token, text, missing = false) => ({ token, text, missing });
 
@@ -30,14 +30,13 @@ const tok = (token, text, missing = false) => ({ token, text, missing });
  * Én regel som en sætning.
  *
  * Mangler kolonnen (eller værdien på Adskil), står der en pladsholder, der er
- * markeret som manglende — så læreren kan se, at linjen ikke gør noget endnu.
+ * markeret som manglende, så læreren kan se, at linjen ikke gør noget endnu.
  *
  * Med `context` ({ columns, rows }) tjekkes det også, om kolonnen og værdien
- * STADIG findes i klassen. En regel
- * kan pege på noget, der er slettet siden (hentet tilbage fra en ældre kørsel),
- * og så meldte motoren "findes ikke", mens linjen så helt almindelig ud.
- * Værdien sammenlignes uden hensyn til store/små bogstaver (valueKey), som
- * motoren gør det.
+ * stadig findes i klassen. En regel kan pege på noget, der er slettet siden
+ * (hentet tilbage fra en ældre kørsel), og så skal linjen vise det, som
+ * motoren gør. Værdien sammenlignes uden hensyn til store/små bogstaver
+ * (valueKey), som motoren gør det.
  */
 export function ruleSentence(rule, context = null) {
     const type = rule?.type;
@@ -78,9 +77,9 @@ export function ruleValueExists(rows, column, value) {
 }
 
 /**
- * Er der allerede en TVILLING af reglen i en anden linje? To ens linjer gør
- * intet ekstra (hints.js advarer om netop det). Ens = samme type, samme kolonne
- * og — for de typer der bruger en værdi (Adskil) — samme værdi. "Adskil
+ * Er der allerede en tvilling af reglen i en anden linje? To ens linjer gør
+ * intet ekstra (hints.js advarer om netop det). Ens er samme type, samme
+ * kolonne og, for de typer der bruger en værdi (Adskil), samme værdi. "Adskil
  * Rolle=Leder" og "Adskil Rolle=Kasserer" er to forskellige regler og begge
  * lovlige. Returnerer indekset på tvillingen, eller -1.
  */
@@ -130,7 +129,7 @@ export function recipeHintText(text) {
         .replace(/tryk "([+-])1"/g,
             (_, sign) => `vælg "${sign === '-' ? 'én elev mindre' : 'én elev ekstra'}"`)
         // Antal-tilstand: "… og begrænser matrix. Brug 9 grupper for ligelig
-        // fordeling." Under stamgrupperne er matrix ikke i spil endnu — det
+        // fordeling." Under stamgrupperne er matrix ikke i spil endnu. Det,
         // der tæller, er at hvert emne får lige mange grupper.
         .replace(/ og begrænser matrix\. Brug /, '. Brug ')
         .replace(/ for ligelig fordeling\./, ', så hvert emne får lige mange.');
@@ -180,7 +179,7 @@ export function addRule(rules) {
 
 /**
  * Ret ét felt i en regel. Skiftes typen til en uden værdi, eller skiftes
- * kolonnen, tømmes værdien — ligesom i regelmenuen. Returnerer en fejltekst,
+ * kolonnen, tømmes værdien, ligesom i regelmenuen. Returnerer en fejltekst,
  * hvis ændringen ikke må laves (en anden "Opdel"), ellers null.
  */
 export function updateRuleField(rules, index, field, value) {
@@ -195,16 +194,13 @@ export function updateRuleField(rules, index, field, value) {
     if (field === 'column' && value !== rule.column) next.value = '';
     Object.assign(rule, next);
     // En regel med en værdiliste (`values`, fx fra en håndrettet backup) læses
-    // af motoren FØR `value` (buildEngineInput, hints.js, together.js,
+    // af motoren før `value` (buildEngineInput, hints.js, together.js,
     // placement.js), men opskriften viser og retter kun `value`. Retter
-    // læreren reglen, skal det, hun ser, være det, der virker — så listen går.
-    // Ingen udgave af appen har gemt listen i klassens regler (tjekket 13/11
-    // 2026, 104. gennemsyn: RuleBuilder.vue/RuleItem.vue ved 46aab0d5 og lige
-    // før de blev slettet i 28fd1232 gemte `value`; `values` kom først med kontrakten i 7f89a041 og står kun
-    // i motorens input og i sessionernes activeRules). Det er en sikring mod
-    // en håndrettet backup.
+    // læreren reglen, skal det, hun ser, være det, der virker, så listen går.
+    // Appen gemmer aldrig selv `values` i klassens regler. Den står kun i
+    // motorens input og i sessionernes activeRules.
     if ('values' in rule) delete rule.values;
-    // Blev den en Opdel, løftes den op øverst — listen skal vise det motoren gør.
+    // Blev den en Opdel, løftes den op øverst. Listen skal vise det, motoren gør.
     if (field === 'type' && value === RULE_TYPES.AGGREGATE && index > 0) {
         const [moved] = rules.splice(index, 1);
         rules.unshift(moved);
@@ -228,14 +224,10 @@ export function deleteRule(rules, index) {
 /**
  * Hvad "Én fra hver" bygger på, som opskriften viser det: emne eller
  * stamgruppe. Har stamgrupperne ingen emner, er det altid stamgruppe (knappen
- * "Emne" kan ikke vælges). Ellers det gemte valg, og uden et gemt valg emne —
- * det samme, som tjekket, prøvekørslen og mærkerne læser (buildEngineInput
- * bruger det gemte valg og "topic" som reserve).
- *
- * Før stod panelet med sit eget valg: skiftede man til en anden klasse uden
- * emner, viste det "Emne" (slået fra, men valgt), og fik stamgrupperne emner,
- * efter at panelet var vist, blev "Stamgruppe" stående, mens tjekket og
- * prøvekørslen regnede på emner (13/11 2026, 104. gennemsyn).
+ * "Emne" kan ikke vælges). Ellers det gemte valg, og uden et gemt valg emne.
+ * Det er det samme, som tjekket, prøvekørslen og mærkerne læser
+ * (buildEngineInput bruger det gemte valg og "topic" som reserve). Panelet
+ * har derfor ikke sit eget valg, der kan løbe fra klassen.
  * Uden emner giver de to valg samme svar fra motoren (en stamgruppe uden emne
  * er sit eget emne), så det gemte valg behøver ikke at blive rettet.
  *
@@ -279,7 +271,7 @@ export function matrixSummary({ strategy = 'full_strict', repType = 'group', tar
 // Opskriften skal ikke lade læreren vælge noget, der ikke kan virke, og så
 // advare bagefter. Derfor spørger menuerne her først:
 //   - Ensartede og Balancér kan kun regne med tal. En tekstkolonne kan bruges,
-//     når værdierne er rangeret (Lav < Middel < Høj) — samme regel som
+//     når værdierne er rangeret (Lav < Middel < Høj), samme regel som
 //     advarslen i hints.js (rankingAffectsColumn).
 //   - En kolonne, hvor ALLE elever har hver sin værdi (fx navnet), kan ikke
 //     fordele, samle, klynge, opdele eller adskille noget.
@@ -337,9 +329,9 @@ export function expectedNewGroups({ mode = 'size', target = 4, mod = '+', studen
 }
 
 /**
- * "ca. 9,3 elever pr. gruppe" — skønnet i antal-tilstand. Kommaet sættes i
- * TALLET alene: et `.replace('.', ',')` på hele teksten ramte punktummet i
- * "ca." først og gav "ca, 9.3 elever".
+ * "ca. 9,3 elever pr. gruppe": skønnet i antal-tilstand. Kommaet sættes i
+ * tallet alene. Et `.replace('.', ',')` på hele teksten ville ramme
+ * punktummet i "ca." først.
  */
 export function perGroupEstimate(students, groups) {
     const n = Number(students) || 0;
@@ -351,7 +343,7 @@ export function perGroupEstimate(students, groups) {
 
 /**
  * Antal/størrelse som det gemmes og dannes på: altid et helt tal mellem 1 og
- * 999. Feltet må stå tomt et øjeblik, mens læreren taster — så bliver det 1.
+ * 999. Feltet må stå tomt et øjeblik, mens læreren taster. Så bliver det 1.
  */
 export function clampTarget(value) {
     const n = Math.round(Number(value));
@@ -371,21 +363,20 @@ export function typingOutsideRecipe(target) {
 
 // ─── Hvor hører en advarsel hjemme? ─────────────────────────────────────────
 // hints.js laver de advarsler, der står i banneret over grupperne. I appen er
-// gruppeopskriften stedet, hvor alt om DANNELSEN besluttes, så advarsler om
+// gruppeopskriften stedet, hvor alt om dannelsen besluttes, så advarsler om
 // opsætningen (regler der modsiger hinanden, mangler en værdi, ikke kan gå op,
-// eller som en aftale begrænser) står i opskriften — før man trykker Dan
+// eller som en aftale begrænser) står i opskriften, før man trykker Dan
 // grupper. Under arket bliver kun det, der handler om de grupper, der står
 // der: elever uden navn, en undgåelse brudt ved en flytning, en forældet matrix.
 const RECIPE_HINT_PREFIXES = [
     'conflict:', 'feasibility:', 'hint:no-value:', 'hint:non-numeric:',
     'hint:together:', 'hint:together-cost:', 'hint:matrix-excluded:',
-    // Motorens check() — se engineCheckHints i hints.js.
+    // Motorens check(). Se engineCheckHints i hints.js.
     'engine:',
 ];
 
 // "Sidste dannelse"-noterne afgøres af lastRunApplies/shownLastNotes i
-// engineRun.js (forslag 78, 13/11 2026) — ikke af et løsere aftryk af
-// opsætningen, som hverken så celler, låste grupper eller hvem der er væk.
+// engineRun.js, ikke her.
 
 /** Hører advarslen til opsætningen (gruppeopskriften) frem for resultatet? */
 export function isRecipeHint(hint) {
@@ -397,7 +388,7 @@ export function isRecipeHint(hint) {
 // Motoren ordner reglerne i trin efter type: Opdel deler klassen op først, så
 // vejer "Adskil altid", Klyng og Adskil tungt, og Fordel/Balancér/Ensartede er
 // mål, der viger for dem; Saml er det letteste mål. Samme trin som
-// RULE_WEIGHT_NOTES. Opskriften viser dem i DEN rækkefølge med en lille
+// RULE_WEIGHT_NOTES. Opskriften viser dem i den rækkefølge med en lille
 // overskrift pr. trin, så læreren kan se prioriteringen i stedet for at læse
 // sig til den. Inden for et trin er rækkefølgen lærerens (se nedenfor).
 export const RULE_TIERS = Object.freeze([
@@ -433,11 +424,9 @@ export function ruleDisplayOrder(rules) {
 }
 
 // ─── Rækkefølgen inden for et trin ──────────────────────────────────────────
-// INDEN FOR et trin er rækkefølgen lærerens prioritering (Kenneths svar 1–3
-// til motorens side):
-// de tunge (Adskil, Klyng) sammenlignes i opskriftens rækkefølge, og den
-// øverste vinder altid; målene (Fordel, Balancér, Ensartede) vægtes trinvist,
-// den øverste mest. Adskil altid står altid først, Saml altid sidst. Opdel
+// Inden for et trin er rækkefølgen lærerens prioritering. De tunge (Adskil,
+// Klyng) sammenlignes i opskriftens rækkefølge, og den øverste vinder altid.
+// Målene (Fordel, Balancér, Ensartede) vægtes trinvist, den øverste mest. Adskil altid står altid først, Saml altid sidst. Opdel
 // er der kun én af. En flytning på tværs af trin gør intet, så den findes ikke.
 
 /** Trinnets id for en regeltype ('strict', 'heavy', 'goal' …). */
@@ -457,7 +446,7 @@ export function tierPositions(rules, index) {
 }
 
 /**
- * Pil op/ned: byt plads med naboen i SAMME trin (ikke
+ * Pil op/ned: byt plads med naboen i samme trin (ikke
  * nødvendigvis naboen i listen). De andre regler bliver, hvor de er.
  * Svarer med reglens nye plads, eller -1, når den ikke kan flytte.
  */
@@ -483,9 +472,9 @@ export function setTierOrder(rules, positions, ordered) {
 
 /**
  * Efter "+ Tilføj regel": rul den nye regel frem i vinduet og sæt fokus på
- * dens første ord. Knappen står i vinduets bund, og med mange regler kom den
- * nye linje ellers ind et sted, man ikke kunne se. Reglerne står i motorens
- * rækkefølge, så den nye er ikke altid nederst — den findes på sit indeks.
+ * dens første ord. Knappen står i vinduets bund, og med mange regler kommer
+ * den nye linje ellers ind et sted, man ikke kan se. Reglerne står i motorens
+ * rækkefølge, så den nye er ikke altid nederst. Den findes på sit indeks.
  */
 export function revealRule(index) {
     const row = document.querySelector(`.recipe-dialog [data-rule-index="${index}"]`);

@@ -1,0 +1,215 @@
+// engineAnswer.js: motorens svar. Om det holder kontrakten, og hvordan
+// beskederne i det vises, sorteres og slås sammen.
+
+import { ROW_ID } from './students.js';
+
+/**
+ * Kan en besked fra motoren ikke læses? Beskederne læses af issueKey
+ * (`values` og `students` lægges sammen med join), fillMessageText og
+ * hints.js. En besked, der ikke er et objekt, eller hvis lister ikke er
+ * lister, ville kaste dér. Bruges både på svaret (contractProblem) og på
+ * check() (engineCheck).
+ */
+export function unreadableMessage(m) {
+    return !m || typeof m !== 'object'
+        || (m.students != null && !Array.isArray(m.students))
+        || (m.values != null && !Array.isArray(m.values));
+}
+
+/**
+ * Bryder svaret kontrakten? Svarer en kort dansk forklaring, eller null.
+ * Kun "ok"- og "stopped"-svar med grupper tjekkes (kontraktens afsnit 3.3).
+ */
+export function contractProblem(input, answer) {
+    if (!answer || typeof answer !== 'object') return 'svaret var tomt';
+    if (!['ok', 'impossible', 'unsupported', 'error', 'stopped'].includes(answer.status)) return 'svaret havde ingen gyldig status';
+    // "stopped" uden en hel deling er gyldigt (kontraktens afsnit 5).
+    if (answer.status === 'stopped' && answer.groups == null) return null;
+    // Beskederne læses ved "ok", "stopped" og "impossible" (landAnswer og
+    // showImpossible). En besked, der ikke er et objekt, eller hvis elever ikke
+    // er en liste, ville kaste dér, og ved "impossible" efter at overlayet er
+    // slukket. Så hellere en kontrakt-grund med en læsbar besked.
+    if (answer.status !== 'error' && answer.status !== 'unsupported' && answer.messages != null) {
+        if (!Array.isArray(answer.messages) || answer.messages.some(unreadableMessage)) {
+            return 'svaret havde en besked, der ikke kunne læses';
+        }
+    }
+    if (answer.status !== 'ok' && answer.status !== 'stopped') return null;
+    if (!Array.isArray(answer.groups) || answer.groups.length === 0) return 'svaret havde ingen grupper';
+    const expected = new Set(input.students.map(s => s[ROW_ID]));
+    const seen = new Set();
+    for (const g of answer.groups) {
+        const members = g && Array.isArray(g.members) ? g.members : null;
+        if (!members || members.length === 0) return 'svaret havde en tom gruppe';
+        for (const id of members) {
+            if (!expected.has(id)) return 'svaret nævnte en ukendt elev';
+            if (seen.has(id)) return 'en elev stod i to grupper';
+            seen.add(id);
+        }
+    }
+    if (seen.size !== expected.size) return 'en elev manglede i grupperne';
+    // Én linje pr. regel i input (afsnit 3.5): mærkerne i opskriften læses
+    // herfra, og et skævt svar må ikke kaste, efter at grupperne er skrevet.
+    if (answer.rules != null) {
+        const ruleCount = (input.rules || []).length;
+        const bad = (r) => !r || typeof r !== 'object' || !Number.isInteger(r.rule) || r.rule < 0 || r.rule >= ruleCount
+            || !(r.met === true || r.met === false || r.met === null);
+        if (!Array.isArray(answer.rules) || answer.rules.some(bad)) return 'svaret havde en regel-linje, der ikke kunne læses';
+    }
+    return null;
+}
+
+/**
+ * En beskeds tekst med navne: `{elever}` → elevernes navne, `{gruppe:N}` →
+ * navnet på gruppe N i svaret ("Gruppe 3"). Motoren kender ingen navne.
+ */
+export function fillMessageText(msg, { studentName, groupName }) {
+    const text = String(msg.text || '');
+    // Navnene slås kun op, når teksten har en plads til dem. "1 elev har en
+    // værdi i …, der ikke er et tal" og lignende bærer alle eleverne med i
+    // `students` (til mærkerne og nøglen), men nævner dem ikke.
+    const names = text.includes('{elever}')
+        ? (msg.students || []).map(studentName).filter(Boolean).join(', ')
+        : '';
+    return text
+        .split('{elever}').join(names || 'eleverne')
+        .replace(/\{gruppe:(\d+)\}/g, (_, n) => groupName(parseInt(n, 10)) || `gruppe ${parseInt(n, 10) + 1}`);
+}
+
+/**
+ * Har opskriften allerede sagt det samme før kørslen? Så skal motorens
+ * besked ikke stå to gange. Sammenligningen sker på kode, regel og kolonne,
+ * ikke på teksten. Det gælder kun "cellerne er ikke tal".
+ */
+export function coveredByRecipeHint(msg, input, hintIds) {
+    const rule = Number.isInteger(msg.rule) ? input.rules[msg.rule] : null;
+    if (msg.code !== 'non-numeric-cells' || !rule) return false;
+    const col = msg.column || rule.column || null;
+    return hintIds.some(id => id.startsWith('hint:non-numeric:') && id.includes(`:${rule.type}:${col}`));
+}
+
+// ─── Én sag, én besked, og hvornår den er rød ───────────────────────────────
+//
+// Efter kontrakten (afsnit 9.3): nøglen for "samme forhold" er
+// code + rule + pool + values + students
+// (sorteret), og farven følger beskedens `type`. Motoren sender aldrig samme
+// nøgle to gange i ét svar eller ét check.
+
+/**
+ * Nøglen for "samme sag": en besked før kørslen (check) og en efter (run)
+ * med samme nøgle handler om det samme, og appen viser den én gang. Fx kommer
+ * "Højst én fra hvert emne kan ikke lade sig gøre med 6 matrixgrupper …"
+ * både fra check() og fra svaret med samme nøgle.
+ */
+export function issueKey(msg) {
+    return [
+        msg?.code ?? '', msg?.rule ?? '', msg?.pool ?? '',
+        (msg?.values || []).join('|'), [...(msg?.students || [])].sort().join(','),
+    ].join('~');
+}
+
+/**
+ * Beskeder før kørslen om en regel (eller aftale), som resultatet efter
+ * kørslen afløser: advarslerne om det, der ikke kan opfyldes, og noten om et
+ * Skal sammen-par, Adskil alligevel må lade stå sammen.
+ */
+const WARNING_CODES = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable', 'together-separate-pair']);
+
+/**
+ * En Skal sammen-blok, der stopper dannelsen (rød, med "Dan grupper uden
+ * aftalen")? Alle together-…-koder er "impossible", undtagen noten
+ * together-separate-pair, som er blå og ikke stopper noget.
+ */
+export function isTogetherStop(msg) {
+    return String(msg?.code || '').startsWith('together-') && msg?.type === 'impossible';
+}
+
+/**
+ * Pladsen for en regels resultat: én pr. regel og pulje, for Undgå hinanden
+ * én pr. aftale og pulje. check() sender advarslen ("8 elever skal
+ * adskilles, men der er kun 7 grupper …", rødt), og svaret sender i stedet
+ * resultatet ("to ender i samme gruppe … Det kunne ikke undgås", blåt). De to
+ * har ikke samme nøgle (kode, værdier og elever er forskellige), så uden
+ * pladsen ville advarslen stå rødt i opskriften ved siden af resultatet.
+ * Den eneste afvigelse fra kontraktens nøgle. null for alt andet.
+ */
+export function resultSlot(msg) {
+    const code = msg?.code;
+    const rule = Number.isInteger(msg?.rule) ? msg.rule : null;
+    const students = msg?.students || [];
+    const avoid = code === 'avoid-unavoidable' || (code === 'rule-not-met' && rule === null && students.length > 0);
+    if (!WARNING_CODES.has(code) && code !== 'rule-not-met') return null;
+    if (rule === null && !avoid) return null;      // fx matrix-kilderne
+    return ['slot', rule ?? '', msg?.pool ?? '', avoid ? [...students].sort().join(',') : ''].join('~');
+}
+
+/** Er beskeden en advarsel, som et resultat på samme plads har afløst? */
+export function replacedByResult(msg, keys) {
+    return WARNING_CODES.has(msg?.code) && keys.has(resultSlot(msg));
+}
+
+/**
+ * Handler beskeden i et svar efter kørslen om netop de grupper, kørslen gav
+ * ("Adskil på "Køn": 2 par ender i samme gruppe (Gruppe 3)")? Det gør
+ * "rule-not-met" altid dér: motorens postRunMessages laver dem, og varslet
+ * før kørslen med samme kode ("Fordel … kan ikke gå helt lige op") sendes
+ * ikke med i svaret (engine.js). Alt andet handler om opsætningen. Sådan en
+ * note fjernes, når fordelingen skiftes ud (forgetRunResults i setupNotices.js).
+ */
+export function isResultNote(msg) {
+    return msg?.code === 'rule-not-met';
+}
+
+/** Nøglerne, en note i "Sidste dannelse" husker: sin egen og sin plads. */
+export function noteKeys(msg) {
+    return [issueKey(msg), resultSlot(msg)].filter(Boolean);
+}
+
+/**
+ * Rød ('error') kun for det, læreren skal rette: en opsætning, der ikke kan
+ * dannes (status "impossible"), og en regel, læreren selv har sat, som ikke
+ * kan opfyldes med klassen (type "impossible"). To regler, der trækker hver
+ * sin vej ("conflict"), er ingen fejl. De giver bare hinanden mindre plads og
+ * er blå som alt andet ("note"): 'info'.
+ */
+export function severityOf(msg, answerStatus = 'ok') {
+    if (answerStatus === 'impossible') return 'error';
+    return msg?.type === 'impossible' ? 'error' : 'info';
+}
+
+/**
+ * Samme nøgle kun én gang i ét svar. Kontrakten lover, at motoren aldrig
+ * sender det; skulle det ske, står den sidste.
+ */
+export function dedupeAnswerMessages(messages) {
+    const list = messages || [];
+    const last = new Map(list.map((m, i) => [issueKey(m), i]));
+    return list.filter((m, i) => last.get(issueKey(m)) === i);
+}
+
+/**
+ * Teksten "Forsøg 13 af 20 … 9 andre forsøg endte lige så godt."
+ * Motorens tal for, hvilket forsøg grupperne kommer fra (kontraktens afsnit
+ * 3.7, stats.winner og stats.sameAsWinner). Tom tekst, når tallene mangler,
+ * fx når Stop kom, før noget forsøg var færdigt.
+ */
+export function attemptsText(stats) {
+    const winner = stats?.winner;
+    const attempts = stats?.attempts;
+    if (!Number.isInteger(winner) || winner < 1 || !Number.isInteger(attempts) || attempts < winner) return '';
+    let text = `Forsøg ${winner} af ${attempts} – det bedste.`;
+    const same = stats.sameAsWinner;
+    if (Number.isInteger(same) && same > 0) {
+        text += same === 1 ? ' 1 andet forsøg endte lige så godt.' : ` ${same} andre forsøg endte lige så godt.`;
+    }
+    return text;
+}
+
+/**
+ * Koder, som appen selv siger med en knap (og derfor beholder sin egen
+ * besked for): motorens udgave vises ikke, hverken før eller efter kørslen.
+ *   text-only-column        → "… gør ingenting" med "Ranger værdierne…"
+ *   topic-rounding          → emne-afrundingen med knapper til antallet
+ *   fewer-groups-than-asked → "flere grupper end elever" ved måltallet
+ */
+export const APP_OWNED_CODES = new Set(['text-only-column', 'topic-rounding', 'fewer-groups-than-asked']);

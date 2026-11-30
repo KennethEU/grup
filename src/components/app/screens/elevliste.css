@@ -1,16 +1,14 @@
-/* grup.dk — elevliste i den rolige stil.
-   Kun regler under html.grup, så den almindelige Grupper er urørt.
-   Se docs/grupper-beta-plan.md. */
+/* Elevlisten i den rolige stil.
+   Kun regler under html.grup (klassen sættes i index.html). */
 
 /* ---------- Værktøjslinjen ----------
    Ingen piller med baggrund og ramme: knapperne er stille tekst med ikon.
    Venstre-vælgerne er scoped `.x[data-v-…]` (0,2,0); html.grup + to klasser
    vinder, uden !important. */
 html.grup .students-header-sticky .settings-panel { min-block-size: 48px; }
-/* Værktøjslinjen flugter med tabellen under den (4/11 2026): ingen største
-   bredde (ved 1.920 px stod "VIS:" ellers 270 px inde, mens tabellen gik fra
-   kant til kant), og 22 px + knappernes 10 px = teksten starter og slutter
-   32 px fra kanten, som tabellens første og sidste celle. */
+/* Værktøjslinjen flugter med tabellen under den: ingen største bredde, og
+   22 px + knappernes 10 px = teksten starter og slutter 32 px fra kanten,
+   som tabellens første og sidste celle. */
 html.grup .students-header-sticky .header-inner {
     max-inline-size: none;
     padding-inline: 22px;
@@ -18,11 +16,10 @@ html.grup .students-header-sticky .header-inner {
 html.grup .students-header-sticky .ribbon-content {
     max-inline-size: none;
     margin-inline: 0;
-    /* Bryd hellere end at skære af (9/11 2026). Zonerne kan ikke skrumpe, og
-       bjælken har ingen rulning: ved 1.024 px med et langt navn i "Vis:"
-       stod "Flyt" og "Slet kolonne" UDEN FOR vinduet (målt: slutter ved
-       1.183 px) og kunne slet ikke nås. Nu rykker højre zone ned på en
-       række for sig, venstrestillet under "VIS:", når den ikke kan være der. */
+    /* Bryd hellere end at skære af. Zonerne kan ikke skrumpe, og bjælken har
+       ingen rulning, så knapperne kunne ellers havne uden for vinduet. Højre
+       zone rykker ned på en række for sig, venstrestillet under "VIS:", når
+       den ikke kan være der. */
     flex-wrap: wrap;
     column-gap: 16px;
 }
@@ -67,9 +64,8 @@ html.grup .students-header-sticky .id-label {
 html.grup .students-header-sticky .id-value {
     color: var(--ink);
     font-weight: 600;
-    /* Et langt kolonnenavn ("Fornavn og efternavn på eleven") tog 200 px og
-       skubbede resten af bjælken ned på en ny række. Hele navnet står i
-       listen, når vælgeren åbnes. */
+    /* Et langt kolonnenavn skubber ellers resten af bjælken ned på en ny
+       række. Hele navnet står i listen, når vælgeren åbnes. */
     max-inline-size: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -86,7 +82,7 @@ html.grup .students-header-sticky .inline-sep { background: var(--rule-2); opaci
     html.grup .students-header-sticky .ribbon-btn,
     html.grup .students-header-sticky .id-drawer-btn { padding-inline: 6px; }
 }
-/* Slet: stille tekst, rød først når musen er over — destruktivt står sidst */
+/* Slet: stille tekst, rød først når musen er over. Destruktivt står sidst */
 html.grup .students-header-sticky .ribbon-btn.danger {
     background: transparent;
     border: 0;
@@ -116,20 +112,16 @@ html.grup .table-container {
     backdrop-filter: none;
     /* Vandret rulning med en synlig kant: har klassen mange kolonner, skal den
        sidste ikke bare forsvinde. Højden begrænses til det synlige, så
-       rullepanelet nederst kan ses uden at rulle hele siden ned først — og
+       rullepanelet nederst kan ses uden at rulle hele siden ned først, og
        overskriftsrækken (sticky nedenfor) bliver stående. */
     overflow: auto;
     /* Hele skærmen: tabellen går til vinduets bund (topbjælken 64 + 1 px
        streg + værktøjslinjen) og ud til begge kanter.
        Værktøjslinjen er 49 px på én række, men bryder over to på en smal
-       skærm; StudentsTab.vue måler den og sætter --students-toolbar-h, så
-       tabellens rullebjælke ikke havner under vindueskanten (10/11 2026).
-       Før stod der fast 122 px her. Fanens 32 px til siderne lægges i stedet
-       i første og sidste celle, så teksten stadig flugter med værktøjslinjen.
-       Nederst slutter tabellen 8 px over kanten. (En dag 10/11 2026 var det
-       32 px, for at holde fri af privatlivslinket nederst til højre, der lå
-       oven på den nederste rækkes slet-kryds. Linket står nu bag skjoldet
-       øverst, og feltet er væk, se index.html.) */
+       skærm. StudentsTab.vue måler den og sætter --students-toolbar-h, så
+       tabellens rullebjælke ikke havner under vindueskanten. Fanens 32 px til
+       siderne lægges i stedet i første og sidste celle, så teksten flugter
+       med værktøjslinjen. Nederst slutter tabellen 8 px over kanten. */
     max-block-size: calc(100dvh - var(--header-height, 64px) - 1px - var(--students-toolbar-h, 49px) - 8px);
     min-block-size: 240px;
     margin-inline: -32px;
@@ -159,13 +151,12 @@ html.grup .table-container th.col-active { color: var(--primary); }
 /* Skjult kolonne: StudentTable giver den en egen tone (.col-header.col-hidden),
    som er stærkere end th-reglen ovenfor */
 html.grup .table-container th.col-hidden { background: var(--paper); }
-/* Bredden (4/11 2026): tabellen går helt ud til kanten, men datakolonnerne
-   er kun så brede som indholdet — al den overskydende plads går til den
-   sidste kolonne (slet-krydset), som står yderst til højre. Før delte alle
-   kolonner pladsen, så med tre kolonner stod KØN midt på skærmen. Med mange
-   kolonner er der intet tilovers: slet-kolonnen er smal, og beholderen ruller
-   vandret som før. NB: kun slet-kolonnen må have en bredde i % — en
-   %-bredde andre steder (fx "width:1%" på fremmødet) tager pladsen fra den. */
+/* Bredden: tabellen går helt ud til kanten, men datakolonnerne er kun så
+   brede som indholdet. Al den overskydende plads går til den sidste kolonne
+   (slet-krydset), som står yderst til højre. Med mange kolonner er der intet
+   tilovers: slet-kolonnen er smal, og beholderen ruller vandret.
+   NB: kun slet-kolonnen må have en bredde i %. En %-bredde andre steder
+   (fx "width:1%" på fremmødet) tager pladsen fra den. */
 html.grup .table-container th.th-delete { inline-size: 100%; }
 html.grup .table-container td.cell-delete { text-align: end; }
 /* Mange kolonner: slet-krydset står fast i højre kant, mens resten ruller
@@ -179,9 +170,9 @@ html.grup .table-container td.cell-delete {
 }
 /* "tbody tr" for at vinde over fraværs-rækkens gennemsigtige baggrund */
 html.grup .table-container tbody tr td.cell-delete { background: var(--paper-2); }
-/* Valgt række: SAMME gennemsigtige blå som de andre celler, lagt oven på
+/* Valgt række: samme gennemsigtige blå som de andre celler, lagt oven på
    papirfarven. Ikke color-mix(…, var(--paper-2)): i oklch går blandingen af
-   blå og det varme papir over gulgrøn, og de faste celler blev olivenfarvede. */
+   blå og det varme papir over gulgrøn, så de faste celler bliver olivenfarvede. */
 html.grup .table-container tbody tr.selected td.cell-delete,
 html.grup .table-container tbody tr.selected:hover td.cell-delete {
     background: linear-gradient(var(--selected-row), var(--selected-row)) var(--paper-2);
@@ -189,12 +180,12 @@ html.grup .table-container tbody tr.selected:hover td.cell-delete {
 html.grup .table-container.cut-right :is(th.th-delete, td.cell-delete) {
     box-shadow: inset 1px 0 0 var(--rule-2);
 }
-/* Og til venstre står Aftale, Mødt og Vis-kolonnen fast (4/11 2026), så man
-   kan se, hvis række man er i, når tabellen er rullet. Kolonne 2 og 3 står
-   lige efter dem før sig: bredderne måler StudentTable (--sticky-2/-3).
-   Overskrifterne til venstre ligger over de andre overskrifter (z-index 2),
-   cellerne er uigennemsigtige i rækkens farve, og stregen efter Vis-kolonnen
-   kommer kun, når noget er rullet ind under den (.cut-left). */
+/* Til venstre står Aftale, Mødt og Vis-kolonnen fast, så man kan se, hvis
+   række man er i, når tabellen er rullet. Kolonne 2 og 3 står lige efter den
+   forrige: bredderne måler StudentTable (--sticky-2/-3). Overskrifterne til
+   venstre ligger over de andre overskrifter (z-index 2), cellerne er
+   uigennemsigtige i rækkens farve, og stregen efter Vis-kolonnen kommer kun,
+   når noget er rullet ind under den (.cut-left). */
 html.grup .table-container :is(th, td):nth-child(-n+3) { position: sticky; }
 html.grup .table-container :is(th, td):nth-child(1) { inset-inline-start: 0; }
 html.grup .table-container :is(th, td):nth-child(2) { inset-inline-start: var(--sticky-2, 0px); }
@@ -262,12 +253,12 @@ html.grup .table-container .delete-row-btn:hover {
     color: var(--color-error);
     background: color-mix(in oklch, var(--color-error) 8%, transparent);
 }
-/* Aftale-kolonnen har feltet midt i cellen; overskriften skal stå over feltet,
-   ikke i venstre kant. */
+/* Aftale-kolonnen har feltet midt i cellen, så overskriften skal stå over
+   feltet, ikke i venstre kant. */
 html.grup .table-container th:first-child { text-align: center; }
-/* Fremmødet foran navnet (4/11 2026): en smal celle uden luft til højre, så
-   den runde knap står 12 px fra navnet, og knappen i overskriften står lige
-   over rækkernes. */
+/* Fremmødet foran navnet: en smal celle uden luft til højre, så den runde
+   knap står 12 px fra navnet, og knappen i overskriften står lige over
+   rækkernes. */
 html.grup .table-container th.th-attendance,
 html.grup .table-container td.cell-attendance {
     padding-inline: 12px 0;
@@ -310,7 +301,7 @@ html.grup .table-container input.presence-toggle:focus-visible {
 /* Hele skærmen (se .table-container): ingen bundluft under elevlisten, så
    tabellen kan gå helt ned uden at siden selv begynder at rulle. */
 html.grup .students-tab-content { padding-block-end: 0; }
-/* Overskriftsrækken lige under værktøjslinjen — ingen stribe imellem */
+/* Overskriftsrækken lige under værktøjslinjen, ingen stribe imellem */
 html.grup .students-scroll-content { padding-block-start: 0; }
 html.grup .content-view:has(> * .students-tab-content) { padding-block-end: 0; }
 html.grup .table-container :is(th, td):first-child { padding-inline-start: 32px; }

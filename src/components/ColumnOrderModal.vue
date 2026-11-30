@@ -1,12 +1,12 @@
 <script setup>
-// Ranger værdierne i en tekstkolonne — "Lav < Middel < Høj".
+// Ranger værdierne i en tekstkolonne: "Lav < Middel < Høj".
 //
-// Hvorfor den findes: "Ensartede" og "Balancér" kan kun arbejde med tal, så på
-// en tekstkolonne gør de bogstaveligt talt ingenting. Fortæller læreren
+// "Ensartede" og "Balancér" kan kun arbejde med tal, så på en tekstkolonne
+// gør de ingenting. Fortæller læreren
 // rækkefølgen, lægger generation.js en skjult tal-kolonne ved siden af og peger
 // de tre tal-regler over på den (se applyColumnOrders i columnOrders.js).
 //
-// Rangeringen gemmes på klassen som `columnOrders` — ikke i `settings`, som
+// Rangeringen gemmes på klassen som `columnOrders`, ikke i `settings`, som
 // bliver erstattet, når man går tilbage til en tidligere kørsel.
 import { ref, computed, onMounted } from 'vue';
 import { GripVertical, ChevronUp, ChevronDown } from 'lucide-vue-next';
@@ -18,13 +18,13 @@ import { isInternalField } from '../js/modules/students.js';
 import { columnIsNumeric, valueKey } from '../js/modules/cells.js';
 
 const props = defineProps({
-    // Kolonnen der skal rangeres, hvis vinduet er åbnet fra en advarsel om
+    // Kolonnen, der skal rangeres, hvis vinduet er åbnet fra en advarsel om
     // netop den. Tom = læreren vælger selv.
     column: { type: String, default: '' },
 });
 const emit = defineEmits(['close']);
 
-// Flere end det, og listen er ikke til at overskue — og en kolonne med så
+// Flere end det, og listen er ikke til at overskue, og en kolonne med så
 // mange forskellige værdier er sjældent en skala.
 const MAX_VALUES = 12;
 
@@ -44,12 +44,10 @@ const valueCount = ref(0);
  * De værdier eleverne FAKTISK har i kolonnen, i den rækkefølge de foreslås i.
  *
  * `numeric: true` er ikke en detalje. Uden den sorterer localeCompare rent
- * alfabetisk, og så foreslog vinduet den danske karakterskala som
- * "00 → 02 → 10 → 12 → 4 → 7" og fraværsdage som "1 → 10 → 11 → 2 → 3".
- * Listen ser rigtig ud ved første øjekast, og trykker læreren bare "Gem", har
- * hun fortalt motoren at 7 er den højeste karakter — hvorefter kolonnen tæller
- * som rangeret, advarslen tier, og "Ensartede" optimerer stille på en
- * forvansket skala. Det er den værste slags fejl: den ser ud til at virke.
+ * alfabetisk, og karakterskalaen ville blive foreslået som
+ * "00 → 02 → 10 → 12 → 4 → 7". Trykker læreren bare "Gem", har hun så
+ * fortalt motoren, at 7 er den højeste karakter, og "Ensartede" optimerer
+ * stille på en forvansket skala.
  */
 function uniqueValues(col) {
     const set = new Map();   // småt -> lærerens egen stavemåde
@@ -65,10 +63,9 @@ function uniqueValues(col) {
 /**
  * Er kolonnen allerede tal? Så har den ingen brug for en rangering.
  *
- * Reglerne kan bruge den som den er — og en rangering ville gøre skade: den
+ * Reglerne kan bruge den, som den er, og en rangering ville gøre skade: den
  * erstatter de rigtige afstande med 1, 2, 3 …, så springet 02→4 og springet
- * 10→12 pludselig vejer det samme. Vinduet siger det, i stedet for at lade
- * læreren opdage det bagefter (eller aldrig).
+ * 10→12 pludselig vejer det samme. Vinduet siger det.
  */
 const columnHasNumbers = computed(() =>
     !!selectedColumn.value && columnIsNumeric(state.currentClass?.data || [], selectedColumn.value));
@@ -88,14 +85,14 @@ function load(col) {
     }
 
     // En gemt rangering er lærerens egen sortering og skal respekteres. Værdier
-    // der er kommet til bagefter lægges nederst frem for at forsvinde — så kan
+    // der er kommet til bagefter, lægges nederst frem for at forsvinde. Så kan
     // hun flytte dem på plads i stedet for at starte forfra.
     const saved = (state.currentClass?.columnOrders || {})[col];
     if (Array.isArray(saved) && saved.length) {
         // Samme værdi kun ÉN gang (første vinder). En rangering fra en
         // håndredigeret backup kan have "Lav" og "lav" som to trin; motoren
         // giver rangen efter PLADSEN i listen, så dubletten ville give et hul
-        // i skalaen (Lav 1, Høj 3) — og listen to rækker med samme værdi.
+        // i skalaen (Lav 1, Høj 3) og listen to rækker med samme værdi.
         const set = new Set(found.map(valueKey));
         const seen = new Set();
         const known = saved.filter(v => {
@@ -117,9 +114,8 @@ const hasSavedRanking = computed(() =>
 // Træk-og-slip virker hverken på touch eller tastatur, så pilene er den
 // primære vej.
 //
-// Listen SKUBBER undervejs (useReorderDrag), som gruppekortene gør. Før stod
-// den helt stille under trækket: det eneste tegn på liv var at det trukne blev
-// halvgennemsigtigt, og man opdagede først ved at slippe, om man ramte rigtigt.
+// Listen SKUBBER undervejs (useReorderDrag), som gruppekortene gør, så man
+// ser, hvor værdien lander, før man slipper.
 const { draggedIndex, onDragStart, onDragOver, onDrop, onDragEnd } = useReorderDrag(order);
 const { move, onHandleKey } = useReorderKeys(order, overlayRef);
 
@@ -148,10 +144,9 @@ function remove() {
  * Hvilken kolonne skal stå fremme, når vinduet åbner?
  *
  * Kommer læreren fra advarslen, er svaret givet. Kommer hun fra knappen i
- * elevlisten, er den første kolonne næsten altid navnekolonnen — 28
- * forskellige værdier og "kan ikke rangeres". Det er en dårlig første
- * oplevelse af et vindue, hun selv har åbnet. Derfor: en kolonne der allerede
- * ER rangeret, ellers den første der overhovedet KAN rangeres.
+ * elevlisten, er den første kolonne næsten altid navnekolonnen, og den kan
+ * ikke rangeres. Derfor: en kolonne, der allerede ER rangeret, ellers den
+ * første, der overhovedet KAN rangeres.
  */
 function bestStartColumn() {
     if (props.column && columns.value.includes(props.column)) return props.column;
@@ -206,10 +201,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       </p>
 
       <div v-else class="order-section">
-        <!-- Advarsel OVER listen, ikke i stedet for den: da noten stod i
-             v-if-kæden, forsvandt hele rækkefølgen fra skærmen — mens knappen
-             "Gem rækkefølge" blev ved med at være aktiv og ville gemme en
-             rækkefølge, læreren aldrig havde set. -->
+        <!-- Advarsel OVER listen, ikke i stedet for den: "Gem rækkefølge" er
+             stadig aktiv, så læreren skal kunne se den rækkefølge, der gemmes. -->
         <p v-if="columnHasNumbers && !hasSavedRanking" class="note">
           "{{ selectedColumn }}" indeholder allerede tal. <strong>Ensartede</strong>,
           <strong>Balancér</strong> og <strong>Saml</strong> kan bruge kolonnen som
@@ -219,7 +212,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           10 til 12.
         </p>
         <p class="field-heading">Rækkefølge — øverst er lavest</p>
-        <!-- TransitionGroup: det er DEN der får de øvrige rækker til at glide
+        <!-- TransitionGroup: det er DEN, der får de øvrige rækker til at glide
              på plads, mens man trækker. -->
         <TransitionGroup tag="ul" name="reorder" class="order-list">
           <li v-for="(v, i) in order" :key="v"

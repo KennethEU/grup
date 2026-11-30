@@ -12,31 +12,26 @@ const expiries = new Map(); // id → udløbstidspunkt (eller Infinity)
 const held = new Map();
 
 // Når læreren slipper en holdt besked, står den mindst så længe endnu. Ellers
-// kunne den forsvinde i samme øjeblik, musen forlod den — fx da læreren
-// flyttede musen hen til knappen, beskeden fortalte om.
+// kunne den forsvinde i samme øjeblik, musen forlod den, fx på vej hen til
+// knappen, beskeden fortalte om.
 const RELEASE_MIN = 3000;
 
 const MAX_VISIBLE = 5;
 
-// `action` (valgfri): { label, run } — en knap i beskeden, fx "Hent de nye
+// `action` (valgfri): { label, run }, en knap i beskeden, fx "Hent de nye
 // grupper". Et klik kører `run` og lukker beskeden.
 function add(message, type = 'info', duration = 4000, action = null) {
     // Dublet: er den samme besked af samme type allerede på skærmen, stables
     // der ikke en til (fx gentagne mislykkede gemninger).
     //
-    // Men uret skal STILLES OM. Uden det talte den gamle besked stadig ned:
-    // trykker læreren på knappen igen 7 sekunder inde i en 8-sekunders info,
-    // fik hun ikke en ny besked — hun fik ét sekund af den gamle, og så var
-    // den væk, lige da hun kiggede op. Beskeden skal leve, så længe som hvis
-    // den var ny.
+    // Men uret stilles om, så beskeden lever så længe, som hvis den var ny.
+    // Ellers kan den forsvinde, lige når læreren kigger op.
     const twin = state.notifications.find(n => n.message === message && n.type === type);
     if (twin) {
         if (duration > 0) extendTo(twin.id, Date.now() + duration);
         // Den NYE knap gælder. Samme tekst er ikke altid samme sag: "Grupperne
         // i "2.g" er lige blevet ændret …" kan handle om en anden klasse med
-        // samme navn, og den gamle knap ("Hent de nye grupper") peger på den
-        // gamle klasse — et klik gjorde så ingenting, og den nye advarsel var
-        // væk (150. gennemsyn).
+        // samme navn, og den gamle knap peger på den gamle klasse.
         if (action) twin.action = markRaw({ ...action });
         return;
     }
@@ -47,26 +42,18 @@ function add(message, type = 'info', duration = 4000, action = null) {
 
     // Loft over antal samtidige beskeder. Der ryddes efter PRIORITET, ikke kun
     // alder: den ældste mindre vigtige besked (info, så success) går først, så
-    // en klæbende fejl — fx "Reglerne kan ikke opfyldes", som generation.js
-    // lægger ind FØRST og som derfor er den ældste — aldrig skubbes af skærmen
-    // af en byge af ligegyldige info-beskeder. Først når der intet andet er
+    // en klæbende fejl, fx "Reglerne kan ikke opfyldes", aldrig skubbes af
+    // skærmen af en byge af info-beskeder. Først når der intet andet er
     // tilbage, ryger en fejl.
     //
-    // Den NYE besked er aldrig offeret. Før stod den med i feltet, der blev
-    // ledt i, og så åd den sig selv: fem klæbende fejl på skærmen og en frisk
-    // "Grupperne er dannet" — successen var den eneste af sin slags, blev
-    // fundet med det samme og fjernet igen, uden nogensinde at være tegnet.
-    // Læreren trykkede, og der skete ingenting. Fejl bliver hængende til de
-    // klikkes væk, så fem af dem er ikke et sært tilfælde; det er en almindelig
-    // eftermiddag. Derfor ledes der kun blandt de ÆLDRE — og er de alle sammen
-    // fejl, ryger den ældste fejl. Den nyeste besked kommer altid på skærmen.
+    // Den NYE besked er aldrig offeret: der ledes kun blandt de ældre. Ellers
+    // kunne en frisk besked blive fjernet, før den blev tegnet, når fem
+    // klæbende fejl står på skærmen. Den nyeste besked kommer altid frem.
     //
     // Blandt fejlene går en fejl UDEN knap før en fejl MED knap. Knappen er
     // den eneste vej til at gøre noget ved sagen, og nogle af de beskeder
     // kommer ikke igen: "Grupperne … er lige blevet ændret i en anden fane"
-    // (storage.js) siges kun én gang pr. fordeling. Før kunne fem andre fejl
-    // (fx en backup-import med flere dårlige filer) skubbe den væk, og lærerens næste træk skrev så den anden
-    // fanes grupper væk uden en lyd (15/11 2026, 150. gennemsyn).
+    // (storage.js) siges kun én gang pr. fordeling.
     while (state.notifications.length > MAX_VISIBLE) {
         const older = state.notifications.slice(0, -1);
         const victim = older.find(n => n.type === 'info')
@@ -92,7 +79,7 @@ function add(message, type = 'info', duration = 4000, action = null) {
 }
 
 /**
- * Skub én beskeds udløb frem til `expiresAt` — aldrig tilbage.
+ * Skub én beskeds udløb frem til `expiresAt`, aldrig tilbage.
  *
  * Klæbende fejl (udløb Infinity) røres ikke: de skal blive stående, til
  * læreren klikker dem væk.
@@ -100,9 +87,9 @@ function add(message, type = 'info', duration = 4000, action = null) {
 function extendTo(id, expiresAt) {
     const existing = expiries.get(id);
     if (existing === undefined || existing === Infinity) return;
-    // En holdt besked har intet ur at stille: kun dens rest vokser. Uden
-    // dette startede en ny besked (eller en dublet) uret igen bag om ryggen
-    // på læreren, der var i gang med at læse den.
+    // En holdt besked har intet ur at stille: kun dens rest vokser. Så
+    // starter en ny besked (eller en dublet) ikke uret igen, mens læreren
+    // læser den.
     if (held.has(id)) {
         held.set(id, Math.max(held.get(id), expiresAt - Date.now()));
         return;
@@ -114,12 +101,10 @@ function extendTo(id, expiresAt) {
 }
 
 /**
- * Læreren læser beskeden: stop dens ur (småting (æ) fra 156., rettet i 157. gennemsyn).
+ * Læreren læser beskeden: stop dens ur.
  *
- * En lang besked ruller efter ca. seks linjer, og importens fulde besked
- * (ca. 600 tegn) står i ca. 36 sek. Mens læreren rullede ned for at læse
- * resten, talte uret videre, og beskeden kunne forsvinde midt i en sætning.
- * NotificationManager kalder hold(), når musen bevæges eller hjulet drejes i
+ * En lang besked ruller efter ca. seks linjer, og uret må ikke tælle videre,
+ * mens læreren ruller ned for at læse resten. NotificationManager kalder hold(), når musen bevæges eller hjulet drejes i
  * beskeden, eller den får fokus, og release(), når musen og fokus er ude af den
  * igen. Fejl (Infinity) har intet ur og røres ikke.
  */
@@ -155,10 +140,8 @@ export const notificationActions = {
     remove,
     hold,
     release,
-    // En kvittering står 5 sek., en lang som en info (60 ms pr. tegn): "4
-    // klasser er hentet fra www.dida.dk, hvor du havde gemt dem. dida.dk
-    // bruger nu kun adressen uden www." er ca. 110 tegn og nåede ikke at
-    // blive læst på 5 sek. (157. gennemsyn).
+    // En kvittering står mindst 5 sek., en lang som en info (60 ms pr. tegn),
+    // så en lang kvittering kan nå at blive læst.
     notifySuccess: (msg) => add(msg, 'success', Math.max(5000, msg.length * 60)),
     notifyError:   (msg, action = null) => add(msg, 'error', 0, action),
     notifyInfo:    (msg) => add(msg, 'info', Math.max(8000, msg.length * 60)),

@@ -1,69 +1,47 @@
-// placement.js — hvor skal ÉN elev (en efternøler eller en fraværende, der
+// placement.js: hvor skal ÉN elev (en efternøler eller en fraværende, der
 // kommer tilbage) sættes ind i grupper, der allerede er dannet? Bruges af
 // LatecomerModal.
 //
 // Prioritering (vigtigst først). Niveauerne sammenlignes ét ad gangen
 // (compareLevels nedenfor), så et højere niveau aldrig kan overtrumfes af et
-// lavere — heller ikke af mange brud på det lavere:
-// 1. Skal sammen — en aftale er lærerens KRAV, ikke en vægt.
-//    Motoren pakker aftaler som hele enheder, før noget andet afgøres; her
-//    trækker de eleven hen til dem, hun har en aftale med
-// 2. Opdel — en gruppe må kun rumme én værdi. Strukturel som i
-//    motoren, der deler klassen i puljer, før noget andet sker
-// 3. Emne med færrest elever — så emnefordelingen går op.
-// 4. "Adskil altid" — vejer tungest af REGLERNE, som i motoren,
-//    hvor den er det første trin i rangordenen (`levelPlan` i
-//    motor/engine/rules.js), før undgåelserne og før matrixens stamgrupper.
-//    Opskriften lover: "brydes kun, hvis intet andet er muligt"
-// 5. Matrix: én pr. stamgruppe. I matrix-visningen findes der
-//    ingen emner og ingen Opdel (se placementRules); dér holder dette trin
-//    styr på "én pr. kilde", som motoren har som sit eget trin (kilderne)
-// 6. Undgåelser OG almindelige Adskil-regler — brydes KUN når et
-//    højere hensyn tvinger det. Læreren får så en advarsel i stedet for en
-//    blokering (håndteres i LatecomerModal)
-// 7. Elevens egen gruppe — en fraværende, der stadig stod i sin gruppe
+// lavere, heller ikke af mange brud på det lavere:
+// 1. Skal sammen: en aftale er lærerens KRAV, ikke en vægt. Motoren pakker
+//    aftaler som hele enheder, før noget andet afgøres. Her trækker de eleven
+//    hen til dem, eleven har en aftale med.
+// 2. Opdel: en gruppe må kun rumme én værdi. Strukturel som i motoren, der
+//    deler klassen i puljer, før noget andet sker. Står over emnet, fordi
+//    motoren aldrig flytter en elev over på det andet hold for at jævne
+//    emnerne ud (emner gives først bagefter, assignTopics i
+//    motor/engine/topics.js).
+// 3. Emne med færrest elever, så emnefordelingen går op.
+// 4. "Adskil altid": vejer tungest af REGLERNE, som i motoren, hvor den er
+//    det første trin i rangordenen (`levelPlan` i motor/engine/rules.js), før
+//    undgåelserne og før matrixens stamgrupper. Opskriften lover: "brydes
+//    kun, hvis intet andet er muligt".
+// 5. Matrix: én pr. stamgruppe. I matrix-visningen findes der ingen emner og
+//    ingen Opdel (se placementRules). Dér holder dette trin styr på "én pr.
+//    kilde", som motoren har som sit eget trin (kilderne).
+// 6. Undgåelser OG almindelige Adskil-regler: brydes KUN, når et højere
+//    hensyn tvinger det. Læreren får så en advarsel i stedet for en
+//    blokering (håndteres i LatecomerModal).
+// 7. Elevens egen gruppe: en fraværende, der stadig stod i sin gruppe
 //    (`homeGroup`), bliver dér, medmindre et af niveauerne ovenfor siger
-//    andet. Gruppestørrelsen og de bløde regler kan ikke flytte eleven
-//    (forslag 120, Kenneth sagde ja 14/11 2026)
-// 8. Mindste gruppe — balance inden for emnet
+//    andet. Gruppestørrelsen og de bløde regler kan ikke flytte eleven, for
+//    grupperne på tavlen skal holde.
+// 8. Mindste gruppe: balance inden for emnet.
 // 9. Øvrige regler som svag tiebreaker: Fordel, Klyng, Saml, Balancér og
-//    Ensartede — kun når alt ovenfor står lige
+//    Ensartede, kun når alt ovenfor står lige.
 // Står flere grupper helt lige: lodtrækning.
 //
-// Egen gruppe lå før KUN som tiebreaker ved helt lige score (128.
-// gennemsyn). Men var en anden gruppe mindre i lokalet i dag (fordi to fra
-// den også var væk), blev eleven flyttet dertil — varigt, for grupperne
-// gemmes sådan. Grupperne på tavlen skal holde; en skæv dag er bedre end en
-// elev, der kommer tilbage til en anden gruppe end sin egen.
+// Niveauerne er en liste, ikke ét tal med vægte. Med vægte ville fire brud
+// på et lavere niveau kunne veje som ét på niveauet over (placement.test.js).
 //
-// Opdel stod før UNDER emnet. Men motoren giver først grupperne emner, når de
-// er dannet (assignTopics i motor/engine/topics.js), og flytter aldrig en elev
-// over på det andet hold for at jævne emnerne ud. Placeringen gjorde: havde
-// emnet med færrest elever kun grupper på det andet hold, blev efternøleren
-// sat dér, i stilhed (127. gennemsyn).
+// Hele regelsættet tæller, ikke kun Fordel og Klyng: dialogen lover læreren,
+// at systemet "finder den bedste gruppe", og en efternøler må ikke bryde en
+// Opdel, en Adskil eller en aftale, uden at noget siger fra.
 //
-// Før 14/11 2026 blev niveauerne lagt sammen til ét tal med vægte (×20
-// millioner for Opdel, ×5 millioner for "Adskil altid" osv.). Men hvert led
-// blev ganget med et ANTAL (hvor mange i gruppen der bryder reglen), så fire
-// brud på et lavere niveau vejede som ét på niveauet over: en efternøler
-// kunne bryde Opdel for at slippe for en gruppe med fire ordstyrere, og tolv
-// undgåelser kunne slå "én pr. stamgruppe" (126. gennemsyn, to tests i
-// placement.test.js).
-//
-// "Adskil altid" lå før på samme vægt som en almindelig Adskil og en
-// undgåelse, og i matrix under stamgrupperne. Så kunne en efternøler i
-// matrix blive sat ved en, hun ALTID skal holdes fra, for at undgå to fra
-// samme stamgruppe (forslag 91, Kenneth sagde ja 13/11 2026).
-//
-// HVORFOR HELE REGELSÆTTET OG IKKE KUN FORDEL/KLYNG: dialogen lover læreren,
-// at systemet "finder den bedste gruppe". Indtil nu så den kun på emne,
-// undgåelser, gruppestørrelse, Fordel og Klyng — så en efternøler kunne blive
-// sat i en gruppe, der brød en Opdel-regel, en Adskil-regel eller en aftale,
-// uden at noget sagde fra. Værst var aftalen: motoren behandler den som et
-// krav, og placeringen kendte den slet ikke.
-//
-// GENNEMGÅENDE: alt der måles på kolonner og pladser (niveau 2-6, 8 og 9)
-// tæller kun de elever, der FAKTISK sidder i gruppen — se isPresentMember()
+// GENNEMGÅENDE: alt, der måles på kolonner og pladser (niveau 2-6, 8 og 9),
+// tæller kun de elever, der FAKTISK sidder i gruppen. Se isPresentMember()
 // nedenfor. Elev↔elev-aftalerne (niveau 1 og undgåelserne i niveau 6) tæller
 // bevidst også de fraværende: de er beslutninger om gruppens sammensætning,
 // og stamgrupperne lever videre efter timen.
@@ -74,7 +52,7 @@ import { memberIdStr } from './students.js';
 import { cellNumber, valueKey } from './cells.js';
 import { applyColumnOrders } from './columnOrders.js';
 
-// Pladsen for hvert niveau i en gruppes score (en liste, vigtigst først —
+// Pladsen for hvert niveau i en gruppes score (en liste, vigtigst først,
 // se prioriteringen øverst). Højere er bedre på alle pladser, så et brud
 // tælles negativt.
 const L_TOGETHER  = 0;
@@ -99,25 +77,18 @@ function compareLevels(a, b) {
     return 0;
 }
 
-// memberIdStr hentes fra students.js. Den stod her i en anden, ordret identisk
-// kopi, og LatecomerModal hentede den herfra, mens groupActions, overview og
-// lookups hentede den fra utils — to steder at rette, hvis reglen for hvad et
-// medlem ER nogensinde ændrer sig. Nu er der ét svar.
-
 /**
  * Opslagskort: id → elevrække, bygget på DEN kolonne kalderen bruger som id.
  *
  * `buildStudentIndex()` i students.js gør det samme, men altid på `_rowId`.
- * placement.js er med vilje skrevet mod en id-kolonne kalderen bestemmer —
- * det er sådan unit-testene kan køre på "Navn" — så kortet bygges her.
+ * placement.js er med vilje skrevet mod en id-kolonne, kalderen bestemmer
+ * (sådan kan unit-testene køre på "Navn"), så kortet bygges her.
  *
- * HVORFOR ET KORT: regel-leddet nedenfor slog hver eneste medlem op med
- * `allStudents.find()`, altså en gennemløbning af HELE elevlisten pr. medlem
- * pr. regel pr. gruppe. Med 500 elever, 20 grupper og tre regler er det ~750
- * tusind sammenligninger for ÉN placering — og læreren kan vælge tyve elever
- * ad gangen. Samme fund som gruppekortene havde (se lookups.js).
+ * Et kort, så regel-leddet ikke gennemløber HELE elevlisten pr. medlem pr.
+ * regel pr. gruppe. Læreren kan placere tyve elever ad gangen (se også
+ * lookups.js).
  *
- * Første række vinder ved dublet-id — samme svar som `.find()` gav.
+ * Første række vinder ved dublet-id.
  */
 function buildIndex(rows, idCol) {
     const map = new Map();
@@ -132,17 +103,13 @@ function buildIndex(rows, idCol) {
 /**
  * Sidder medlemmet der i dag?
  *
- * Fraværende elever bliver STÅENDE i `g.members` — fluebenet sætter
+ * Fraværende elever bliver STÅENDE i `g.members`: fluebenet sætter
  * `_excluded` på elevrækken, gruppen røres ikke. `g.members.length` er derfor
- * ikke gruppens størrelse i lokalet, og netop denne modal bruges typisk mens
- * flere elever er væk: den er lavet til at sætte en fraværende tilbage.
- * `generation.js` traf det samme valg for sin emne-LPT (`countPresentMembers`)
- * med samme begrundelse — men placeringen her talte alle med, så en gruppe med
- * tre fraværende så ud til at være fuld, og efternøleren blev sendt et andet
- * sted hen.
+ * ikke gruppens størrelse i lokalet, og netop denne modal bruges typisk, mens
+ * flere elever er væk. En gruppe med tre fraværende må ikke se fuld ud.
  *
- * Et medlem vi ikke kan finde en række til (spøgelse) tælles MED. Vi kan ikke
- * spørge en række der ikke findes, og et ctx uden elevrækker ville ellers
+ * Et medlem, vi ikke kan finde en række til (spøgelse), tælles MED. Vi kan
+ * ikke spørge en række, der ikke findes, og et ctx uden elevrækker ville ellers
  * klappe hver eneste gruppe ned til størrelse nul. Samme valg som
  * `isMemberAbsent()` i students.js: et spøgelse er ikke fraværende.
  */
@@ -165,14 +132,13 @@ function countPresent(group, byId) {
  * selv bruger.
  *
  * Motoren sammenligner værdier med `normalizeText()` (motor/engine/values.js):
- * NFC-form, trimmet og med små bogstaver — "Dreng", "dreng" og " Dreng " er
+ * NFC-form, trimmet og med små bogstaver: "Dreng", "dreng" og " Dreng " er
  * ét og samme svar, når grupperne dannes. `valueKey()` i cells.js er appens
- * udgave af samme nøgle. Tiebreakeren her sammenlignede før uden NFC, så et
- * "ø" skrevet som o + streg (fra en Mac-kopi) kunne være to værdier her og én
- * i motoren.
+ * udgave af samme nøgle, så et "ø" skrevet på to måder er én værdi både her
+ * og i motoren.
  *
  * En tom celle er IKKE en kategori (samme som motorens `normalizeText`, der
- * svarer null) — den returnerer `null` og tælles hverken som match eller som
+ * svarer null). Den returnerer `null` og tælles hverken som match eller som
  * nævner. `valueKey` selv svarer '' for en tom celle, så det tjekkes her.
  */
 function normValue(v) {
@@ -185,13 +151,10 @@ function normValue(v) {
  * De regler, placeringen skal regne med i den visning, læreren står i.
  *
  * I matrix-visningen sender appen ALDRIG en "Opdel" til motoren
- * (`MATRIX_EXCLUDED_RULES`, kontrakten version 3 — se buildEngineInput i
- * engineRun.js). Opskriften tilbyder den ikke, men en ældre gemt eller
- * importeret matrixregel kan stadig have den. Placeringen læste den alligevel:
- * en efternøler blev holdt væk fra grupper med en anden værdi i kolonnen (med
- * en vægt over undgåelserne og gruppestørrelsen), og Balancér blev målt mod
- * holdets snit i stedet for klassens — efter en opdeling, motoren aldrig
- * lavede (13/11 2026, 108. gennemsyn).
+ * (`MATRIX_EXCLUDED_RULES`, se buildEngineInput i engineInput.js). Opskriften
+ * tilbyder den ikke, men en ældre gemt eller importeret matrixregel kan
+ * stadig have den. Så må placeringen heller ikke bruge den, ellers regner
+ * den på en opdeling, motoren aldrig laver.
  */
 export function placementRules(rules, isMatrix) {
     const list = Array.isArray(rules) ? rules : [];
@@ -213,10 +176,10 @@ function separateRulesFor(student, rules) {
         if (!col) continue;
         const studVal = normValue(student[col]);
         if (studVal === null) continue;
-        // "Adskil" gælder KUN de værdier, læreren har valgt — det er den
+        // "Adskil" gælder KUN de værdier, læreren har valgt. Det er den
         // eneste regeltype, hvor værdien betyder noget hele vejen ned
         // gennem motoren (se RULES_WITHOUT_VALUES i ruleTypes.js). Har eleven
-        // ikke en af dem, kan reglen ikke sige noget om hende.
+        // ikke en af dem, kan reglen ikke sige noget om eleven.
         const values = Array.isArray(r.values) ? r.values : (r.value ? [r.value] : []);
         const wanted = new Set(values.map(normValue).filter(v => v !== null));
         if (!wanted.size || !wanted.has(studVal)) continue;
@@ -228,12 +191,11 @@ function separateRulesFor(student, rules) {
 /**
  * De "Adskil"-regler, eleven bryder ved at sidde i `group`: for hver regel
  * kolonnen, om det er "Adskil altid", og id'erne på dem i gruppen, der har en
- * af de valgte værdier. Kun dem, der SIDDER der i dag, tæller — samme måling
- * som scoringen nedenfor.
+ * af de valgte værdier. Kun dem, der SIDDER der i dag, tæller, som i
+ * scoringen nedenfor.
  *
- * Findes, fordi placeringen lovede læreren en advarsel, når en undgåelse
- * ELLER en Adskil-regel må brydes, men LatecomerModal kun advarede om
- * undgåelser og aftaler: to ordstyrere i samme gruppe skete i stilhed.
+ * Placeringen lover læreren en advarsel, når en undgåelse ELLER en
+ * Adskil-regel må brydes. LatecomerModal bruger den til advarslen om Adskil.
  */
 export function brokenSeparateRules(student, group, { idCol, rules = [], allStudents = [] }) {
     const byId = buildIndex(allStudents, idCol);
@@ -256,15 +218,14 @@ export function brokenSeparateRules(student, group, { idCol, rules = [], allStud
 
 /**
  * Bryder eleven "Opdel" ved at sidde i `group`? Svarer `{ column, ids }` med
- * id'erne på dem i gruppen, der har en ANDEN værdi i kolonnen end eleven —
+ * id'erne på dem i gruppen, der har en ANDEN værdi i kolonnen end eleven,
  * eller `null`, hvis reglen holder (eller ikke kan sige noget: ingen Opdel,
  * eller eleven har ikke svaret). Samme måling som scoringen: kun dem, der
  * sidder der i dag, og værdierne som motoren ser dem (`normValue`).
  *
- * Findes, fordi placeringen kan blive tvunget over på det andet hold — af en
- * aftale med en på det andet hold, eller fordi alle grupper på elevens eget
- * hold er låst — og det skete i stilhed, mens en brudt Adskil og en brudt
- * undgåelse fik en advarsel (127. gennemsyn).
+ * Placeringen kan blive tvunget over på det andet hold (af en aftale med en
+ * på det andet hold, eller fordi alle grupper på elevens eget hold er
+ * låst), og så skal læreren have en advarsel, som ved en brudt Adskil.
  *
  * `rules` skal være dem, placeringen bruger (`placementRules`), så en gammel
  * Opdel i matrix, som motoren aldrig får, heller ikke advarer.
@@ -291,16 +252,15 @@ export function brokenSplitRule(student, group, { idCol, rules = [], allStudents
 
 /**
  * Id'erne på dem i `group`, eleven skal undgå (undgåelses-aftalerne). Eleven
- * er aldrig i konflikt med sig selv — det tæller, når en fraværende, der
+ * er aldrig i konflikt med sig selv. Det tæller, når en fraværende, der
  * stadig står i gruppen, sættes tilbage.
  *
  * BEMÆRK at fraværende medlemmer tæller MED her, i modsætning til de tre
- * andre niveauer. `brokenSeparations()` i groups.js gør det modsatte — men
- * den beskriver lokalet i dag (badget på gruppekortet), mens en undgåelse er
- * en beslutning om gruppens sammensætning, og stamgrupperne lever videre
- * efter timen. Tav vi om en fraværende, ville efternøleren blive sat ved
- * siden af netop den, hun skal undgå — i stilhed, og det er den fejltype
- * undgåelses-advarslerne findes for.
+ * andre niveauer. `brokenSeparations()` i groups.js gør det modsatte, men
+ * den beskriver lokalet i dag (badget på gruppekortet). En undgåelse er en
+ * beslutning om gruppens sammensætning, og stamgrupperne lever videre efter
+ * timen, så efternøleren må ikke sættes ved en fraværende, eleven skal
+ * undgå.
  */
 export function separationConflictIds(student, group, { idCol, separations = [] }) {
     const studId = String(student[idCol]).trim();
@@ -317,19 +277,18 @@ export function separationConflictIds(student, group, { idCol, separations = [] 
 
 /**
  * De elever, `student` har en "Skal sammen"-aftale med, og som IKKE sidder i
- * `group`. Tom liste betyder, at aftalen er hel — også når eleven slet ingen
+ * `group`. Tom liste betyder, at aftalen er hel, også når eleven slet ingen
  * aftale har.
  *
  * Bruges to steder: til at trække eleven hen til sine egne (niveau 1) og til
- * at sige det højt, hvis hun alligevel måtte placeres et andet sted — fx fordi
- * de andre sidder i en låst gruppe. En brudt aftale i tavshed er præcis det,
- * motoren gør sig umage for at undgå.
+ * at sige det højt, hvis eleven alligevel må placeres et andet sted, fx fordi
+ * de andre sidder i en låst gruppe.
  *
  * `ctx.togetherComponents` er de færdige aftale-klynger med overlap samlet
  * (`mergeTogether()` i together.js). BEMÆRK at fravær IKKE filtreres fra her,
  * i modsætning til gruppedannelsen: modalen er lavet til at sætte en fraværende
- * tilbage, så hun er stadig markeret fraværende, mens placeringen regnes ud —
- * og en fraværende partner sidder stadig i sin gruppe. Samme afvejning som
+ * tilbage, så eleven er stadig markeret fraværende, mens placeringen regnes
+ * ud, og en fraværende partner sidder stadig i sin gruppe. Samme afvejning som
  * `separationConflictIds()` gør rede for.
  */
 export function partnersOutside(student, group, { idCol, togetherComponents = [] }) {
@@ -342,12 +301,11 @@ export function partnersOutside(student, group, { idCol, togetherComponents = []
         .filter(id => id !== studId && !inGroup.has(id));
 }
 
-
 /**
  * De elever, `student` har en "Skal sammen"-aftale med, og som SIDDER i
- * `group` — modstykket til partnersOutside(). Bruges af LatecomerModal til at
+ * `group`: modstykket til partnersOutside(). Bruges af LatecomerModal til at
  * sige, at det var aftalen, der trak eleven over på det andet hold, når Opdel
- * må brydes (128. gennemsyn).
+ * må brydes.
  */
 export function partnersInGroup(student, group, { idCol, togetherComponents = [] }) {
     const studId = String(student[idCol]).trim();
@@ -361,21 +319,18 @@ export function partnersInGroup(student, group, { idCol, togetherComponents = []
 
 /**
  * Balancér, Ensartede og Saml på en RANGERET tekstkolonne ("Lav < Middel <
- * Høj"). Gruppedannelsen regner dem med rangen 1, 2, 3 — buildEngineInput
- * (engineRun.js) sender trinene til motoren, som selv giver hvert trin sit
- * tal. Placeringen læste
- * cellen direkte, og `cellNumber("Høj")` er ingenting: reglen blev sprunget
- * over, og efternøleren blev sat efter gruppestørrelse og lodtrækning, mens
- * gruppedannelsen havde balanceret på niveauet.
+ * Høj"). Gruppedannelsen regner dem med rangen 1, 2, 3: buildEngineInput
+ * sender trinene til motoren, som selv giver hvert trin sit tal. Læst direkte
+ * er `cellNumber("Høj")` ingenting, og reglen ville blive sprunget over.
  *
- * Derfor samme trin her som i motorens input (`rankSteps()` i columnOrders.js, som
- * både `applyColumnOrders()` og buildEngineInput bruger), så "hvad tæller som
- * rangeret" (store/små bogstaver, mellemrum, dubletter, ét trin, en rangering
- * ingen elev rammer) ikke kan drive fra gruppedannelsen. Rækkerne kopieres; klassens
- * egne rækker røres ikke.
+ * Derfor samme trin her som i motorens input (`rankSteps()` i
+ * columnOrders.js, som både `applyColumnOrders()` og buildEngineInput
+ * bruger), så "hvad tæller som rangeret" (store/små bogstaver, mellemrum,
+ * dubletter, ét trin, en rangering ingen elev rammer) ikke kan drive fra
+ * gruppedannelsen. Rækkerne kopieres. Klassens egne rækker røres ikke.
  *
- * Eleven sendes med i rækkerne, hvis kalderen ikke allerede har hende dér
- * (unit-testene gør det tit), så hun også får sin rang.
+ * Eleven sendes med i rækkerne, hvis kalderen ikke allerede har eleven dér
+ * (unit-testene gør det tit), så eleven også får sin rang.
  */
 function rankForPlacement(student, rules, allStudents, columnOrders) {
     if (!columnOrders) return { rules, allStudents, student };
@@ -396,19 +351,18 @@ function rankForPlacement(student, rules, allStudents, columnOrders) {
  * @param {object} student     - elevens række i klassens data
  * @param {Array}  groups      - alle grupper (en låst gruppe vælges aldrig,
  *                               men dens medlemmer TÆLLER med i emne-optællingen
- *                               — samme valg som generation.js' LPT, der
- *                               begynder optællingen med de låste grupper)
+ *                               som i generation.js' LPT, der begynder
+ *                               optællingen med de låste grupper)
  * @param {object} ctx         - { idCol, rules, separations, classTopics, allStudents,
  *                               togetherComponents, sourceById, columnOrders }
  *                               `togetherComponents`: færdige aftale-klynger
  *                               (se partnersOutside). `sourceById`: Map fra
- *                               elev-id til kilde-mærke i matrix-visningen —
+ *                               elev-id til kilde-mærke i matrix-visningen,
  *                               samme mærke, motoren lægger i
- *                               __MatrixSource__. Begge er valgfri; uden dem
- *                               opfører funktionen sig som før.
+ *                               __MatrixSource__. Begge er valgfri.
  *                               `columnOrders`: klassens rangering af
- *                               tekstkolonner (Lav < Middel < Høj) — se
- *                               rankForPlacement() nedenfor.
+ *                               tekstkolonner (Lav < Middel < Høj). Se
+ *                               rankForPlacement() ovenfor.
  *                               `homeGroup`: gruppen, en tilbagevendende
  *                               elev stod i (samme objekt som i `groups`);
  *                               den vinder over gruppestørrelsen og de bløde regler (niveau 7).
@@ -424,7 +378,7 @@ export function findBestGroup(student, groups, ctx) {
     // forudsigelig. I appen er det altid Math.random.
     const { idCol, separations = [], togetherComponents = [], sourceById = null,
             random = Math.random } = ctx;
-    // Rækker, regler og eleven selv — med rang-kolonner, hvis klassen har
+    // Rækker, regler og eleven selv, med rang-kolonner, hvis klassen har
     // rangeret en tekstkolonne, som en tal-regel bruger.
     const { rules, allStudents, student: stud } = rankForPlacement(
         student, ctx.rules || [], ctx.allStudents || [], ctx.columnOrders);
@@ -447,20 +401,18 @@ export function findBestGroup(student, groups, ctx) {
     }
 
     // Reglerne sorteres ÉN gang i stedet for pr. gruppe. En regel på en kolonne
-    // eleven ikke har svaret i, kan ikke sige noget om hvor hun hører hjemme,
-    // og ryger fra her — det gælder alle tre bunker.
+    // eleven ikke har svaret i, kan ikke sige noget om, hvor eleven hører
+    // hjemme, og ryger fra her. Det gælder alle tre bunker.
     const tieRules = [];      // niveau 8: svag retning (fordel/klyng/saml)
     const numericRules = [];  // niveau 8: Balancér og Ensartede
     const hardRules = [];     // niveau 2, 4 og 6: Opdel og Adskil
 
     // Hvem Balancér skal ligne: de elever, der er HER i dag (plus eleven selv,
-    // som kan stå som fraværende, mens hun sættes tilbage) — og under Opdel
+    // som kan stå som fraværende, mens eleven sættes tilbage), og under Opdel
     // kun dem på elevens eget hold. Det er det, gruppedannelsen gør:
     // fraværende sendes aldrig med, og under Opdel dannes hvert hold for sig
     // og måles mod sit eget snit (puljens snit, measureBalance i
-    // motor/engine/rules.js). Målt
-    // mod hele klassen blev en svag elev på et stærkt hold sat i holdets
-    // SVAGESTE gruppe — den, der kom tættest på klassens lavere snit.
+    // motor/engine/rules.js).
     const studId = String(student[idCol] ?? '').trim();
     const countsHere = row => !row._excluded || String(row[idCol] ?? '').trim() === studId;
     const splitRule = rules.find(r => (r.type || r.name) === RULE_TYPES.AGGREGATE);
@@ -477,9 +429,9 @@ export function findBestGroup(student, groups, ctx) {
             if (studNum === null) continue;
             // Tærsklen for "tæt på" skal betyde det samme på en 1-12-skala og
             // en 0-100-skala, så afstanden måles som en andel af klassens
-            // spændvidde — samme greb som motorens tærskel. Spændvidden
-            // regnes over hele klassen, snittet kun over elevens hold (se
-            // `countsHere` ovenfor) — samme deling som motorens tærskel.
+            // spændvidde, som motorens tærskel. Spændvidden regnes over hele
+            // klassen, snittet kun over elevens hold (se `countsHere` ovenfor),
+            // også som i motoren.
             let min = Infinity;
             let max = -Infinity;
             let sum = 0;
@@ -512,14 +464,14 @@ export function findBestGroup(student, groups, ctx) {
         if (type === RULE_TYPES.AGGREGATE) {
             hardRules.push({ col, studVal, aggregate: true });
         } else if (type === RULE_TYPES.SEPARATE || type === RULE_TYPES.STRICT_SEPARATE) {
-            // Samlet nedenfor via separateRulesFor — samme udvalg som advarslen.
+            // Samlet nedenfor via separateRulesFor, samme udvalg som advarslen.
             continue;
         } else if (type === RULE_TYPES.DISTRIBUTE) {
             tieRules.push({ col, studVal, weight: -1 });
         } else if (type === RULE_TYPES.CLUSTER) {
             tieRules.push({ col, studVal, weight: 2 });
         } else if (type === RULE_TYPES.GROUP_SORT) {
-            // Saml trækker samme vej som Klyng, men blødere — i motoren er
+            // Saml trækker samme vej som Klyng, men blødere. I motoren er
             // Klyng et af de tunge trin og Saml det nederste (levelPlan).
             tieRules.push({ col, studVal, weight: 1 });
         }
@@ -528,7 +480,7 @@ export function findBestGroup(student, groups, ctx) {
         hardRules.push({ col: r.col, wanted: r.wanted, aggregate: false, strict: r.strict });
     }
 
-    // Elevens aftale-partnere — hentet én gang, ikke pr. gruppe. Den tomme
+    // Elevens aftale-partnere, hentet én gang, ikke pr. gruppe. Den tomme
     // gruppe som andet argument giver netop "alle partnere", uanset hvor de
     // sidder.
     const allPartners = togetherComponents.length
@@ -536,13 +488,13 @@ export function findBestGroup(student, groups, ctx) {
         : [];
 
     // Elevens eget kilde-mærke i matrix-visningen. `null` betyder "ingen
-    // matrix" eller "eleven står ikke i nogen stamgruppe" — og så er der ingen
+    // matrix" eller "eleven står ikke i nogen stamgruppe", og så er der ingen
     // kilde at sprede.
     const studentSource = sourceById
         ? (sourceById.get(String(student[idCol]).trim()) ?? null)
         : null;
 
-    // ALLE grupper med den højeste score — der trækkes lod mellem dem til sidst.
+    // ALLE grupper med den højeste score. Der trækkes lod mellem dem til sidst.
     let bestGroups = [];
     let bestScore = null;
 
@@ -551,16 +503,16 @@ export function findBestGroup(student, groups, ctx) {
         const present = countPresent(g, byId);
 
         // Niveau 1: Skal sammen. Hver partner, der allerede sidder her, trækker
-        // eleven hen til gruppen. Kan aftalen ikke opfyldes — partneren sidder
-        // i en LÅST gruppe, som ikke er en kandidat — vinder ingen gruppe
+        // eleven hen til gruppen. Kan aftalen ikke opfyldes (partneren sidder
+        // i en LÅST gruppe, som ikke er en kandidat), vinder ingen gruppe
         // noget her, og LatecomerModal siger det højt bagefter.
         if (allPartners.length) {
             const here = new Set((g.members || []).map(memberIdStr));
             score[L_TOGETHER] = allPartners.filter(id => here.has(id)).length;
         }
 
-        // Niveau 3 og 5: emnet med færrest elever — eller, i matrix-visningen,
-        // den gruppe der ikke i forvejen har en elev fra samme stamgruppe.
+        // Niveau 3 og 5: emnet med færrest elever eller, i matrix-visningen,
+        // den gruppe, der ikke i forvejen har en elev fra samme stamgruppe.
         if (topicTotals) {
             const idx = findTopicIndex(classTopics, g.topic);
             if (idx !== -1) {
@@ -569,7 +521,7 @@ export function findBestGroup(student, groups, ctx) {
         } else if (sourceById && studentSource !== null) {
             // Matrixens hele pointe: én fra hver stamgruppe. Motoren har det
             // som sit eget trin ("kilderne") ud fra matrix-delen af input, som
-            // ikke er en regel i lærerens liste — så her genskabes det ud fra
+            // ikke er en regel i lærerens liste, så her genskabes det ud fra
             // kilde-mærkerne, kalderen sender med (matrixSourceById).
             let sameSource = 0;
             for (const m of g.members) {
@@ -581,7 +533,7 @@ export function findBestGroup(student, groups, ctx) {
         }
 
         // Niveau 2, 4 og 6: Opdel, "Adskil altid" og Adskil. Alle måles på
-        // dem der sidder der.
+        // dem, der sidder der.
         for (const r of hardRules) {
             const counts = new Map();
             let matching = 0;
@@ -615,29 +567,25 @@ export function findBestGroup(student, groups, ctx) {
             }
         }
 
-        // Niveau 6: undgåelser (blødt — et højere hensyn kan tvinge det, og så
-        // advarer LatecomerModal i stedet for at blokere)
+        // Niveau 6: undgåelser. Blødt: et højere hensyn kan tvinge det, og så
+        // advarer LatecomerModal i stedet for at blokere.
         score[L_AVOID] -= separationConflictIds(student, g, { idCol, separations }).length;
 
-        // Niveau 8: helst den mindste gruppe (balance inden for emnet)
+        // Niveau 8: helst den mindste gruppe (balance inden for emnet).
         score[L_SIZE] = -present;
 
         // Niveau 9: reglerne (Fordel spreder, Klyng og Saml samler).
         //
-        // Leddet afgør KUN, når alt ovenfor står lige (eget niveau). Engang
-        // talte reglerne rå medlemmer i samme sum som gruppestørrelsen, og to
-        // klyng-regler i en gruppe på otte kunne overtrumfe en forskel på tre
-        // elever i gruppestørrelse. Efternøleren blev sendt hen i den gruppe
-        // der i forvejen var størst, selvom "mindste gruppe" står HØJERE i
-        // prioriteringen end reglerne.
+        // Leddet afgør KUN, når alt ovenfor står lige (eget niveau), så
+        // reglerne aldrig kan overtrumfe "mindste gruppe".
         //
         // Hver regel måles som en ANDEL (0-1) af gruppens medlemmer og vægtes
         // 1 for fordel og 2 for klyng. Leddet er gennemsnittet (0-1), så
         // mange regler ikke vejer mere end få.
         //
-        // Nævneren er de medlemmer der SIDDER DER og HAR svaret — ikke
+        // Nævneren er de medlemmer, der SIDDER DER og HAR svaret, ikke
         // gruppestørrelsen: en gruppe på seks, hvor to celler er tomme, skal
-        // måles på de fire der har et svar (motoren springer også tomme
+        // måles på de fire, der har et svar (motoren springer også tomme
         // celler over, measureDistribute).
         let ruleScore = 0;
         let ruleWeight = 0;
@@ -654,8 +602,8 @@ export function findBestGroup(student, groups, ctx) {
                 valued++;
                 if (mv === r.studVal) sameCount++;
             }
-            // Ingen at måle på — hverken en tom gruppe eller en gruppe hvor
-            // ingen har svaret siger noget om, hvor eleven hører hjemme. Den
+            // Ingen at måle på: hverken en tom gruppe eller en gruppe, hvor
+            // ingen har svaret, siger noget om, hvor eleven hører hjemme. Den
             // tomme gruppe er i forvejen den mest attraktive via "mindste
             // gruppe" og skal ikke straffes her.
             const ratio = valued > 0 ? sameCount / valued : 0;
@@ -678,7 +626,7 @@ export function findBestGroup(student, groups, ctx) {
                 if (v !== null) vals.push(v);
             }
             // En tom gruppe (eller en uden tal) siger intet om, hvor eleven
-            // hører hjemme — og skal ikke straffes for det. Samme valg som de
+            // hører hjemme, og skal ikke straffes for det. Samme valg som de
             // kategoriske regler ovenfor.
             if (!vals.length) continue;
             const meanWith = (vals.reduce((a, b) => a + b, 0) + r.studNum) / (vals.length + 1);
@@ -702,9 +650,8 @@ export function findBestGroup(student, groups, ctx) {
         else if (cmp === 0) bestGroups.push(g);
     });
 
-    // Står flere grupper 100 % lige, trækkes der lod. Før vandt den første:
-    // uden regler og med lige store grupper gik en efternøler derfor altid
-    // til Gruppe 1. Kun helt ens scorer tæller — er én gruppe bare en smule
-    // bedre, vinder den stadig.
+    // Står flere grupper 100 % lige, trækkes der lod, så en efternøler ikke
+    // altid går til Gruppe 1. Kun helt ens scorer tæller: er én gruppe bare
+    // en smule bedre, vinder den stadig.
     return bestGroups[Math.floor(random() * bestGroups.length)] ?? null;
 }

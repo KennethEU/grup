@@ -79,11 +79,38 @@ async function closeAll(page: Page) {
     await page.waitForTimeout(250);
 }
 
+// Med ROLIG_STYLES=1 gemmes den beregnede stil for hvert element på hvert trin
+// (NN-stil.json). To kørsler sammenlignes med tools/compare-styles.mjs: er
+// filerne ens, ser siden ens ud, også dér hvor et skærmbillede ikke viser det.
+function computedStyles() {
+    const out: Record<string, string> = {};
+    const key = (e: Element): string => {
+        const parts: string[] = [];
+        for (let x: Element | null = e; x && x !== document.documentElement; x = x.parentElement) {
+            let i = 1;
+            for (let s = x.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === x.tagName) i++;
+            parts.unshift(x.tagName.toLowerCase() + ':' + i);
+        }
+        return parts.join('>');
+    };
+    for (const e of Array.from(document.querySelectorAll('*'))) {
+        if (e.closest('head')) continue;
+        const c = getComputedStyle(e);
+        let v = '';
+        for (let i = 0; i < c.length; i++) v += c[i] + ':' + c.getPropertyValue(c[i]) + ';';
+        out[key(e)] = v;
+    }
+    return out;
+}
+
 async function shot(page: Page, label: string, note = '') {
     n++;
     const file = `${String(n).padStart(2, '0')}-${label.replace(/[^a-z0-9æøå]+/gi, '-').toLowerCase()}.png`;
     await page.waitForTimeout(450); // lad animationer falde til ro
     await page.screenshot({ path: join(OUT, file) });
+    if (process.env.ROLIG_STYLES) {
+        writeFileSync(join(OUT, `${String(n).padStart(2, '0')}-stil.json`), JSON.stringify(await page.evaluate(computedStyles)));
+    }
     const f = await page.evaluate(scan);
     for (const x of f) findings.push({ step: label, ...x });
     report.push({ n, label, file, note: note + (f.length ? ` — ${f.length} fund` : '') });
@@ -168,15 +195,17 @@ test('Rolig-gennemgang', async ({ page }) => {
     await step(page, 'Grupper · før generering', async () => { await tab(page, 'Grupper'); }, { keepOpen: true });
     await step(page, 'Grupper · Emner åben', async () => { await named(page, 'Emner').click(); });
     await step(page, 'Grupper · Regler åben', async () => { await named(page, 'Regler').click(); });
+    // Opskriften står som vindue, før der er grupper; dens knap danner dem.
+    await step(page, 'Grupper · genereret', async () => {
+        await page.locator('.recipe__go').locator('visible=true').last().click();
+        await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 90000 });
+    }, { keepOpen: true });
     await step(page, 'Grupper · Matrix-tilstand', async () => {
-        await page.locator('.view-btn').filter({ hasText: 'Matrix' }).click({ force: true });
+        await page.locator('button.recipe__soft').filter({ hasText: 'Matrix' }).first().click();
     }, { keepOpen: true });
     await step(page, 'Grupper · tilbage til Grupper', async () => {
-        await page.locator('.view-btn').filter({ hasText: /^\s*Grupper\s*$/ }).click();
-    }, { keepOpen: true });
-    await step(page, 'Grupper · genereret', async () => {
-        await page.locator('.generate-btn').click();
-        await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 90000 });
+        await closeAll(page);
+        await page.getByRole('button', { name: /Stamgrupperne/ }).locator('visible=true').first().click();
     }, { keepOpen: true });
     await step(page, 'Grupper · beskeder (fejl + succes)', async () => {
         await page.evaluate(() => { (window as any).notifyError('Fordel på \'Køn\' kan ikke gå helt op: 14 elever har værdien \'Pige\'.'); (window as any).notifySuccess?.('Grupper kopieret'); });
@@ -185,14 +214,22 @@ test('Rolig-gennemgang', async ({ page }) => {
     await step(page, 'Grupper · en gruppe låst', async () => {
         await page.locator('.group-card').first().locator('button[title*="Lås"], button[aria-label*="Lås"]').first().click({ timeout: 1500 });
     }, { keepOpen: true });
-    for (const t of ['Del', 'Tags', 'Kopiér', 'Gendan', 'Tilføj efternøler', 'Tilføj gruppe', 'Lås alle', 'Tidligere kørsler', 'Optag og afspil']) {
+    // En kørsel mere, så "Tidligere kørsler" har noget at vise.
+    await page.locator('.recipe__go').locator('visible=true').first().click().catch(() => {});
+    await page.waitForTimeout(3000);
+    for (const t of ['Del', 'Tags', 'Kopiér', 'Gendan', 'Tilføj efternøler', 'Tilføj gruppe', 'Lås alle', 'Tidligere kørsler', 'Afspil kørslen']) {
         await step(page, `Grupper · bjælke ${t}`, async () => {
             await named(page, t).click({ timeout: 2000 });
             await page.waitForTimeout(300);
         });
     }
-    await step(page, 'Grupper · Gem kolonne', async () => { await named(page, 'Gem matrix').or(named(page, 'Gem stam')).first().click({ timeout: 2000 }); });
-    await step(page, 'Grupper · Gem session', async () => { await named(page, 'Gem session').click({ timeout: 2000 }); });
+    const saveMenu = async (item: string) => {
+        await page.locator('button.primary-pill').filter({ hasText: 'Gem' }).click({ timeout: 2000 });
+        await page.locator('.save-item').filter({ hasText: item }).click({ timeout: 2000 });
+    };
+    await step(page, 'Grupper · Gem-menuen', async () => { await page.locator('button.primary-pill').filter({ hasText: 'Gem' }).click({ timeout: 2000 }); });
+    await step(page, 'Grupper · Gem kolonne', async () => { await saveMenu('kolonne'); });
+    await step(page, 'Grupper · Gem session', async () => { await saveMenu('Historik'); });
 
     // --- Historik ---
     await step(page, 'Historik', async () => { await tab(page, 'Historik'); }, { keepOpen: true });
@@ -203,12 +240,12 @@ test('Rolig-gennemgang', async ({ page }) => {
         await page.getByRole('button', { name: /Upload fil/ }).click();
     }, { keepOpen: true });
     await step(page, 'Import & backup · Eksportér', async () => {
-        await page.getByRole('button', { name: /Eksporter/ }).click();
+        await page.getByRole('button', { name: /Eksportér/ }).click();
     }, { keepOpen: true });
 
     // --- Topbar: sider og vinduer ---
     await step(page, 'Nyheder', async () => { await named(page, 'Nyheder').click(); });
-    for (const t of ['Pædagogisk guide', 'GDPR & Data', 'Om programmet']) {
+    for (const t of ['Pædagogisk guide', 'Privatliv', 'Om programmet']) {
         await step(page, `Side · ${t}`, async () => { await named(page, t).click({ timeout: 2000 }); }, { keepOpen: true });
     }
     await step(page, 'Omdøb klasse (vindue)', async () => {

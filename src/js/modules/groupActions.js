@@ -1,3 +1,6 @@
+// groupActions.js: knapperne over grupperne. Dan, lås alle, kopiér, gem som
+// kolonne, skift visning, tilføj og slet en gruppe.
+
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { buildGroupTable, matrixAvailability, STALE_MATRIX_MESSAGE } from './groupExport.js';
@@ -28,17 +31,15 @@ export function handleGlobalLock() {
 /**
  * Byg den tekst der lægges i udklipsholderen.
  *
- * Ligger her — og ikke i CopyOptionsModal — fordi stam- og matrix-kopiering
- * skal skrive de SAMME navne. Da modalen havde sin egen kopi af logikken,
- * arvede den ikke skiftet fra "id-værdi" til visningsnavn, og matrix-kopien
- * endte med at levere interne _rowId'er ("r7") i stedet for elevnavne.
+ * Ligger her og ikke i CopyOptionsModal, fordi stam- og matrix-kopiering
+ * skal skrive de samme navne (visningsnavne, aldrig interne _rowId'er).
  *
  * @param {boolean} isMatrix        matrix- eller stamgrupper
  * @param {boolean} includeSource   sæt elevens stamgruppe i parentes (kun matrix)
  * @returns {string|null}           teksten, eller null hvis der ingen grupper er
  */
 export function buildGroupsClipboardText(isMatrix, includeSource = false) {
-    // Hvad der står om hver gruppe — navne, emne, kilde, fravær — bestemmes
+    // Hvad der står om hver gruppe (navne, emne, kilde, fravær) bestemmes
     // af buildGroupTable() i groupExport.js. Del-menuens Excel-filer lægges
     // ud fra den samme tabel. Formatet her læses tilbage af "Gendan"
     // (restoreGroups.js) og må ikke ændres.
@@ -58,9 +59,8 @@ export function buildGroupsClipboardText(isMatrix, includeSource = false) {
 /** Læg teksten i udklipsholderen og kvittér over for læreren. */
 export function writeGroupsToClipboard(text) {
     // navigator.clipboard findes ikke i en usikker kontekst (http, en
-    // fil-URL, en ældre browser). Uden det her tjek kastede kaldet en
-    // TypeError FØR der var et løfte at fange fejlen på: knappen gjorde
-    // ingenting, modalen blev stående, og der kom ikke en eneste besked.
+    // fil-URL, en ældre browser). Kaldet ville så kaste en TypeError, før
+    // der er et løfte at fange fejlen på, og læreren ville ikke få en besked.
     if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
         if (window.notifyError) window.notifyError(
             'Browseren vil ikke give adgang til udklipsholderen her. ' +
@@ -80,15 +80,14 @@ export function writeGroupsToClipboard(text) {
 }
 
 /**
- * Står læreren i matrix-visningen med en FORÆLDET matrix? Så siger vi det og
- * svarer true — kaldestedet skal så lade være med at tage den med ud.
+ * Står læreren i matrix-visningen med en forældet matrix? Så siges det, og
+ * svaret er true. Kaldestedet skal så lade være med at tage den med ud.
  *
- * Matrixen blev dannet ud fra de FORRIGE stamgrupper. Udskriften, Excel,
- * Del-menuen, "Vis for klassen" og Historik udelader den allerede, men
- * "Kopiér" og "Gem som kolonne" tog den med uden et ord (134. gennemsyn).
- * Værst var "Kopiér" med "Inkludér kilde i parentes": kilden slås op i de
- * NUVÆRENDE stamgrupper, så listen, læreren lagde på Lectio, gav eleverne
- * en stamgruppe, de ikke kom fra.
+ * Matrixen blev dannet ud fra de forrige stamgrupper. Udskriften, Excel,
+ * Del-menuen, "Vis for klassen" og Historik udelader den, og "Kopiér" og
+ * "Gem som kolonne" bruger denne vagt. Med "Inkludér kilde i parentes" slås
+ * kilden op i de nuværende stamgrupper, så eleverne ville få en stamgruppe,
+ * de ikke kom fra.
  */
 export function staleMatrixBlocked() {
     if (state.activeView !== 'matrix') return false;
@@ -121,7 +120,7 @@ export function setViewMode(mode) {
 
     // En markeret elev hører til det gruppesæt, eleven blev markeret i. Bliver
     // markeringen stående efter skiftet, står læreren i Matrix med et bånd om
-    // en elev fra stamgrupperne — og "Flyt hertil" ville ramme forbi.
+    // en elev fra stamgrupperne, og "Flyt hertil" ville ramme forbi.
     cancelPickUp();
 
     if (state.currentClass) autoSave();
@@ -136,7 +135,7 @@ export function setViewMode(mode) {
     }
 
     // Et skift til Matrix danner aldrig noget af sig selv. Opskriften
-    // (MatrixRecipePanel) åbner sit vindue, når der ingen — eller en forældet —
+    // (MatrixRecipePanel) åbner sit vindue, når der ingen eller en forældet
     // matrix er, og læreren trykker selv "Dan matrixgrupper".
 }
 
@@ -145,9 +144,8 @@ export function toggleTags() {
 }
 
 export function handleSaveAsColumn() {
-    // Grupperne i den fane, der er FREMME — det er dem, vinduet gemmer
-    // (SaveColumnModal.vue). Før spurgte vi en fælles "sidst dannede" værdi,
-    // som både stam- og matrixrunden skrev i, og som ingen andre læste (154.).
+    // Grupperne i den fane, der er fremme. Det er dem, vinduet gemmer
+    // (SaveColumnModal.vue).
     const isMatrix = state.activeView === 'matrix';
     const groups = isMatrix ? state.storedMatrixGroups : state.storedStandardGroups;
     if (!state.currentClass || !Array.isArray(groups) || groups.length === 0) {
@@ -169,7 +167,6 @@ export function addEmptyGroup() {
     const groups = isMatrix ? state.storedMatrixGroups : state.storedStandardGroups;
     if (!groups) return;
 
-    // Find det højeste eksisterende gruppenummer
     let maxNum = 0;
     groups.forEach(g => {
         const m = g.name.match(/^Group\s*(\d+)$/i);
@@ -190,18 +187,15 @@ export function addEmptyGroup() {
 }
 
 /**
- * Slet en bestemt gruppe ud fra navnet. Kun tilladt, når gruppen er tom OG
+ * Slet en bestemt gruppe ud fra navnet. Kun tilladt, når gruppen er tom og
  * ulåst.
  *
- * LÅSEN GÆLDER OGSÅ HER. Resten af gruppekortet retter sig efter den —
- * `moveMember()` og `excludeMember()` i useDragDrop.js siger fra, `pickUpMember()`
- * markerer ikke, "Flyt hertil" vises ikke, og emnegrebet er skjult — men
- * sletningen spurgte ikke. Og en TOM gruppe er ikke ligegyldig: den er en
- * plads læreren har sat af (til en efternøler), og generereringen regner med
- * den, jf. `neededNewGroups = totalTarget - lockedGroups.length` i
- * generation.js. Ét klik på "Slet gruppe?" tog den uden at spørge.
+ * Låsen gælder også her, som i resten af gruppekortet (`moveMember()`,
+ * `excludeMember()` og `pickUpMember()` i useDragDrop.js). En låst, tom
+ * gruppe er en plads, læreren har sat af (fx til en efternøler), og Dan
+ * grupper regner de låste grupper med i antallet.
  *
- * Reglen står HER og ikke kun i skabelonen: knappen er affordancen, det her
+ * Reglen står her og ikke kun i skabelonen: knappen er affordancen, det her
  * er beslutningen, og et fremtidigt kaldested skal ikke kunne gå udenom.
  */
 export function deleteGroup(groupName) {

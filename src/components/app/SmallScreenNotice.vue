@@ -1,7 +1,7 @@
 <script setup>
 // En venlig besked på en smal skærm (en telefon): Grupper er bygget til en
 // computer med mus. Den kan lukkes, og så kommer den ikke igen i denne
-// browser — programmet virker stadig, man kan bare ikke arbejde lige så godt.
+// browser. Programmet virker stadig, man kan bare ikke arbejde lige så godt.
 import { onMounted, ref } from 'vue';
 import './recipe.css';
 

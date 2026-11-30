@@ -1,14 +1,14 @@
-/* grup.dk — vinduer i den rolige stil.
-   Kun regler under html.grup, så den almindelige Grupper er urørt.
-   Se docs/grupper-beta-plan.md. Målestokken er opskriftens vindue
-   (.recipe-dialog i ../recipe.css): papir, radius 14 px, én lille skygge,
-   mono-etiket i hovedet, hårlinje over knapperne, fyldt blå hovedhandling til
-   højre og "Annuller" som ren tekst til venstre, ingen kasser inde i vinduet.
+/* Vinduer i den rolige stil.
+   Kun regler under html.grup (klassen sættes i index.html).
+   Målestokken er opskriftens vindue (.recipe-dialog i ../recipe.css): papir,
+   radius 14 px, én lille skygge, mono-etiket i hovedet, hårlinje over
+   knapperne, fyldt blå hovedhandling til højre og "Annuller" som ren tekst
+   til venstre, ingen kasser inde i vinduet.
 
    Alle vinduerne har hver sin scoped stil i sin .vue-fil. `html.grup .x` har
    en prik højere specificitet end `.x[data-v-…]`, så reglerne her vinder uden
-   !important. Vinduerne selv deler klassen .modal-content (Aftaler hedder
-   .avoid-modal), så skallen styles ÉN gang her. Ingen transitions på noget,
+   !important. Vinduerne deler klassen .modal-content (Aftaler hedder
+   .avoid-modal), så skallen styles én gang her. Ingen transitions på noget,
    der ligner en <dialog>. */
 
 /* ---------- Skallen ---------- */
@@ -32,16 +32,15 @@ html.grup .avoid-modal {
     padding: 20px 28px 24px;
 }
 
-/* To størrelser, ikke ti: ca. 480 px til de enkle vinduer (Gem session,
-   Kopiér, Bekræft, Prompt, Ny kolonne, Gem som kolonne, Efternøler, Ranger) og
-   640 px til de brede (Kategoriser, Gendan, Aftaler). Hvert vindue havde sin
-   egen bredde (420-600 px), så de sprang rundt fra vindue til vindue.
-   `!important` kun fordi Kopiér og Gem som kolonne har max-width i et
-   style-attribut i markup'en. Forhåndsvisningen af en session er en tabel og
-   beholder sin egen bredde. */
+/* To størrelser: ca. 480 px til de enkle vinduer (Gem session, Kopiér,
+   Bekræft, Prompt, Ny kolonne, Gem som kolonne, Efternøler, Ranger) og
+   640 px til de brede (Kategoriser, Gendan, Aftaler), så vinduerne ikke
+   springer rundt i bredden. `!important` kun fordi Kopiér og Gem som kolonne
+   har max-width i et style-attribut i markup'en. Forhåndsvisningen af en
+   session er en tabel og beholder sin egen bredde. */
 html.grup .modal-content:not(.preview-modal) {
-    /* border-box: Kopiér og Gem som kolonne er content-box i markup'en og blev
-       56 px bredere end de andre */
+    /* border-box: Kopiér og Gem som kolonne er content-box i markup'en og
+       ville ellers blive 56 px bredere end de andre */
     box-sizing: border-box;
     inline-size: 90%;
     max-inline-size: 480px !important;
@@ -53,8 +52,8 @@ html.grup .modal-overlay[aria-labelledby="dlg-restore"] .modal-content {
 /* Har vinduet en knaprække, ejer den selv bundmargenen */
 html.grup .modal-content:has(> .actions) { padding-block-end: 0; }
 
-/* Titlen er hovedets mono-etiket med en lille blå streg foran — ligesom
-   "— OPSKRIFT". Selve forklaringen under står i almindelig tekst. */
+/* Titlen er hovedets mono-etiket med en lille blå streg foran, ligesom
+   opskriftens. Selve forklaringen under står i almindelig tekst. */
 html.grup .modal-content > h2,
 html.grup .modal-content > h3,
 html.grup .avoid-modal-title {
@@ -144,7 +143,7 @@ html.grup .modal-content .actions .btn-cancel,
 html.grup .modal-content .modal-single-action .btn.secondary {
     background: transparent;
     border: none;
-    /* Annuller/Luk: ink-2, 13px/500 — præcis som .recipe__textbtn */
+    /* Annuller/Luk: ink-2, 13px/500, præcis som .recipe__textbtn */
     color: var(--ink-2);
     font-size: 13px;
     font-weight: 500;
@@ -188,8 +187,8 @@ html.grup .modal-content .btn.primary:hover:not(:disabled),
 html.grup .modal-content .btn-confirm:hover:not(:disabled) { background: var(--primary-hover); }
 html.grup .modal-content .btn.primary:disabled,
 html.grup .modal-content .btn-confirm:disabled { opacity: 0.4; }
-/* Bekræft-vinduets rene "btn" uden variant er også en hovedhandling; den røde
-   (.danger) er sletningen selv og bliver rød */
+/* Bekræft-vinduets rene "btn" uden variant er også en hovedhandling. Den
+   røde (.danger) er sletningen selv og bliver rød */
 html.grup .modal-content .btn.danger {
     block-size: 36px;
     border-radius: 8px;
@@ -232,8 +231,8 @@ html.grup .modal-content .form-group > .field-heading {
     color: var(--ink-3);
 }
 
-/* Felter man skriver i har en kant (det yderste lag og det man taster i);
-   fokus er den blå kant */
+/* Felter man skriver i har en kant (det yderste lag og det man taster i).
+   Fokus er den blå kant */
 html.grup .modal-content .full-width:not(.btn),
 html.grup .modal-content .map-input,
 html.grup .modal-content .paste-area,
@@ -260,7 +259,7 @@ html.grup .modal-content .input-field:focus {
 }
 
 /* Eksempelteksten i et tomt felt skal kunne skelnes fra det, man selv har
-   skrevet: lysere end indtastet tekst (ink), ikke næsten lige så mørk */
+   skrevet: lysere end indtastet tekst (ink) */
 html.grup .modal-content ::placeholder { color: var(--ink-4); opacity: 1; }
 
 /* Kasser inde i vinduet bliver til linjer uden flade: valg, rækker, lister */
@@ -391,7 +390,7 @@ html.grup .modal-content .btn.dashed:hover:not(:disabled) { background: var(--pa
 html.grup .modal-content .btn-icon.delete { color: var(--ink-4); }
 html.grup .modal-content .btn-icon.delete:hover { background: transparent; color: var(--color-error); }
 
-/* Gendan: "Læs listen" er en sekundær handling: bløde flade, ingen ramme */
+/* Gendan: "Læs listen" er en sekundær handling: blød flade, ingen ramme */
 html.grup .modal-content .read-list-btn {
     background: var(--paper-3);
     border: none;
@@ -425,8 +424,7 @@ html.grup .modal-content .badge-new { color: var(--primary); }
 
 /* ---------- Aftaler (eget skelet) ---------- */
 
-/* Lodret midt på skærmen som de andre vinduer (før lå det foroven med en
-   margen på 10 % af højden) */
+/* Lodret midt på skærmen som de andre vinduer */
 html.grup .avoid-modal-backdrop {
     align-items: center;
     padding-block: 24px;
@@ -453,8 +451,7 @@ html.grup .agreement-tab {
 }
 html.grup .agreement-tab:first-child { padding-inline-start: 0; }
 html.grup .agreement-tab:hover { color: var(--ink); }
-/* Én aktiv stil for begge faner: ink-tekst og ink-streg, som Gendans faner.
-   Før var "Undgå hinanden" orange og "Skal sammen" blå. */
+/* Én aktiv stil for begge faner: ink-tekst og ink-streg, som Gendans faner. */
 html.grup .agreement-tab--active,
 html.grup .agreement-tab--conflict.agreement-tab--active {
     color: var(--ink);
@@ -467,13 +464,13 @@ html.grup .agreement-count {
     color: var(--ink-3);
 }
 html.grup .avoid-modal-body { padding: 16px 28px 24px; color: var(--ink-2); }
-/* Aftale-fanens egen tekst og oprydningslinje har 12 px indrykning i den
-   almindelige udgave; her ligger brødteksten i flugt med hovedet. */
+/* Aftale-fanens egen tekst og oprydningslinje har 12 px indrykning i
+   komponentens stil. Her ligger brødteksten i flugt med hovedet. */
 html.grup .avoid-modal-body .avoid-hint,
 html.grup .avoid-modal-body .avoid-cleanup { padding-inline: 0; }
 
 /* Valgmulighederne (fx "Stamgrupper (Runde 1)" i Gem session) er tekst, ikke
-   etiketter: de arvede versaler og mono fra feltets etiket-regel. */
+   etiketter, så de skal ikke arve versaler og mono fra feltets etiket-regel. */
 html.grup .modal-content .radio-option,
 html.grup .modal-content .radio-option .radio-label {
     font-family: inherit;
@@ -483,8 +480,9 @@ html.grup .modal-content .radio-option .radio-label {
 }
 html.grup .modal-content .radio-option .radio-label strong { font-weight: 600; }
 
-/* Gendan "Fra kolonne": "Marker de elever …" er en sætning ved et afkrydsningsfelt,
-   ikke en etiket — den arvede mono og versaler fra `.section > label` ovenfor. */
+/* Gendan "Fra kolonne": "Marker de elever …" er en sætning ved et
+   afkrydsningsfelt, ikke en etiket. Uden denne regel arver den mono og
+   versaler fra `.section > label` ovenfor. */
 html.grup .modal-content .section > label.checkline,
 html.grup .modal-content label.checkline {
     font-family: inherit;

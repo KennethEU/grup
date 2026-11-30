@@ -1,16 +1,16 @@
 <script setup>
-// Kørselshistorik — en lille menu der folder sig ud lige over historik-knappen
-// i bundbjælken. Bevidst IKKE et modalvindue: at kigge på en tidligere kørsel
-// skal ikke lægge et lag hen over de grupper man prøver at sammenligne med.
+// Kørselshistorik: en lille menu, der folder sig ud lige over historik-knappen
+// i bundbjælken. Bevidst ikke et modalvindue: at kigge på en tidligere kørsel
+// skal ikke lægge et lag hen over de grupper, man prøver at sammenligne med.
 //
-// SÅDAN VIRKER DEN:
-//   Nu · 1 · 2 · 3 …   — "Nu" er den fordeling der gælder, 1 er den seneste
-//                        tidligere kørsel, og så bagud.
-//   hover              — gruppekortene skifter MIDLERTIDIGT til den kørsel,
-//                        så man ser den i de rigtige kort. Intet gemmes.
-//   klik               — først dér spørges der, og først dér hentes den frem.
+// Sådan virker den:
+//   Nu · 1 · 2 · 3 …   "Nu" er den fordeling, der gælder, 1 er den seneste
+//                      tidligere kørsel, og så bagud.
+//   hover              gruppekortene skifter midlertidigt til den kørsel,
+//                      så man ser den i de rigtige kort. Intet gemmes.
+//   klik               først dér spørges der, og først dér hentes den frem.
 //
-// Forhåndsvisningen sætter kun state.previewRunIndex; GroupResultsPanel læser
+// Forhåndsvisningen sætter kun state.previewRunIndex. GroupResultsPanel læser
 // den og tegner snapshottets grupper i stedet for de rigtige. Den rigtige
 // tilstand røres aldrig, før læreren har klikket og svaret.
 
@@ -33,16 +33,16 @@ const manualChanges = ref(false);
 const settingsChanged = ref(false);
 // Hvad der er ændret siden kørslen: 'rules', 'settings', 'agreements'.
 const changedKinds = ref([]);
-// Det af det, der er rettet SIDEN seneste dannelse — kun det går tabt ved et ja.
+// Det af det, der er rettet siden seneste dannelse. Kun det går tabt ved et ja.
 const lostKinds = ref([]);
 const hiddenSetOnly = ref(false);
 
 const rootRef = ref(null);
 
-// Den kørsel musen peger på — driver info-linjen under chippene.
-// Vi bruger IKKE title/tooltip: app'ens tooltip lægger sig hen over
-// chippene, og et klik landede så på tooltip'en i stedet for på knappen,
-// hvorefter menuen lukkede sig selv som et "klik udenfor".
+// Den kørsel, musen peger på. Driver info-linjen under chippene.
+// Vi bruger ikke title/tooltip: appens tooltip lægger sig hen over chippene,
+// og et klik ville så lande på tooltip'en i stedet for på knappen, og menuen
+// ville lukke sig selv som ved et "klik udenfor".
 const hoveredIndex = ref(null);
 const hoveredRun = computed(() => {
     const i = hoveredIndex.value !== null ? hoveredIndex.value : reactiveState.previewRunIndex;
@@ -51,11 +51,11 @@ const hoveredRun = computed(() => {
 });
 
 /**
- * Antals-linjen skal tælle DE grupper der står i kortene.
+ * Antals-linjen skal tælle de grupper, der står i kortene.
  *
- * Står læreren i matrixvisningen, er det matrixgrupperne hun ser — og havde
+ * Står læreren i matrixvisningen, er det matrixgrupperne, hun ser, og havde
  * kørslen slet ingen matrix, er kortene tomme. Så skal linjen sige det, ikke
- * oplyse et antal stamgrupper hun ikke kan se nogen steder.
+ * oplyse et antal stamgrupper, hun ikke kan se nogen steder.
  */
 function countLabel(run) {
     if (reactiveState.activeView !== 'matrix') {
@@ -63,7 +63,7 @@ function countLabel(run) {
     }
     if (!run.hasMatrix) return 'Ingen matrix i denne kørsel';
     // En forældet matrix hører til andre stamgrupper og kommer tilbage som
-    // "skal dannes forfra" — kortene viser den, men den må ikke ligne en gyldig.
+    // "skal dannes forfra". Kortene viser den, men den må ikke ligne en gyldig.
     const n = run.matrixGroupCount;
     const word = `${n} ${n === 1 ? 'matrixgruppe' : 'matrixgrupper'}`;
     if (run.matrixStale) return `${word} (forældet)`;
@@ -71,12 +71,12 @@ function countLabel(run) {
 }
 
 // ─── Hvad kørslen ændrer ────────────────────────────────────────────────────
-// En kørsel gemmer BEGGE gruppesæt, men kortene kan kun vise det ene ad gangen.
+// En kørsel gemmer begge gruppesæt, men kortene kan kun vise det ene ad gangen.
 // Matrixen dannes sjældnere end stamgrupperne, så flere kørsler i træk deler
-// som regel den samme matrix — og i matrixvisningen var chippene dermed helt
-// identiske at se på, selvom hvert klik skrev stamgrupperne forskelligt om.
-// Teksten her siger hvad der sker i BEGGE sæt, og markøren på chippen advarer,
-// når hele forskellen ligger i det sæt man ikke kigger på.
+// som regel den samme matrix, og i matrixvisningen ville chippene se helt
+// ens ud, selvom hvert klik skrev stamgrupperne forskelligt om. Teksten her
+// siger, hvad der sker i begge sæt, og markøren på chippen advarer, når hele
+// forskellen ligger i det sæt, man ikke kigger på.
 
 const SET_LABELS = { standard: 'stamgrupperne', matrix: 'matrixen' };
 
@@ -89,19 +89,19 @@ const rulesLabelFor = (run) => activeSet.value === 'matrix' ? run.matrixRulesLab
 
 const touches = (state) => state === 'changed' || state === 'removed' || state === 'added';
 
-/** Ændrer kørslen KUN det sæt læreren ikke kan se herfra? */
+/** Ændrer kørslen kun det sæt, læreren ikke kan se herfra? */
 function onlyHiddenSetChanges(run) {
     if (!run || !run.changes) return false;
     return !touches(run.changes[activeSet.value]) && touches(run.changes[hiddenSet.value]);
 }
 
 /**
- * Bytter et klik en GYLDIG matrix ud med en, der skal dannes igen?
+ * Bytter et klik en gyldig matrix ud med en, der skal dannes igen?
  *
  * En kørsel, hvis matrix var forældet, da den blev lagt til side, bringer den
- * forældet tilbage (restoreRun, 142. gennemsyn). Står læreren i dag med en
- * brugbar matrix, mister hun den altså ved et klik — også når matrixgrupperne
- * er de samme, for det er flaget, ikke fordelingen, der skifter (155).
+ * forældet tilbage (restoreRun). Står læreren i dag med en brugbar matrix,
+ * mister hun den altså ved et klik, også når matrixgrupperne er de samme, for
+ * det er flaget, ikke fordelingen, der skifter.
  */
 function matrixTurnsStale(run) {
     return !!(run && run.hasMatrix && run.matrixStale && !reactiveState.matrixGroupsStale);
@@ -109,7 +109,7 @@ function matrixTurnsStale(run) {
 
 const STALE_TAIL = 'Matrixen kommer tilbage forældet og skal dannes igen.';
 
-/** Én sætning om hvad et klik gør ved begge sæt. */
+/** Én sætning om, hvad et klik gør ved begge sæt. */
 function changeLabel(run) {
     if (!run || !run.changes) return '';
     const inActive = touches(run.changes[activeSet.value]);
@@ -132,7 +132,7 @@ function changeLabel(run) {
 // ─── Forhåndsvisning ────────────────────────────────────────────────────────
 function preview(index) {
     hoveredIndex.value = index;
-    if (selectedIndex.value !== null) return; // spørgsmålet er stillet — lad kortene stå
+    if (selectedIndex.value !== null) return; // spørgsmålet er stillet, lad kortene stå
     reactiveState.previewRunIndex = index;
 }
 
@@ -147,15 +147,15 @@ function select(index) {
     const hasManual = hasManualChanges();
     const kinds = settingsChanges(index);
     const hasSettings = kinds.length > 0;
-    // Ligger hele forskellen i det sæt kortene ikke viser, har læreren netop
-    // IKKE set hvad hun siger ja til — forhåndsvisningen var jo identisk med
-    // det der stod i forvejen. Så skal der spørges, også når der hverken er
+    // Ligger hele forskellen i det sæt, kortene ikke viser, har læreren netop
+    // ikke set, hvad hun siger ja til, for forhåndsvisningen var identisk med
+    // det, der stod i forvejen. Så skal der spørges, også når der hverken er
     // flytninger eller indstillinger på spil.
     const hiddenOnly = onlyHiddenSetChanges(runs.value.find(r => r.index === index));
 
-    // Er der intet af det tre, er bekræftelses-trinnet en tom formalitet:
+    // Er der intet af de tre, er bekræftelses-trinnet en tom formalitet:
     // begge svar ville gøre nøjagtig det samme. Læreren har allerede set
-    // kørslen i kortene, og den fordeling hun forlader, kan hentes tilbage
+    // kørslen i kortene, og den fordeling, hun forlader, kan hentes tilbage
     // fra menuen. Så hent den.
     if (!hasManual && !hasSettings && !hiddenOnly) {
         restore(index, false);
@@ -168,22 +168,21 @@ function select(index) {
     changedKinds.value = kinds;
     lostKinds.value = hasSettings ? unsavedRecipeChanges() : [];
     hiddenSetOnly.value = hiddenOnly;
-    // Lad kortene blive stående på den kørsel der spørges om — så ser man
-    // hele tiden hvad man er ved at sige ja til.
+    // Lad kortene blive stående på den kørsel, der spørges om. Så ser man
+    // hele tiden, hvad man er ved at sige ja til.
     reactiveState.previewRunIndex = index;
 }
 
 // ─── Spørgsmålet om indstillingerne ─────────────────────────────────────────
-// Det skal sige, HVAD et ja skifter ud. Før stod der altid "Reglerne eller
-// indstillingerne", også når det kun var en "Undgå hinanden"-aftale, der var
-// ny — og et ja skrev aftalen væk for altid (se settingsChanges i runHistory.js).
+// Det skal sige, hvad et ja skifter ud, fx kun en "Undgå hinanden"-aftale, som
+// et ja ellers skriver væk for altid (se settingsChanges i runHistory.js).
 //
-// "Kan ikke hentes tilbage" siges KUN om det, der er rettet efter seneste
+// "Kan ikke hentes tilbage" siges kun om det, der er rettet efter seneste
 // dannelse (unsavedRecipeChanges). Opskriften, grupperne på skærmen blev
 // dannet med, lægges øverst i historikken og kan hentes igen med "tag alt med".
 const KIND_WORDS = { rules: 'reglerne', settings: 'indstillingerne', agreements: 'aftalerne' };
 
-/** "Reglerne og aftalerne" — i fast rækkefølge; stort forbogstav, hvis `capital`. */
+/** "Reglerne og aftalerne": i fast rækkefølge, stort forbogstav, hvis `capital`. */
 function changedText(kinds, capital = true) {
     const words = ['rules', 'settings', 'agreements'].filter(k => kinds.includes(k)).map(k => KIND_WORDS[k]);
     if (!words.length) return '';
@@ -198,12 +197,11 @@ function back() {
 }
 
 function restore(index, alsoSettings) {
-    // Det, der blev spurgt om, læses før menuen nulstilles: kvitteringen skal
-    // nævne det samme (før 24/11 2026 sagde den altid "reglerne og
-    // indstillingerne", også når det kun var aftalerne).
+    // Det, der blev spurgt om, læses, før menuen nulstilles: kvitteringen skal
+    // nævne det samme.
     const restoredText = changedText(changedKinds.value, false);
-    // Ryd forhåndsvisningen FØR gendannelsen, ellers ville kortene et kort
-    // øjeblik vise et snapshot der er skubbet én plads ned i stakken.
+    // Ryd forhåndsvisningen før gendannelsen, ellers ville kortene et kort
+    // øjeblik vise et snapshot, der er skubbet én plads ned i stakken.
     reactiveState.previewRunIndex = null;
     selectedIndex.value = null;
 
@@ -211,7 +209,7 @@ function restore(index, alsoSettings) {
     if (result) {
         autoSave();
         if (result.groupsSaved !== false && result.topicsSaved === false) {
-            // Grupperne er gemt; kun emnekortet blev afvist. restoreRun har
+            // Grupperne er gemt, kun emnekortet blev afvist. restoreRun har
             // lagt lagerets emner på grupperne, så skærmen viser det, der står.
             window.notifyError?.(
                 'Kørslen er hentet frem, men dens emner kunne ikke gemmes — ' +
@@ -220,8 +218,8 @@ function restore(index, alsoSettings) {
             );
         } else if (result.saved === false) {
             // Kørslen står på skærmen, men kunne ikke skrives til lageret.
-            // En grøn kvittering ville sende læreren videre i den tro at det
-            // hele er på plads — og næste genindlæsning ville hente de gamle
+            // En grøn kvittering ville sende læreren videre i den tro, at det
+            // hele er på plads, og næste genindlæsning ville hente de gamle
             // grupper frem igen.
             window.notifyError?.(
                 'Kørslen er hentet frem på skærmen, men kunne IKKE gemmes — ' +
@@ -238,19 +236,16 @@ function restore(index, alsoSettings) {
 }
 
 // ─── Luk ────────────────────────────────────────────────────────────────────
-// Escape, klik udenfor og fokus der forlader menuen — reglerne bor i
+// Escape, klik udenfor og fokus der forlader menuen: reglerne bor i
 // useBarMenuDismiss.js, som alle fire menuer på bundbjælken deler. Menuen er
-// ikke modal, så den skal selv rydde op efter sig — både lukningen OG
-// forhåndsvisningen; derfor går alle lukninger gennem close().
+// ikke modal, så den skal selv rydde op efter sig, både lukningen og
+// forhåndsvisningen. Derfor går alle lukninger gennem close().
 //
-// HVORFOR TASTATURET SKAL KUNNE LUKKE DEN (2/9): musen havde altid en vej ud
-// (`@mouseleave` på roden rydder forhåndsvisningen, og et klik udenfor lukker
-// menuen). Tastaturet havde ingen: chippene sætter forhåndsvisningen på
-// `@focus`, men intet ryddede den igen, når fokus tabbede videre. Målt: åbn
-// menuen, tryk Tab otte gange — fokus står øverst i topbaren, menuen er stadig
-// åben, og gruppekortene viser kørsel 1, mens alle udgange (udskrift, kopiér,
-// gem som kolonne, Excel) læser `stored*`. Læreren printede altså en anden
-// liste end den, hun kiggede på. Rettelsen sidder i menuen frem for i
+// Tastaturet skal kunne lukke den, ikke kun musen. Chippene sætter
+// forhåndsvisningen på `@focus`, og tabbede fokus videre uden at rydde den,
+// ville gruppekortene vise en gammel kørsel, mens alle udgange (udskrift,
+// kopiér, gem som kolonne, Excel) læser `stored*`. Læreren ville printe en
+// anden liste end den, hun kiggede på. Rettelsen sidder i menuen frem for i
 // udgangene: forhåndsvisningen er et spørgsmål, ikke en tilstand.
 function close() {
     reactiveState.previewRunIndex = null;
@@ -258,14 +253,14 @@ function close() {
 }
 
 // ─── Vandret placering ──────────────────────────────────────────────────────
-// Menuen har BUNDBJÆLKEN som holdepunkt, ikke den 34 px brede knap: et
+// Menuen har bundbjælken som holdepunkt, ikke den 34 px brede knap: et
 // absolut placeret element krymper til sin containing block, og med knappen
-// som holdepunkt blev menuen 13 px bred med ét ord pr. linje. Til gengæld
-// skal den så selv finde hen over knappen — det er det, de to mål her gør.
-// Placeringen deles med afspilningsmenuen — se useBarPopover.js. Begge menuer
+// som holdepunkt ville menuen få ét ord pr. linje. Til gengæld skal den så
+// selv finde hen over knappen. Det er det, de to mål her gør.
+// Placeringen deles med afspilningsmenuen (useBarPopover.js). Begge menuer
 // hænger på den samme bundbjælke og skal stå ens i forhold til hver sin knap.
 //
-// useBarPopover kaldes FØR useBarMenuDismiss: begge gør deres arbejde i
+// useBarPopover kaldes før useBarMenuDismiss: begge gør deres arbejde i
 // nextTick efter onMounted, i den rækkefølge de er kaldt. Så står menuen på
 // plads, før fokus flyttes ind i den (første chip, "Nu").
 const { menuStyle, arrowStyle, position } = useBarPopover(rootRef, 'run-history-anchor', 296);
@@ -303,7 +298,7 @@ onUnmounted(() => {
         grupper eller ændret emner. Det forsvinder — men den fordeling du står
         med nu, bliver lagt øverst, så du kan hente den tilbage igen.
       </p>
-      <!-- Spørgsmålet stilles KUN når reglerne eller indstillingerne
+      <!-- Spørgsmålet stilles kun, når reglerne eller indstillingerne
            faktisk er anderledes i dag end dengang. Er de ens, gør de to svar
            det samme, og så er der kun én knap. -->
       <p v-if="settingsChanged" class="confirm-text">
@@ -350,17 +345,17 @@ onUnmounted(() => {
             v-if="onlyHiddenSetChanges(run)" class="dot" aria-hidden="true"></span></button>
       </div>
 
-      <!-- Info om den kørsel musen peger på. Står HER i menuen, ikke i en
-           tooltip — se pegetRun i scriptet for hvorfor. -->
+      <!-- Info om den kørsel, musen peger på. Står her i menuen, ikke i en
+           tooltip. Se hoveredIndex i scriptet for hvorfor. -->
       <p class="info">
         <template v-if="hoveredRun">
           {{ countLabel(hoveredRun) }} · {{ hoveredRun.presentCount }} {{ hoveredRun.presentCount === 1 ? 'elev' : 'elever' }} · {{ rulesLabelFor(hoveredRun) }}
         </template>
         <template v-else>Peg på et tal for at se kørslen i kortene</template>
       </p>
-      <!-- Hvad et klik ændrer — i BEGGE gruppesæt, ikke kun det kortene viser.
-           Uden den linje var to kørsler med samme matrix umulige at kende fra
-           hinanden i matrixvisningen. -->
+      <!-- Hvad et klik ændrer i begge gruppesæt, ikke kun det, kortene viser.
+           Uden den linje ville to kørsler med samme matrix være umulige at
+           kende fra hinanden i matrixvisningen. -->
       <p v-if="hoveredRun" class="run-delta" :class="{ hiddenOnly: onlyHiddenSetChanges(hoveredRun) }">
         {{ changeLabel(hoveredRun) }}
       </p>
@@ -373,31 +368,20 @@ onUnmounted(() => {
 <style scoped>
 .run-menu {
     position: absolute;
-    /* Lige over knappen — 100 % af knappens højde plus lidt luft. */
+    /* Lige over knappen: 100 % af knappens højde plus lidt luft. */
     inset-block-end: calc(100% + 10px);
-    /* Vandret placering sættes i JS (se placer()) — den skal ligge over
+    /* Vandret placering sættes i JS (useBarPopover.js), så den ligger over
        knappen, ikke midt i bjælken. */
     inset-inline-start: 0;
     z-index: 20;
-    /* DÆKKENDE baggrund: --bg-modal lagt oven på sidens egen baggrund, samme
-       løsning som Del-menuen (ShareMenu.vue). --bg-modal alene dækker kun
-       92 % i mørkt tema, og gruppekortenes overskrifter kunne ses gennem
-       bekræftelsen (målt 12/9). backdrop-filter virker ikke her: bundbjælken
-       har selv en og er dermed menuens "backdrop root". */
-    background: linear-gradient(var(--bg-modal), var(--bg-modal)), var(--bg-body);
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    box-shadow: 0 10px 30px oklch(0 0 0 / 18%);
     padding: 6px;
     box-sizing: border-box;
-    /* FAST bredde, ikke shrink-to-fit. Menuen er absolut placeret inde i
-       ankeret, som kun er 34 px bredt (ikon-knappen), og med
-       inset-inline-start: 50% er den plads en automatisk bredde har at
-       arbejde med kun det halve af det — 17 px. Både auto og max-content
-       endte derfor med ét-to ord pr. linje. En fast bredde er ikke elegant,
-       men den er forudsigelig; loftet holder menuen inden for en telefon. */
-    /* Bredden sættes også i JS (placer()), som skrumper den på en smal
-       skærm. Den står her, så menuen har en fornuftig bredde allerede i
+    /* Fast bredde, ikke shrink-to-fit. Menuen er absolut placeret inde i
+       ankeret, som kun er 34 px bredt (ikon-knappen), så en automatisk
+       bredde ville give ét-to ord pr. linje. En fast bredde er forudsigelig,
+       og loftet holder menuen inden for en telefon. */
+    /* Bredden sættes også i JS (useBarPopover.js), som skrumper den på en
+       smal skærm. Den står her, så menuen har en fornuftig bredde allerede i
        første billede, før målingen er kørt. */
     inline-size: 296px;
 }
@@ -414,7 +398,7 @@ onUnmounted(() => {
     background: linear-gradient(var(--bg-modal), var(--bg-modal)), var(--bg-body);
     border-inline: 1px solid var(--border-strong);
     border-block-end: 1px solid var(--border-strong);
-    /* Trekant via clip-path — ingen ekstra elementer, ingen border-tricks. */
+    /* Trekant via clip-path: ingen ekstra elementer, ingen border-tricks. */
     clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -423,7 +407,7 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 3px;
-    /* Menuen er bredere end chippene — hold dem samlet i midten. */
+    /* Menuen er bredere end chippene, så de holdes samlet i midten. */
     justify-content: center;
     flex-wrap: wrap;
 }
@@ -458,9 +442,9 @@ onUnmounted(() => {
 /* Chippen skal kunne bære prikken i sit eget hjørne. */
 .chip { position: relative; }
 
-/* Markør: hele forskellen ligger i det gruppesæt kortene IKKE viser, så
-   forhåndsvisningen ser ud som om der ikke sker noget. Prikken er det eneste
-   sted forskellen er synlig på selve chippen — teksten under rækken siger
+/* Markør: hele forskellen ligger i det gruppesæt, kortene ikke viser, så
+   forhåndsvisningen ser ud, som om der ikke sker noget. Prikken er det eneste
+   sted, forskellen er synlig på selve chippen. Teksten under rækken siger,
    hvad det er. */
 .dot {
     position: absolute;
@@ -470,21 +454,16 @@ onUnmounted(() => {
     block-size: 6px;
     border-radius: 50%;
     /* Samme temafølgende ravfarve som linjen under chippene (.run-delta.hiddenOnly).
-       Den faste oklch(0.72 0.16 60) stod med kontrast 2,6:1 på lyst tema —
-       under de 3:1 et mærke uden tekst skal have. Blandingen giver 5,8:1 på
-       lyst og 12:1 på mørkt tema (målt 12/9). */
+       Et mærke uden tekst skal have 3:1. Blandingen giver 5,8:1 på lyst og
+       12:1 på mørkt tema. */
     background: color-mix(in oklch, var(--color-warning), var(--text-main) 40%);
 }
 .chip.active .dot { background: white; }
 
-/* BEMÆRK — `margin`, ikke `gap`. De seks margin-erklæringer i denne
-   stilblok (her, .run-delta, .chip-divider, .confirm-title, .confirm-warning
-   og .confirm-text) blev 27/8 alle omdøbt til `gap` sammen med en JS-variabel
-   af samme navn i placeringskoden ovenfor. `gap` tager højst to værdier og
-   virker kun i en flex/grid-beholder — de er `<p>` og `<span>` — så alle seks
-   erklæringer var ugyldige og faldt lydløst bort. Målt i browseren: `.info`
-   og `.run-delta` stod med browserens egen afsnitsmargen (10px 0) i stedet
-   for 6px 6px 2px og 0 6px 2px. Ingen fejl noget sted. Værn:
+/* NB: `margin`, ikke `gap`, i denne stilblok (her, .run-delta,
+   .chip-divider, .confirm-title, .confirm-warning og .confirm-text). `gap`
+   tager højst to værdier og virker kun i en flex/grid-beholder, og de er
+   `<p>` og `<span>`, så erklæringerne ville falde lydløst bort. Værn:
    `e2e/css_gyldighed.spec.ts` prøver hver erklæring i kilden af med
    CSS.supports() i alle tre browsere. */
 .info {
@@ -497,7 +476,7 @@ onUnmounted(() => {
 }
 
 /* Ændrings-linjen. Lidt mørkere end .info, fordi den siger noget om
-   KONSEKVENSEN af et klik og ikke bare beskriver kørslen. */
+   konsekvensen af et klik og ikke bare beskriver kørslen. */
 .run-delta {
     margin: 0 6px 2px;
     font-size: 10px;
@@ -508,9 +487,8 @@ onUnmounted(() => {
 }
 .run-delta.hiddenOnly {
     /* Temaets advarselsfarve blandet med tekstfarven: mørkere ravfarve på lyst
-       tema, lysere på mørkt. Den faste oklch(0.52 0.13 60) gav kun 3,2:1 i
-       mørkt tema, og ren --color-warning ville give 2,9:1 i lyst — begge under
-       de 4,5:1, som 10 px tekst skal have. Blandingen: 5,8:1 / 12:1 (målt 12/9). */
+       tema, lysere på mørkt. Ren --color-warning ville give 2,9:1 i lyst tema,
+       under de 4,5:1, som 10 px tekst skal have. Blandingen: 5,8:1 / 12:1. */
     color: color-mix(in oklch, var(--color-warning), var(--text-main) 40%);
     font-weight: 600;
 }
@@ -540,14 +518,12 @@ onUnmounted(() => {
     font-size: 11px;
     line-height: 1.45;
     color: var(--text-main);
-    /* Afledt af temaets advarselsfarve, ikke en fast lys ravfarve — samme
-       løsning som .share-note i Del-menuen. Med den faste farve stod
-       --text-main (lys i mørkt tema) på lys baggrund med kontrast 1,03:1, og
-       advarslen "Du har rettet i grupperne i hånden…" så ud som en tom
-       boks. Nu 12,9:1 på mørkt og 12,7:1 på lyst tema (målt 12/9).
-       color-mix og ikke oklch(from …): den relative farvesyntaks kom først
-       i Safari 18 og Firefox 128, og uden den faldt hele linjen væk — boksen
-       stod uden farve. color-mix virker fra Safari 16.2 og giver det samme. */
+    /* Afledt af temaets advarselsfarve, ikke en fast lys ravfarve, samme
+       løsning som .share-note i Del-menuen. En fast lys farve ville give
+       --text-main (lys i mørkt tema) på lys baggrund næsten uden kontrast.
+       Det giver 12,9:1 på mørkt og 12,7:1 på lyst tema.
+       color-mix og ikke oklch(from …): den relative farvesyntaks kræver
+       Safari 18. color-mix virker fra Safari 16.2 og giver det samme. */
     background: color-mix(in oklch, var(--color-warning) 14%, transparent);
     border: 1px solid color-mix(in oklch, var(--color-warning) 35%, transparent);
     border-radius: 7px;

@@ -2,16 +2,16 @@
 // Den korte guide til gruppeopskriften (coach marks).
 //
 // Kommer af sig selv ÉN gang pr. browser, første gang læreren åbner
-// Grupper-fanen med en klasse — og kan altid hentes igen med "Vis guide" i
+// Grupper-fanen med en klasse, og kan altid hentes igen med "Vis guide" i
 // topbjælken (AppTopbar sender beskeden 'recipe-guide:show').
 //
 // Læreren styrer selv: Tilbage / Næste / Spring over, ingen autoplay. Guiden
-// ÆNDRER INTET i klassen — den kan kun åbne og lukke opskriftens vindue, så
-// det trin den peger på er synligt (og stiller vinduet tilbage til, som det
+// ÆNDRER INTET i klassen. Den kan kun åbne og lukke opskriftens vindue, så
+// det trin, den peger på, er synligt (og stiller vinduet tilbage til, som det
 // stod, da den begyndte).
 //
 // Hvorfor kortet flytter ind i <dialog>'et: opskriften er et modalt <dialog>
-// (showModal) og står derfor i browserens "top layer", over alt andet — også
+// (showModal) og står derfor i browserens "top layer", over alt andet, også
 // over et almindeligt fixed-lag med nok så høj z-index. Og alt UDEN FOR et
 // modalt dialog er inert (kan ikke klikkes), så et Popover-lag ved siden af
 // ville stå øverst men være dødt. Derfor teleporteres guiden ind i selve
@@ -47,11 +47,11 @@ const $ = (sel) => document.querySelector(sel);
 // Opskriftens vindue findes på sit id, ikke på klassen .recipe-dialog: den
 // deler telefonbeskeden (SmallScreenNotice.vue), som står før opskriften på
 // siden og bliver liggende lukket, når læreren har trykket OK. Med klassen
-// fandt guiden telefonbeskeden og lagde sig i et lukket vindue (usynlig).
+// ville guiden finde telefonbeskeden og lægge sig usynligt i et lukket vindue.
 const dialogEl = () => $('#recipe-dialog');
 
 // ─── Trinene ────────────────────────────────────────────────────────────────
-// find() giver elementet at pege på (eller null, så springes trinet over);
+// find() giver elementet at pege på (eller null, så springes trinet over).
 // dialog fortæller, om opskriftens vindue skal stå åbent. En find kan også
 // give en anden tekst (reglerne: "Tilføj regel", hvis der ingen regler er).
 const STEPS = [
@@ -272,7 +272,7 @@ function onKeydown(e) {
         }
     }
 }
-// Escape i et modalt <dialog> lukker det via 'cancel' — også det stoppes.
+// Escape i et modalt <dialog> lukker det via 'cancel', og også det stoppes.
 // Lytteren står på document (fanger-fasen ser også 'cancel', der ikke bobler),
 // så den gælder det vindue, der er der NU: runde 1 og matrix-runden har hver
 // sit, og de skiftes ud, mens guiden er monteret.
@@ -291,7 +291,7 @@ onMounted(() => {
 
     // Første gang: lidt ventetid, så opskriftens vindue (der åbner af sig selv
     // uden grupper) og bjælken er på plads. "Set" gemmes, så snart guiden
-    // står (så en genindlæsning midt i ikke giver den igen) — men først dér:
+    // står (så en genindlæsning midt i ikke giver den igen), men først dér:
     // skifter læreren fane i ventetiden, er komponenten væk, og så skal
     // guiden komme næste gang i stedet for at være "set" uden at være vist.
     if (props.autoStart && !hasSeenGuide(undefined, props.seenKey)) {
@@ -360,7 +360,7 @@ const cardStyle = computed(() => cardPos.value
 
 <style scoped>
 /* Fast lag over det hele. Inde i <dialog>'et ligger det i top layer sammen med
-   vinduet; på <body> er z-index nok (bjælken har 100). */
+   vinduet. På <body> er z-index nok (bjælken har 100). */
 .rguide {
     position: fixed;
     inset: 0;

@@ -10,7 +10,7 @@
 // giver samme beskeder og kørslen samme grupper, uanset om input er bygget af
 // det gemte eller det viste valg.
 import { describe, it, expect } from 'vitest';
-import { buildEngineInput } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
 import { shownMatrixRepType } from './recipe.js';
 import { run, check } from '../../../motor/engine/engine.js';
 

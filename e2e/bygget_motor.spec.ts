@@ -79,7 +79,7 @@ test('det byggede program danner grupper på flere kerner med de pakkede trådfi
     await dialog.locator('.recipe__go').click();
     await expect(page.locator('.group-card')).toHaveCount(3, { timeout: 90000 });
 
-    const stats = await page.evaluate(() => (window as any).appDebug.nextStats);
+    const stats = await page.evaluate(() => (window as any).appDebug.engineStats);
     expect(stats.status).toBe('ok');
     // Faldt en forsøgs-tråd fra, ville der stå 1 her (og intet andet sted).
     // Med to kerner bruger motoren kun én (den ene er sidens) — intet at måle.

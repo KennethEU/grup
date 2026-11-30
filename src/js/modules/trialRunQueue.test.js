@@ -74,13 +74,14 @@ function makeClass(filename) {
     };
 }
 
-let T, NE, state;
+let T, NE, state, CHECK_RETRY_MS;
 beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.resetModules();
     stubWorkers();
     ({ state } = await import('./state.js'));
     NE = await import('./engineRun.js');
+    ({ CHECK_RETRY_MS } = await import('./engineCheck.js'));
     T = await import('./trialRun.js');
     state.navView = 'class';
     state.classViewTab = 'groups';
@@ -200,7 +201,7 @@ describe('Prøvekørslens kø', () => {
         vi.advanceTimersByTime(T.TRIAL_QUIET_MS * 3);
         expect(trialRuns().length).toBe(0);
         // Opskriften står stille. Efter CHECK_RETRY_MS: et nyt tjek i en ny tråd.
-        vi.advanceTimersByTime(NE.CHECK_RETRY_MS);
+        vi.advanceTimersByTime(CHECK_RETRY_MS);
         await answerChecks();
         vi.advanceTimersByTime(T.TRIAL_QUIET_MS);
         expect(trialRuns().length).toBe(1);

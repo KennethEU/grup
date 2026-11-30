@@ -29,16 +29,16 @@ const props = defineProps({
 
 const debouncedAutoSave = debounce(autoSave, 1000);
 // En rettet celle står i klassen i hukommelsen, men gemmes først 1 sek. efter.
-// autoSave() gemmer den klasse, der er åben, NÅR den kører. Skiftede læreren
-// klasse i menuen inden da, gemte den den nye klasse, og den rettede celle i
-// den gamle var væk uden en lyd (118. gennemsyn). Meld gemmet til, så
-// flushPendingEdits() i selectClass() tager det med, før klassen skiftes.
+// autoSave() gemmer den klasse, der er åben, når den kører. Skifter læreren
+// klasse i menuen inden da, ville den gemme den nye klasse og tabe den
+// rettede celle i den gamle. Meld gemmet til, så flushPendingEdits() i
+// selectClass() tager det med, før klassen skiftes.
 const unregisterPending = registerPendingWrite(debouncedAutoSave.flush);
 
 // Mange kolonner: tabellen ruller vandret, men tre kolonner står fast til
-// venstre — Aftale, Mødt og Vis-kolonnen (navnet) — og slet-krydset står fast
-// til højre (elevliste.css), så man altid kan se, hvis række man er i.
-// Kolonne 2 og 3 skal vide, hvor brede kolonnerne før dem er; det måles her
+// venstre (Aftale, Mødt og Vis-kolonnen med navnet), og slet-krydset står
+// fast til højre (elevliste.css), så man altid kan se, hvis række man er i.
+// Kolonne 2 og 3 skal vide, hvor brede kolonnerne før dem er. Det måles her
 // og gives videre som --sticky-2 og --sticky-3. Stregerne ved de faste
 // kolonner kommer kun, når noget faktisk er rullet ind under dem:
 // .cut-left (rullet til højre) og .cut-right (mere at rulle til).
@@ -55,8 +55,8 @@ function updateScrollEdges() {
 function updateStickyOffsets() {
     const heads = tableContainer.value?.querySelector('thead tr')?.children;
     if (!heads || heads.length < 3) return;
-    // Rundet NED: bredderne er brøkdele af en pixel, og en sprække på under
-    // 1 px mellem to faste kolonner lod det rullende indhold skinne igennem
+    // Rundet ned: bredderne er brøkdele af en pixel, og en sprække på under
+    // 1 px mellem to faste kolonner lader det rullende indhold skinne igennem
     // (prikker i Safari). Et overlap på under 1 px ses ikke.
     const first = Math.floor(heads[0].getBoundingClientRect().width);
     const second = Math.floor(heads[0].getBoundingClientRect().width + heads[1].getBoundingClientRect().width) - first;
@@ -70,13 +70,12 @@ function updateStickyOffsets() {
 }
 // Tastaturet og de faste kolonner: tabber man (især med Skift+Tab) gennem en
 // række, der er rullet vandret, ruller browseren kun cellen frem, hvis den
-// er helt ude af syne — den ved ikke, at de faste kolonner dækker kanten.
-// Fokus landede derfor i en celle bag Vis-kolonnen eller slet-krydset, og man
-// skrev i en celle, man ikke kunne se (målt i alle tre browsere 4/11 2026).
+// er helt ude af syne. Den ved ikke, at de faste kolonner dækker kanten, så
+// fokus kan lande i en celle bag Vis-kolonnen eller slet-krydset.
 // Her rulles cellen fri af de faste kolonner i begge sider. Ikke
 // scroll-padding i CSS: Firefox følger den ikke ved Tab, og de andre ruller
-// ikke en halvt skjult celle. (Lodret, under den faste overskriftsrække, var
-// der intet problem — målt med Skift+Tab op gennem 30 rækker.)
+// ikke en halvt skjult celle. Lodret, under den faste overskriftsrække, er
+// der intet problem.
 function revealFocused(event) {
     const el = tableContainer.value;
     const cell = event.target.closest?.('td, th');
@@ -84,7 +83,7 @@ function revealFocused(event) {
     const r = cell.getBoundingClientRect();
     const cells = cell.parentElement.children;
     const index = Array.prototype.indexOf.call(cells, cell);
-    // De faste celler står altid fremme; kun de rullende skal flyttes vandret
+    // De faste celler står altid fremme. Kun de rullende skal flyttes vandret
     if (index >= 3 && index < cells.length - 1) {
         const left = cells[2].getBoundingClientRect().right;
         const right = cells[cells.length - 1].getBoundingClientRect().left;
@@ -98,7 +97,7 @@ function onLayoutChange() {
 }
 let resizeObserver = null;
 let observedTable = null;
-// Tabellen findes ikke, mens klassen er tom, og kommer først senere — så den
+// Tabellen findes ikke, mens klassen er tom, og kommer først senere. Så den
 // skal (gen)observeres, hver gang komponenten er tegnet om.
 function observeTable() {
     const table = tableContainer.value?.querySelector('table') || null;
@@ -132,20 +131,18 @@ onBeforeUnmount(() => {
     resizeObserver?.disconnect();
 });
 
-// BEMÆRK: her lå elevtabellens EGEN beforeunload → autoSave. Den dækkede kun
-// denne ene fane, og kun de ændringer der allerede var skrevet ind i klassen
-// — ikke den celle læreren stod midt i. Begge dele håndteres nu ét sted, for
-// alle faner: flushPendingWrites() i classActions.js, koblet på i main.js.
-// (Gennemsyn 2026-09-01.)
+// Gem ved lukning af fanen, også af den celle, læreren står midt i, sker ét
+// sted for alle faner: flushPendingWrites() i classActions.js, koblet på i
+// main.js.
 
 const visibleColumns = computed(() =>
     teacherColumns(reactiveState.currentClass?.columns));
 
-// Opslag i O(1) af skjulte kolonner — i stedet for gentagne .includes() pr. celle.
+// Opslag i O(1) af skjulte kolonner i stedet for gentagne .includes() pr. celle.
 const hiddenSet = computed(() => new Set(reactiveState.currentClass?.hiddenColumns || []));
 
-// Sorterede data til visning. Uden aktiv sortering returneres selve arrayet
-// — det sparer en kopi af 30-500 elever ved hver reaktiv berøring.
+// Sorterede data til visning. Uden aktiv sortering returneres selve arrayet.
+// Det sparer en kopi af 30-500 elever ved hver reaktiv berøring.
 const displayData = computed(() => {
     const cls = reactiveState.currentClass;
     if (!cls || !cls.data) return [];
@@ -153,16 +150,16 @@ const displayData = computed(() => {
     if (!col) return cls.data;
 
     // sortRowsByColumn() bor i columnOrders.js sammen med rankSteps() og
-    // bruger cellNumber() fra cells.js, fordi det er DEN læsning af en celle hele appen deler. En
-    // kolonne med en rækkefølge (Lav, Middel, Høj) sorteres efter den
-    // (forslag 97); se kommentaren dér og ved compareCellValues().
+    // bruger cellNumber() fra cells.js, fordi det er den læsning af en celle,
+    // hele appen deler. En kolonne med en rækkefølge (Lav, Middel, Høj)
+    // sorteres efter den. Se kommentaren dér og ved compareCellValues().
     return sortRowsByColumn(cls.data, col, dir, (cls.columnOrders || {})[col]);
 });
 
 // "Indsæt fra Excel / Google Sheets" i den tomme liste: land direkte på
 // fanen, hvor man indsætter (se ImportSection).
 function goToPasteImport() {
-    // Også fanen Importér, ellers kunne genvejen lande på Eksportér (24/11 2026).
+    // Også fanen Importér, ellers kunne genvejen lande på Eksportér.
     reactiveState.importViewTab = 'import';
     reactiveState.importModeRequest = 'paste';
     reactiveState.navView = 'import';
@@ -172,7 +169,7 @@ function isHidden(col) {
     return hiddenSet.value.has(col);
 }
 
-// Skjult OG "Vis skjult" er slået fra: cellen viser prikker og kan ikke redigeres.
+// Skjult, og "Vis skjult" er slået fra: cellen viser prikker og kan ikke redigeres.
 function isMasked(col) {
     return isHidden(col) && !reactiveState.showHiddenContent;
 }
@@ -191,11 +188,9 @@ function onHeaderClick(col) {
     }
 }
 
-// Overskrifterne kunne før kun betjenes med mus (klik, højreklik, dobbeltklik),
-// så et tastaturbrugeren kunne hverken sortere, skjule eller omdøbe en kolonne.
-// Nu kan overskriften få fokus: Enter/Mellemrum sorterer, F2 omdøber, og
-// menutasten (eller Skift+F10) sender browserens egen contextmenu-hændelse,
-// som allerede skjuler/viser kolonnen.
+// Overskriften kan betjenes med tastaturet: Enter/Mellemrum sorterer, F2
+// omdøber, og menutasten (eller Skift+F10) sender browserens egen
+// contextmenu-hændelse, som skjuler/viser kolonnen.
 function onHeaderKeydown(e, col) {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -208,9 +203,8 @@ function onHeaderKeydown(e, col) {
 }
 
 // Det, tippet viser med musen, skal en skærmlæser også have: hvilke taster
-// overskriften kan bruges med, og om kolonnens indhold er skjult. Før stod
-// det kun i det visuelle tip (data-tooltip), som skærmlæseren aldrig hører,
-// og en skjult kolonne lød præcis som en synlig.
+// overskriften kan bruges med, og om kolonnens indhold er skjult. Det visuelle
+// tip (data-tooltip) hører skærmlæseren aldrig.
 function headerDescription(col) {
     const keys = 'Enter sorterer, menutasten skjuler eller viser indholdet, F2 omdøber.';
     return isHidden(col) ? `Indholdet er skjult. ${keys}` : keys;
@@ -247,16 +241,16 @@ function confirmRenameCol(newName) {
     renameColTarget.value = '';
     if (!newName || newName === col) return;
 
-    // Alt der peger på kolonnenavnet flyttes ét sted — se columnActions.js.
+    // Alt, der peger på kolonnenavnet, flyttes ét sted. Se columnActions.js.
     const res = renameColumn(reactiveState.currentClass, reactiveState, col, newName);
     if (!res.ok) {
         if (window.notifyError) window.notifyError(res.error);
         return;
     }
 
-    // Fortryd-stakken indeholder elevrækker med de GAMLE kolonnenavne. Et
-    // Ctrl+Z efter et omdøb ville lægge dem tilbage under et navn tabellen
-    // ikke længere kender — kolonnen ville stå tom for alle. Snapshots fra
+    // Fortryd-stakken indeholder elevrækker med de gamle kolonnenavne. Et
+    // Ctrl+Z efter et omdøb ville lægge dem tilbage under et navn, tabellen
+    // ikke længere kender, og kolonnen ville stå tom for alle. Snapshots fra
     // før en skema-ændring kan ikke bruges bagefter.
     clearUndoHistory();
 
@@ -264,15 +258,14 @@ function confirmRenameCol(newName) {
 }
 
 function getRowId(row) {
-    // props.idColumn er _rowId — altid udfyldt, altid unikt. 'unknown'-
-    // fallbacken er ren paranoia nu (før kollapsede alle navnløse elever til
-    // den samme nøgle og delte markering/redigering med hinanden).
+    // props.idColumn er _rowId, altid udfyldt og altid unikt. 'unknown' er
+    // kun en sikkerhed.
     return row[props.idColumn] || 'unknown';
 }
 
 // Kort fra hver rækkes objekt til dens plads i det underliggende (usorterede)
-// data-array. Bruges til at bygge en UNIK Vue-:key, også når to elever har
-// samme navn / id-værdi — alene getRowId() ville give nøgler der støder
+// data-array. Bruges til at bygge en unik Vue-:key, også når to elever har
+// samme navn / id-værdi. Alene getRowId() ville give nøgler, der støder
 // sammen, så Vue genbruger den forkerte række (redigering og afkrydsning
 // smitter mellem elever med samme navn).
 const rowIndexMap = computed(() => {
@@ -290,12 +283,12 @@ function rowKey(row) {
 }
 
 /**
- * Navnet på eleven, som det skal LYDE for en skærmlæser.
+ * Navnet på eleven, som det skal lyde for en skærmlæser.
  *
- * IKKE props.idColumn — den er rækkens interne id ("r1"), ikke et navn (se
- * state.js: idColumn er ROW_ID). Det læreren har valgt at få vist, står i
- * `displayColumn`; er den ikke sat endnu, er den første kolonne næsten altid
- * navnekolonnen — samme fald tilbage som RestoreGroupsModal bruger.
+ * Ikke props.idColumn: den er rækkens interne id ("r1"), ikke et navn (se
+ * state.js: idColumn er ROW_ID). Det, læreren har valgt at få vist, står i
+ * `displayColumn`. Er den ikke sat endnu, er den første kolonne næsten altid
+ * navnekolonnen, samme fald tilbage som RestoreGroupsModal bruger.
  *
  * Vis-kolonnen behøver hverken være unik eller udfyldt, så der skal være et
  * sidste fald tilbage: rækkens id er grimt, men entydigt, og det er bedre end
@@ -306,9 +299,9 @@ const labelColumn = computed(() =>
 
 // Kolonnerne, som tabellen viser dem: Vis-kolonnen (det, der står på
 // gruppekortene) først, så den står lige efter Mødt-knappen og bliver
-// stående til venstre, når tabellen ruller (Kenneths valg 4/11 2026). Resten
-// står i den rækkefølge, læreren har valgt med Flyt. Kun visningen: klassens
-// egen rækkefølge (og Excel-eksporten) er urørt.
+// stående til venstre, når tabellen ruller. Resten står i den rækkefølge,
+// læreren har valgt med Flyt. Kun visningen: klassens egen rækkefølge (og
+// Excel-eksporten) er urørt.
 const orderedColumns = computed(() => {
     const cols = visibleColumns.value;
     const pinned = labelColumn.value;
@@ -336,11 +329,10 @@ function toggleSelection(row) {
     }
 }
 
-// Fravær ER data: `_excluded` står på elevrækken, og fortryd-stakken gemmer
-// hele rækken. Uden snapshottet her var fluebenet den eneste ændring i
-// elevlisten Ctrl+Z ikke kunne tage tilbage — og fejlklikket rammer typisk
-// den forkerte elev i en lang liste, hvor det ikke ses igen før grupperne er
-// dannet uden hende.
+// Fravær er data: `_excluded` står på elevrækken, og fortryd-stakken gemmer
+// hele rækken. Snapshottet her gør, at Ctrl+Z også kan tage fluebenet
+// tilbage. Et fejlklik rammer typisk den forkerte elev i en lang liste, hvor
+// det ikke ses igen, før grupperne er dannet uden hende.
 function toggleAttendance(row) {
     pushUndo();
     row._excluded = !row._excluded;
@@ -353,8 +345,8 @@ const absentCount = computed(() =>
 const allPresent = computed(() => absentCount.value === 0);
 
 // Til hjælpeteksten på knappen i overskriften: "15 af 17 er mødt …". Ikke
-// som tekst i overskriften: den gjorde Vis-kolonnen så bred, at næste kolonne
-// stod langt væk (Kenneth 4/11 2026), og Grupper viser antallet over opskriften.
+// som tekst i overskriften, for den ville gøre Vis-kolonnen for bred, og
+// Grupper viser antallet over opskriften.
 const studentCount = computed(() => reactiveState.currentClass?.data?.length || 0);
 const presentCount = computed(() => studentCount.value - absentCount.value);
 
@@ -362,13 +354,13 @@ const presentCount = computed(() => studentCount.value - absentCount.value);
 const someAbsent = computed(() =>
     absentCount.value > 0 && absentCount.value < reactiveState.currentClass.data.length);
 
-// Fluebenet i tabelhovedet vender HELE klassen med ét klik — den mest
-// vidtrækkende ændring i elevlisten der findes, og den letteste at ramme ved
-// et uheld, fordi den sidder lige over den enkelte elevs eget flueben.
+// Fluebenet i tabelhovedet vender hele klassen med ét klik. Det er den mest
+// vidtrækkende ændring i elevlisten og den letteste at ramme ved et uheld,
+// fordi den sidder lige over den enkelte elevs eget flueben.
 function toggleAllAttendance() {
     if (!reactiveState.currentClass || !reactiveState.currentClass.data) return;
     pushUndo();
-    const newValue = allPresent.value; // if all present → mark all excluded, else mark all present
+    const newValue = allPresent.value; // alle til stede → alle fraværende, ellers alle til stede
     reactiveState.currentClass.data.forEach(row => {
         row._excluded = newValue;
     });
@@ -378,26 +370,24 @@ function toggleAllAttendance() {
 let hasPushedUndo = false;
 
 /**
- * Snapshot til fortryd-stakken ved FØRSTE tastetryk i cellen — ikke ved fokus.
+ * Snapshot til fortryd-stakken ved første tastetryk i cellen, ikke ved fokus.
  *
- * Før lå kaldet på @focus, og så kostede det et snapshot bare at KLIKKE i en
- * celle eller tabbe forbi den. Stakken er 50 dyb: en lærer der tabber gennem
- * syv kolonner på otte elever for at læse dem igennem, har dermed skubbet
- * hver eneste rigtige ændring ud af stakken og erstattet den med 50 identiske
- * kopier. Ctrl+Z så bagefter ud til ikke at gøre noget som helst — den lagde
- * det samme tilbage, igen og igen.
+ * Et snapshot ved fokus ville koste en plads i stakken bare ved at klikke i
+ * en celle eller tabbe forbi den. Stakken er 50 dyb, så en lærer, der tabber
+ * gennem tabellen for at læse den, ville skubbe hver rigtig ændring ud af
+ * stakken med identiske kopier, og Ctrl+Z ville se ud til ikke at gøre noget.
  *
  * `input` er tidligt nok: cellen er contenteditable, og `row[col]` skrives
  * først ved blur. Klassens data er altså stadig urørt her, og snapshottet
- * viser tilstanden FØR redigeringen.
+ * viser tilstanden før redigeringen.
  */
 function onCellInput(event) {
-    // Browserens EGEN fortryd i et contenteditable-felt sender også et
+    // Browserens egen fortryd i et contenteditable-felt sender også et
     // input-event. Det er ikke lærerens redigering, og et snapshot af det
     // ville bare være en kopi af det, der allerede står. main.js holder
     // tasten væk herfra, men den samme fortryd kan også komme fra
-    // Rediger-menuen eller en mus med en fortryd-knap — så vi siger nej her
-    // også, hvor vi kan se præcis hvad det var (inputType).
+    // Rediger-menuen eller en mus med en fortryd-knap. Så vi siger nej her
+    // også, hvor vi kan se præcis, hvad det var (inputType).
     if (event?.inputType === 'historyUndo' || event?.inputType === 'historyRedo') return;
     if (!hasPushedUndo) {
         pushUndo();
@@ -406,25 +396,25 @@ function onCellInput(event) {
 }
 
 function onCellBlur(row, col, event) {
-    // Et Ctrl+Z inde i cellen bytter HELE data-arrayet ud (undo() lægger en
-    // klon tilbage), og `row` peger derefter på et objekt der ikke længere er
-    // i klassen. Skrivningen nedenfor ville ramme det døde objekt og i samme
-    // åndedrag sætte endnu et gem i gang for en ændring der ikke findes.
+    // Et Ctrl+Z inde i cellen bytter hele data-arrayet ud (undo() lægger en
+    // klon tilbage), og `row` peger derefter på et objekt, der ikke længere er
+    // i klassen. Skrivningen nedenfor ville ramme det døde objekt og sætte
+    // endnu et gem i gang for en ændring, der ikke findes.
     //
-    // Det er ikke et tab i dag — Vue har allerede tegnet den fortrudte værdi
-    // ind i cellen, så det der skrives, er det samme som står der. Men det er
-    // en skrivning ud i det blå, og den slags holder ikke, hvis undo en dag
+    // Vue har allerede tegnet den fortrudte værdi ind i cellen, så intet går
+    // tabt. Men en skrivning ud i det blå holder ikke, hvis undo en dag
     // begynder at røre mere end `data`. Bedre at sige nej her.
     if (!rowIndexMap.value.has(row)) {
         hasPushedUndo = false;
         return;
     }
-    // Gem den endelige værdi ved blur — det udløser reaktivitet og gemning.
-    // nfc(): tekst sat ind fra en PDF kan have "å" som a + ring — se cells.js.
+    // Gem den endelige værdi ved blur. Det udløser reaktivitet og gemning.
+    // nfc(): tekst sat ind fra en PDF kan have "å" som a + ring. Se cells.js.
     row[col] = nfc(event.target.textContent).trim();
-    // Med debounce: en lærer der tabber gennem 30 celler udløste før 30
-    // skrivninger af hele klassen som JSON. Nu skrives der én gang efter 1 sek. pause.
-    // Flush ved beforeunload dækker, hvis fanen lukkes inden for vinduet.
+    // Med debounce: en lærer, der tabber gennem 30 celler, skal ikke udløse
+    // 30 skrivninger af hele klassen som JSON. Der skrives én gang efter
+    // 1 sek. pause. Flush ved beforeunload dækker, hvis fanen lukkes inden for
+    // vinduet.
     debouncedAutoSave();
     hasPushedUndo = false;
 }
@@ -439,11 +429,11 @@ function onCellKeydown(e, rowIndex, colIndex) {
 
     if (shortcut === 'undo') {
         e.preventDefault();
-        // Står læreren midt i en rettelse af DENNE celle, tager Ctrl+Z det
-        // skrevne tilbage, som i et regneark. Før blev appens fortryd kaldt:
-        // den lagde billedet fra første tastetryk tilbage (= det, der allerede
-        // stod i klassen), cellen viste stadig det skrevne, og blur gemte det
-        // bagefter. Ctrl+Z gjorde altså intet synligt (139. gennemsyn).
+        // Står læreren midt i en rettelse af denne celle, tager Ctrl+Z det
+        // skrevne tilbage, som i et regneark. Appens fortryd ville lægge
+        // billedet fra første tastetryk tilbage (= det, der allerede stod i
+        // klassen), mens cellen stadig viste det skrevne, og blur ville gemme
+        // det bagefter. Ctrl+Z ville altså ikke gøre noget synligt.
         if (hasPushedUndo) {
             const row = displayData.value[rowIndex];
             const col = orderedColumns.value[colIndex];
@@ -474,7 +464,7 @@ function focusCell(rowIndex, colIndex) {
         if (!table) return;
         const rows = table.querySelectorAll('tbody tr');
         if (rows[rowIndex]) {
-            // +2 offset for checkbox + attendance columns
+            // +2 for afkrydsnings- og fremmødekolonnen
             const cells = rows[rowIndex].querySelectorAll('td');
             const targetCell = cells[colIndex + 2];
             if (targetCell && targetCell.contentEditable === 'true') {
@@ -487,12 +477,9 @@ function focusCell(rowIndex, colIndex) {
 
 /**
  * Markér hele cellens indhold, når markøren flytter dertil med Enter eller
- * pil op/ned — som i Excel, hvor man skriver OVEN I det, der står.
- *
- * Før lagde focus() markøren FORREST i cellen, og det man skrev, kom foran
- * den gamle tekst: "Bob" blev til "XBob". Tomme celler mærkede ingen forskel,
- * så det sås først, når man rettede en udfyldt kolonne nedad. Vil man rette
- * et enkelt bogstav, virker et klik stadig som før.
+ * pil op/ned, som i Excel, hvor man skriver oven i det, der står. Ellers
+ * lægger focus() markøren forrest i cellen, og "Bob" bliver til "XBob". Vil
+ * man rette et enkelt bogstav, virker et klik stadig som før.
  */
 function selectCellContents(cell) {
     const selection = window.getSelection();
@@ -506,8 +493,7 @@ function selectCellContents(cell) {
 function deleteRow(row) {
     deleteRowTarget.value = row;
     // Samme navn som på knappen ("Slet Anna"): Vis-kolonnen, ikke altid den
-    // første kolonne. Før kunne knappen sige ét navn og vinduet et andet,
-    // når Vis-kolonnen var fx "Kaldenavn".
+    // første kolonne, så knappen og vinduet nævner det samme navn.
     const label = labelColumn.value ? row[labelColumn.value] : '';
     deleteRowName.value = String(label ?? '').trim() || 'denne elev';
     showDeleteRow.value = true;
@@ -518,7 +504,7 @@ async function confirmDeleteRow() {
     showDeleteRow.value = false;
     deleteRowTarget.value = null;
     if (!row) return;
-    // Rækkens plads i listen, som læreren SER den (sorteret), før den slettes.
+    // Rækkens plads i listen, som læreren ser den (sorteret), før den slettes.
     const shownIndex = displayData.value.indexOf(row);
     pushUndo();
     const idx = reactiveState.currentClass.data.indexOf(row);
@@ -526,16 +512,14 @@ async function confirmDeleteRow() {
         reactiveState.currentClass.data.splice(idx, 1);
     }
     // Markeringen peger på _rowId og overlever eleven. Se pruneSelection() i
-    // state.js for hvad et dødt id fik "Lav aftale" til at gøre.
+    // state.js for, hvorfor et dødt id skal ryddes.
     pruneSelection();
     autoSave();
     // Fokus. Vinduet giver fokus tilbage til slet-krydset, men det forsvinder
-    // med rækken, og så stod fokus på <body>: med tastatur eller skærmlæser
-    // startede læreren forfra øverst på siden (168. gennemsyn, tematik 197;
-    // samme fejl som Historik i 167.). Nu får rækken, der rykker op (eller den
-    // nye nederste), fokus på sit slet-kryds; er klassen tom, får listen selv
-    // fokus. Opslaget sker i DOM'en efter tegningen: rækkerne efter den
-    // slettede får nye nøgler (rowKey) og er nye elementer.
+    // med rækken, og så ville fokus stå på <body>. Derfor får rækken, der
+    // rykker op (eller den nye nederste), fokus på sit slet-kryds. Er klassen
+    // tom, får listen selv fokus. Opslaget sker i DOM'en efter tegningen:
+    // rækkerne efter den slettede får nye nøgler (rowKey) og er nye elementer.
     await nextTick();
     const buttons = tableContainer.value?.querySelectorAll('.delete-row-btn') || [];
     const target = buttons.length
@@ -562,26 +546,26 @@ async function confirmDeleteRow() {
             </button>
         </div>
         <!-- few-columns: højst 4 kolonner får lidt mere luft (se stilen nederst).
-             Ikke 6: seks kolonner à 120 px gjorde tabellen 1.110 px bred, så den
-             rullede vandret i et vindue på 1.024 px (målt live 4/11). -->
-        <!-- aria-label: uden et navn hed tabellen bare "tabel" for en
-             skærmlæser (målt i Chromiums tilgængelighedstræ 9/11 2026). -->
+             Ikke 6: seks kolonner à 120 px ville gøre tabellen 1.110 px bred,
+             så den ruller vandret i et vindue på 1.024 px. -->
+        <!-- aria-label: uden et navn hedder tabellen bare "tabel" for en
+             skærmlæser. -->
         <table v-else :class="{ 'few-columns': visibleColumns.length <= 4 }" aria-label="Elevliste">
             <thead>
                 <tr>
-                    <!-- Hakket bruges kun til "Lav aftale" (Skal sammen / Undgå) — derfor
-                         hedder kolonnen det, og ikke det tomme "Valg". -->
+                    <!-- Hakket bruges kun til "Lav aftale" (Skal sammen / Undgå). Derfor
+                         hedder kolonnen det. -->
                     <th style="width:40px;" title="Sæt hak ved de elever, aftalen gælder, og tryk Lav aftale">AFTALE</th>
-                    <!-- Fremmødet står foran navnet (Kenneths valg 4/11 2026): en
-                         rund knap i sin EGEN smalle celle lige før første
-                         datakolonne, ikke inde i navnecellen — den kan man skrive
-                         i (contenteditable), og en knap derinde ville komme med i
-                         teksten og forstyrre Enter/pil-tasterne. Det er et rigtigt
-                         afkrydsningsfelt, bare tegnet rundt (elevliste.css), så
-                         tastatur, skærmlæser og den halve markering virker som før.
-                         Feltet reagerer selv (@change), så det også virker med
-                         Tab + Mellemrum. Hvor mange der er mødt, står i knappens
-                         hjælpetekst (title). -->
+                    <!-- Fremmødet står foran navnet: en rund knap i sin egen
+                         smalle celle lige før første datakolonne, ikke inde i
+                         navnecellen. Den kan man skrive i (contenteditable), og
+                         en knap derinde ville komme med i teksten og forstyrre
+                         Enter/pil-tasterne. Det er et rigtigt afkrydsningsfelt,
+                         bare tegnet rundt (elevliste.css), så tastatur,
+                         skærmlæser og den halve markering virker. Feltet
+                         reagerer selv (@change), så det også virker med
+                         Tab + Mellemrum. Hvor mange der er mødt, står i
+                         knappens hjælpetekst (title). -->
                     <!-- 18px = knappens bredde. Aldrig en %-bredde her: den tager
                          den overskydende plads fra slet-kolonnen (elevliste.css). -->
                     <th class="th-attendance" style="width:18px;">
@@ -607,11 +591,11 @@ async function confirmDeleteRow() {
                         @contextmenu="onHeaderContextMenu($event, col)"
                         @dblclick="onHeaderDblClick($event, col)">
                         <!-- Pilen er kun til øjet: aria-sort siger det samme, og
-                             ellers hed overskriften "NAVN sort pil op". -->
+                             ellers ville overskriften hedde "NAVN sort pil op". -->
                         {{ col.toUpperCase() }}<span aria-hidden="true">{{ sortIndicator(col) }}</span>
                     </th>
                     <!-- Slet-kolonnen tager den overskydende bredde (elevliste.css).
-                         aria-label: en tom overskrift gav kolonnen intet navn. -->
+                         aria-label: en tom overskrift giver kolonnen intet navn. -->
                     <th class="th-delete" aria-label="Slet"></th>
                 </tr>
             </thead>
@@ -620,10 +604,9 @@ async function confirmDeleteRow() {
                     :key="rowKey(row)"
                     :class="{ 'row-excluded': row._excluded, 'selected': isSelected(row) }">
                     <!-- Afkrydsning til markering.
-                         aria-label: uden den hed begge felter bare "afkrydsning"
-                         — målt. En skærmlæser der gik ned gennem en klasse på 30
-                         hørte 60 navnløse felter og kunne ikke vide, hvem hun
-                         satte fraværende. -->
+                         aria-label: uden den hedder begge felter bare
+                         "afkrydsning", og en skærmlæser kan ikke vide, hvilken
+                         elev feltet gælder. -->
                     <td class="cell-checkbox">
                         <input type="checkbox"
                                :aria-label="`${studentLabel(row)} med i aftale`"
@@ -631,8 +614,8 @@ async function confirmDeleteRow() {
                                @change="toggleSelection(row)">
                     </td>
                     <!-- Fremmøde: den runde knap foran navnet. Er eleven væk, er
-                         ringen tom og rækken grå (intet "VÆK"-mærke: Kenneth 4/11 2026,
-                         ringen og den grå tekst siger det). -->
+                         ringen tom og rækken grå. Intet "VÆK"-mærke, for ringen
+                         og den grå tekst siger det. -->
                     <td class="cell-checkbox cell-attendance">
                         <input type="checkbox" class="presence-toggle"
                                :aria-label="`${studentLabel(row)} er til stede`"
@@ -706,9 +689,8 @@ async function confirmDeleteRow() {
     border: none;
     border-radius: 8px;
     /* Tre erklæringer, ikke `font: 600 13px inherit`. Skrifttypen i
-       `font`-genvejen skal være et NAVN — `inherit` er ikke lovligt dér, og
-       så falder HELE genvejen bort: knappen stod med browserens egen
-       knapskrift i stedet for sidens, i både vægt og størrelse. */
+       `font`-genvejen skal være et navn. `inherit` er ikke lovligt dér, og
+       så falder hele genvejen bort. */
     font-weight: 600;
     font-size: 13px;
     font-family: inherit;
@@ -718,9 +700,8 @@ async function confirmDeleteRow() {
 .empty-import-btn:hover { opacity: 0.88; transform: translateY(-1px); }
 .empty-import-btn .hi { inline-size: 15px; block-size: 15px; flex-shrink: 0; }
 
-/* Erstatter inline :style-objekter pr. celle — Vue oprettede før ca. 240
-   style-objekter pr. rendering i en tabel på 30×8. CSS-klasser overlader
-   styling helt til browseren. */
+/* CSS-klasser i stedet for inline :style-objekter pr. celle, så Vue ikke
+   opretter hundredvis af style-objekter pr. rendering. */
 .col-header {
     cursor: pointer;
     text-align: left;
@@ -742,10 +723,9 @@ async function confirmDeleteRow() {
     background: oklch(1 0 0 / 2%);
 }
 
-/* Mange kolonner: tabellen rullede ikke, så de sidste kolonner blev klippet af
-   uden nogen vej hen til dem, og navnet blev presset ned til 2-4 linjer. Nu
-   ruller beholderen vandret, og de datakolonner har en mindstebredde — navnet
-   (første datakolonne) står på én linje. */
+/* Mange kolonner: beholderen ruller vandret, og datakolonnerne har en
+   mindstebredde, så navnet (første datakolonne) står på én linje og de
+   sidste kolonner kan nås. */
 .table-container {
     overflow-x: auto;
 }
@@ -753,16 +733,15 @@ async function confirmDeleteRow() {
     min-inline-size: 84px;
 }
 /* Få kolonner: datakolonnerne er kun så brede som indholdet (elevliste.css),
-   så en kort kolonne som KØN får lidt mere luft. Ikke ved mange kolonner, hvor det
-   bare ville give mere vandret rulning (målt: 415 px mere med 12 kolonner). */
+   så en kort kolonne som KØN får lidt mere luft. Ikke ved mange kolonner, hvor
+   det bare ville give mere vandret rulning. */
 .few-columns .cell-data {
     min-inline-size: 120px;
 }
 /* Vis-kolonnen (navnet, altid første datakolonne): på én linje og kun så
-   bred som det længste navn. Før havde den 170 px som mindstebredde, så korte
-   fornavne som "Amalie" stod med 130 px luft til næste kolonne (Kenneth 4/11
-   2026). nowrap holder i forvejen navnet på én linje, og den ekstra luft for
-   få kolonner (ovenfor) gælder ikke her: navnene er sjældent så korte som KØN. */
+   bred som det længste navn, så korte fornavne ikke står med stor luft til
+   næste kolonne. Den ekstra luft for få kolonner (ovenfor) gælder ikke her:
+   navnene er sjældent så korte som KØN. */
 .cell-data:nth-child(3),
 .few-columns .cell-data:nth-child(3) {
     min-inline-size: 84px;

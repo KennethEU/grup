@@ -35,11 +35,10 @@ export function sheetDataCells(sheet) {
 }
 
 /**
- * Flettede celler (155. gennemsyn, (177)). "2a" flettet ned over ti elever
- * i Klasse-kolonnen står i Excel ud for alle ti, men filen gemmer kun
- * værdien i den øverste celle. Før fik de ni andre en tom celle uden et ord,
- * og en regel på kolonnen så dem som "tom". Nu skrives værdien ned i hver
- * række, fletningen dækker — det, læreren ser i Excel.
+ * Flettede celler. "2a" flettet ned over ti elever i Klasse-kolonnen står i
+ * Excel ud for alle ti, men filen gemmer kun værdien i den øverste celle.
+ * Derfor skrives værdien ned i hver række, fletningen dækker, så klassen
+ * viser det, læreren ser i Excel.
  *
  * Reglerne (hver har sin test i importData.test.js):
  *   - kun NEDAD i fletningens første kolonne. En titel flettet hen over
@@ -50,10 +49,10 @@ export function sheetDataCells(sheet) {
  *   - ikke en fletning, der starter i arkets øverste linje med indhold, og
  *     ikke et kendt kolonnenavn (HEADER_WORDS). Dér står titlen eller
  *     kolonnenavnene, og "Navn" flettet ned over to linjer med kolonnenavne
- *     ville ellers blive en elev, der hedder "Navn" — også under en titel.
+ *     ville ellers blive en elev, der hedder "Navn", også under en titel.
  *
  * Arbejder på en KOPI med Excels egne adresser (før compactImportSheet
- * flytter dem); arket selv røres ikke, så hiddenSheetParts tæller som før.
+ * flytter dem). Arket selv røres ikke, så hiddenSheetParts tæller på originalen.
  * @returns {{ sheet: object, filled: number }} filled: antal udfyldte celler
  */
 export function fillMergedCells(sheet, utils) {
@@ -76,7 +75,7 @@ export function fillMergedCells(sheet, utils) {
             const key = utils.encode_cell({ r, c: s.c });
             if (!rowsWithData.has(r) || hasContent(copy[key])) continue;
             // Kopien af cellen beholder type og talformat (en dato forbliver
-            // en dansk dato), men ikke formlen — kun resultatet.
+            // en dansk dato), men ikke formlen, kun resultatet.
             const { f, F, ...value } = source;
             copy[key] = value;
             filled++;
@@ -103,7 +102,7 @@ export function compactImportSheet(sheet, utils, maxRows) {
         // Intet loft-tal i beskeden: maxRows har plads til en titel og
         // kolonnenavne, så "Maks 502" ville se ud som 502 elever.
         // Et ark med hele årgangen, filtreret til én klasse, ser kort ud i
-        // Excel — så siges det, hvor mange af rækkerne læreren ikke kan se.
+        // Excel, så siges det, hvor mange af rækkerne læreren ikke kan se.
         const hidden = hiddenSheetParts(sheet, utils).rows;
         const hiddenPart = hidden > 0 ? ` (heraf ${hidden} skjult eller filtreret fra i Excel — de tæller med)` : '';
         throw new Error(`Arket har ${rows.length} rækker med indhold${hiddenPart} — flere, end en klasse kan have. Del filen op i én fil pr. klasse.`);
@@ -121,21 +120,21 @@ export function compactImportSheet(sheet, utils, maxRows) {
 
 // Sådan læses en Excel-fil (XLSX.read). dateNF: Excels indbyggede datoformat
 // (nr. 14) følger computerens sprog, så en dansk lærer ser 15-01-2008 i
-// Excel. Uden dateNF skrev SheetJS den amerikanske "1/15/08" ind i klassen
-// (153. gennemsyn). Ét sted, så importen og testene læser ens.
+// Excel. Uden dateNF skriver SheetJS den amerikanske "1/15/08" ind i klassen.
+// Ét sted, så importen og testene læser ens.
 //
 // cellStyles: uden den læser SheetJS ikke, hvilke rækker og kolonner der er
-// skjult i en .xlsx (!rows/!cols) — og et filter i Excel skjuler netop rækker.
+// skjult i en .xlsx (!rows/!cols), og et filter i Excel skjuler netop rækker.
 // Den slår også "stubs" til (formaterede tomme celler som t:'z'), men dem
-// springer sheetDataCells over. Målt 15/11 2026: 40.000 formaterede tomme
-// celler koster ca. 7 MB og ingen mærkbar tid (154. gennemsyn).
+// springer sheetDataCells over. 40.000 formaterede tomme celler koster ca.
+// 7 MB og ingen mærkbar tid.
 export const XLSX_READ_OPTIONS = Object.freeze({ type: 'array', dateNF: 'dd-mm-yyyy', cellStyles: true });
 
 /**
  * Hvor mange rækker og kolonner MED INDHOLD er skjult i Excel? Et filter
  * (fx hele årgangen filtreret til én klasse), en sammenklappet gruppe og en
- * skjult række gemmes alle som en skjult række. Importen tager dem med —
- * at springe dem over kunne æde elever, læreren har skjult af andre grunde —
+ * skjult række gemmes alle som en skjult række. Importen tager dem med (at
+ * springe dem over kunne æde elever, læreren har skjult af andre grunde),
  * men siger det (hiddenSheetNote). Tælles på det ORIGINALE ark, før
  * compactImportSheet flytter adresserne. En tom skjult række tæller ikke.
  * @returns {{ rows: number, columns: string[] }} columns: Excels bogstaver
@@ -175,10 +174,9 @@ export function hiddenSheetNote(sheet, utils) {
 }
 
 /**
- * De ark, importen tilbyder: ark med data, som læreren kan se i Excel.
- * Et skjult ark (fx en opslagsliste) stod før i valget af ark, selvom
- * læreren aldrig har set det. Er der KUN skjulte ark med data, tilbydes de
- * alligevel — hellere det end "ingen data".
+ * De ark, importen tilbyder: ark med data, som læreren kan se i Excel. Et
+ * skjult ark (fx en opslagsliste) tilbydes ikke. Er der KUN skjulte ark med
+ * data, tilbydes de alligevel. Hellere det end "ingen data".
  */
 export function sheetsToOffer(wb) {
     const names = wb?.SheetNames || [];
@@ -207,7 +205,7 @@ export function sheetToImportCsv(sheet, utils, maxStudents) {
 
 /**
  * Som sheetToImportCsv, men siger også, hvor mange flettede celler der er
- * udfyldt (fillMergedCells) — importen skal sige det til læreren, for en fil
+ * udfyldt (fillMergedCells). Importen skal sige det til læreren, for en fil
  * har intet udsnit. Fletningerne udfyldes FØR compactImportSheet, for
  * !merges har Excels egne adresser.
  * @returns {{ csv: string, mergedFilled: number }}
@@ -222,13 +220,13 @@ export function sheetToImport(sheet, utils, maxStudents) {
  * Læs en indsat tekst eller en CSV-fil som en klasse: kolonnenavne, rækker og
  * advarsler, uden at gemme noget. createClass() (classStore.js) gemmer det,
  * denne funktion giver, og importens udsnit ("Sådan bliver klassen" i
- * ImportSection.vue) viser det, mens læreren indsætter — samme funktion, så
+ * ImportSection.vue) viser det, mens læreren indsætter. Samme funktion, så
  * udsnittet aldrig kan vise noget andet end det, der bliver oprettet.
  * Rækkerne har endnu ingen _rowId (createClass giver dem det).
  *
  * @param {string} csvContent
  * @param {boolean|'auto'} hasHeaders  er første linje kolonnenavne? 'auto':
- *                              afgør det selv (looksLikeHeaderRow) — det bruger
+ *                              afgør det selv (looksLikeHeaderRow). Det bruger
  *                              importen; true/false bruges kun i testene
  * @param {number} maxRows      højst så mange elever (MAX_ROWS_PER_CLASS)
  * @returns {{ error: string } | { headers: string[], data: object[], warnings: string[], usedHeaders: boolean }}
@@ -242,20 +240,19 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     const parsed = parseCSV(nfc(csvContent));
     if (parsed.length === 0) return { error: 'Tom fil' };
 
-    // Excel-filer har næsten altid et "brugt område" der er bredere end
-    // dataene, så importen slæbte en stribe navnløse tomme kolonner med.
-    // Fjern dem FØR overskrifterne udledes — ellers bliver en tom
-    // kolonne længst til venstre valgt som ID-kolonne, og så mangler
-    // ALLE elever et ID ved gruppedannelse.
+    // Excel-filer har næsten altid et "brugt område", der er bredere end
+    // dataene, med en stribe navnløse tomme kolonner. De fjernes FØR
+    // overskrifterne udledes, så en tom kolonne længst til venstre ikke
+    // bliver navnekolonnen.
     const stripped = stripEmptyColumns(parsed);
     const emptyColumnsRemoved = stripped.removed;
     let rows = stripped.rows;
     if (rows.length === 0 || rows[0].length === 0) return { error: 'Tom fil' };
 
-    // Afgør selv, om første linje er kolonnenavne (Kenneth 15/11 2026: et
-    // flueben, programmet selv kan regne ud, kan kun ødelægge noget). En
-    // titel over listen ("Klasse 2bx elevliste" over "Navn  Køn  Niveau")
-    // springes over først — kun når linjen under den tydeligt er
+    // Afgør selv, om første linje er kolonnenavne: et flueben, programmet
+    // selv kan regne ud, kan kun ødelægge noget. En titel over listen
+    // ("Klasse 2bx elevliste" over "Navn  Køn  Niveau") springes over først,
+    // men kun når linjen under den tydeligt er
     // kolonnenavne (isTitleLine), så en elev aldrig forsvinder.
     let titleLine = null;
     // Første linje er kolonnenavne ud fra et gæt (tal under tekst, værdier
@@ -271,7 +268,7 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         guessedHeaders = reason === 'guessed';
         hasHeaders = reason !== null;
     }
-    // parsed følger rows (tomme kolonner fjernet, ikke rækker); de målinger,
+    // parsed følger rows (tomme kolonner fjernet, ikke rækker). De målinger,
     // der bruger parsed nedenfor, skal starte samme sted.
     const skip = titleLine === null ? 0 : 1;
 
@@ -283,7 +280,7 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     let headers;
     let dataRows;
     // Kopier af kolonnenavnene (og af titlen) længere nede, der er sprunget
-    // over — se repeatedHeaderRow (158. gennemsyn, (176)).
+    // over. Se repeatedHeaderRow.
     let repeatedRows = 0;
     if (hasHeaders) {
         headers = rows[0].slice();
@@ -328,17 +325,17 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         warnings.push(`Kolonnenavne blev omdøbt for at bevare alle data og undgå interne feltnavne: ${renamedHeaders.join(', ')}.`);
     }
 
-    // 0) Tomme kolonner fra Excels oppustede "brugte område" er fjernet.
-    // Sig det højt — ellers tror læreren at der mangler noget.
+    // Titlen, gættede kolonnenavne, gentagne kolonnenavne og fjernede tomme
+    // kolonner siges højt, ellers tror læreren, at der mangler noget.
     if (titleLine !== null) {
         warnings.push(`Første linje ("${titleLine}") er sprunget over: den ligner en titel over ` +
             `listen, og linjen under den har kolonnenavnene.`);
     }
     if (guessedHeaders) {
-        // Især for en fil, som intet udsnit har: uden linjen her forsvandt
-        // eleven i stilhed, og hendes værdier stod som kolonnenavne
-        // (152. gennemsyn). Udvejen er den samme som i udsnittet: "Navn"
-        // øverst gør første linje til kolonnenavne, så linjen under er en elev.
+        // Især for en fil, som intet udsnit har: ellers forsvinder eleven i
+        // stilhed, og elevens værdier står som kolonnenavne. Udvejen er den
+        // samme som i udsnittet: "Navn" øverst gør første linje til
+        // kolonnenavne, så linjen under er en elev.
         const cells = rows[0].map(c => String(c ?? '').trim()).filter(Boolean);
         const shown = cells.slice(0, 3).map(c => `"${c}"`).join(', ') + (cells.length > 3 ? ' …' : '');
         warnings.push(`Første linje (${shown}) er læst som kolonnenavne, ikke som en elev. ` +
@@ -354,13 +351,13 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
             `Det er normalt for Excel-filer og betyder ikke at der mangler data.`);
     }
 
-    // 0b) Overskriftsrækken har ÉN udfyldt celle, mens resten af arket
-    // har flere. Det er mønstret for en titel-linje ("Klasse 1a —
-    // elevliste") øverst i et Excel-ark: så bliver titlen læst som
+    // Overskriftsrækken har ÉN udfyldt celle, mens resten af arket har
+    // flere. Det er mønstret for en titel-linje ("Klasse 1a elevliste")
+    // øverst i et Excel-ark: så bliver titlen læst som
     // kolonnenavne, den rigtige overskriftsrække bliver til en "elev",
     // og alle kolonner hedder "Info 1", "Info 2" …
     //
-    // Der advares kun — der rettes ikke automatisk. En fil hvor kun
+    // Der advares kun, der rettes ikke automatisk. En fil, hvor kun
     // første kolonne HAR en overskrift ser strukturelt fuldstændig
     // ens ud, og at springe linjen over dér ville æde en rigtig elev.
     if (hasHeaders && maxCols >= 2 && rows.length > 2) {
@@ -368,8 +365,8 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         const bodyWithSeveral = rows.slice(1).filter(r => filled(r) >= 2).length;
         const title = String(rows[0].find(c => String(c ?? '').trim() !== '') ?? '').trim();
         // "Navn" alene øverst er udvejen, udsnittet og advarslen ovenfor
-        // anbefaler — ikke en titel. Uden undtagelsen bad denne advarsel
-        // læreren slette den linje, hun lige var blevet bedt om at skrive.
+        // anbefaler, ikke en titel. Ellers ville advarslen bede læreren slette
+        // den linje, hun lige er blevet bedt om at skrive.
         if (filled(rows[0]) === 1 && bodyWithSeveral >= 2 && !HEADER_WORDS.has(title.toLowerCase())) {
             warnings.push(`Bemærk: første linje ("${title}") har kun én udfyldt celle, mens ` +
                 `resten af arket har flere kolonner. Er det en overskrift over regnearket — ` +
@@ -378,8 +375,8 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         }
     }
 
-    // 1) Tomme celler i visningskolonnen. Ikke længere en fejl — hver
-    // elev har sit eget _rowId, så gruppedannelsen kører uanset. Men
+    // Tomme celler i visningskolonnen. Ingen fejl: hver elev har sit eget
+    // _rowId, så gruppedannelsen kører uanset. Men
     // eleven ville stå uden navn på gruppekortet, så det er værd at
     // nævne. Dubletter nævnes IKKE: to elever må gerne hedde det samme.
     const displayCol = headers[0];
@@ -393,14 +390,14 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
             : `Bemærk: ${blankNames} rækker har ingen værdi i "${displayCol}" og vil stå uden navn i grupperne.`);
     }
 
-    // 2) Uens rækker: nogle rækker har FLERE celler end overskriften.
+    // Uens rækker: nogle rækker har FLERE celler end overskriften.
     // Næsten altid et komma brugt både som skilletegn OG som decimal
     // (fx "7,5"), som tavst deler karakterer ud i ekstra kolonner.
-    // Måles på `parsed` (FØR tomme kolonner blev fjernet) — stripEmptyColumns
+    // Måles på `parsed` (FØR tomme kolonner blev fjernet): stripEmptyColumns
     // gør alle rækker lige lange, så en måling på `rows` ville aldrig give udslag.
     // Undtagelse: "Navn" alene øverst er udvejen (se ovenfor) over en liste
     // med flere kolonner. Så er de ekstra celler netop "Info 1", "Info 2" …
-    // og ikke et komma i et decimaltal (152. gennemsyn).
+    // og ikke et komma i et decimaltal.
     const loneHeaderWord = (r) => {
         const cells = (r || []).map(c => String(c ?? '').trim()).filter(Boolean);
         return cells.length === 1 && HEADER_WORDS.has(cells[0].toLowerCase());
@@ -425,17 +422,14 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
 
 /**
  * Har rækken et kendt kolonnenavn (HEADER_WORDS), som ikke er en af
- * kolonnens egne værdier? (153. gennemsyn, (173))
+ * kolonnens egne værdier?
  *
  * "Anna Holm  Student" over Kursist/Student/Kursist … er en elev: "Student"
  * står igen i kolonnen nedenunder, så det er en værdi, ikke kolonnens navn.
- * Før blev hun til kolonnenavnene uden en advarsel, og ved en Excel-fil
- * (intet udsnit) forsvandt hun i stilhed.
  *
  * En nøjagtig kopi af rækken længere nede tæller IKKE som modbevis: to
  * lister sat efter hinanden, eller en liste kopieret fra flere sider, har
- * kolonnenavnene igen midt i. Uden undtagelsen mistede sådan en liste sine
- * kolonnenavne. Udvejen "Navn" øverst rammes ikke: "Navn" står ikke blandt
+ * kolonnenavnene igen midt i, og den skal beholde sine kolonnenavne. Udvejen "Navn" øverst rammes ikke: "Navn" står ikke blandt
  * navnene.
  *
  * @param {string[]} row   rækken, der måske er kolonnenavne
@@ -458,17 +452,14 @@ function hasKnownHeader(row, below) {
 
 /**
  * Er rækken en kopi af kolonnenavnene (eller af titlen) midt i listen?
- * (158. gennemsyn, (176))
  *
  * En liste kopieret fra flere sider, eller to lister sat efter hinanden, har
- * kolonnenavnene igen midt i ("Navn  Køn" efter Ce). Før blev den linje en
- * elev, der hed "Navn" med køn "Køn" — uden en advarsel, og en regel på Køn
- * fik en tredje værdi. Ved en Excel-fil er der intet udsnit, så læreren så
- * det først på gruppekortene.
+ * kolonnenavnene igen midt i ("Navn  Køn" efter Ce). Den linje er ingen elev,
+ * og som elev ville den give en regel på Køn en tredje værdi.
  *
  * Kun en NØJAGTIG kopi (alle celler ens, store/små bogstaver og mellemrum
  * ligegyldige), og kun når kolonnenavnene har et kendt kolonnenavn
- * (HEADER_WORDS) — så er de ikke gættet, og ingen elev hedder "Navn" med
+ * (HEADER_WORDS). Så er de ikke gættet, og ingen elev hedder "Navn" med
  * køn "Køn". En titel springes kun over, når den står lige over en kopi af
  * kolonnenavnene, ligesom øverst, og er den samme som titlen øverst bortset
  * fra tallene (sidetal, dato).
@@ -490,10 +481,8 @@ function repeatedHeaderRow(header, title, row, next) {
     if (key(row) === headerKey) return true;
     if (title === null || next === undefined || key(next) !== headerKey) return false;
     // Titlen på næste side må have et andet sidetal eller en anden dato
-    // ("2bx side 1" øverst, "2bx side 2" længere nede). Før blev den titel
-    // en elev, og ved en Excel-fil uden udsnit så læreren det først på
-    // gruppekortene (159. gennemsyn, (182)). Derfor sammenlignes uden
-    // cifre — men stadig med HELE titlen, så en elev, der står alene med
+    // ("2bx side 1" øverst, "2bx side 2" længere nede). Derfor sammenlignes
+    // uden cifre, men stadig med HELE titlen, så en elev, der står alene med
     // sit navn lige over kolonnenavnene, aldrig forsvinder.
     const filled = (row || []).map(norm).filter(Boolean);
     const withoutDigits = t => t.replace(/\d+/g, '#');
@@ -503,7 +492,7 @@ function repeatedHeaderRow(header, title, row, next) {
 /**
  * Er første række en titel over listen? Én udfyldt celle, og rækken under
  * har mindst to udfyldte celler, hvoraf én er et kolonnenavn (hasKnownHeader).
- * Kun da springes den over — en fil, hvor kun første kolonne har et
+ * Kun da springes den over. En fil, hvor kun første kolonne har et
  * kolonnenavn ("Navn" alene øverst), har "Navn" i FØRSTE række og rammes ikke.
  */
 function isTitleLine(rows) {
@@ -513,18 +502,17 @@ function isTitleLine(rows) {
     const next = filled(rows[1]);
     // Linjen under skal have et RIGTIGT kolonnenavn (hasKnownHeader): er
     // "Student" en værdi, der går igen i kolonnen, er linjen under en elev,
-    // og så er den øverste ikke en titel, men også en elev (153. gennemsyn).
+    // og så er den øverste ikke en titel, men også en elev.
     return top.length === 1 && !HEADER_WORDS.has(top[0].toLowerCase())
         && next.length >= 2 && hasKnownHeader(rows[1], rows.slice(2));
 }
 
 /**
- * Er første række kolonnenavne? Importen spørger ikke læreren længere
- * (Kenneth 15/11 2026); udsnittet "Sådan bliver klassen" viser, hvad der er
+ * Er første række kolonnenavne? Importen spørger ikke læreren. Udsnittet "Sådan bliver klassen" viser, hvad der er
  * valgt, og hvordan det rettes. Første række er kolonnenavne, når:
  *
  *   1. en celle er et ord, der kun står øverst i en kolonne ("Navn", "Køn",
- *      "Klasse" …) og ikke går igen i kolonnen nedenunder — og det er også
+ *      "Klasse" …) og ikke går igen i kolonnen nedenunder. Det er også
  *      udvejen, når reglen tager fejl: skriv "Navn" øverst, så er linjen
  *      kolonnenavne;
  *   2. en kolonne har tal i resten, men ikke øverst ("Karakter" over 7, 10, 4);
@@ -548,17 +536,14 @@ export function looksLikeHeaderRow(rows) {
  * Hvorfor er første række kolonnenavne? 'known' (et kendt kolonnenavn),
  * 'guessed' (regel 2 eller 3) eller null (første række er en elev).
  *
- * MODBEVISET VINDER OVER GÆTTET (152. gennemsyn). Før var én kolonne med
- * "tekst over tal" eller "et ord over værdier, der går igen" nok — også når en
- * anden kolonne viste, at første linje var en elev. En liste uden
- * kolonnenavne, hvor første elev havde en værdi, ingen andre har ("Anna Holm
- * Pige Spansk" over Tysk/Fransk), mistede eleven: hun blev til kolonnenavnene.
- * Men "Pige" går igen i Køn-kolonnen nedenunder, og et kolonnenavn er aldrig
- * en af kolonnens egne værdier. Nu tæller sådan en kolonne som et modbevis:
+ * MODBEVISET VINDER OVER GÆTTET. En liste uden kolonnenavne, hvor første
+ * elev har en værdi, ingen andre har ("Anna Holm  Pige  Spansk" over
+ * Tysk/Fransk), ville ellers miste eleven til kolonnenavnene. Men "Pige" går
+ * igen i Køn-kolonnen nedenunder, og et kolonnenavn er aldrig en af
+ * kolonnens egne værdier. Derfor er en kolonne et modbevis, når der står:
  *   - øverst et tal i en kolonne, der ellers er tal, eller
  *   - øverst en af de værdier, der går igen i kolonnen.
- * Et kendt kolonnenavn (regel 1) vinder stadig over alt — det er udvejen —
- * men kun når ordet ikke selv står i kolonnen nedenunder (hasKnownHeader).
+ * Et kendt kolonnenavn (regel 1) vinder over alt, for det er udvejen, men kun når ordet ikke selv står i kolonnen nedenunder (hasKnownHeader).
  *
  * Et modbevis kan ikke findes, når første elev er den eneste med en
  * afvigende værdi, og ingen anden kolonne siger noget ("Anna  Fritaget" over

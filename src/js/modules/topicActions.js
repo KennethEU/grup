@@ -1,5 +1,6 @@
-// Klassens emner — tilføj, fjern og ryd (bruges af opskriftens emne-ord,
-// RecipeTopics.vue). Emnerne fordeles på grupperne, når de dannes.
+// topicActions.js: klassens emner. Tilføj, fjern og ryd (bruges af
+// opskriftens emne-ord, RecipeTopics.vue). Emnerne fordeles på grupperne,
+// når de dannes.
 import { reactiveState } from './reactiveState.js';
 import { autoSave } from './classActions.js';
 import { clearTopics, saveTopic, saveGroupsToStorage } from './storage.js';
@@ -21,13 +22,12 @@ export function addClassTopic(text) {
     if (!reactiveState.currentClass) return false;
     ensureTopicsArray();
     // NFC: et emne kopieret ud af en PDF på en Mac (å som a + ring) gemmes
-    // som det, et dansk tastatur skriver — som cellerne (normalizeCellText).
+    // som det, et dansk tastatur skriver, ligesom cellerne (normalizeCellText).
     const v = nfc(String(text || '').trim());
     if (!v) return false;
     const topics = reactiveState.currentClass.topics;
     // eqTopic, ikke t.toLowerCase(): et tal i listen (kun muligt fra en
-    // håndredigeret backup) fik sammenligningen til at kaste, og "Tilføj"
-    // gjorde ingenting.
+    // håndredigeret backup) ville få sammenligningen til at kaste.
     if (topics.some(t => eqTopic(t, v))) return false;
     topics.push(v);
     autoSave();
@@ -35,25 +35,23 @@ export function addClassTopic(text) {
 }
 
 /**
- * Oprydning, når klassen åbnes (114. gennemsyn, 13/11 2026): klassens
- * emneliste uden dubletter, og stamgruppernes emner med listens stavemåde.
+ * Oprydning, når klassen åbnes: klassens emneliste uden dubletter, og
+ * stamgruppernes emner med listens stavemåde.
  *
- * HVORFOR: motoren tæller emnerne, som listen står (buildEngineInput), og
- * sammenligner tegn for tegn. Stod "Århus" der to gange — én gang tastet og
- * én gang kopieret ud af en PDF på en Mac (å som a + ring, som appen selv
- * kunne gemme før 1fa350fb) — eller "EU" og "eu" (fra en håndrettet backup),
- * var det to emner: grupperne fik "Århus" og "Århus" som hver sit emne, og
- * gruppeantallet blev rundet til et multiplum af ét emne for meget. På
- * skærmen så de to ens ud.
+ * Motoren tæller emnerne, som listen står (buildEngineInput), og sammenligner
+ * tegn for tegn. "Århus" tastet og "Århus" kopieret ud af en PDF på en Mac
+ * (å som a + ring), eller "EU" og "eu" fra en håndrettet backup, ville være
+ * to emner, og gruppeantallet ville blive rundet til et multiplum af ét emne
+ * for meget.
  *
- * HVAD DEN GØR:
+ * Hvad den gør:
  *   1. Listen flettes med sig selv (mergeClassTopics): første stavemåde
  *      vinder, alt gemmes i NFC, tomme og dubletter falder væk. Intet emne
- *      forsvinder — kun en anden stavemåde af et emne, der står der i forvejen.
+ *      forsvinder, kun en anden stavemåde af et emne, der står der i forvejen.
  *   2. En stamgruppe, hvis emne er samme emne med en anden stavemåde, får
  *      listens. Ellers står emnevælgeren på gruppekortet tom (den matcher
  *      præcist), og en låst gruppe ville have et emne, listen ikke har.
- *      Emnekortet skrives FØRST (saveTopic); lykkes det ikke, står gruppen,
+ *      Emnekortet skrives FØRST (saveTopic). Lykkes det ikke, står gruppen,
  *      som den stod.
  *
  * Idempotent: på en klasse i orden ændres intet, og der skrives ingenting.
@@ -67,10 +65,9 @@ export function tidyClassTopics() {
     if (!cls || !Array.isArray(cls.topics)) return false;
     const tidy = mergeClassTopics([], cls.topics);
     // Grupperne FØRST, mod den ryddede liste. Kan en gruppes emne ikke
-    // skrives (fuldt lager), beholdes listen, som den var: ellers stod
-    // gruppens stavemåde ikke længere på listen, og emnevælgeren på kortet
-    // viste "— Intet emne —" for en gruppe, der har et emne. Næste åbning
-    // prøver igen.
+    // skrives (fuldt lager), beholdes listen, som den var, så gruppens
+    // stavemåde stadig står på listen, og emnevælgeren ikke står tom. Næste
+    // åbning prøver igen.
     let groupsChanged = false;
     let allSaved = true;
     for (const g of reactiveState.storedStandardGroups || []) {
@@ -96,7 +93,7 @@ export function removeClassTopic(index) {
     topics.splice(index, 1);
     autoSave();
     // Fjernes det sidste emne, ryddes gruppernes emner med det samme, så
-    // gruppekortene holder op med at vise emner uden at der skal dannes nye grupper.
+    // gruppekortene holder op med at vise emner, uden at der skal dannes nye grupper.
     if (topics.length === 0) wipeGroupTopics();
 }
 
@@ -107,20 +104,16 @@ export function clearClassTopics() {
     wipeGroupTopics();
 }
 
-// Ryd gruppernes emner. clearTopics håndterer både topic-map (D), in-memory
-// state (B) og groups-blob (C) i ét hug.
+// Ryd gruppernes emner. clearTopics() rydder emnekortet, grupperne i
+// hukommelsen og de gemte grupper i ét hug.
 //
-// NB: en efterfølgende restoreFromHistory kan re-introducere ryddede topics
-// til klasse-listen og grupperne, fordi history-restore merger session-
-// topics ind i state.currentClass.topics. Det er bevidst — restorer du en
-// session, restorer du dens emneopsætning.
+// Hentes en gemt session bagefter, kommer dens emner med tilbage i klassens
+// liste og grupperne. Det er bevidst: en session har sin egen emneopsætning.
 //
 // Svaret SKAL ses på. clearTopics() rører ikke grupperne, hvis emnekortet
-// ikke kunne skrives (fuld lagerplads, Safari i privat browsing) — så står
+// ikke kunne skrives (fuld lagerplads, Safari i privat browsing). Så står
 // listen tom, mens gruppekortene stadig bærer emnerne. Beskeden gives kun,
-// når grupperne faktisk HAR emner tilbage: afvises kun den efterfølgende
-// gruppe-skrivning, er emnerne væk fra både skærm og emnekort, og så er der
-// intet at forklare.
+// når grupperne faktisk HAR emner tilbage.
 function wipeGroupTopics() {
     if (clearTopics('S_') !== false) return;
     if (!(reactiveState.storedStandardGroups || []).some(g => g && g.topic)) return;

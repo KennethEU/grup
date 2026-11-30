@@ -1,21 +1,19 @@
-// Hvor mange matrixgrupper giver "Fuld" blanding — og hvor store bliver de?
+// Hvor mange matrixgrupper giver "Fuld" blanding, og hvor store bliver de?
 //
 // Bruges af matrix-opskriften (MatrixRecipePanel) til skønnet over, hvor
 // mange matrixgrupper der bliver. Ren funktion: alt den skal bruge, får den med.
 //
 // "Fuld" betyder: hver matrixgruppe får én elev fra hver stamgruppe (eller fra
 // hvert emne, når stamgrupperne har emner). Antallet af matrixgrupper er derfor
-// den MINDSTE stamgruppe (eller det mindste emne) — kun elever der er til stede
-// tæller, som i buildEngineInput (engineRun.js).
+// den MINDSTE stamgruppe (eller det mindste emne). Kun elever, der er til
+// stede, tæller, som i buildEngineInput.
 import { topicKey } from './topics.js';
 
 /**
  * Antallet er MOTORENS: den danner én ny matrixgruppe pr. elev i den mindste
  * kilde, og kun af de elever, der ikke står i en låst matrixgruppe. De låste
- * grupper bliver stående og tæller med i det, læreren ser bagefter. Før
- * regnede skønnet uden de låste: med stamgrupper på 5 og 4 og én låst
- * matrixgruppe med en elev fra den store stod der "→ 4 matrixgrupper", og
- * der kom 5 (fundet 13/11 2026 med matrixVsEngine.test.js).
+ * grupper bliver stående og tæller med i det, læreren ser bagefter.
+ * matrixVsEngine.test.js holder skønnet og motoren enige.
  *
  * @param {Object} p
  * @param {Array}  p.groups      stamgrupperne (storedStandardGroups)
@@ -47,7 +45,7 @@ export function fullMatrixInfo({ groups, data, idCol, repType, storedTopic, lock
     );
     const countFree = (g) => g.members.reduce((sum, m) => sum + (freeIds.has(memberId(m)) ? 1 : 0), 0);
 
-    // Alle frie elever fordeles — også en, der ikke står i nogen stamgruppe
+    // Alle frie elever fordeles, også en, der ikke står i nogen stamgruppe
     // (tilføjet efter dannelsen). Motoren deler dem alle ud på grupperne.
     const totalStudents = freeIds.size;
 
@@ -57,7 +55,7 @@ export function fullMatrixInfo({ groups, data, idCol, repType, storedTopic, lock
 
     if (repType === 'topic') {
         // Object.create(null), ikke {}: nøglen er lærerens eget emnenavn, og
-        // et almindeligt objekt arver fx "constructor" — så gav tællingen NaN.
+        // et almindeligt objekt arver fx "constructor", og så giver tællingen NaN.
         // "t:"/"g:" foran: en stamgruppe uden emne er sin egen kilde og må
         // ikke falde sammen med et emne, der hedder det samme som gruppen.
         const topicCounts = Object.create(null);
@@ -65,7 +63,7 @@ export function fullMatrixInfo({ groups, data, idCol, repType, storedTopic, lock
             const stored = storedTopic ? storedTopic(g) : '';
             const topic = (stored && stored.trim().length > 0) ? stored.trim()
                 : (g.topic && g.topic.trim().length > 0) ? g.topic.trim() : '';
-            // Store og små bogstaver er samme emne (eqTopic i topics.js) —
+            // Store og små bogstaver er samme emne (eqTopic i topics.js).
             // buildEngineInput sender dem til motoren under én stavemåde.
             const key = topic ? 't:' + topicKey(topic) : 'g:' + g.name;
             if (!topicCounts[key]) topicCounts[key] = 0;

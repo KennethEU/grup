@@ -237,7 +237,7 @@ for (const [label, rules, withTogether] of [
         console.log(`[stor klasse] ${label}: ${seconds.toFixed(1)} s`);
 
         await checkPlacement(page);
-        expect(await page.evaluate(() => (window as any).appDebug.nextStats.status)).toBe('ok');
+        expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
         expect(seconds, 'gruppedannelsen tog for lang tid').toBeLessThan(60);
     });
 }

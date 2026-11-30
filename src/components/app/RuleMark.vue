@@ -3,8 +3,8 @@
 // aftalerne) ved sidste kørsel? Se ruleMarks.js.
 //
 //   opfyldt                 flueben (grønt)
-//   det bedst mulige        streg (blå) — "Sidste dannelse" siger hvorfor
-//   ikke opfyldt            pil rundt (blå) — en ny dannelse kan måske mere
+//   det bedst mulige        streg (blå): "Sidste dannelse" siger hvorfor
+//   ikke opfyldt            pil rundt (blå): en ny dannelse kan måske mere
 //   skal rettes             kryds (rødt)
 //
 // Teksten (fx "Opfyldt i 2 af 3 puljer") står i aria-label og title, så en
@@ -42,6 +42,6 @@ const ICONS = { met: Check, best: Minus, open: RotateCcw, fix: X };
 }
 .rule-mark--met { color: var(--color-success); }
 .rule-mark--fix { color: var(--color-error); }
-/* Prøvekørslen: samme tegn, men dæmpet — det er et skøn, ikke grupperne på skærmen. */
+/* Prøvekørslen: samme tegn, men dæmpet. Det er et skøn, ikke grupperne på skærmen. */
 .rule-mark--trial { opacity: 0.5; }
 </style>

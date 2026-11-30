@@ -10,7 +10,8 @@
 // (129. rettede det samme for matrix-advarslen og stamvisningens mærker.)
 
 import { describe, it, expect, vi } from 'vitest';
-import { buildEngineInput, inputFingerprint } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
+import { inputFingerprint } from './engineRun.js';
 
 vi.mock('./storage.js', () => ({
     readTopicMap: () => ({}),

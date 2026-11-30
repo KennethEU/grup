@@ -6,9 +6,8 @@ import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import ConfirmModal from '../ConfirmModal.vue';
 
 function goToImport() {
-    // Genvejen siger "Indsæt" — så skal læreren lande på fanen, hvor man indsætter.
-    // Også fanen Importér: stod læreren sidst på Eksportér, landede genvejen
-    // ellers dér (rettet 24/11 2026).
+    // Genvejen siger "Indsæt", så læreren skal lande på fanen Importér, hvor
+    // man indsætter, også hvis hun sidst stod på Eksportér.
     state.importViewTab = 'import';
     state.importModeRequest = 'paste';
     state.navView = 'import';
@@ -63,10 +62,10 @@ const TEST_DATA = [{
 }];
 
 // Knappen går gennem den samme gendannelses-vej som en backup, og den vej
-// ERSTATTER som udgangspunkt en klasse med samme filnavn. Findes testklassen
+// erstatter som udgangspunkt en klasse med samme filnavn. Findes testklassen
 // allerede, ryddes dens grupper, emner, historik og gemte sessioner med i
-// samme greb — så et andet klik ville rulle alt hvad læreren havde bygget i
-// den, tilbage til de 28 rækker herover. Import-vejen spørger i sådan et
+// samme greb. Et andet klik ville altså rulle alt, hvad læreren havde bygget
+// i den, tilbage til de 28 rækker herover. Import-vejen spørger i sådan et
 // tilfælde, og det skal den her også.
 async function loadTestData() {
   const inspected = await api.inspectBackup(TEST_DATA);
@@ -83,15 +82,15 @@ async function writeTestData() {
   try {
     const res = await api.restoreBackup(TEST_DATA);
     // En klasse, der ikke kunne skrives (fx fuld lagerplads), står i
-    // res.failed, ikke i res.error. Før kom "Testklasse oprettet" alligevel,
-    // og appen prøvede at åbne en klasse uden filnavn (109. gennemsyn).
+    // res.failed, ikke i res.error. Så skal der hverken stå "Testklasse
+    // oprettet" eller åbnes en klasse uden filnavn.
     const failedWrite = res.failed?.[0]?.error;
     if (res.error || !res.written) {
       window.notifyError?.("Testklassen kunne ikke oprettes: " + (res.error || failedWrite || 'ukendt fejl'));
     } else {
       window.notifySuccess?.(`Testklasse oprettet med ${TEST_DATA[0].data.length} elever!`);
       // Filnavnet med: skrives testklassen oven i en eksisterende, står den
-      // ikke sidst i listen, og så åbnede appen en anden klasse.
+      // ikke sidst i listen, og så ville appen åbne en anden klasse.
       document.dispatchEvent(new CustomEvent('classCreated', {
         detail: { filename: res.writtenFilenames?.at(-1) },
       }));

@@ -2,18 +2,17 @@
 // Rammen om opskriften: en rolig bjælke øverst og grupperne i fuld
 // bredde. Opskriften selv står i et vindue, der åbnes fra bjælken.
 //
-// Hvorfor et vindue: opskriften stod først over grupperne og siden i et panel
-// ved siden af dem. Med mange regler (fx otte "Fordel" på gamle grupperinger)
-// fyldte den enten skærmen eller gjorde siden tæt og uolig. Nu er siden
-// grupperne — og opskriften er der, når man vil ændre den. Uden grupper åbner
+// Hvorfor et vindue: med mange regler ville opskriften ellers fylde skærmen
+// eller gøre siden tæt og uolig. Siden er grupperne, og opskriften er der,
+// når man vil ændre den. Uden grupper åbner
 // vinduet af sig selv (der er intet andet at se), og når grupperne dannes,
 // lukker det, så de kan ses.
 //
 // Bjælken har klassen `groups-header-sticky`, fordi beskederne (toasts) og
 // hints lægger sig under netop den (NotificationManager.vue, HintsStack.vue).
 //
-// Vinduet er et <dialog> med showModal()/close() — ingen overgange, se
-// CLAUDE.md (Safari viser ellers ikke dialogen).
+// Vinduet er et <dialog> med showModal()/close(), uden overgange (Safari
+// viser ellers ikke dialogen).
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { X } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
@@ -21,7 +20,7 @@ import { reactiveState as state } from '../../js/modules/reactiveState.js';
 const props = defineProps({
     kicker: { type: String, default: 'Gruppeopskrift' },
     summary: { type: String, default: '' },
-    /** Antal advarsler om opsætningen; vises i bjælken, så man ser dem uden at åbne. */
+    /** Antal advarsler om opsætningen. Vises i bjælken, så man ser dem uden at åbne. */
     warnings: { type: Number, default: 0 },
     /** Åbn vinduet af sig selv (når der ikke er nogen grupper endnu). */
     autoOpen: { type: Boolean, default: false },
@@ -40,7 +39,7 @@ function close() {
 }
 function onClose() { isOpen.value = false; }
 
-// Et klik på mørket uden om vinduet lukker det — men kun et klik, der både
+// Et klik på mørket uden om vinduet lukker det, men kun et klik, der både
 // begynder og slutter dér (ikke et træk, der markerer tekst inde i vinduet).
 let downOnBackdrop = false;
 function onPointerDown(e) { downOnBackdrop = e.target === dialog.value; }
@@ -53,7 +52,7 @@ function onClick(e) {
 watch(() => state.isGenerating, (running) => { if (running) close(); });
 
 // Guiden (RecipeGuide.vue) står uden for denne komponent og kan ikke nå
-// vinduet direkte. Den beder om at åbne/lukke via en besked på window — så
+// vinduet direkte. Den beder om at åbne/lukke via en besked på window, så
 // isOpen og fokus passer, som når læreren selv klikker. Guiden ændrer aldrig
 // noget andet end om vinduet er åbent.
 function onDialogRequest(e) {
@@ -82,8 +81,8 @@ onUnmounted(() => window.removeEventListener('recipe-dialog:request', onDialogRe
             </button>
             <!-- Handlingerne er ÉN gruppe: er bjælken for smal, flytter de ned
                  på næste række sammen og står stadig til højre. Som løse
-                 led i bjælken faldt "Dan grupper igen" alene ned i venstre
-                 side, mens "Matrix-runde" blev stående ovenover (1.024-1.280 px). -->
+                 led i bjælken ville "Dan grupper igen" falde alene ned i venstre
+                 side. -->
             <div class="recipe-bar__actions">
                 <slot name="actions" />
             </div>

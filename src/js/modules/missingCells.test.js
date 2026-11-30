@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildEngineInput } from './engineRun.js';
+import { buildEngineInput } from './engineInput.js';
 import { canonicalSpellings, fillMissingCells } from './cells.js';
 import { columnsOfRows } from './students.js';
 

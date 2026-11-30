@@ -1,12 +1,11 @@
 <script setup>
-// Gem-menuen — ÉN knap i bundbjælken i stedet for to ("Kolonne" og
-// "Gem"), fordi læreren ikke kunne se forskel på dem. Menuen forklarer de to
-// slags gem med en linje hjælpetekst hver.
+// Gem-menuen: ÉN knap i bundbjælken til begge slags gem (historik og
+// kolonne). Menuen forklarer de to med en linje hjælpetekst hver.
 //
 // Samme facon som Del-menuen (ShareMenu.vue): placeringen deles via
 // useBarPopover, lukning og fokus via useBarMenuDismiss. Menuen vælger ikke selv,
-// hvad der sker — den siger bare "historik" eller "kolonne" til
-// GroupResultsPanel, som kalder de samme funktioner som før.
+// hvad der sker. Den siger bare "historik" eller "kolonne" til
+// GroupResultsPanel, som kalder gem-funktionerne.
 import { ref } from 'vue';
 import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
@@ -65,7 +64,7 @@ function pick(kind) {
 </template>
 
 <style scoped>
-/* Samme ramme som Del-menuen — de hænger på den samme bjælke. */
+/* Samme ramme som Del-menuen, for de hænger på den samme bjælke. */
 .save-menu {
     position: absolute;
     inset-block-end: calc(100% + 10px);

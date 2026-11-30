@@ -15,10 +15,10 @@ const emit = defineEmits(['close']);
 const colName = ref('');
 const format = ref('name');
 
-// Skriver vi oven i en kolonne der allerede findes? Så bliver DENS indhold
-// erstattet af gruppenavne — også for de elever der ikke er i nogen gruppe
+// Skriver vi oven i en kolonne, der allerede findes? Så bliver DENS indhold
+// erstattet af gruppenavne, også for de elever, der ikke er i nogen gruppe
 // (de får en tom celle). Skriver læreren "Navn", er hele klasselisten væk.
-// Advarslen står mens navnet skrives, og knappen skifter tekst, så et klik
+// Advarslen står, mens navnet skrives, og knappen skifter tekst, så et klik
 // er et valg og ikke en overraskelse.
 const willOverwrite = computed(() => {
     const n = colName.value.trim();
@@ -27,7 +27,7 @@ const willOverwrite = computed(() => {
         && state.currentClass.columns.includes(n);
 });
 
-// Grupperne tages fra den fane der er FREMME — det er den fordeling, læreren
+// Grupperne tages fra den fane, der er FREMME. Det er den fordeling, læreren
 // står og kigger på (samme regel som handleSaveAsColumn i groupActions.js).
 const isMatrix = computed(() => state.activeView === 'matrix');
 const topicPrefix = computed(() => isMatrix.value ? 'M_' : 'S_');
@@ -46,7 +46,7 @@ function resolveGroupTopic(g) {
 
 // Er der emner, der er værd at tilbyde som format? Matrixgrupper har som
 // regel pladsholderen 'MATRIX' som emne, og den sorterer resolveGroupTopic
-// fra — så svaret bliver af sig selv nej, og vinduet falder tilbage til det
+// fra. Så bliver svaret af sig selv nej, og vinduet falder tilbage til det
 // enkle flow med kun et navn.
 const exampleGroup = computed(() => {
     return sourceGroups.value.find(g => resolveGroupTopic(g) !== null) || null;
@@ -65,7 +65,7 @@ const exampleTopic = computed(() => {
 
 onMounted(() => {
     // Et ledigt navn: "Stamgrupper", ellers "Stamgrupper 2" osv., så
-    // standardvalget aldrig skriver oven i en kolonne, der findes (137).
+    // standardvalget aldrig skriver oven i en kolonne, der findes.
     colName.value = freeColumnName(isMatrix.value ? 'Matrix Runde' : 'Stamgrupper',
         state.currentClass?.columns);
     format.value = 'name';
@@ -75,15 +75,15 @@ function save() {
     const name = colName.value.trim();
     if (!state.currentClass) return;
 
-    // Tom liste med vilje: en kolonne der allerede findes er IKKE en fejl her
-    // (det er en bevidst overskrivning, se willOverwrite) — men et tomt navn
+    // Tom liste med vilje: en kolonne, der allerede findes, er IKKE en fejl her
+    // (det er en bevidst overskrivning, se willOverwrite), men et tomt navn
     // og et internt "_"-navn er.
     const check = validateColumnName(name, []);
     if (!check.ok) {
         if (window.notifyInfo) window.notifyInfo(check.error);
         return;
     }
-    // En forældet matrix gemmes ikke som kolonne — samme regel som de andre
+    // En forældet matrix gemmes ikke som kolonne, samme regel som de andre
     // udgange (staleMatrixBlocked i groupActions.js). Står her også, fordi
     // matrixen kan blive forældet, mens vinduet er åbent.
     if (staleMatrixBlocked()) {
@@ -105,11 +105,10 @@ function save() {
         state.currentClass.columns.push(name);
         // Skemaet ændrer sig: fra nu af har hver elevrække en nøgle mere.
         // Snapshottene på fortryd-stakken er taget FØR kolonnen fandtes, og
-        // et Ctrl+Z ville lægge rækker tilbage uden den — mens `columns`
+        // et Ctrl+Z ville lægge rækker tilbage uden den, mens `columns`
         // stadig nævner den. Kolonnen ville stå tom for hele klassen, og ved
         // næste gem forsvinde helt (updateClass udleder `columns` af
-        // nøglerne i data[0]). Læreren ville altså miste den kolonne hun lige
-        // gemte, ved at fortryde noget helt andet. Samme regel som
+        // nøglerne i data[0]). Samme regel som
         // "+ Kolonne" i elevlistens værktøjslinje: skema-ændring nulstiller.
         clearUndoHistory();
     } else {
@@ -120,11 +119,10 @@ function save() {
     }
 
     // Kortet fra medlem til værdi.
-    // Object.create(null): nøglerne er medlems-id'er, men i grupper gemt før
-    // _rowId fandtes er de elevNAVNE. På et almindeligt objekt svarer et
-    // opslag på en nøgle der IKKE findes med en arvet funktion — så en elev
-    // der ikke stod i nogen gruppe fik `map[navn]` til at være sand, og
-    // maskinkode blev skrevet ind i hendes celle i elevlisten.
+    // Object.create(null): nøglerne kan også være elevnavne. På et
+    // almindeligt objekt svarer et opslag på en nøgle, der IKKE findes (fx
+    // "constructor"), med en arvet funktion, og den ville blive skrevet ind
+    // i elevens celle.
     const map = Object.create(null);
     groups.forEach(g => {
         const baseName = groupDisplayName(g.name);
@@ -143,8 +141,8 @@ function save() {
         });
     });
 
-    // Elevens identitet. state.idColumn er '_rowId'; faldet tilbage på
-    // første kolonne dækker klasser gemt før identiteten blev skilt ud.
+    // Elevens identitet. state.idColumn er '_rowId'. Faldet tilbage på
+    // første kolonne dækker klasser uden `_rowId`.
     const idCol = state.idColumn
         || (state.currentClass.columns && state.currentClass.columns[0]) || '';
 
@@ -163,7 +161,7 @@ function save() {
 }
 
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
-// til den knap der åbnede det ved luk — se useModalFocus.js.
+// til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('close') });
 </script>
@@ -215,14 +213,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <style scoped>
 .modal-overlay {
-  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%;
-  background: var(--bg-modal-overlay); display: flex; justify-content: center; align-items: center;
-  z-index: 2000; backdrop-filter: blur(6px);
+  position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 100%; block-size: 100%; display: flex; justify-content: center; align-items: center;
+  z-index: 2000;
 }
-.modal-content {
-  background: var(--bg-modal); backdrop-filter: var(--glass-blur-heavy); padding: 32px; border-radius: var(--radius-lg); inline-size: 90%;
-  position: relative; box-shadow: var(--shadow-float), var(--glass-inset);
-  border: 1px solid var(--border-medium); color: var(--text-main);
+.modal-content { inline-size: 90%;
+  position: relative;
 }
 h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .overwrite-warning {

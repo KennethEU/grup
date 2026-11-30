@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ruleMarks, poolCount } from './ruleMarks.js';
-import { severityOf } from './engineRun.js';
+import { severityOf } from './engineAnswer.js';
 
 // Et lille input: regel 0 Adskil, 1 Fordel, 2 Balancér, 3 Klyng. Sources
 // siger, hvor i klassens liste hver regel stod (input er sorteret efter trin).

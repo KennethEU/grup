@@ -40,19 +40,18 @@ function toggleHiddenContent() {
 // (StudentTable og gruppekortene læser den samme sted fra).
 //
 // Valget gemmes med det samme (autoSave skriver det som klassens
-// `id_column`, også i hukommelsen). Før 10/11 2026 skrev vælgeren kun til
-// skærmen: elevlistens side tegnes forfra efter Hjælp eller Import & backup
-// og sætter Vis-kolonnen ud fra klassens `id_column` — og så stod den gamle
-// kolonne der igen.
+// `id_column`, også i hukommelsen). Elevlistens side tegnes forfra efter
+// Hjælp eller Import & backup og sætter Vis-kolonnen ud fra klassens
+// `id_column`, så et valg, der kun stod på skærmen, ville forsvinde.
 function onDisplayColumnChange(e) {
     reactiveState.displayColumn = e.target.value;
     autoSave();
 }
 
 // Ranger værdier: "Ensartede" og "Balancér" kan kun arbejde med tal. Har
-// læreren et niveau skrevet Lav/Middel/Høj, er det her hun fortæller
+// læreren et niveau skrevet Lav/Middel/Høj, er det her, hun fortæller
 // programmet rækkefølgen. Anden indgang er handlingsknappen på advarslen om
-// netop dét (HintsStack) — den er den vigtigste, men den kræver at fejlen
+// netop dét (HintsStack). Den er den vigtigste, men den kræver, at fejlen
 // allerede er sket.
 function onRankValues() {
     modalActions.openColumnOrder('');
@@ -76,7 +75,7 @@ function openAgreementModal() {
 function toggleAgreementMenu() {
     if (!hasSelection.value) return;
     showAgreementMenu.value = !showAgreementMenu.value;
-    // role="menu" lover tastaturbetjening. Fokus skal derfor FLYTTE ind i
+    // role="menu" lover tastaturbetjening. Fokus skal derfor flytte ind i
     // menuen, ellers står læreren stadig på knappen med en åben menu foran sig.
     if (showAgreementMenu.value) nextTick(() => togetherItemRef.value?.focus());
 }
@@ -88,16 +87,15 @@ function moveAgreementMenu() {
 
 function chooseAgreement(type) {
     showAgreementMenu.value = false;
-    // Menupunktet forsvinder under fingeren, og markøren falder på gulvet —
-    // målt 9/9: `document.activeElement` er BODY resten af vejen. Aftale-
-    // vinduet, der åbner bagefter, kan heller ikke rette op på det: det husker
-    // knappen, der havde fokus, da det åbnede, og den findes ikke længere. Så
-    // Escape ud af vinduet lander også på gulvet.
+    // Menupunktet forsvinder under fingeren, og markøren falder på gulvet.
+    // Aftale-vinduet, der åbner bagefter, kan heller ikke rette op på det:
+    // det husker knappen, der havde fokus, da det åbnede, og den findes ikke
+    // længere. Så Escape ud af vinduet ville også lande på gulvet.
     //
     // "Lav aftale"-knappen kan ikke tage imod: handlingen rydder markeringen,
     // og så er knappen slukket og kan ikke få fokus. "Aftaler" ved siden af
-    // kan altid bruges, og den åbner det samme vindue — så det er den, markøren
-    // får, både når vinduet åbner og når en konflikt gør, at det ikke gør.
+    // kan altid bruges, og den åbner det samme vindue. Så det er den, markøren
+    // får, både når vinduet åbner, og når en konflikt gør, at det ikke gør.
     document.getElementById('together-list-btn')?.focus();
     if (type === 'together') {
         classActions.handleTogetherAction();
@@ -150,16 +148,16 @@ function confirmAddCol(name) {
 
     reactiveState.currentClass.columns.push(check.name);
     reactiveState.currentClass.data.forEach(row => row[check.name] = "");
-    // Ikke pushUndo: et snapshot fra FØR kolonnen fandtes, lagt tilbage
+    // Ikke pushUndo: et snapshot fra før kolonnen fandtes, lagt tilbage
     // bagefter, ville efterlade en kolonne uden nøgle i nogen række. En
-    // skema-ændring nulstiller fortryd-stakken i stedet — se StudentTable.
+    // skema-ændring nulstiller fortryd-stakken i stedet. Se StudentTable.
     clearUndoHistory();
     autoSave();
 }
 
-// Fortryd og Gentag: samme stak som genvejen (Ctrl+Z / ⌘ Z) i main.js. Før
-// fandtes kun genvejen, og den skulle man kende — selv om flere beskeder
-// lover, at noget kan fortrydes. Knapperne er slukket, når der intet er.
+// Fortryd og Gentag: samme stak som genvejen (Ctrl+Z / ⌘ Z) i main.js. Så
+// behøver læreren ikke kende genvejen, selv om flere beskeder lover, at noget
+// kan fortrydes. Knapperne er slukket, når der intet er.
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 const undoKey = isMac ? '⌘ Z' : 'Ctrl Z';
 const redoKey = isMac ? '⌘ Shift Z' : 'Ctrl Y';
@@ -190,7 +188,7 @@ function onColumnLayout() {
             <!-- Zone 1: visning og data -->
             <div class="ribbon-zone">
                 <div class="ribbon-group">
-                    <!-- "Vis:"-vælgeren — ligner regel-menuen -->
+                    <!-- "Vis:"-vælgeren, der ligner regel-menuen -->
                     <div class="id-selector-wrapper">
                         <label class="id-drawer-btn" for="id-column-select" title="Vælg hvilken kolonne der skal stå på gruppekortene — fx Navn. Den behøver hverken være unik eller udfyldt.">
                             <span class="id-label">Vis:</span>
@@ -214,14 +212,14 @@ function onColumnLayout() {
                             <ArrowDownWideNarrow :size="13" />
                             <span>Ranger</span>
                         </button>
-                        <!-- Eget ikon: listeknappen stod før med samme ikon og
-                             næsten samme navn som handlingen ved siden af. -->
+                        <!-- Eget ikon, så listeknappen ikke ligner handlingen
+                             ved siden af. -->
                         <button class="pill-btn" id="together-list-btn" @click="openAgreementModal" title="Vis og administrer alle aftaler">
                             <Handshake :size="13" /><span>Aftaler</span>
                             <span v-if="agreementCount" class="avoid-badge">{{ agreementCount }}</span>
                         </button>
                     </div>
-                    <!-- Knappen står altid; før to elever er markeret er den slukket (aria-disabled
+                    <!-- Knappen står altid. Før to elever er markeret, er den slukket (aria-disabled
                          i stedet for disabled, så tooltippen stadig fortæller hvorfor). -->
                     <div ref="agreementMenuRef" class="agreement-action">
                         <button
@@ -282,7 +280,7 @@ function onColumnLayout() {
                         </button>
                     </div>
 
-                    <!-- Elev + Kolonne — én pillegruppe (begge tilføjer noget) -->
+                    <!-- Elev + Kolonne: én pillegruppe (begge tilføjer noget) -->
                     <div class="pill-group">
                         <button class="pill-btn" id="add-row-btn" @click="onAddRow" title="Tilføj en ny tom elev øverst i listen">
                             <UserPlus :size="13" />
@@ -298,13 +296,13 @@ function onColumnLayout() {
                         </button>
                     </div>
 
-                    <!-- Slet — står alene, fordi den sletter -->
+                    <!-- Slet: står alene, fordi den sletter -->
                     <button class="ribbon-btn danger" id="del-col-btn" @click="onDeleteCol" title="Slet en kolonne fra elevlisten">
                         <Trash2 :size="13" />
                         <span>Slet kolonne</span>
                     </button>
 
-                    <!-- Vis/skjul skjulte kolonner — kun når der er nogen -->
+                    <!-- Vis/skjul skjulte kolonner, kun når der er nogen -->
                     <Transition name="pill-fade">
                         <button v-if="hasHiddenColumns" class="ribbon-btn" @click="toggleHiddenContent" :title="reactiveState.showHiddenContent ? 'Skjul kolonneindhold igen' : 'Vis skjult kolonneindhold'">
                             <EyeOff v-if="reactiveState.showHiddenContent" :size="13" />
@@ -387,7 +385,7 @@ function onColumnLayout() {
     gap: 2px;
 }
 
-/* === "Vis:"-vælgeren — ligner regel-menuen === */
+/* === "Vis:"-vælgeren, der ligner regel-menuen === */
 .id-selector-wrapper {
     position: relative;
     display: inline-flex;
@@ -631,9 +629,9 @@ function onColumnLayout() {
     }
 }
 
-/* Telefon: rækkerne er bredere end skærmen. Centreret blev den første
-   skåret af i VENSTRE kant ("Vis: Navn" stod som "avn"), hvor man ikke kan
-   rulle hen. Nu brydes knapperne over på flere linjer fra venstre. */
+/* Telefon: rækkerne er bredere end skærmen. Centreret ville den første blive
+   skåret af i venstre kant, hvor man ikke kan rulle hen. Derfor brydes
+   knapperne over på flere linjer fra venstre. */
 @media (max-width: 700px) {
     .ribbon-content { align-items: stretch; gap: 4px; }
     .ribbon-zone { justify-content: flex-start; flex-shrink: 1; min-inline-size: 0; }

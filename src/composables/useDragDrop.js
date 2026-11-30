@@ -1,6 +1,5 @@
-// useDragDrop.js — træk-og-slip af elever mellem gruppekortene: den fælles
-// tilstand og logikken bag. (Afløste den gamle enableDragAndDrop() i
-// interactions.js.)
+// useDragDrop.js: træk-og-slip af elever mellem gruppekortene, den fælles
+// tilstand og logikken bag.
 
 import { ref } from 'vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
@@ -8,7 +7,7 @@ import { pushUndo } from '../js/modules/state.js';
 import { saveGroupsToStorage } from '../js/modules/storage.js';
 import { autoSave } from '../js/modules/classActions.js';
 
-// Trækningens tilstand — én for hele siden, delt af alle kort
+// Trækningens tilstand: én for hele siden, delt af alle kort.
 export const draggingMemberId = ref(null);
 export const draggingFromGroup = ref(null);
 export const isDragging = ref(false);
@@ -38,11 +37,11 @@ export function endDrag() {
 }
 
 // ─── Byt to elever ──────────────────────────────────────────────────────────
-// Et træk FLYTTER som udgangspunkt eleven ind i en anden gruppe. Holder
+// Et træk flytter som udgangspunkt eleven ind i en anden gruppe. Holder
 // læreren den trukne elev stille over en elev i en anden gruppe et øjeblik
-// (SWAP_DWELL_MS), skifter visningen til et BYT: de to elever skifter gruppe.
-// Trækker hun væk fra navnet igen, er det en flytning igen. Det er GroupCard,
-// der måler, hvor musen står; her ligger tilstanden og selve byttet.
+// (SWAP_DWELL_MS), skifter visningen til et byt: de to elever skifter gruppe.
+// Trækker hun væk fra navnet igen, er det en flytning igen. useGroupDrag.js
+// måler, hvor musen står. Her ligger tilstanden og selve byttet.
 
 /** Så længe skal musen hvile over et navn, før et træk bliver til et byt. */
 export const SWAP_DWELL_MS = 600;
@@ -52,7 +51,7 @@ export const SWAP_DWELL_MS = 600;
 export const swapTarget = ref(null);
 
 // De to elever, der lige har byttet. Deres rækker markeres et øjeblik, så
-// læreren kan se begge ender af byttet — også den i gruppen, hun trak FRA.
+// læreren kan se begge ender af byttet, også den i gruppen, hun trak fra.
 export const justSwappedIds = ref(new Set());
 let justSwappedTimer = null;
 
@@ -69,7 +68,7 @@ export function clearSwapTarget() {
  * listen, så rækkefølgen i begge grupper ellers er uændret.
  *
  * Samme låse-tjek som moveMember(): en låst gruppe hverken afgiver eller
- * modtager. Et byt inden for SAMME gruppe giver ingen mening (det er bare en
+ * modtager. Et byt inden for samme gruppe giver ingen mening (det er bare en
  * ny rækkefølge) og afvises.
  *
  * @returns {boolean} true hvis byttet skete
@@ -97,29 +96,28 @@ export function swapMembers(groupA, groupB, idA, idB) {
 
 // ─── Markering: flyt en elev uden mus ───────────────────────────────────────
 // Træk-og-slip findes ikke på touch (iPad/smartboard) og kan ikke betjenes
-// fra tastaturet. Derfor kan en elev også MARKERES (klik/tap/Enter) og
+// fra tastaturet. Derfor kan en elev også markeres (klik/tap/Enter) og
 // derefter placeres i en anden gruppe med en knap på gruppekortet.
 // Tilstanden er bevidst adskilt fra draggingMemberId, så en igangværende
 // trækning og en markering aldrig kan blive forvekslet.
 export const pickedMemberId = ref(null);
 export const pickedFromGroup = ref(null);
 export const pickedMemberName = ref('');
-// Hvilken klasse og hvilken visning markeringen blev sat i. Uden de to
-// oplysninger overlever markeringen et klasseskift eller et skift til Matrix
-// — og gruppenavne ("Group 1") og elev-id'er ("r7") går igen BEGGE steder.
-// "Flyt hertil" ville derfor slå op på navn i det forkerte gruppesæt og
-// flytte en helt anden elev, med den markerede elevs navn på knappen.
+// Hvilken klasse og hvilken visning markeringen blev sat i. Gruppenavne
+// ("Group 1") og elev-id'er ("r7") går igen på tværs af klasser og visninger.
+// Uden de to oplysninger ville "Flyt hertil" efter et skift slå op i det
+// forkerte gruppesæt og flytte en helt anden elev.
 export const pickedView = ref(null);
 export const pickedClass = ref(null);
 
-/** Den klasse markeringen hører til — filnavnet er klassens identitet. */
+/** Den klasse, markeringen hører til. Filnavnet er klassens identitet. */
 function currentClassKey() {
     return reactiveState.currentClass?.filename || null;
 }
 
 /**
  * Peger markeringen stadig på den klasse og den visning, den blev sat i?
- * Bruges BÅDE af "Flyt hertil"-knappen (så den slet ikke vises) og af
+ * Bruges både af "Flyt hertil"-knappen (så den slet ikke vises) og af
  * movePickedTo() (så en flytning aldrig kan udføres i det forkerte sæt).
  */
 export function pickIsInContext() {
@@ -153,7 +151,7 @@ export function cancelPickUp() {
 }
 
 /**
- * Den markerede elevs kildegruppe, som den står LIGE NU — eller null (og
+ * Den markerede elevs kildegruppe, som den står lige nu, eller null (og
  * markeringen ryddet, hvis den ikke længere hører til skærmen).
  * Fælles for movePickedTo() og excludePicked().
  */
@@ -161,15 +159,15 @@ function pickedSourceGroup() {
     if (!pickedMemberId.value || !pickedFromGroup.value) return null;
 
     // Er læreren skiftet klasse eller visning, siden eleven blev markeret,
-    // hører markeringen ikke til det, der står på skærmen nu. Så ryd den —
-    // ellers ville opslaget nedenfor finde en tilfældig navnefælle i det nye
-    // gruppesæt og flytte hende i stedet.
+    // hører markeringen ikke til det, der står på skærmen nu. Så ryd den.
+    // Ellers ville opslaget nedenfor finde en tilfældig navnefælle i det nye
+    // gruppesæt og flytte den i stedet.
     if (!pickIsInContext()) { cancelPickUp(); return null; }
 
-    // Kildegruppen slås op i den AKTUELLE tilstand ved navn: har en
+    // Kildegruppen slås op i den aktuelle tilstand ved navn: har en
     // regenerering udskiftet gruppelisten, mens eleven var markeret, peger
     // den gemte reference på et forladt objekt, og flytningen ville ske et
-    // sted der aldrig bliver gemt.
+    // sted, der aldrig bliver gemt.
     const groups = reactiveState.activeView === 'matrix'
         ? (reactiveState.storedMatrixGroups || [])
         : (reactiveState.storedStandardGroups || []);
@@ -195,9 +193,9 @@ export function movePickedTo(targetGroup, insertIndex = -1) {
 /**
  * Flyt ét medlem fra én gruppe til en anden.
  *
- * ÉN funktion for både træk-og-slip og markering — låse-tjek, opslag og
+ * Én funktion for både træk-og-slip og markering. Låse-tjek, opslag og
  * indsættelse må kun findes ét sted, ellers kan de to betjeningsmåder
- * komme til at opføre sig forskelligt (fx låse-tjekket).
+ * komme til at opføre sig forskelligt.
  *
  * @returns {boolean} true hvis flytningen skete
  */
@@ -205,20 +203,20 @@ export function moveMember(sourceGroup, targetGroup, memberId, insertIndex = -1)
     if (!sourceGroup || !targetGroup) return false;
     if (sourceGroup.locked || targetGroup.locked) return false;
 
-    // Find eleven og tag den ud af den gamle gruppe
+    // Find eleven og tag den ud af den gamle gruppe.
     const sourceIdx = sourceGroup.members.findIndex(m => resolveMemberId(m) === String(memberId));
     if (sourceIdx === -1) return false;
 
     const [member] = sourceGroup.members.splice(sourceIdx, 1);
 
-    // Sæt eleven ind i den nye
+    // Sæt eleven ind i den nye.
     if (insertIndex >= 0 && insertIndex < targetGroup.members.length) {
         targetGroup.members.splice(insertIndex, 0, member);
     } else {
         targetGroup.members.push(member);
     }
 
-    // Tomme grupper bevares med vilje — læreren kan slette dem selv med
+    // Tomme grupper bevares med vilje. Læreren kan slette dem selv med
     // knappen "Slet gruppe?", som vises, når members.length === 0.
     saveGroupsToStorage();
     return true;
@@ -240,10 +238,10 @@ export function dropOnGroup(targetGroup, insertIndex = -1) {
 }
 
 /**
- * Meld én elev fraværende og tag hende ud af grupperne.
+ * Meld én elev fraværende og tag eleven ud af grupperne.
  *
- * ÉN funktion for både papirkurven og markeringen — samme begrundelse som
- * moveMember(): låse-tjekket, oprydningen i det ANDET gruppesæt og
+ * Én funktion for både papirkurven og markeringen, af samme grund som
+ * moveMember(): låse-tjekket, oprydningen i det andet gruppesæt og
  * `_excluded` må kun findes ét sted, ellers kan de to betjeningsmåder komme
  * til at gøre hver sit.
  *
@@ -253,7 +251,7 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
     if (!sourceGroup || !memberId) return false;
     if (sourceGroup.locked) return false;
 
-    // Tag hende ud af kildegruppen
+    // Tag eleven ud af kildegruppen.
     const idx = sourceGroup.members.findIndex(m => resolveMemberId(m) === String(memberId));
     if (idx > -1) {
         sourceGroup.members.splice(idx, 1);
@@ -261,16 +259,12 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
 
     // Markér eleven som fraværende i klassens data.
     //
-    // FORTRYD-STAKKEN SKAL MED: `_excluded` ER elevdata, og fortryd-stakken
-    // i elevlisten gemmer netop elevrækkerne. Ændrer vi dem uden et snapshot,
-    // springer stakken en handling over — og så fortryder ét Ctrl+Z TO ting.
-    // Målt: ret en celle i elevlisten, gå til Grupper, træk en elev i
-    // papirkurven, gå tilbage og tryk Ctrl+Z. Uden snapshottet blev
-    // celleredigeringen rullet tilbage OG eleven meldt til stede igen — mens
-    // hun stadig var ude af gruppen. Med snapshottet tager det første Ctrl+Z
-    // præcis papirkurven, som fluebenet i elevlisten allerede kunne.
+    // Fortryd-stakken skal med: `_excluded` er elevdata, og fortryd-stakken
+    // i elevlisten gemmer netop elevrækkerne. Uden et snapshot springer
+    // stakken en handling over, og så fortryder ét Ctrl+Z to ting. Med
+    // snapshottet tager det første Ctrl+Z præcis papirkurven.
     //
-    // Kun når fluebenet faktisk vender: en elev der ALLEREDE er fraværende,
+    // Kun når fluebenet faktisk vender: en elev, der allerede er fraværende,
     // kan stadig sidde i en gruppe (fraværende medlemmer bliver stående), og
     // et snapshot uden en ændring ville bare skubbe en rigtig ændring ud af
     // de 50 pladser.
@@ -284,18 +278,15 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
         }
     }
 
-    // Og ud af det ANDET gruppesæt (stam/matrix)
+    // Og ud af det andet gruppesæt (stam/matrix).
     const otherGroups = reactiveState.activeView === 'matrix'
         ? reactiveState.storedStandardGroups
         : reactiveState.storedMatrixGroups;
 
     if (otherGroups) {
         otherGroups.forEach(g => {
-            // Samme lock-tjek som sourceGroup ovenfor — uden den kunne en
-            // elev der trækkes til papirkurven fra den UNLÅSTE visning
-            // stille blive fjernet fra sin LÅSTE gruppe i den ANDEN visning
-            // (stam/Matrix), selvom kun sourceGroup's egen lock-status
-            // nogensinde blev tjekket.
+            // Samme låse-tjek som sourceGroup ovenfor, så en låst gruppe i den
+            // anden visning ikke stille mister eleven.
             if (g.locked) return;
             const i = g.members.findIndex(m => resolveMemberId(m) === String(memberId));
             if (i > -1) g.members.splice(i, 1);
@@ -308,31 +299,29 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
 }
 
 /**
- * Slip på papirkurven — meld den TRUKNE elev fraværende.
+ * Slip på papirkurven: meld den trukne elev fraværende.
  */
 export function dropOnTrash(idColumn) {
     cancelPickUp();
     if (!draggingMemberId.value || !draggingFromGroup.value) return;
     excludeMember(draggingFromGroup.value, draggingMemberId.value, idColumn);
-    // Trækket er slut her — ligesom i GroupCards onDrop. Rækken, trækket
-    // startede fra, forsvinder i selve slippet (eleven er ude af gruppen), og
-    // en browser sender ikke altid `dragend` til en række, der ikke længere
-    // står på siden. Uden oprydningen stod papirkurven og lyste rødt.
+    // Trækket er slut her, ligesom i gruppekortets onDrop. Rækken, trækket
+    // startede fra, forsvinder i selve slippet, og en browser sender ikke
+    // altid `dragend` til en række, der ikke længere står på siden. Uden
+    // oprydningen bliver papirkurven ved med at lyse rødt.
     endDrag();
 }
 
 /**
- * Meld den MARKEREDE elev fraværende — papirkurven uden mus.
+ * Meld den markerede elev fraværende: papirkurven uden mus.
  *
- * Papirkurven er en slip-zone og kun det: den kan hverken tappes på en iPad
- * eller nås fra tastaturet. Værktøjstippet på en fraværende elev sagde oven i
- * købet "træk til papirkurven for at tage hende ud af gruppen" — en
- * anvisning, halvdelen af de skærme Grupper bruges på, ikke kan følge.
+ * Papirkurven er kun en slip-zone og kan hverken tappes på en iPad eller nås
+ * fra tastaturet.
  *
  * Samme to værn som movePickedTo(): markeringen skal stadig høre til den
- * klasse og den visning, den blev sat i, og kildegruppen slås op i CURRENT
- * state ved navn, så en regenerering undervejs ikke får os til at rette i et
- * forladt objekt, der aldrig bliver gemt.
+ * klasse og den visning, den blev sat i, og kildegruppen slås op i den
+ * aktuelle tilstand ved navn, så en regenerering undervejs ikke får koden til
+ * at rette i et forladt objekt, der aldrig bliver gemt.
  *
  * @returns {boolean} true hvis eleven blev meldt fraværende
  */
@@ -349,25 +338,20 @@ export function excludePicked(idColumn) {
 /**
  * Udregn indsætningspladsen ud fra Y-koordinaten i en beholder.
  *
- * Svaret er en plads i listen UDEN den trukne elev — den samme plads, som
- * moveMember() sætter hende ind på, efter at hun er taget ud. `skipId` er den
- * trukne elevs id: står hun i den liste, der måles på (læreren flytter rundt
- * inden for sit eget kort), tæller hendes række ikke med.
- *
- * Før talte rækken med i de første 250 ms (mens den var ved at forsvinde,
- * Vues leave-overgang med display: none) og derefter ikke, mens kortet trak
- * én fra, som om den altid talte. Trak læreren en elev NEDAD i sit eget kort,
- * stod pladsholderen derfor én række for højt, og eleven landede ét sted
- * længere nede, end pladsholderen havde vist.
+ * Svaret er en plads i listen uden den trukne elev: den samme plads, som
+ * moveMember() sætter eleven ind på, efter at den er taget ud. `skipId` er
+ * den trukne elevs id. Står eleven i den liste, der måles på (læreren flytter
+ * rundt inden for sit eget kort), tæller rækken ikke med. Så lander eleven
+ * dér, hvor pladsholderen viste.
  */
 export function getInsertIndex(containerEl, clientY, skipId = null) {
-    // Vigtigt: pladsholderen selv holdes ude af udregningen. Ellers flytter
+    // Pladsholderen selv holdes ude af udregningen. Ellers flytter
     // dens tilstedeværelse listen og skaber en feedback-løkke (rystelser).
     // Rækker på vej ud (list-leave-active) har display: none og ingen plads.
     const children = [...containerEl.querySelectorAll('li:not(.placeholder-item):not(.list-leave-active)')]
         .filter(el => skipId === null || el.dataset.id !== String(skipId));
 
-    let insertIndex = children.length; // standard: sæt til sidst
+    let insertIndex = children.length; // ellers sidst
 
     for (let i = 0; i < children.length; i++) {
         const box = children[i].getBoundingClientRect();
@@ -386,7 +370,7 @@ export function getInsertIndex(containerEl, clientY, skipId = null) {
 /**
  * Elevens id som tekst, uanset om medlemmet er en tekst eller et objekt.
  * GroupCard bruger den samme, så kortets data-id og trækkets opslag er enige.
- * (IKKE det samme som utils.memberIdStr: den bruger ?? og trim.)
+ * (Ikke det samme som utils.memberIdStr: den bruger ?? og trim.)
  */
 export function resolveMemberId(m) {
     if (typeof m === 'object' && m !== null) {
