@@ -1,13 +1,13 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
-import { UI_NAMES } from '../js/modules/beta.js';
+import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
 import { getTopic } from '../js/modules/storage.js';
 import { pushUndo, clearUndoHistory } from '../js/modules/state.js';
 import { validateColumnName, freeColumnName } from '../js/modules/columnActions.js';
-import { groupDisplayName } from '../js/modules/utils.js';
+import { groupDisplayName } from '../js/modules/groups.js';
 import { staleMatrixBlocked } from '../js/modules/groupActions.js';
 
 const emit = defineEmits(['close']);
@@ -255,7 +255,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .btn.primary { background: var(--primary); color: white; }
 .btn.primary:hover { background: var(--primary-hover); }
 /* Annuller står ved siden af hovedknappen: lille og stille, mens hovedknappen
-   tager resten af bredden. (I beta overtager vinduer.css bunden.) */
+   tager resten af bredden. (vinduer.css overtager bunden.) */
 .modal-single-action { display: flex; align-items: center; gap: 8px; }
 .modal-single-action .btn.primary { flex: 1; inline-size: auto; }
 </style>

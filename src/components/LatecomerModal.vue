@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
-import { UI_NAMES } from '../js/modules/beta.js';
+import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { pushUndo } from '../js/modules/state.js';
 import * as storage from '../js/modules/storage.js';
@@ -12,7 +12,9 @@ import { namesText } from '../js/modules/recipe.js';
 // placement.js, hvor den er dækket af unit-tests — se placement.test.js.
 import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
-import { ROW_ID, memberIdStr, memberDisplayName, groupDisplayName, matrixSourceById, buildStudentIndex } from '../js/modules/utils.js';
+import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
+import { groupDisplayName } from '../js/modules/groups.js';
+import { matrixSourceById } from '../js/modules/matrix.js';
 
 const emit = defineEmits(['close']);
 

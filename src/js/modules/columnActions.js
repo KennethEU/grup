@@ -10,11 +10,11 @@
 // "(uden navn)". Sletningen blev efterladt i DeleteColumnModal.vue, da
 // omdøbningen flyttede herhen; den kom med ved gennemsynet 2026-09-07.
 
-import { teacherColumns } from './utils.js';
+import { teacherColumns } from './students.js';
 
 /**
  * Navne programmet holder for sig selv: ét ledende underscore er et internt
- * felt (`_rowId`, `_excluded` — se isInternalField() i utils.js), to er
+ * felt (`_rowId`, `_excluded` — se isInternalField() i students.js), to er
  * programmets egne skjulte kolonner (`__MatrixSource__`, `__Rang:…__`).
  * Begge slags skjules af teacherColumns() — se validateColumnName().
  */
@@ -349,7 +349,7 @@ export function deleteColumn(cls, ui, colName) {
  * @returns {string[]}
  */
 export function movableColumns(columns) {
-    // Samme spørgsmål som "hvad skal læreren se" — ét sted, se utils.js.
+    // Samme spørgsmål som "hvad skal læreren se" — ét sted, se students.js.
     return teacherColumns(columns);
 }
 
@@ -359,7 +359,7 @@ export function movableColumns(columns) {
  * HVORFOR DET IKKE ER NOK AT SORTERE `cls.columns`: den liste er en afledt
  * kopi i hukommelsen. Den rækkefølge der OVERLEVER en genindlæsning, udledes
  * ved hver gemning af nøglerækkefølgen i den første elevrække —
- * `updateClass()` i py_bridge.js gør `columnsOfRows(data)`, hvor første
+ * `updateClass()` i classStore.js gør `columnsOfRows(data)`, hvor første
  * række bestemmer rækkefølgen. Rørte vi kun
  * `cls.columns`, ville tabellen se rigtig ud, indtil `autoSave()` skrev
  * rækkefølgen væk igen, og efter et reload stod kolonnerne som altid. Samme

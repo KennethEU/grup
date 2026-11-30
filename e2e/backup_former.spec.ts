@@ -87,7 +87,7 @@ test('en klasse, der allerede ligger med forkerte former i lageret, kan åbnes o
         localStorage.setItem(`grupdk_groups_${filename}`, JSON.stringify({ standard: [null], matrix: null }));
     }, file);
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined);
 
     // Ingen "Fejl ved indlæsning af klasse" — klassen står der med sine elever.
     await expect(page.locator('th').filter({ hasText: 'Navn' })).toBeVisible({ timeout: 15000 });
@@ -97,7 +97,7 @@ test('en klasse, der allerede ligger med forkerte former i lageret, kan åbnes o
 
     // Det forkerte er taget ud og gemt sådan (næste åbning skal ikke igen).
     await expect.poll(async () => await page.evaluate((filename) => {
-        const cls = (window as any).appDebug.pyBridge.getClass(filename).content;
+        const cls = (window as any).appDebug.classStore.getClass(filename).content;
         return { rules: cls.rules, separations: cls.separations, matrixRules: cls.matrixRules };
     }, file)).toEqual({ rules: [], separations: [], matrixRules: [] });
     // Filteret i selectClass har faktisk set de forkerte former (ellers
@@ -132,8 +132,8 @@ test('rigtige regler, en matrix-regel og en "Undgå hinanden"-aftale står uænd
     await page.waitForTimeout(1500);   // gemmes forsinket
 
     const read = () => page.evaluate(() => {
-        const { pyBridge, state } = (window as any).appDebug;
-        const cls = pyBridge.getClass(state.currentClass.filename).content;
+        const { classStore, state } = (window as any).appDebug;
+        const cls = classStore.getClass(state.currentClass.filename).content;
         return { rules: cls.rules, matrixRules: cls.matrixRules, separations: cls.separations };
     });
     const before = await read();
@@ -142,7 +142,7 @@ test('rigtige regler, en matrix-regel og en "Undgå hinanden"-aftale står uænd
     expect(before.separations).toHaveLength(1);
 
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined);
     await expect(page.locator('th').filter({ hasText: 'Navn' })).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(500);   // åbningens gem (setTimeout 0) er sket
     expect(await read()).toEqual(before);
@@ -184,7 +184,7 @@ test('en gruppestørrelse, der ikke er et tal, og to grupper med samme navn: kla
         }));
     }, { filename: file, ids });
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined);
     await expect(page.locator('th').filter({ hasText: 'Navn' })).toBeVisible({ timeout: 15000 });
 
     // Begge grupper står der, hver for sig.
@@ -206,7 +206,7 @@ test('en gruppestørrelse, der ikke er et tal, og to grupper med samme navn: kla
         .toEqual([4, 4, 4]);
     // Rettelsen er gemt (næste åbning skal ikke igen).
     expect(await page.evaluate((filename) =>
-        (window as any).appDebug.pyBridge.getClass(filename).content.settings.groupTarget, file)).not.toBe('abc');
+        (window as any).appDebug.classStore.getClass(filename).content.settings.groupTarget, file)).not.toBe('abc');
     expect(errors).toEqual([]);
 });
 

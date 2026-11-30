@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import * as history from '../js/modules/history.js';
-import { groupDisplayName } from '../js/modules/utils.js';
+import { groupDisplayName } from '../js/modules/groups.js';
 import { topicText } from '../js/modules/classShape.js';
 
 const props = defineProps({
@@ -65,7 +65,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
     <div class="modal-content preview-modal">
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">&times;</button>
       <!-- Titlen er kun etiketten. Sessionens navn står under i den
-           skrivemåde, læreren selv gav det: beta sætter titler med
+           skrivemåde, læreren selv gav det: appen sætter titler med
            store bogstaver, og "2.c samfundsfag" blev til "2.C SAMFUNDSFAG". -->
       <h2 style="margin-top:0;" id="dlg-forhaandsvis">Forhåndsvisning</h2>
       <p class="preview-name" id="dlg-forhaandsvis-navn">{{ sessionName }}</p>

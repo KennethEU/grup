@@ -1,6 +1,6 @@
 <script setup>
 // Boksen øverst i Import & backup, der kun vises, når en klasseliste, som
-// browseren ikke kunne læse, ligger gemt til side (py_bridge._keepUnreadableCopy).
+// browseren ikke kunne læse, ligger gemt til side (classStore._keepUnreadableCopy).
 //
 // HVORFOR: kopien indeholder elevnavne for alle klasserne dengang, også dem
 // læreren siden har slettet, og appen sletter den aldrig selv. Før kunne

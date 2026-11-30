@@ -6,7 +6,7 @@
 // `state.*` tegner automatisk skærmen om.
 
 import { reactive, markRaw, toRaw } from 'vue';
-import { ROW_ID } from './utils.js';
+import { ROW_ID } from './students.js';
 
 /** Så mange fortryd-trin gemmes højst */
 const MAX_UNDO_STEPS = 50;
@@ -60,7 +60,7 @@ const _rawState = {
     // uden flaget ville den blive vist, udskrevet og gemt som gyldig.
     matrixGroupsStale: false,
     // Aftryk af, hvilken stamgruppe hver elev i den NUVÆRENDE matrix kom fra —
-    // se matrixOrigins() i utils.js. Driver hintet "stamgrupperne er
+    // se matrixOrigins() i matrix.js. Driver hintet "stamgrupperne er
     // ændret, siden matrixen blev dannet". Lever kun i hukommelsen: efter en
     // genindlæsning ved vi ikke hvor matrixen kom fra, og så er tavshed
     // ærligere end en advarsel vi ikke kan stå inde for.

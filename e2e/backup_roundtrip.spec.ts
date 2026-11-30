@@ -157,11 +157,7 @@ test('En slettet klasse kommer tilbage under sit eget navn, ikke sit filnavn', a
     expect(JSON.parse(backup)[0].name).toBe(CLASS_NAME);
 
     // Klassen forsvinder helt — som i en ny browser, hvor filen er alt der er.
-    await page.evaluate(() => {
-        localStorage.clear();
-        // Udgave-valget hører ikke til klassen: den gamle skærm skal stå fast.
-        localStorage.setItem('grupper-udgave', 'gammel');
-    });
+    await page.evaluate(() => localStorage.clear());
     await page.reload();
 
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();

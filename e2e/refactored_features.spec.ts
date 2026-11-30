@@ -44,7 +44,7 @@ test('Regler: tilføj og fjern en regel', async ({ page }) => {
 test('Regel: kun Adskil har et værdi-ord', async ({ page }) => {
     // Værdien betyder KUN noget i "Adskil" (og undgåelsernes strenge variant).
     // Fordel, Klyng, Saml og Opdel arbejder på hele kolonnen — se
-    // RULES_WITHOUT_VALUES i utils.js.
+    // RULES_WITHOUT_VALUES i ruleTypes.js.
     await createClassAndGoToGroups(page);
     const line = await addRecipeRule(page, { column: 'Køn' });
     const valueToken = line.locator('.rtok__btn[aria-label^="Værdi:"]');

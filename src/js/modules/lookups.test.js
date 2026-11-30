@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { state } from './state.js';
 import { studentById, homeGroupOriginById } from './lookups.js';
 import { saveTopic } from './storage.js';
-import { ROW_ID } from './utils.js';
+import { ROW_ID } from './students.js';
 
 // Opslagskortene er `computed`. Det interessante ved dem er ikke at de er
 // hurtige — det er at de holder sig OPDATEREDE. En stale værdi her ville stå

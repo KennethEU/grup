@@ -14,13 +14,14 @@
 // et kort så kun afhænger af SINE EGNE elevers rækker — før afhang hvert kort
 // af hver eneste elev i klassen, fordi `.find()` rørte dem alle.
 //
-// Ligger for sig selv (ikke i utils.js), fordi utils.js med vilje er fri for
-// både Vue og state — det er dét, der gør den brugbar fra klasse-lageret
-// (py_bridge.js) og fra de gamle JS-moduler uden cirkulære imports.
+// Ligger for sig selv (ikke i students.js), fordi hjælperne dér med vilje er
+// fri for både Vue og state — det er dét, der gør den brugbar fra klasse-lageret
+// (classStore.js) og fra de gamle JS-moduler uden cirkulære imports.
 
 import { computed } from 'vue';
 import { state } from './state.js';
-import { buildStudentIndex, memberIdStr, brokenSeparations } from './utils.js';
+import { buildStudentIndex, memberIdStr } from './students.js';
+import { brokenSeparations } from './groups.js';
 import { getTopic } from './storage.js';
 
 /** _rowId → elevrække for den klasse, der er åben. */

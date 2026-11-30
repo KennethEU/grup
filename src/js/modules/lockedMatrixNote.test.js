@@ -8,8 +8,8 @@
 // fra resultatet, så hverken "forældet" eller "Stamgrupperne er ændret" kom.
 // Nu står en note under "Sidste dannelse".
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { tryNextEngine, abortNextEngine, buildEngineInput, lockedMatrixNote } from './nextEngine.js';
-import { lockedMatrixDuplicates, matrixSourceById } from './utils.js';
+import { tryEngine, abortEngine, buildEngineInput, lockedMatrixNote } from './engineRun.js';
+import { lockedMatrixDuplicates, matrixSourceById } from './matrix.js';
 import { setupNotices } from './setupNotices.js';
 import { state } from './state.js';
 import { clearRuns } from './runHistory.js';
@@ -110,7 +110,7 @@ describe('en matrix lander med en låst gruppe fra de forrige stamgrupper', () =
         state.activeView = 'matrix';
     });
     afterEach(() => {
-        abortNextEngine();
+        abortEngine();
         clearRuns();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
@@ -133,7 +133,7 @@ describe('en matrix lander med en låst gruppe fra de forrige stamgrupper', () =
         ];
         state.matrixGroupsStale = true;
 
-        const done = tryNextEngine(true);
+        const done = tryEngine(true);
         const worker = workers.filter(w => w.posted.some(m => m.type === 'run')).at(-1);
         worker.onmessage({ data: { type: 'answer', answer: {
             contractVersion: 3, status: 'ok',

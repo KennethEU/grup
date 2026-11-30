@@ -2,8 +2,8 @@
 //
 // ÉT sted for alle navne, så de ikke kan drive fra hinanden. Indtil
 // november 2026 hed de noget andet (efter det projekt, Grupper engang byggede
-// på). De gamle navne står KUN i migrateStorage.js, som flytter lærerens data
-// over til navnene her.
+// på). Den gamle flytning af lærerens data er fjernet 30/11 2026, så de gamle
+// navne findes ikke længere i koden.
 //
 // localStorage (bliver, til læreren sletter dem):
 //   grupdk_classes               klasselisten (elevrækker, regler, aftaler …)
@@ -15,7 +15,7 @@
 //   grupdk_news_filter           filteret i Nyheder
 //   grupdk_unreadable_classes    en klasseliste, der ikke kunne læses, lagt
 //                                til side før en ny blev skrevet ovenpå
-//                                (py_bridge._keepUnreadableCopy). Mens den
+//                                (classStore._keepUnreadableCopy). Mens den
 //                                findes, rydder opstarten ikke op.
 // sessionStorage (kun mens fanen er åben):
 //   grupdk_nav_view, grupdk_class_tab, grupdk_storage_warned
@@ -37,9 +37,3 @@ export const NEWS_FILTER_KEY = 'grupdk_news_filter';
 export const NAV_VIEW_KEY = 'grupdk_nav_view';
 export const CLASS_TAB_KEY = 'grupdk_class_tab';
 export const STORAGE_WARNED_KEY = 'grupdk_storage_warned';
-
-// Klasser fra www.dida.dk, samlet i én pakke (public/flyt-modtag.html lægger
-// den på dida.dk; flytningen til grup.dk tager den med). adoptFromWww()
-// henter den ind og fjerner den. Hedder bevidst IKKE grupdk_…: det er en
-// pakke med GAMLE nøglenavne indeni, ikke Grupper's egne data.
-export const WWW_STASH_KEY = 'dida_grupper_from_www';

@@ -7,7 +7,7 @@
 //
 //   ind:  { type: 'run', id, input } dan grupper (`id` sendes med tilbage i
 //                                    progress, answer og crash: tråden genbruges
-//                                    mellem kørsler, se nextEngine.js)
+//                                    mellem kørsler, se engineRun.js)
 //                                    Med `cores: 1` regner motoren uden
 //                                    hjælpetråde (prøvekørslen, trialRun.js)
 //         { type: 'cancel' }         læreren trykkede Stop
@@ -19,7 +19,7 @@
 //         { type: 'crash', message } motoren kastede en fejl, eller den taler
 //                                    en anden kontraktversion end appen
 //
-// Selve tidsgrænsen og Stop ligger i js/modules/nextEngine.js.
+// Selve tidsgrænsen og Stop ligger i js/modules/engineRun.js.
 //
 // check() kører OGSÅ her og ikke på siden: importerer siden selv engine.js,
 // skriver Vite 8 ikke motorens indlejrede trådfil (worker-XXXX.js) ud, og

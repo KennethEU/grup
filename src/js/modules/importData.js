@@ -1,4 +1,6 @@
-import { parseCSV, stripEmptyColumns, nfc, cellNumber } from './utils.js';
+import { parseCSV } from './csv.js';
+import { stripEmptyColumns } from './students.js';
+import { nfc, cellNumber } from './cells.js';
 import { readLectio, extractLectioNames } from './lectio.js';
 import { HEADER_WORDS } from './headerWords.js';
 
@@ -218,7 +220,7 @@ export function sheetToImport(sheet, utils, maxStudents) {
 
 /**
  * Læs en indsat tekst eller en CSV-fil som en klasse: kolonnenavne, rækker og
- * advarsler, uden at gemme noget. createClass() (py_bridge.js) gemmer det,
+ * advarsler, uden at gemme noget. createClass() (classStore.js) gemmer det,
  * denne funktion giver, og importens udsnit ("Sådan bliver klassen" i
  * ImportSection.vue) viser det, mens læreren indsætter — samme funktion, så
  * udsnittet aldrig kan vise noget andet end det, der bliver oprettet.

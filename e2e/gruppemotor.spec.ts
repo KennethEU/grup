@@ -3,7 +3,7 @@ import { createClass, goToGroups, generateGroups, openRecipe, skipGuides } from 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Gruppemotoren (motor/engine/, se nextEngine.js) — siden 3/11 2026 den
+// Gruppemotoren (motor/engine/, se engineRun.js) — siden 3/11 2026 den
 // eneste. Kan den ikke danne grupperne, står grupperne urørte, og læreren
 // får en rolig besked; der er intet at falde tilbage til.
 
@@ -11,11 +11,11 @@ import { join } from 'node:path';
 const OLD_FALLBACK = 'Grupperne dannes med den nuværende motor i stedet';
 
 async function waitReady(page: Page) {
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
 }
 
 /** Klassen er oprettet (createClass); gå til Grupper. */
-async function chooseNextEngine(page: Page) {
+async function chooseEngine(page: Page) {
     await goToGroups(page);
 }
 
@@ -34,12 +34,12 @@ async function setRules(page: Page, rules: { type: string; column: string }[]) {
 test('motoren danner grupperne', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await setRules(page, [{ type: 'distribute', column: 'Køn' }]);
     await generateGroups(page);
     await expect(page.locator('.group-card')).toHaveCount(3);
     await expect(page.locator('.toast').filter({ hasText: OLD_FALLBACK })).toHaveCount(0);
-    // Ingen kolbe, intet beta-panel: der er kun én motor.
+    // Ingen kolbe, intet motorvalg: der er kun én motor.
     await expect(page.locator('.engine-toggle, .engine-switch, .engine-mark')).toHaveCount(0);
     const stats = await page.evaluate(() => (window as any).appDebug.nextStats);
     expect(stats.status).toBe('ok');
@@ -61,7 +61,7 @@ test('motoren danner grupperne', async ({ page }) => {
 test('matrixgrupper', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await generateGroups(page);
     await page.getByRole('button', { name: /Matrix-runde/ }).click();
     await page.locator('dialog.recipe-dialog[open]').getByRole('button', { name: /^Dan matrixgrupper/ }).click();
@@ -87,7 +87,7 @@ test('matrix med to emner: samme sag står kun én gang, og den er ikke rød', a
     const header = 'Navn\tKøn\n';
     const lines = Array.from({ length: 26 }, (_, i) => `Elev ${i + 1}\t${i % 2 ? 'K' : 'M'}`);
     await createClass(page, 'Matrix emner', header + lines.join('\n'));
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await page.evaluate(() => {
         const cls = (window as any).appDebug.state.currentClass;
         cls.topics = ['Ukraine', 'Island'];
@@ -129,7 +129,7 @@ test('Opdel: advarslen pr. pulje afløses af resultatet pr. pulje', async ({ pag
     const header = 'Navn\tHold\tNiveau\n';
     const lines = Array.from({ length: 16 }, (_, i) => `Elev ${i + 1}\t${i < 8 ? '2.a' : '2.b'}\t${i % 8 < 5 ? 'Høj' : 'Lav'}`);
     await createClass(page, 'Opdel puljer', header + lines.join('\n'));
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await page.evaluate(() => {
         (window as any).appDebug.state.currentClass.rules = [
             { type: 'aggregate', column: 'Hold' }, { type: 'separate', column: 'Niveau', value: 'Høj' }];
@@ -157,7 +157,7 @@ test('en låsning efter kørslen: den nye advarsel om Adskil skjules ikke af det
     const header = 'Navn\tNiveau\n';
     const lines = Array.from({ length: 16 }, (_, i) => `Elev ${i + 1}\t${i < 12 ? 'Høj' : 'Lav'}`);
     await createClass(page, 'Laas efter', header + lines.join('\n'));
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await page.evaluate(() => {
         (window as any).appDebug.state.currentClass.rules = [{ type: 'separate', column: 'Niveau', value: 'Høj' }];
     });
@@ -186,7 +186,7 @@ test('en låsning efter kørslen: den nye advarsel om Adskil skjules ikke af det
         const header = 'Navn\tKøn\n';
         const lines = Array.from({ length: 26 }, (_, i) => `Elev ${i + 1}\t${i % 2 ? 'K' : 'M'}`);
         await createClass(page, 'Matrix stamgrupper', header + lines.join('\n'));
-        await chooseNextEngine(page);
+        await chooseEngine(page);
         await page.evaluate(() => {
             const cls = (window as any).appDebug.state.currentClass;
             cls.matrixSettings = { matrixStrategy: 'full_strict', matrixRepresentationType: 'group' };
@@ -218,7 +218,7 @@ test('matrix: skift fra Stamgruppe til Emne fjerner resultatet om stamgrupperne'
     const header = 'Navn\tKøn\n';
     const lines = Array.from({ length: 26 }, (_, i) => `Elev ${i + 1}\t${i % 2 ? 'K' : 'M'}`);
     await createClass(page, 'Matrix kilde', header + lines.join('\n'));
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await page.evaluate(() => {
         const cls = (window as any).appDebug.state.currentClass;
         cls.topics = ['Ukraine', 'Island'];
@@ -251,7 +251,7 @@ test('fremgangen vises, og Stop beholder den bedste deling', async ({ page }) =>
     const lines = Array.from({ length: 160 }, (_, i) =>
         `Elev ${i + 1}\t${i % 3 ? 'K' : 'M'}\th${i % 7}\t${['Lav', 'Middel', 'Høj'][i % 5 % 3]}\t${['Tysk', 'Fransk', 'Spansk'][i % 4 % 3]}`);
     await createClass(page, 'Stort hold', header + lines.join('\n'));
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await setRules(page, [
         { type: 'distribute', column: 'Køn' }, { type: 'distribute', column: 'Hold' },
         { type: 'distribute', column: 'Niveau' }, { type: 'distribute', column: 'Sprog' },
@@ -277,7 +277,7 @@ test('fremgangen vises, og Stop beholder den bedste deling', async ({ page }) =>
     const stats = await page.evaluate(() => (window as any).appDebug.nextStats);
     expect(stats.status).toBe('stopped');
     test.info().annotations.push({ type: 'stop-ms', description: String(stopMs) }, { type: 'cores', description: String(stats.cores) });
-    console.log(`[motor_beta] Stop → svar ${stopMs} ms, kerner ${stats.cores}`);
+    console.log(`[motor] Stop → svar ${stopMs} ms, kerner ${stats.cores}`);
 });
 
 test('Stop straks på et hold med 400 elever: en deling lander, ikke "urørte"', async ({ page }) => {
@@ -291,7 +291,7 @@ test('Stop straks på et hold med 400 elever: en deling lander, ikke "urørte"',
     const lines = Array.from({ length: 400 }, (_, i) =>
         `Elev ${i + 1}\t${i % 3 ? 'K' : 'M'}\th${i % 7}\t${['Lav', 'Middel', 'Høj'][i % 5 % 3]}`);
     await createClass(page, 'Meget stort hold', header + lines.join('\n'));
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await setRules(page, [
         { type: 'distribute', column: 'Køn' }, { type: 'distribute', column: 'Niveau' },
         { type: 'cluster', column: 'Hold' },
@@ -309,7 +309,7 @@ test('Stop straks på et hold med 400 elever: en deling lander, ikke "urørte"',
 test('en umulig Skal sammen giver advarslen, og knappen danner uden aftalen', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     // Seks elever skal sammen, men grupperne er på fire.
     await page.evaluate(() => {
         const cls = (window as any).appDebug.state.currentClass;
@@ -336,7 +336,7 @@ test('en motor, der kaster en fejl: en rolig besked, og grupperne står urørte'
         body: "export const ENGINE_INFO = { contractVersion: 3 }; export function check() { return { contractVersion: 3, status: 'ok', messages: [] }; } export async function run() { throw new Error('test: motoren fejler'); }",
     }));
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await goToGroups(page);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
@@ -353,7 +353,7 @@ test('et svar i forkert form vælter ikke siden', async ({ page }) => {
         body: "export const ENGINE_INFO = { contractVersion: 3 }; export function check() { return { contractVersion: 3, status: 'ok', messages: [] }; } export async function run() { return { contractVersion: 3, status: 'unsupported', reason: { text: 42 } }; }",
     }));
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await goToGroups(page);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
@@ -368,7 +368,7 @@ test('en tråd, der ikke kan starte: en besked, og grupperne står urørte', asy
         body: "throw new Error('test: tråden fejler');",
     }));
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await goToGroups(page);
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
@@ -382,7 +382,7 @@ test('en tråd, der ikke kan starte: en besked, og grupperne står urørte', asy
 test('motoren kan ikke startes efter en ny udgave: beskeden siger genindlæs', async ({ page }) => {
     test.setTimeout(150000);
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     // Serveren har nu en index.html med en anden hovedfil (Vite giver hver
     // udgave sit eget navn), og den gamle motor-fil er væk.
     await page.route('**/index.html', async route => {
@@ -405,7 +405,7 @@ test('Stop med en motor, der ikke svarer: grupperne bliver stående', async ({ p
         body: 'export const ENGINE_INFO = { contractVersion: 3 }; export function check() { return { contractVersion: 3, status: "ok", messages: [] }; } export function run() { return new Promise(() => {}); }',
     }));
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await goToGroups(page);
 
     const dialog = page.locator('dialog.recipe-dialog[open]');
@@ -440,7 +440,7 @@ const ruleColumns = (page: Page) => page.evaluate(() => (window as any).appDebug
 
 async function recipeWithRules(page: Page) {
     await createClass(page);
-    await chooseNextEngine(page);
+    await chooseEngine(page);
     await page.evaluate((r) => { (window as any).appDebug.state.currentClass.rules = r; }, MIXED_RULES);
     const dialog = await openRecipe(page);
     await expect(dialog.locator('.recipe__line--rule')).toHaveCount(3);

@@ -25,14 +25,14 @@ export async function skipGuides(page: Page) {
 /**
  * Gå til appen og vent, til den er klar til at blive brugt (appDebug sat,
  * klasserne læst). Indtil 3/11 2026 skulle Python-motoren (Pyodide) også
- * hentes først, og ventetiden var 120 sek.; `isReady` er nu sand med det samme.
+ * hentes først, og ventetiden var 120 sek.; nu er klasselageret klar med det samme.
  */
 export async function gotoAppReady(page: Page, { guides = false } = {}) {
     if (!guides) await skipGuides(page);
     await page.goto('/');
     await expect(page.locator('#vue-modals')).toBeAttached({ timeout: 15000 });
     await page.waitForFunction(
-        () => (window as any).appDebug?.pyBridge?.isReady === true,
+        () => (window as any).appDebug?.classStore !== undefined,
         null,
         { timeout: 30000 },
     );

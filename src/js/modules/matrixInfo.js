@@ -6,8 +6,8 @@
 // "Fuld" betyder: hver matrixgruppe får én elev fra hver stamgruppe (eller fra
 // hvert emne, når stamgrupperne har emner). Antallet af matrixgrupper er derfor
 // den MINDSTE stamgruppe (eller det mindste emne) — kun elever der er til stede
-// tæller, som i buildEngineInput (nextEngine.js).
-import { topicKey } from './utils.js';
+// tæller, som i buildEngineInput (engineRun.js).
+import { topicKey } from './topics.js';
 
 /**
  * Antallet er MOTORENS: den danner én ny matrixgruppe pr. elev i den mindste
@@ -65,7 +65,7 @@ export function fullMatrixInfo({ groups, data, idCol, repType, storedTopic, lock
             const stored = storedTopic ? storedTopic(g) : '';
             const topic = (stored && stored.trim().length > 0) ? stored.trim()
                 : (g.topic && g.topic.trim().length > 0) ? g.topic.trim() : '';
-            // Store og små bogstaver er samme emne (eqTopic i utils.js) —
+            // Store og små bogstaver er samme emne (eqTopic i topics.js) —
             // buildEngineInput sender dem til motoren under én stavemåde.
             const key = topic ? 't:' + topicKey(topic) : 'g:' + g.name;
             if (!topicCounts[key]) topicCounts[key] = 0;

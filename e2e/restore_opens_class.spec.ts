@@ -15,7 +15,7 @@ test('"Overskriv mine" åbner den gendannede klasse, ikke den sidste i listen', 
     const first = await page.evaluate(() => (window as any).appDebug.state.currentClass.filename);
 
     // En klasse mere, så 2a ikke længere står sidst.
-    await page.evaluate(() => (window as any).appDebug.pyBridge.createClass('3b', 'Navn\nBo\n', true));
+    await page.evaluate(() => (window as any).appDebug.classStore.createClass('3b', 'Navn\nBo\n', true));
 
     const backup = JSON.stringify([{
         filename: first,

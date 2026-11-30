@@ -2,7 +2,7 @@
 //
 // HVAD DEN GØR: motoren har skrevet ned, hvordan eleverne blev delt ud, og
 // hvert bytte og hver flytning bagefter (motor/engine/playback.js; appen
-// laver det om til hændelser i playbackToRecording i nextEngine.js). Her
+// laver det om til hændelser i playbackToRecording i engineRun.js). Her
 // spilles det igennem, så læreren kan se det ske i de rigtige gruppekort.
 //
 // INGEN DOM HERINDE. Filen regner kun ud, hvem der sidder hvor på et givet
@@ -288,7 +288,7 @@ function tick() {
 /**
  * Begynd en afspilning.
  *
- * @param recording   optagelsen (playbackToRecording i nextEngine.js)
+ * @param recording   optagelsen (playbackToRecording i engineRun.js)
  * @param groupNames  gruppenavn pr. indeks i optagelsen — fanget da resultatet
  *                    kom hjem, ikke regnet ud igen her (generation.js)
  * @param lockedGroups de låste grupper, der stod udenfor hele kørslen

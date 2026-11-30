@@ -15,10 +15,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { state } from './state.js';
 import * as storage from './storage.js';
+import { classStore } from './classStore.js';
 import { restoreSession, saveCurrentSession } from './history.js';
 import { applyPlan } from './restoreGroups.js';
 import { restoreRun, clearRuns, pushRun } from './runHistory.js';
-import { tryNextEngine, abortNextEngine, buildEngineInput } from './nextEngine.js';
+import { tryEngine, abortEngine, buildEngineInput } from './engineRun.js';
 
 if (window.happyDOM) window.happyDOM.settings.handleDisabledFileLoadingAsSuccess = true;
 
@@ -112,14 +113,9 @@ function savedSessionTopics(withMatrix = false) {
 
 beforeEach(() => {
     localStorage.clear();
-    // Gendannelsen gemmer også klassen (autoSave → PUT /api/classes/<fil>).
-    // I appen svarer api_adapter.js på det i browseren; her er den ikke
-    // sat op, så kaldet gik ud på nettet til localhost:3000 — en rigtig
-    // server på udviklerens maskine — og blev afbrudt ved testens slutning
-    // ("2 unhandled errors" i hele vitest-kørslen, set 11/11). Klassen er
-    // ikke det, testene her handler om, så svaret er bare "gemt".
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"success":true}',
-        { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    // Gendannelsen gemmer også klassen (autoSave → api.saveClassData).
+    // Klassen er ikke det, testene her handler om, så svaret er bare "gemt".
+    vi.spyOn(classStore, 'updateClass').mockReturnValue({ success: true });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     window.notifyInfo = vi.fn();
     window.notifyError = vi.fn();
@@ -133,7 +129,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    abortNextEngine();
+    abortEngine();
     clearRuns();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

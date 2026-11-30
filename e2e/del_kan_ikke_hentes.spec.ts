@@ -43,7 +43,7 @@ async function serveBuild(page, missing: RegExp, { deployed = false } = {}) {
 async function gotoBuild(page) {
     await skipGuides(page);
     await page.goto('/bygget/');
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
 }
 
 test('en side, der ikke kan hentes: beskeden beder om en genindlæsning', async ({ page }) => {
@@ -138,7 +138,7 @@ test('netudfald: Excel-filerne (zip) beder om en genindlæsning, ikke "Eksport f
 });
 
 test('netudfald: Grupper-fanen beder om en genindlæsning, og elevlisten står urørt', async ({ page }) => {
-    await serveBuildOffline(page, /^assets\/BetaGroupsTab-.*\.js$/);
+    await serveBuildOffline(page, /^assets\/GroupsTab-.*\.js$/);
     await gotoBuild(page);
     await createClassOnBuild(page);
     await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();

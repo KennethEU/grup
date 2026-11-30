@@ -154,7 +154,7 @@ function onDismiss(h, event) {
     </div>
 </template>
 <style scoped>
-/* Farver, kanter, luft og skriftstørrelse står i BetaGroupsTab.vue (en stille
+/* Farver, kanter, luft og skriftstørrelse står i GroupsTab.vue (en stille
    linje med en farvet streg i venstre side), som vinder over de scoped regler.
    Her står kun opbygningen. */
 .hints-stack {
@@ -190,7 +190,7 @@ function onDismiss(h, event) {
 }
 
 /* Handlings-knap i et hint. Højde, flade og farve (en blød knap) står i
-   BetaGroupsTab.vue. */
+   GroupsTab.vue. */
 .gh-hint-actions {
     display: flex;
     flex-wrap: wrap;

@@ -8,7 +8,7 @@ import { createClass, goToGroups, setGroupSize, closeRecipe, openRecipe } from '
 // Elevliste og tilbage. Målt med 150 elever over 30 runder var sidens heap,
 // DOM-noder og lyttere på window/document/body flade. Hver kørsel startede
 // dengang en ny tråd til motoren; nu genbruges kørslens tråd ("Kørslens tråd
-// genbruges" i nextEngine.js). 89. gennemsyn mente, at hver lukket tråd kostede
+// genbruges" i engineRun.js). 89. gennemsyn mente, at hver lukket tråd kostede
 // 2–3 MB, men det var målt med RSS, som på macOS svinger flere hundrede MB.
 // Med `phys_footprint` (90. gennemsyn) vokser ingen af de to måder målbart.
 // Testen vogter derfor trådantallet (genbruget og deploy-tjekket bygger på
@@ -17,7 +17,7 @@ import { createClass, goToGroups, setGroupSize, closeRecipe, openRecipe } from '
 // Trådene tælles i siden selv (`new Worker`), så testen virker i alle tre
 // browsere. Motorens egne hjælpetråde startes inde i kørslens tråd og tælles
 // ikke her. At en fejl, tavshed, Stop uden svar og en afbrudt kørsel stadig
-// lukker tråden, står i nextEngine.test.js ("genbrug af tråden").
+// lukker tråden, står i engineRun.test.js ("genbrug af tråden").
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 function csv(n: number) {

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { state } from './state.js';
-import { ROW_ID_PATTERN } from './utils.js';
+import { ROW_ID_PATTERN } from './students.js';
 
 // Emner slås op i storage — her holder vi det i en simpel map, så testen
 // handler om hvad der STÅR på udskriften, ikke om localStorage.

@@ -8,8 +8,7 @@
 // oven i en eksisterende klasse netop de nøgler — så en "gendannelse" kunne
 // gøre klassen fattigere end før.
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
-import { initApiAdapter } from './api_adapter.js';
-import { pyBridge } from './py_bridge.js';
+import { classStore } from './classStore.js';
 import * as api from './api.js';
 
 // En session fra i går. Historikken luger sessioner over 90 dage ud
@@ -18,8 +17,6 @@ import * as api from './api.js';
 // suitens fastlåste ur blev fjernet sammen med den gamle skærm.
 const YESTERDAY = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
 import { readClassExtras, writeClassExtras } from './storage.js';
-
-beforeAll(() => initApiAdapter());
 
 /** Nøglerne på de gemte session-payloads. Storage lover kun key(i). */
 function sessionKeys() {
@@ -33,8 +30,8 @@ function sessionKeys() {
 
 /** Læg en klasse med grupper, emner og én gemt session i lageret. */
 function classWithEverything(className = '3a') {
-    pyBridge.createClass(className, 'Navn\nAnna\nBo\n', true);
-    const file = pyBridge.getClasses()[0].filename;
+    classStore.createClass(className, 'Navn\nAnna\nBo\n', true);
+    const file = classStore.getClasses()[0].filename;
     localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({
         standard: [{ name: 'Group 1', members: ['r1', 'r2'], locked: false }],
         matrix: null,
@@ -52,7 +49,7 @@ function classWithEverything(className = '3a') {
 describe('readClassExtras — hvad der ligger uden for klasse-objektet', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -67,8 +64,8 @@ describe('readClassExtras — hvad der ligger uden for klasse-objektet', () => {
     });
 
     it('en klasse uden noget af det giver tomme værdier, ikke en fejl', () => {
-        pyBridge.createClass('tom', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('tom', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         const e = readClassExtras(file);
 
         expect(e.groups).toBeNull();
@@ -87,7 +84,7 @@ describe('readClassExtras — hvad der ligger uden for klasse-objektet', () => {
 describe('exportClasses — backup-filens indhold', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -108,7 +105,7 @@ describe('exportClasses — backup-filens indhold', () => {
 describe('restoreBackup — hele vejen rundt', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -117,7 +114,7 @@ describe('restoreBackup — hele vejen rundt', () => {
         const backup = (await api.exportClasses([file])).data;
 
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
 
         const res = await api.restoreBackup(
             backup.map(c => ({ ...c, __inspected: true })), { collisionMode: 'overwrite' });
@@ -169,14 +166,14 @@ describe('restoreBackup — hele vejen rundt', () => {
 describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
     /** Klasse med en rangeret tekstkolonne. */
     async function classWithRanking() {
-        pyBridge.createClass('3a', 'Navn,Niveau\nAnna,Lav\nBo,Høj\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn,Niveau\nAnna,Lav\nBo,Høj\n', true);
+        const file = classStore.getClasses()[0].filename;
         const cls = await api.fetchClass(file);
         await api.saveClassData(
             file, cls.data, [], 'Navn', [], {}, {}, [], [],
@@ -201,7 +198,7 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
         const backup = (await api.exportClasses([file])).data;
 
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
 
         const res = await api.restoreBackup(
             backup.map(c => ({ ...c, __inspected: true })), { collisionMode: 'overwrite' });
@@ -212,8 +209,8 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
     });
 
     it('en gammel klasse uden feltet får et tomt opslag, ikke undefined', async () => {
-        pyBridge.createClass('2b', 'Navn\nCecilie\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('2b', 'Navn\nCecilie\n', true);
+        const file = classStore.getClasses()[0].filename;
         const cls = await api.fetchClass(file);
         await api.saveClassData(file, cls.data, [], 'Navn', [], {}, {}, [], []);
         expect((await api.fetchClass(file)).columnOrders).toEqual({});
@@ -242,7 +239,7 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
 describe('writeClassExtras — sessionerne må ikke skrive oven i hinanden', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -359,21 +356,21 @@ describe('writeClassExtras — sessionerne må ikke skrive oven i hinanden', () 
 });
 
 // En backup LÆSER klasserne. Den må ikke flytte, hvilken udgave fanen tror,
-// den har på skærmen (getClass med track i py_bridge.js) — ellers skriver en
+// den har på skærmen (getClass med track i classStore.js) — ellers skriver en
 // gammel fane, der har taget en backup, sin gamle udgave over den nye fanes
 // rettelser, når den lukkes. Målt i e2e/to_faner.spec.ts 10/11 2026.
 describe('backuppen og fanens udgave af klassen', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
-        pyBridge._seenModified.clear();
-        pyBridge._seenContent.clear();
+        classStore._invalidateClassesCache();
+        classStore._seenModified.clear();
+        classStore._seenContent.clear();
         window.notifyError = () => {};
     });
 
     it('en backup i den gamle fane lader den anden fanes rettelse stå ved næste gem', async () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\nBo\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
         // Denne fane åbner klassen og gemmer én gang (som appen gør).
         const mine = await api.fetchClass(file, { track: true });
         await api.saveClassData(file, mine.data, [], 'Navn', [], {}, {}, [], [], {});
@@ -384,13 +381,13 @@ describe('backuppen og fanens udgave af klassen', () => {
         list[0].content.data[0].Navn = 'Annika';
         list[0].last_modified = new Date(Date.now() + 1000).toISOString();
         localStorage.setItem('grupdk_classes', JSON.stringify(list));
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
 
         // Denne fane tager en backup (den får den nye udgave med) …
-        const seenBefore = pyBridge._seenContent.get(file);
+        const seenBefore = classStore._seenContent.get(file);
         const res = await api.exportClasses([file]);
         expect(res.data[0].data[0].Navn).toBe('Annika');
-        expect(pyBridge._seenContent.get(file)).toBe(seenBefore);
+        expect(classStore._seenContent.get(file)).toBe(seenBefore);
 
         // … og gemmer så sin skærm uden egne rettelser (fx når fanen lukkes).
         await api.saveClassData(file, onScreen, [], 'Navn', [], {}, {}, [], [], {});
@@ -399,11 +396,11 @@ describe('backuppen og fanens udgave af klassen', () => {
     });
 
     it('kun indlæsningen (track) flytter fanens udgave', async () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         await api.fetchClass(file);
-        expect(pyBridge._seenContent.has(file)).toBe(false);
+        expect(classStore._seenContent.has(file)).toBe(false);
         await api.fetchClass(file, { track: true });
-        expect(pyBridge._seenContent.has(file)).toBe(true);
+        expect(classStore._seenContent.has(file)).toBe(true);
     });
 });

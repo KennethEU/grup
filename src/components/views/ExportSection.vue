@@ -1,7 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import * as api from '../../js/modules/api.js';
-import { isInternalField, groupDisplayName, migrateRefsToRowIds, todayStamp, safeFileName, columnsOfRows } from '../../js/modules/utils.js';
+import { isInternalField, migrateRefsToRowIds, columnsOfRows } from '../../js/modules/students.js';
+import { groupDisplayName } from '../../js/modules/groups.js';
+import { todayStamp, safeFileName } from '../../js/modules/utils.js';
 import { isChunkLoadError, reportPartUnavailable, EXCEL_UNAVAILABLE_MESSAGE } from '../../js/modules/newBuild.js';
 import { Package, FileSpreadsheet } from 'lucide-vue-next';
 
@@ -338,7 +340,7 @@ async function exportSelected(format = 'json') {
 
 <style scoped>
 /* Farver, kanter og flader står i Import & backups ark
-   (beta/screens/historik-filer.css), som vinder over de scoped regler. Her
+   (app/screens/historik-filer.css), som vinder over de scoped regler. Her
    står kun det, arket ikke sætter. */
 
 /* Ikonet foran knapteksten (var inline-style) */

@@ -4,8 +4,8 @@ import PageLayout from './PageLayout.vue';
 import { BookOpen, Library, Tag, Wrench, Lock, Hand, BarChart3, Ban, AlertTriangle,
          Lightbulb, ArrowDownWideNarrow, Undo2, UserPlus, ShieldX, Save,
          FileText, Clipboard, Link2, Share2 } from 'lucide-vue-next';
-import { UI_NAMES } from '../js/modules/beta.js';
-import RuleMark from './beta/RuleMark.vue';
+import { UI_NAMES } from '../js/modules/page.js';
+import RuleMark from './app/RuleMark.vue';
 </script>
 
 <template>
@@ -579,7 +579,7 @@ import RuleMark from './beta/RuleMark.vue';
 
 <style scoped>
 /* Overskrifter, bokse, kort og paneler får deres udseende fra infosidernes ark
-   (beta/screens/info-sider.css), som vinder over de scoped regler. Her står
+   (app/screens/info-sider.css), som vinder over de scoped regler. Her står
    kun det, arket ikke sætter: opbygningen og teksternes størrelser. */
 
 /* Infobokse */

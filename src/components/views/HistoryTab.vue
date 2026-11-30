@@ -4,7 +4,7 @@ import { reactiveState } from '../../js/modules/reactiveState.js';
 import { getHistory } from '../../js/modules/storage.js';
 import { deleteSession, restoreSession, renameSession } from '../../js/modules/history.js';
 import { modalActions } from '../../js/modules/modalState.js';
-import { UI_NAMES } from '../../js/modules/beta.js';
+import { UI_NAMES } from '../../js/modules/page.js';
 import { topicText } from '../../js/modules/classShape.js';
 
 import { FolderOpen, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next';
@@ -274,7 +274,7 @@ async function confirmDelete() {
 
 <style scoped>
 /* Farver, streger og skrift står i Historiks ark
-   (beta/screens/historik-filer.css), som vinder over de scoped regler. Her
+   (app/screens/historik-filer.css), som vinder over de scoped regler. Her
    står kun opbygningen: kolonnerne og det, arket ikke sætter. */
 .history-wrapper {
     margin: 0 auto;

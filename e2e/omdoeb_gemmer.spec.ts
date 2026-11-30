@@ -4,7 +4,7 @@ import { createClass, addRecipeRule, closeRecipe, goToGroups } from './helpers';
 /**
  * At omdøbe den åbne klasse må ikke æde lærerens sidste ændring.
  *
- * Opskriften gemmer en ny regel efter 1 sek. (BetaGroupsTab.debouncedAutoSave).
+ * Opskriften gemmer en ny regel efter 1 sek. (GroupsTab.debouncedAutoSave).
  * Indtil da findes reglen KUN på klassen i hukommelsen. Før 124. gennemsyn
  * hentede omdøbningen klassen forfra fra lageret og satte den nye udgave ind
  * på skærmen — uden reglen. Når det ventende gem så kørte, var der intet nyt

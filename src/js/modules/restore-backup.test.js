@@ -3,11 +3,8 @@
 // en klasse der skrives OVEN I en eksisterende må ikke arve den gamle klasses
 // gemte grupper (elev-id'erne peger på helt andre elever i den nye klasse).
 import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
-import { initApiAdapter } from './api_adapter.js';
-import { pyBridge } from './py_bridge.js';
+import { classStore } from './classStore.js';
 import * as api from './api.js';
-
-beforeAll(() => initApiAdapter());
 
 const BACKUP = (filename, className) => ([{
     __inspected: true,
@@ -22,7 +19,7 @@ const BACKUP = (filename, className) => ([{
 describe('restoreBackup', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
     afterEach(() => vi.restoreAllMocks());
@@ -45,27 +42,27 @@ describe('restoreBackup', () => {
     it('melder filnavnene den skrev — også når en klasse overskrives på sin gamle plads', async () => {
         // "3a" står FØRST i listen. Overskrives den, bliver den stående dér,
         // så den der kalder, kan ikke gætte klassen ud fra listens rækkefølge.
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        pyBridge.createClass('3b', 'Navn\nBo\n', true);
-        const [first] = pyBridge.getClasses().map(c => c.filename);
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        classStore.createClass('3b', 'Navn\nBo\n', true);
+        const [first] = classStore.getClasses().map(c => c.filename);
 
         const res = await api.restoreBackup(BACKUP(first, 'Cecilie'), { collisionMode: 'overwrite' });
 
         expect(res.writtenFilenames).toEqual([first]);
-        expect(pyBridge.getClasses()[0].filename).toBe(first);
+        expect(classStore.getClasses()[0].filename).toBe(first);
 
         // Ved "Importér som kopi" er det det NYE filnavn, der meldes.
         const renamed = await api.restoreBackup(BACKUP(first, 'Dorte'), { collisionMode: 'rename' });
         expect(renamed.writtenFilenames).toHaveLength(1);
         expect(renamed.writtenFilenames[0]).not.toBe(first);
-        expect(pyBridge.getClass(renamed.writtenFilenames[0])).toBeTruthy();
+        expect(classStore.getClass(renamed.writtenFilenames[0])).toBeTruthy();
     });
 
     it('"Overskriv mine" rammer kun de klasser, læreren så på listen (shownCollisions)', async () => {
         // 3a stod på listen i "Disse klasser findes allerede". 3b blev oprettet
         // i en anden fane, MENS vinduet stod åbent — den må ikke overskrives.
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        pyBridge.createClass('3b', 'Navn\nBo\n', true);
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        classStore.createClass('3b', 'Navn\nBo\n', true);
         const backup = [...BACKUP('3a.csv', 'Cecilie'), ...BACKUP('3b.csv', 'Dorte')];
 
         const res = await api.restoreBackup(backup,
@@ -73,33 +70,33 @@ describe('restoreBackup', () => {
 
         expect(res.written).toBe(2);
         expect(res.keptBoth).toEqual(['3b.csv']);
-        expect(pyBridge.getClass('3a.csv').content.data[0].Navn).toBe('Cecilie');
+        expect(classStore.getClass('3a.csv').content.data[0].Navn).toBe('Cecilie');
         // Lærerens egen 3b er urørt; backuppens står ved siden af som kopi.
-        expect(pyBridge.getClass('3b.csv').content.data[0].Navn).toBe('Bo');
+        expect(classStore.getClass('3b.csv').content.data[0].Navn).toBe('Bo');
         const copy = res.writtenFilenames.find(f => f !== '3a.csv');
         expect(copy).not.toBe('3b.csv');
-        expect(pyBridge.getClass(copy).content.data[0].Navn).toBe('Dorte');
-        expect(pyBridge.getClass(copy).name).toBe('Dorte (gendannet)');
+        expect(classStore.getClass(copy).content.data[0].Navn).toBe('Dorte');
+        expect(classStore.getClass(copy).name).toBe('Dorte (gendannet)');
 
         // "Spring over" springer heller ikke en klasse over, læreren ikke så.
         const skip = await api.restoreBackup([...BACKUP('3a.csv', 'Frida'), ...BACKUP('3b.csv', 'Gorm')],
             { collisionMode: 'skip', shownCollisions: ['3a.csv'] });
         expect(skip.skipped).toBe(1);
         expect(skip.keptBoth).toEqual(['3b.csv']);
-        expect(pyBridge.getClass('3a.csv').content.data[0].Navn).toBe('Cecilie');
-        expect(pyBridge.getClass('3b.csv').content.data[0].Navn).toBe('Bo');
-        expect(skip.writtenFilenames.map(f => pyBridge.getClass(f).content.data[0].Navn)).toEqual(['Gorm']);
+        expect(classStore.getClass('3a.csv').content.data[0].Navn).toBe('Cecilie');
+        expect(classStore.getClass('3b.csv').content.data[0].Navn).toBe('Bo');
+        expect(skip.writtenFilenames.map(f => classStore.getClass(f).content.data[0].Navn)).toEqual(['Gorm']);
 
         // Uden feltet overskrives alle sammenstød, som før.
         const all = await api.restoreBackup(BACKUP('3b.csv', 'Erik'), { collisionMode: 'overwrite' });
         expect(all.keptBoth).toEqual([]);
-        expect(pyBridge.getClass('3b.csv').content.data[0].Navn).toBe('Erik');
+        expect(classStore.getClass('3b.csv').content.data[0].Navn).toBe('Erik');
     });
 
     it('gendannelse oven i en klasse rydder den gamle klasses gemte grupper', async () => {
         // Klassen findes allerede og har gemte grupper + historik.
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({
             standard: [{ name: 'Gruppe 1', members: ['r1'] }], matrix: null,
         }));
@@ -113,12 +110,12 @@ describe('restoreBackup', () => {
         // hænge ved og vise et forkert navn på gruppekortet.
         expect(localStorage.getItem(`grupdk_groups_${file}`)).toBeNull();
         expect(localStorage.getItem(`grupdk_topics_${file}`)).toBeNull();
-        expect(pyBridge.getClass(file).content.data[0].Navn).toBe('Bo');
+        expect(classStore.getClass(file).content.data[0].Navn).toBe('Bo');
     });
 
     it('en gammel backup uden grupper oven i en klasse med grupper siges i svaret (emptied)', async () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({
             standard: [{ name: 'Gruppe 1', members: ['r1'] }], matrix: null,
         }));
@@ -130,8 +127,8 @@ describe('restoreBackup', () => {
     });
 
     it('en backup MED grupper-felterne, eller en klasse uden grupper, giver ingen emptied', async () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         // Klassen har intet: intet at sige
         let res = await api.restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
         expect(res.emptied).toEqual([]);
@@ -147,8 +144,8 @@ describe('restoreBackup', () => {
     });
 
     it('omdøbning ved sammenstød rører ikke den eksisterende klasses grupper', async () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({ standard: [], matrix: null }));
 
         const res = await api.restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'rename' });
@@ -156,7 +153,7 @@ describe('restoreBackup', () => {
         expect(res.written).toBe(1);
         // Den gamle klasse er urørt — backuppen landede under et nyt navn.
         expect(localStorage.getItem(`grupdk_groups_${file}`)).not.toBeNull();
-        expect(pyBridge.getClass(file).content.data[0].Navn).toBe('Anna');
+        expect(classStore.getClass(file).content.data[0].Navn).toBe('Anna');
     });
 });
 
@@ -165,7 +162,7 @@ describe('restoreBackup', () => {
 describe('inspectBackup — en ødelagt backup skal afvises, ikke gemmes', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -204,7 +201,7 @@ describe('inspectBackup — en ødelagt backup skal afvises, ikke gemmes', () =>
 describe('restoreBackup — klassens navn følger med tilbage', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -219,43 +216,43 @@ describe('restoreBackup — klassens navn følger med tilbage', () => {
         }], { collisionMode: 'overwrite' });
 
         expect(res.written).toBe(1);
-        expect(pyBridge.getClasses()[0].name).toBe('3.b Samfundsfag A');
+        expect(classStore.getClasses()[0].name).toBe('3.b Samfundsfag A');
     });
 
     it('"Erstat" lader også backuppens navn træde i stedet', async () => {
-        pyBridge.createClass('3b', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3b', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
 
         await api.restoreBackup([{
             __inspected: true, filename: file, name: '3.b Samfundsfag A',
             data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn',
         }], { collisionMode: 'overwrite' });
 
-        expect(pyBridge.getClasses()[0].name).toBe('3.b Samfundsfag A');
+        expect(classStore.getClasses()[0].name).toBe('3.b Samfundsfag A');
     });
 
     it('"Behold begge" mærker den gendannede kopi, så de to kan skelnes', async () => {
-        pyBridge.createClass('3b', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3b', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
 
         await api.restoreBackup([{
             __inspected: true, filename: file, name: '3.b Samfundsfag A',
             data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn',
         }], { collisionMode: 'rename' });
 
-        const names = pyBridge.getClasses().map(c => c.name);
+        const names = classStore.getClasses().map(c => c.name);
         expect(names).toHaveLength(2);
         expect(names).toContain('3.b Samfundsfag A (gendannet)');
     });
 
     it('et almindeligt gem rører ikke navnet — heller ikke efter et omdøb', async () => {
-        pyBridge.createClass('3b', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
-        pyBridge.renameClass(file, 'Mit eget navn');
+        classStore.createClass('3b', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        classStore.renameClass(file, 'Mit eget navn');
 
         await api.saveClassData(file, [{ Navn: 'Anna', _rowId: 'r1' }], [], 'Navn', [], {}, {}, [], [], {});
 
-        expect(pyBridge.getClasses()[0].name).toBe('Mit eget navn');
+        expect(classStore.getClasses()[0].name).toBe('Mit eget navn');
     });
 });
 
@@ -267,7 +264,7 @@ describe('restoreBackup — klassens navn følger med tilbage', () => {
 describe('restoreBackup — forkerte former inde i en klasse', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
@@ -282,7 +279,7 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
         })], { collisionMode: 'overwrite' });
 
         expect(res.written).toBe(1);
-        const stored = pyBridge.getClass('form.csv').content;
+        const stored = classStore.getClass('form.csv').content;
         expect(stored.data[0].Navn).toBe('Form');
         expect(stored.rules).toEqual([good]);
         expect(stored.matrixRules).toEqual([]);
@@ -298,7 +295,7 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
         for (const groups of [{ standard: 'abc' }, { standard: [null] },
             { standard: [{ name: 'Gruppe 1', members: 'r1' }] }, { matrix: [{ name: 'M', members: [null] }] }]) {
             localStorage.clear();
-            pyBridge._invalidateClassesCache();
+            classStore._invalidateClassesCache();
             const res = await api.restoreBackup([ENTRY({ groups })], { collisionMode: 'overwrite' });
             expect(res.written).toBe(1);
             expect(localStorage.getItem('grupdk_groups_form.csv')).toBeNull();
@@ -323,8 +320,8 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
     });
 
     it('"Overskriv mine" med ødelagte grupper melder, at klassens egne er væk', async () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({
             standard: [{ name: 'Gruppe 1', members: ['r1'] }], matrix: null,
         }));

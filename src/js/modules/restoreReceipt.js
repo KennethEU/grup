@@ -5,8 +5,7 @@
 // sessioner faktisk kom ind. Det var ikke sandt, og læreren kunne ikke se,
 // hvor meget der manglede. Nu nævnes tallet pr. klasse.
 //
-// Bruges af både backup-gendannelsen (ImportSection.vue) og flytningen fra
-// www.dida.dk (adoptWww.js), så de to siger det samme.
+// Bruges af backup-gendannelsen (ImportSection.vue).
 
 /**
  * Én sætningsdel pr. klasse, fx "for 3.a kom kun 3 af de 12 gemte

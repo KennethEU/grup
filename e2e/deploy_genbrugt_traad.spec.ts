@@ -6,7 +6,7 @@ import { skipGuides } from './helpers';
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // En åben fane efter en deploy, når motorens tråd genbruges (89. gennemsyn).
 //
-// Siden 11/11 2026 genbruges kørslens tråd (nextEngine.js, "Kørslens tråd
+// Siden 11/11 2026 genbruges kørslens tråd (engineRun.js, "Kørslens tråd
 // genbruges"). Før hentede hver "Dan grupper" motorens fil igen; var den væk
 // efter en deploy (rsync --delete), fejlede kørslen, og læreren fik beskeden
 // "grup.dk er blevet opdateret … Genindlæs siden". Med en genbrugt tråd
@@ -45,7 +45,7 @@ test('efter en deploy siger en genbrugt tråd stadig, at der er en ny udgave', a
     });
     await skipGuides(page);
     await page.goto('/bygget/');
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
     await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();
     await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
     await page.getByPlaceholder('F.eks. 1.g Dansk').fill('Deploy');

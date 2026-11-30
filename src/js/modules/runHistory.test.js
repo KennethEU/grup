@@ -803,7 +803,7 @@ describe('runChanges — hvad kørslen ændrer i HVERT gruppesæt', () => {
 // fandtes er nøglen elevens NAVN. Med `{}` som opslagstabel svarede et
 // opslag på en nøgle der ikke fandtes med en ARVET funktion — navnet blev
 // aldrig frosset, og gendannelsen læste funktionen tilbage og satte den som
-// elevens navn på kortet. Samme rettelse som overview.js og py_bridge.js fik.
+// elevens navn på kortet. Samme rettelse som overview.js og classStore.js fik.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 describe('runHistory — navne der hedder det samme som Objects egne felter', () => {

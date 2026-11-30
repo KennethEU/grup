@@ -33,7 +33,7 @@ test('skjoldet "Privatliv & GDPR" viser linket til privatlivspolitikken øverst'
         return !!(a.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING);
     });
     expect(before).toBe(true);
-    // Relativt (virker både på grup.dk og dida.dk/grupper) og i en ny fane,
+    // Relativt (grup.dk/privatliv.html) og i en ny fane,
     // så læreren ikke forlader Grupper
     await expect(link).toHaveAttribute('href', 'privatliv.html');
     await expect(link).toHaveAttribute('target', '_blank');

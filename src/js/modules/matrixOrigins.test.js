@@ -6,7 +6,8 @@
 // et kort en falsk alarm. Her prøves, at det, der gør matrixen skæv, stadig
 // giver en skævhed, og at de tre falske ikke gør.
 import { describe, it, expect } from 'vitest';
-import { matrixOrigins, matrixOriginDrift, groupSetFingerprint } from './utils.js';
+import { matrixOrigins, matrixOriginDrift } from './matrix.js';
+import { groupSetFingerprint } from './groups.js';
 
 const stam = () => ([
     { name: 'Group 1', topic: 'Klima', members: ['r1', 'r2', 'r3'] },

@@ -19,8 +19,13 @@ import { brokenTogether, togetherComponents } from './together.js';
 import { computed, toRaw, watch } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
 import { modalActions } from './modalState.js';
-import { computeTopicAdjustedTarget, plannedNewGroups, poolSizesFor, suggestTopicMultiple, splitByLockedGroups, matrixOriginDrift, columnIsNumeric, cellNumber,
-    brokenSeparations, memberDisplayName, memberIdStr, ROW_ID, groupDisplayName, groupCountText, rankingAffectsColumn, rankSteps, valueKey, MATRIX_EXCLUDED_RULES } from './utils.js';
+import { computeTopicAdjustedTarget, suggestTopicMultiple } from './topics.js';
+import { plannedNewGroups, poolSizesFor, splitByLockedGroups, brokenSeparations, groupDisplayName, groupCountText } from './groups.js';
+import { matrixOriginDrift } from './matrix.js';
+import { columnIsNumeric, cellNumber, valueKey } from './cells.js';
+import { memberDisplayName, memberIdStr, ROW_ID } from './students.js';
+import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
+import { MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
 import { ruleTypeLabel, namesText } from './recipe.js';
 import { setupNotices } from './setupNotices.js';
 import { trialNotes } from './trialRun.js';
@@ -28,7 +33,7 @@ import { studentById } from './lookups.js';
 import { generateMatrixGroups, generateWithoutTogether } from './generation.js';
 import { autoSave } from './classActions.js';
 import { dismissedIds, dismiss } from './dismissedHints.js';
-import { engineRowSplit, engineTogetherStop, togetherStopApplies, provideRecipeHintIds, engineCheck, coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleSources, shownLastNotes, lastRunApplies } from './nextEngine.js';
+import { engineRowSplit, engineTogetherStop, togetherStopApplies, provideRecipeHintIds, engineCheck, coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleSources, shownLastNotes, lastRunApplies } from './engineRun.js';
 
 
 // Hvilke beskeder læreren selv har klikket væk i denne klasse. Listen bor i
@@ -44,7 +49,7 @@ function reshowTogetherHint() {
     if (kept.length !== dismissedIds.value.size) dismissedIds.value = new Set(kept);
 }
 // Motoren sagde netop, at en Skal sammen ikke kan lade sig gøre (showImpossible
-// i nextEngine.js sætter engineTogetherStop).
+// i engineRun.js sætter engineTogetherStop).
 watch(engineTogetherStop, (stop) => { if (stop) reshowTogetherHint(); });
 
 // Reglernes navne kommer fra ruleTypeLabel() i recipe.js — samme ord som
@@ -56,7 +61,7 @@ watch(engineTogetherStop, (stop) => { if (stop) reshowTogetherHint(); });
 // bliver markeret.
 const ANCHOR_TARGET = 'target';   // måltalsfeltet (Størrelse / Antal)
 
-// "1 gruppe" / "3 grupper". Bor i utils.js, så alle beskeder siger det samme.
+// "1 gruppe" / "3 grupper". Bor i groups.js, så alle beskeder siger det samme.
 const groupList = groupCountText;
 
 const isMatrix = computed(() => state.activeView === 'matrix');
@@ -69,7 +74,7 @@ const activeRules = computed(() => {
 });
 
 // Opdelingen "med i genereringen" / "låst fast", som alle hints regner på.
-// Selve tællingen ligger i utils.js, så hints og generation.js ikke kan drive
+// Selve tællingen ligger i groups.js (splitByLockedGroups), så hints og generation.js ikke kan drive
 // fra hinanden — og så fraværende og spøgelser ikke tæller som låste elever.
 function _split(locked) {
     return splitByLockedGroups(
@@ -184,7 +189,7 @@ const topicRoundingHint = computed(() => {
     // samme puljer, ellers lover den et antal, motoren ikke danner.
     const poolSizes = poolSizesFor(split.free, state.currentClass.rules);
 
-    // Motorens eget regnestykke (plannedNewGroups i utils.js), så beskeden og
+    // Motorens eget regnestykke (plannedNewGroups i groups.js), så beskeden og
     // motoren ikke kan komme til at sige hver sit tal.
     const adj = computeTopicAdjustedTarget({
         mode: 'size',
@@ -436,7 +441,7 @@ const matrixDriftHint = computed(() => {
     if (!fingerprint) return null;
 
     // Kun elever i matrixen, der har skiftet stamgruppe, tæller — se
-    // matrixOriginDrift i utils.js (en fraværende eller en ny rækkefølge i et
+    // matrixOriginDrift i matrix.js (en fraværende eller en ny rækkefølge i et
     // kort gjorde før matrixen "skæv", 129. gennemsyn).
     const drift = matrixOriginDrift(fingerprint, state.storedStandardGroups, state.storedMatrixGroups);
     if (!drift) return null;
@@ -569,7 +574,7 @@ const NUMERIC_ONLY_TYPES = ['balance', 'minimizediff'];
 
 // En gammel "Opdel" i matrix-reglerne (fra en ældre udgave eller en
 // importeret klasse). Opskriften tilbyder den ikke i matrix-runden, og
-// motoren får den aldrig (buildEngineInput i nextEngine.js og placement.js
+// motoren får den aldrig (buildEngineInput i engineRun.js og placement.js
 // springer den over) — men den stod i opskriften, som om den virkede.
 // Knappen fjerner den; der gemmes ellers intet, før læreren beder om det
 // (109. gennemsyn, 13/11 2026).
@@ -600,7 +605,7 @@ const matrixExcludedRuleHint = computed(() => {
 });
 
 // "Adskil" er den ENESTE regel med et værdifelt (RULES_WITHOUT_VALUES i
-// utils.js), og feltet står tomt, indtil læreren vælger noget. Uden en værdi
+// ruleTypes.js), og feltet står tomt, indtil læreren vælger noget. Uden en værdi
 // spreder reglen ingenting — og indtil for nylig meldte resultattabellen den
 // endda 100 % opfyldt. Motoren advarer nu også, men dét sker FØRST efter
 // kørslen; her står det, mens reglen bliver skrevet.
@@ -678,7 +683,7 @@ const numericRuleOnTextHint = computed(() => {
         // Men rangeringen skal RAMME noget. Er klasselisten skiftet ud med en,
         // der bruger andre ord, står rækkefølgen der stadig uden at passe på en
         // eneste elev — og så gør reglen lige så lidt som før. Dét skal hintet
-        // blive ved med at sige (og buildEngineInput i nextEngine.js sender
+        // blive ved med at sige (og buildEngineInput i engineRun.js sender
         // ikke rækkefølgen i netop det tilfælde — samme prøve — så motoren
         // regner på kolonnen, som om den ikke var rangeret).
         if (rankingAffectsColumn(rows, col, (state.currentClass.columnOrders || {})[col])) continue;
@@ -829,7 +834,7 @@ const engineTogetherHint = computed(() => {
 // matrixStaleHint, matrixDriftHint, unplacedHint, brokenAvoidHint, brokenTogetherHint, togetherRuleCostHint,
 // numericRuleOnTextHint ("Ranger værdierne…"), tooManyGroupsHint,
 // topicRoundingHint, topicCountMismatchHint — motorens koder for de sidste
-// fire (APP_OWNED_CODES i nextEngine.js) vises ikke.
+// fire (APP_OWNED_CODES i engineRun.js) vises ikke.
 //
 // (Før 3/11 2026 regnede appen selv det samme ud for den gamle motor:
 // ruleConflicts, feasibilityHints, separateTooManyHints, unevenDistributeHints,
@@ -838,7 +843,7 @@ const engineTogetherHint = computed(() => {
 //
 // Har "Sidste dannelse" resultatet af en sag (samme issueKey, eller for en
 // advarsel om en regel: et resultat på samme plads — resultSlot i
-// nextEngine.js), står motorens varsel om den ikke også her.
+// engineRun.js), står motorens varsel om den ikke også her.
 // Det gælder kun, mens kørslen fik det input, der står nu.
 const engineCheckHints = computed(() => {
     const chk = engineCheck.value;
@@ -853,7 +858,7 @@ const engineCheckHints = computed(() => {
     };
     // Kun mens sidste kørsel fik præcis det input, der står nu: et resultat
     // fra før en låsning eller en rettet celle må ikke skjule en ny advarsel
-    // (shownLastNotes / lastRunApplies i nextEngine.js).
+    // (shownLastNotes / lastRunApplies i engineRun.js).
     const lastKeys = new Set(shownLastNotes(isMatrix.value).flatMap(n => n.keys || []));
     const out = [];
 
@@ -1007,7 +1012,7 @@ const togetherRuleCostHint = computed(() => {
             return rankOf ? (rankOf.get(key) ?? null) : key;
         };
         // Ingen indsnævring på en valgt værdi: de tre regeltyper her arbejder
-        // alle på HELE kolonnen (RULES_WITHOUT_VALUES i utils.js), og feltet
+        // alle på HELE kolonnen (RULES_WITHOUT_VALUES i ruleTypes.js), og feltet
         // findes ikke længere i brugerfladen. Læste hintet stadig en gammel,
         // gemt værdi, ville det tie om en aftale, motoren rent faktisk bliver
         // begrænset af.
@@ -1063,7 +1068,7 @@ const allHints = computed(() => [
 
 // Vis kun de beskeder, læreren ikke har klikket væk.
 const hints = computed(() => allHints.value.filter(h => !dismissedIds.value.has(h.id)));
-// Den nye motor ser på dem, så en besked ikke står to gange (nextEngine.js).
+// Den nye motor ser på dem, så en besked ikke står to gange (engineRun.js).
 provideRecipeHintIds(() => hints.value.map(h => h.id));
 
 // ─── De to udsnit, brugerfladen viser ──────────────────────────────────────

@@ -17,11 +17,10 @@ import { saveTopicsOrSettle } from './topicSettle.js';
 import { autoSave } from './classActions.js';
 import { pushRun, markClean } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
-import {
-    ROW_ID, ensureRowIds, isInternalField, memberDisplayName, groupDisplayName,
-    mergeClassTopics, classTopicSpelling, buildStudentIndex, topicKey,
-} from './utils.js';
-import { MAX_ROWS_PER_CLASS } from './py_bridge.js';
+import { ROW_ID, ensureRowIds, isInternalField, memberDisplayName, buildStudentIndex } from './students.js';
+import { groupDisplayName } from './groups.js';
+import { mergeClassTopics, classTopicSpelling, topicKey } from './topics.js';
+import { MAX_ROWS_PER_CLASS } from './classStore.js';
 
 // ────────────────────────────────────────────────────────────────────────
 // Navne-normalisering

@@ -1,60 +1,83 @@
-// api.js — kommunikation med "backenden" (adapteren i api_adapter.js, lageret i py_bridge.js)
+// api.js — det, appen bruger til at læse og skrive klasserne.
+//
+// Klasserne ligger i browserens lager (classStore.js). Indtil 30/11 2026 gik
+// hvert kald her gennem en efterligning af en server: fetch('/api/classes/…')
+// blev fanget af api_adapter.js, som så kaldte lageret. Det lag er væk; nu
+// kaldes lageret direkte. To ting fra dengang er bevaret med vilje:
+//  - Alt går gennem JSON begge veje (viaJson). Så deler skærmen og lageret
+//    aldrig det samme objekt, og en ændring det ene sted kan ikke snige sig
+//    over i det andet uden et gem.
+//  - En uventet fejl kaster ikke, men svarer { error: 'Intern fejl: …' },
+//    som kalderne allerede viser til læreren.
 
 import { cleanupClassStorage, readClassExtras, writeClassExtras } from './storage.js';
-import { MAX_ROWS_PER_CLASS } from './py_bridge.js';
+import { classStore, CLASS_GONE, MAX_ROWS_PER_CLASS } from './classStore.js';
 import { keepShaped, isRuleShape, isSeparationShape } from './classShape.js';
 
-/**
- * Adressen til én klasse. Filnavnet kodes ALTID — også ved gem, omdøbning og
- * sletning, ikke kun ved hentning. Nye klasser har kun a-z, 0-9, æøå og _ i
- * filnavnet, men en klasse fra før 7/5 2026 kan have #, ?, / eller %: backup-
- * gendannelsen tog dengang filnavnet fra filen uden at rense det. Ukodet
- * skar adressen navnet over ("gammel #2.csv" blev til "gammel "), og så
- * kunne klassen hentes, men hverken gemmes, omdøbes eller slettes — og et /
- * kunne få sletningen til at ramme en anden klasse. Adapteren afkoder det
- * igen. Værn: classFilenameUrl.test.js.
- */
-function classUrl(filename) {
-    return `/api/classes/${encodeURIComponent(filename)}`;
+/** En kopi gennem JSON: ingen delte objekter, intet `undefined` eller NaN. */
+function viaJson(value) {
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
+/** Kør et kald til lageret og svar med en JSON-kopi, eller en fejl uden at kaste. */
+async function call(work) {
+    try {
+        return viaJson(work());
+    } catch (e) {
+        console.error('[api] Uventet fejl:', e);
+        return { error: 'Intern fejl: ' + (e && e.message) };
+    }
+}
+
+/** Listen over klasser: kun filnavn, navn og hvornår de sidst er ændret. */
 export async function fetchClasses() {
-    const response = await fetch('/api/classes');
-    return await response.json();
+    return call(() => classStore.getClasses().map(c => ({
+        filename: c.filename,
+        name: c.name || c.filename,
+        last_modified: c.last_modified,
+    })));
 }
 
 /**
  * Hent én klasse. `track: true` KUN når klassen skal på skærmen (AppTopbar:
  * valg af klasse og genindlæsning efter omdøbning). Backuppen og andre, der
- * bare læser, lader den være — se getClass() i py_bridge.js.
+ * bare læser, lader den være — se getClass() i classStore.js.
+ *
+ * I lageret ligger indholdet under `content`; appen vil have det fladt
+ * ({ filename, name, data, rules … }).
  */
 export async function fetchClass(filename, { track = false } = {}) {
-    const query = track ? '?track=1' : '';
-    const response = await fetch(`${classUrl(filename)}${query}`);
-    return await response.json();
+    return call(() => {
+        const cls = classStore.getClass(filename, { track });
+        if (!cls) return { error: CLASS_GONE };
+        return {
+            filename: cls.filename,
+            name: cls.name,
+            last_modified: cls.last_modified,
+            ...cls.content,
+        };
+    });
 }
 
+/** Svaret er lagerets eget: { success: true } eller { error }. */
 export async function deleteClass(filename) {
-    const response = await fetch(classUrl(filename), { method: 'DELETE' });
-    return await response.json();
+    return call(() => classStore.deleteClass(filename));
 }
 
 export async function renameClass(filename, newName) {
-    const response = await fetch(`${classUrl(filename)}/rename`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newName })
-    });
-    return await response.json();
+    return call(() => classStore.renameClass(filename, viaJson(newName)));
 }
 
+/**
+ * `hasHeaders`: 'auto' lader importen afgøre, om første linje er
+ * kolonnenavne (looksLikeHeaderRow i importData.js). Ellers er standarden ja.
+ */
 export async function createClassFromPaste(name, content, hasHeaders) {
-    const response = await fetch('/api/classes/paste', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, content, has_headers: hasHeaders })
-    });
-    return await response.json();
+    return call(() => classStore.createClass(
+        viaJson(name),
+        viaJson(content),
+        hasHeaders === 'auto' ? 'auto' : hasHeaders !== false,
+    ));
 }
 
 /**
@@ -75,34 +98,44 @@ export async function createClassFromPaste(name, content, hasHeaders) {
  * opretter klassen forfra, og uden navnet her fandt updateClass() på et selv
  * ud fra filnavnet. En backup af "3.b Samfundsfag A" kom tilbage som
  * "3_b_samfundsfag_a" i menuen, netop i den browser hvor backuppen var det
- * eneste tilbage. Se updateClass() i py_bridge.js.
+ * eneste tilbage. Se updateClass() i classStore.js.
  */
 // togetherGroups og hiddenColumns følger klassens øvrige indhold; options
 // holder den lange argumentliste stabil. hiddenColumns er de kolonner,
 // læreren har foldet væk i elevlisten — udelades den, bevarer
 // updateClass() det gemte valg frem for at tørre det af.
 export async function saveClassData(filename, data, rules, idColumn, separations, settings, matrixSettings, matrixRules, topics, columnOrders, options = {}) {
-    const response = await fetch(classUrl(filename), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            allowCreate: options.allowCreate === true,
-            name: typeof options.name === 'string' ? options.name : undefined,
-            data: data,
-            rules: rules,
-            id_column: idColumn,
-            separations: separations,
+    return call(() => {
+        // En kopi af det, der gemmes, så lageret ikke holder fast i skærmens objekter.
+        const b = viaJson({
+            data, rules, idColumn, separations, settings, matrixSettings, matrixRules, topics, columnOrders,
             togetherGroups: options.togetherGroups,
-            settings: settings,
-            matrixSettings: matrixSettings,
-            matrixRules: matrixRules,
-            topics: topics,
-            columnOrders: columnOrders,
             hiddenColumns: options.hiddenColumns,
-            columns: options.columns
-        })
+            columns: options.columns,
+        });
+        return classStore.updateClass(
+            filename,
+            b.data,
+            b.rules,
+            b.idColumn,
+            b.separations,
+            b.settings,
+            b.matrixSettings || {},
+            b.matrixRules || [],
+            b.topics || [],          // emner på klasseniveau
+            b.columnOrders || {},    // rangering af tekstkolonner
+            // Kun gendannelse fra backup må oprette en klasse her — og kun
+            // den sender et navn med.
+            {
+                allowCreate: options.allowCreate === true,
+                name: typeof options.name === 'string' ? options.name : undefined,
+                togetherGroups: b.togetherGroups,
+                hiddenColumns: b.hiddenColumns,
+                // Bruges kun, når klassen ingen elever har (se updateClass i classStore.js).
+                columns: b.columns,
+            },
+        );
     });
-    return await response.json();
 }
 
 /**
@@ -148,7 +181,7 @@ export async function exportClasses(filenames) {
 /**
  * Renser et filnavn fra en backup, så en ødelagt eller håndredigeret fil ikke
  * kan snige mærkelige tegn ind, der vælter siden eller rammer vilkårlige
- * nøgler. Svarer til py_bridge._safeFilename.
+ * nøgler. Svarer til classStore._safeFilename.
  */
 function sanitizeBackupFilename(name) {
     const stripped = String(name || '').replace(/[^a-z0-9æøåÆØÅ_.]/gi, '_').toLowerCase();
@@ -170,7 +203,7 @@ function validateBackupEntry(cls) {
     }
     if (Array.isArray(cls.data)) {
         // Import fra Excel/CSV har altid haft de her to værn (se
-        // py_bridge.createClass), men gendannelse fra backup gik uden om dem
+        // classStore.createClass), men gendannelse fra backup gik uden om dem
         // og skrev hvad som helst direkte i lageret.
         //
         // En række der ikke er et objekt vælter senere: ensureRowIds() kan
@@ -273,9 +306,6 @@ export async function inspectBackup(data) {
  * @param {Object} opts
  * @param {'overwrite'|'skip'|'rename'} opts.collisionMode  Hvad der sker med
  *        indgange, hvis filnavn allerede findes. Standard 'overwrite'.
- * @param {string} [opts.renameLabel]  Teksten i parentes efter navnet på en
- *        omdøbt klasse. Default 'gendannet'; flytningen fra www bruger
- *        'fra www.dida.dk' (se adoptWww.js).
  * @param {string[]} [opts.shownCollisions]  De filnavne, læreren SÅ i
  *        "Disse klasser findes allerede". Med 'overwrite' og 'skip' gælder
  *        valget kun dem; et sammenstød, der ikke stod på listen, gendannes som
@@ -356,7 +386,7 @@ export async function restoreBackup(entries, opts = {}) {
                     // Fik de også det SAMME navn i menuen, kunne læreren ikke
                     // se hvilken af dem der var den gendannede — og det er
                     // netop dét, valget handlede om.
-                    if (displayName) displayName = `${displayName} (${opts.renameLabel || 'gendannet'})`;
+                    if (displayName) displayName = `${displayName} (gendannet)`;
                 } else {
                     overwriting = true;
                 }
@@ -397,7 +427,7 @@ export async function restoreBackup(entries, opts = {}) {
                     // igen, netop den dag gendannelsen skulle redde dagen.
                     hiddenColumns: Array.isArray(cls.hiddenColumns) ? cls.hiddenColumns : [],
                     // En klasse uden elever har kun denne liste til at bære
-                    // sine kolonner — se updateClass() i py_bridge.js.
+                    // sine kolonner — se updateClass() i classStore.js.
                     columns: Array.isArray(cls.columns) ? cls.columns : undefined
                 }
             );

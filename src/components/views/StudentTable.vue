@@ -3,7 +3,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from '
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, undo, redo, discardLastUndo, undoShortcut, clearUndoHistory, pruneSelection } from '../../js/modules/state.js';
 import { renameColumn } from '../../js/modules/columnActions.js';
-import { teacherColumns, debounce, sortRowsByColumn, nfc } from '../../js/modules/utils.js';
+import { teacherColumns } from '../../js/modules/students.js';
+import { debounce } from '../../js/modules/utils.js';
+import { sortRowsByColumn } from '../../js/modules/columnOrders.js';
+import { nfc } from '../../js/modules/cells.js';
 import { autoSave, registerPendingWrite } from '../../js/modules/classActions.js';
 import { ClipboardList } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -149,8 +152,8 @@ const displayData = computed(() => {
     const { col, dir } = reactiveState.sortState;
     if (!col) return cls.data;
 
-    // sortRowsByColumn() bor i utils.js sammen med cellNumber() og
-    // rankSteps(), fordi det er DEN læsning af en celle hele appen deler. En
+    // sortRowsByColumn() bor i columnOrders.js sammen med rankSteps() og
+    // bruger cellNumber() fra cells.js, fordi det er DEN læsning af en celle hele appen deler. En
     // kolonne med en rækkefølge (Lav, Middel, Høj) sorteres efter den
     // (forslag 97); se kommentaren dér og ved compareCellValues().
     return sortRowsByColumn(cls.data, col, dir, (cls.columnOrders || {})[col]);
@@ -417,7 +420,7 @@ function onCellBlur(row, col, event) {
         return;
     }
     // Gem den endelige værdi ved blur — det udløser reaktivitet og gemning.
-    // nfc(): tekst sat ind fra en PDF kan have "å" som a + ring — se utils.js.
+    // nfc(): tekst sat ind fra en PDF kan have "å" som a + ring — se cells.js.
     row[col] = nfc(event.target.textContent).trim();
     // Med debounce: en lærer der tabber gennem 30 celler udløste før 30
     // skrivninger af hele klassen som JSON. Nu skrives der én gang efter 1 sek. pause.

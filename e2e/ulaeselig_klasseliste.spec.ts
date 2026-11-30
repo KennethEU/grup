@@ -22,7 +22,7 @@ test('gendan backup over en ulæselig klasseliste — de gamle data overlever ge
         localStorage.setItem('grupdk_session_s1', JSON.stringify({ id: 's1', groups: [] }));
     }, BROKEN);
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore);
 
     const backup = JSON.stringify([{
         filename: '2b.csv', name: '2b', data: [{ Navn: 'Cecilie', _rowId: 'r1' }],
@@ -40,7 +40,7 @@ test('gendan backup over en ulæselig klasseliste — de gamle data overlever ge
 
     // Næste opstart: listen kan læses igen og kender kun 2b.
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore);
     const left = await page.evaluate(() => ({
         rescue: localStorage.getItem('grupdk_unreadable_classes'),
         groups: localStorage.getItem('grupdk_groups_3a.csv') !== null,

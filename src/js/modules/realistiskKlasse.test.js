@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { pyBridge } from './py_bridge.js';
-import { cellNumber, columnIsNumeric, ROW_ID } from './utils.js';
+import { classStore } from './classStore.js';
+import { cellNumber, columnIsNumeric } from './cells.js';
+import { ROW_ID } from './students.js';
 // Den fælles realistiske testklasse — se testdata/README.md. Samme fil læses
 // af e2e (og replay.test.js med den rigtige motor), så lagene prøver det samme af.
 import FIXTURE from '../../../testdata/realistisk_klasse.json';
@@ -23,16 +24,16 @@ function asText(sep) {
 }
 
 function importAs(sep) {
-    const res = pyBridge.createClass('Realistisk', asText(sep), true);
+    const res = classStore.createClass('Realistisk', asText(sep), true);
     expect(res.error).toBeUndefined();
-    return pyBridge.getClass(res.filename).content;
+    return classStore.getClass(res.filename).content;
 }
 
 beforeEach(() => {
     localStorage.clear();
-    pyBridge._invalidateClassesCache();
-    pyBridge._seenModified.clear();
-    pyBridge._deletedElsewhereWarned.clear();
+    classStore._invalidateClassesCache();
+    classStore._seenModified.clear();
+    classStore._deletedElsewhereWarned.clear();
     window.notifyError = () => {};
 });
 

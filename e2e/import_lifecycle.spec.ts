@@ -6,9 +6,9 @@ import * as XLSX from '../src/vendor/xlsx.mjs';
 async function openImport(page: Page, existing = false) {
     await page.goto('/');
     await expect(page.locator('#vue-modals')).toBeAttached();
-    await page.waitForFunction(() => Boolean((window as any).appDebug?.pyBridge));
+    await page.waitForFunction(() => Boolean((window as any).appDebug?.classStore));
     if (existing) {
-        await page.evaluate(() => (window as any).appDebug.pyBridge.createClass('Existing', 'Name\nOriginal'));
+        await page.evaluate(() => (window as any).appDebug.classStore.createClass('Existing', 'Name\nOriginal'));
     }
     await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();
     await page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();

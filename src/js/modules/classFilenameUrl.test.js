@@ -1,5 +1,8 @@
 // classFilenameUrl.test.js
-// Klassens filnavn står i adressen til /api/classes/<filnavn>. Nye klasser
+// (Indtil 30/11 2026 stod klassens filnavn i en adresse, /api/classes/<filnavn>,
+// som en efterlignet server svarede på. Nu kalder api.js lageret direkte, men
+// de gamle filnavne skal stadig kunne alt.)
+// Klassens filnavn stod i adressen til /api/classes/<filnavn>. Nye klasser
 // får kun a-z, 0-9, æøå og _ i filnavnet, men en klasse fra før 7/5 2026
 // kan have hvad som helst: backup-gendannelsen tog dengang filnavnet fra
 // filen uden at rense det. Står der #, ? eller / i navnet, skærer adressen
@@ -7,12 +10,9 @@
 // adapteren slet ikke afkode det. Så kunne klassen hentes, men hverken
 // gemmes, omdøbes eller slettes. Alle fire kald skal kode filnavnet.
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
-import { initApiAdapter } from './api_adapter.js';
-import { pyBridge } from './py_bridge.js';
+import { classStore } from './classStore.js';
 import { CLASSES_KEY } from './storageKeys.js';
 import * as api from './api.js';
-
-beforeAll(() => initApiAdapter());
 
 const OLD_FILENAMES = ['gammel #2.csv', 'hold?b.csv', '50% samf.csv', '2.b/samf.csv'];
 
@@ -28,7 +28,7 @@ function storeOldClasses() {
             id_column: 'Navn',
         },
     }))));
-    pyBridge._invalidateClassesCache();
+    classStore._invalidateClassesCache();
 }
 
 const stored = () => JSON.parse(localStorage.getItem(CLASSES_KEY));

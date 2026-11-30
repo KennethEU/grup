@@ -6,7 +6,7 @@ import { state } from './state.js';
 let storageRejects = false;
 
 // Mock storage
-vi.mock('./py_bridge.js', () => ({
+vi.mock('./classStore.js', () => ({
     safeStorageSet: (key, value) => { localStorage.setItem(key, value); return true; },
 }));
 
@@ -507,7 +507,7 @@ describe('restoreSession', () => {
 
     it('blander IKKE to elever sammen, hvis id/navn kun adskiller sig ved store/små bogstaver', () => {
         // "Emma" and "emma" must be treated as two distinct students — same
-        // invariant as py_bridge.js's canonicalizeCategoricalCasing, which
+        // invariant as classStore.js's canonicalizeCategoricalCasing, which
         // deliberately leaves the ID column untouched.
         state.currentClass.data = [
             { Navn: 'Emma', Køn: 'K' },

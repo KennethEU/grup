@@ -19,7 +19,7 @@ test('Guiden til opskriften står synligt, efter at telefonbeskeden er lukket', 
         } catch { /* */ }
     });
     await page.goto('/');
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
 
     const notice = page.locator('dialog.small-screen');
     await expect(notice).toHaveAttribute('open', '');

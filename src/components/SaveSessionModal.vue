@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import * as history from '../js/modules/history.js';
-import { UI_NAMES } from '../js/modules/beta.js';
+import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 
 const emit = defineEmits(['close']);

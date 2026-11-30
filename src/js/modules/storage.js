@@ -1,17 +1,18 @@
 // storage.js — lagring i localStorage.
-// Skriver via safeStorageSet i py_bridge.js (tåler fuld lagerplads).
+// Skriver via safeStorageSet i classStore.js (tåler fuld lagerplads).
 // Rydder i historikken, så den ikke vokser uden grænse.
 
 import { state } from './state.js';
-// safeStorageSet bor i py_bridge.js; her hedder den bare safeSave.
-import { safeStorageSet as safeSave } from './py_bridge.js';
-import { debounce, newUuid, mergeClassTopics } from './utils.js';
+// safeStorageSet bor i classStore.js; her hedder den bare safeSave.
+import { safeStorageSet as safeSave } from './classStore.js';
+import { debounce } from './utils.js';
+import { newUuid } from './students.js';
+import { mergeClassTopics } from './topics.js';
 import { isRecord, isStoredGroups, isTopicMap, giveUsableGroupNames } from './classShape.js';
 import {
     CLASSES_KEY, GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX, SESSION_PREFIX,
     LAST_CLASS_KEY, LAST_CLASS_INDEX_KEY, UNREADABLE_CLASSES_KEY,
 } from './storageKeys.js';
-import { legacyProtection, removeLegacyClassData } from './migrateStorage.js';
 // runHistory.js importerer også storage.js. Ringen er ufarlig: ingen af de to
 // bruger den anden, før en funktion kaldes (kun adoptForeignGroups gør).
 import { pushRun } from './runHistory.js';
@@ -577,9 +578,8 @@ export function saveHistory(historyMetaArray) {
 /**
  * Nævner en ANDEN klasses historik denne session?
  *
- * Nøglen `grupdk_session_<id>` er fælles for alle klasser, og flytningen fra
- * de gamle nøglenavne kan give en kopi ("3.b (kopi)") en historik med de
- * samme id'er som originalen. Slettede læreren så en session i kopien (eller
+ * Nøglen `grupdk_session_<id>` er fælles for alle klasser, og en kopi
+ * ("3.b (kopi)") kan have en historik med de samme id'er som originalen. Slettede læreren så en session i kopien (eller
  * blev den luget ud dér), forsvandt den også fra originalen, hvor den stadig
  * stod i listen: "Kunne ikke hente session data!". Samme værn som i
  * cleanupClassStorage().
@@ -643,8 +643,8 @@ export function cleanupClassStorage(filename) {
 
     // 3. Historik og alle sessioners payloads — men kun dem, ingen anden
     //    klasses historik nævner. Nøglen `grupdk_session_<id>` er fælles for
-    //    alle klasser, og flytningen fra de gamle nøglenavne kan give en kopi
-    //    ("3.b (kopi)") en historik med de samme id'er som originalen. Uden
+    //    alle klasser, og en kopi ("3.b (kopi)") kan have en historik med
+    //    de samme id'er som originalen. Uden
     //    tjekket tog sletningen af kopien originalens gemte sessioner med.
     const historyKey = `${HISTORY_PREFIX}${filename}`;
     try {
@@ -661,10 +661,6 @@ export function cleanupClassStorage(filename) {
         console.error("Cleanup history parse error:", e);
     }
     localStorage.removeItem(historyKey);
-
-    // 4. Det samme under de gamle nøglenavne (fra før navneskiftet 3/11 2026)
-    //    — ellers kunne det komme igen på en ny klasse med samme filnavn.
-    removeLegacyClassData(localStorage, filename);
 }
 
 /**
@@ -705,7 +701,6 @@ function sessionIdsInHistories(skipKey) {
  * FORSIGTIGHEDEN er den samme som i oprydningen af slettede klasser:
  *  - ligger der en ulæselig klasseliste til side, ryddes intet (læreren er
  *    måske midt i at redde sine klasser);
- *  - en klasse med data under de gamle nøglenavne røres ikke;
  *  - en ulæselig historik-liste røres ikke;
  *  - en payload slettes kun, hvis ingen anden liste stadig nævner den.
  *
@@ -713,8 +708,6 @@ function sessionIdsInHistories(skipKey) {
  */
 export function pruneStaleHistories() {
     if (unreadableListKept()) return 0;
-    const legacy = legacyProtection(localStorage);
-    if (legacy.all) return 0;
 
     // Først alle lister, så de id'er, der bliver STÅENDE, er kendt, før
     // noget slettes.
@@ -736,11 +729,6 @@ export function pruneStaleHistories() {
             if (list != null) unreadable = true;
             continue;
         }
-        const filename = key.slice(HISTORY_PREFIX.length);
-        if (legacy.files.has(filename)) {
-            list.forEach(e => e && e.id && keptIds.add(e.id));
-            continue;
-        }
         const { kept, dropped } = pruneHistoryMeta(list);
         kept.forEach(e => e.id && keptIds.add(e.id));
         if (dropped.length > 0) plans.push({ key, raw, kept, dropped });
@@ -760,7 +748,7 @@ export function pruneStaleHistories() {
         // sessionen. Så bliver payloaden liggende (som i cleanupOrphanedPayloads).
         if (unreadable) return;
         dropped.forEach(e => {
-            if (e.id && !keptIds.has(e.id) && !legacy.sessions.has(e.id)) deleteSessionPayload(e.id);
+            if (e.id && !keptIds.has(e.id)) deleteSessionPayload(e.id);
         });
     });
     if (removed > 0) {
@@ -851,7 +839,7 @@ export function clearTopics(prefix) {
 // --- FORÆLDRELØSE KLASSE-NØGLER ---
 
 /**
- * Ligger der en ulæselig klasseliste til side (py_bridge._keepUnreadableCopy)?
+ * Ligger der en ulæselig klasseliste til side (classStore._keepUnreadableCopy)?
  * Så ved vi ikke, hvilke klasser den kendte, og oprydningen ved opstart må
  * ikke kalde nogen af dem forældreløse — den nye liste kan være en enkelt
  * gendannet klasse, mens grupperne og historikken for resten stadig ligger her.
@@ -922,13 +910,7 @@ export function deleteUnreadableCopy() {
  * @returns {number} antal klasser der blev ryddet efter
  */
 export function cleanupOrphanedClassData() {
-    // Ligger der stadig noget under de gamle nøglenavne for en klasse
-    // (flytningen kunne ikke afgøre det, eller lageret var fuldt), kan den stå
-    // i den gamle liste og dens grupper under det nye navn. Den klasse røres
-    // ikke — de andre ryddes som altid.
     if (unreadableListKept()) return 0;
-    const legacy = legacyProtection(localStorage);
-    if (legacy.all) return 0;
     let known;
     try {
         const raw = localStorage.getItem(CLASSES_KEY);
@@ -951,7 +933,7 @@ export function cleanupOrphanedClassData() {
         const prefix = PREFIXES.find(p => key.startsWith(p));
         if (!prefix) continue;
         const filename = key.slice(prefix.length);
-        if (filename && !known.has(filename) && !legacy.files.has(filename)) orphans.add(filename);
+        if (filename && !known.has(filename)) orphans.add(filename);
     }
 
     // cleanupClassStorage() tager alle fire slags nøgler for én klasse —
@@ -991,12 +973,7 @@ export function cleanupOrphanedClassData() {
  * @returns {number} Antal forældreløse payloads der blev slettet
  */
 export function cleanupOrphanedPayloads() {
-    // Samme forsigtighed som ovenfor: en historik under det gamle navn kender
-    // sessioner, der allerede står under det nye, og en session under det
-    // gamle navn er stadig en payload.
-    const legacy = legacyProtection(localStorage);
-    if (legacy.all) return 0;
-    const knownIds = new Set(legacy.sessions);
+    const knownIds = new Set();
     const sessionKeys = [];
     const historyKeys = [];
     let unreadableHistory = false;
@@ -1045,7 +1022,7 @@ export function cleanupOrphanedPayloads() {
     // 2. Liste-linjer hvis payload er væk. Uafhængig af punkt 1 — her læses
     //    hver enkelt liste for sig, så en ulæselig liste ét sted ikke
     //    forhindrer oprydningen af en anden klasses døde linjer.
-    const liveIds = new Set([...sessionKeys.map(k => k.slice(SESSION_PREFIX.length)), ...legacy.sessions]);
+    const liveIds = new Set([...sessionKeys.map(k => k.slice(SESSION_PREFIX.length))]);
     historyKeys.forEach(key => {
         let history;
         try {
@@ -1144,10 +1121,8 @@ export function hydrateGroupTopics(groups, prefix) {
  * normale for en ny klasse. Ulæselige nøgler er derimod et tab, som kalderen
  * skal nævne, selv om resten af klassen stadig kan reddes i filen.
  */
-export function readClassExtras(filename, getItem = (key) => localStorage.getItem(key)) {
-    // getItem: hvor nøglerne læses fra. Normalt lageret selv — men data flyttet
-    // med fra www.dida.dk ligger i en pakke, ikke i lageret (se adoptWww.js),
-    // og de skal læses på nøjagtig samme måde.
+export function readClassExtras(filename) {
+    const getItem = (key) => localStorage.getItem(key);
     const failed = new Set();
     const read = (key, fallback, label, valid) => {
         try {

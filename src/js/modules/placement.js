@@ -68,7 +68,11 @@
 // bevidst også de fraværende: de er beslutninger om gruppens sammensætning,
 // og stamgrupperne lever videre efter timen.
 
-import { RULE_TYPES, MATRIX_EXCLUDED_RULES, findTopicIndex, memberIdStr, cellNumber, applyColumnOrders, valueKey } from './utils.js';
+import { RULE_TYPES, MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
+import { findTopicIndex } from './topics.js';
+import { memberIdStr } from './students.js';
+import { cellNumber, valueKey } from './cells.js';
+import { applyColumnOrders } from './columnOrders.js';
 
 // Pladsen for hvert niveau i en gruppes score (en liste, vigtigst først —
 // se prioriteringen øverst). Højere er bedre på alle pladser, så et brud
@@ -95,7 +99,7 @@ function compareLevels(a, b) {
     return 0;
 }
 
-// memberIdStr hentes fra utils.js. Den stod her i en anden, ordret identisk
+// memberIdStr hentes fra students.js. Den stod her i en anden, ordret identisk
 // kopi, og LatecomerModal hentede den herfra, mens groupActions, overview og
 // lookups hentede den fra utils — to steder at rette, hvis reglen for hvad et
 // medlem ER nogensinde ændrer sig. Nu er der ét svar.
@@ -103,7 +107,7 @@ function compareLevels(a, b) {
 /**
  * Opslagskort: id → elevrække, bygget på DEN kolonne kalderen bruger som id.
  *
- * `buildStudentIndex()` i utils.js gør det samme, men altid på `_rowId`.
+ * `buildStudentIndex()` i students.js gør det samme, men altid på `_rowId`.
  * placement.js er med vilje skrevet mod en id-kolonne kalderen bestemmer —
  * det er sådan unit-testene kan køre på "Navn" — så kortet bygges her.
  *
@@ -140,7 +144,7 @@ function buildIndex(rows, idCol) {
  * Et medlem vi ikke kan finde en række til (spøgelse) tælles MED. Vi kan ikke
  * spørge en række der ikke findes, og et ctx uden elevrækker ville ellers
  * klappe hver eneste gruppe ned til størrelse nul. Samme valg som
- * `isMemberAbsent()` i utils.js: et spøgelse er ikke fraværende.
+ * `isMemberAbsent()` i students.js: et spøgelse er ikke fraværende.
  */
 const isPresentMember = (mIdStr, byId) => {
     const row = byId.get(mIdStr);
@@ -162,7 +166,7 @@ function countPresent(group, byId) {
  *
  * Motoren sammenligner værdier med `normalizeText()` (motor/engine/values.js):
  * NFC-form, trimmet og med små bogstaver — "Dreng", "dreng" og " Dreng " er
- * ét og samme svar, når grupperne dannes. `valueKey()` i utils.js er appens
+ * ét og samme svar, når grupperne dannes. `valueKey()` i cells.js er appens
  * udgave af samme nøgle. Tiebreakeren her sammenlignede før uden NFC, så et
  * "ø" skrevet som o + streg (fra en Mac-kopi) kunne være to værdier her og én
  * i motoren.
@@ -182,7 +186,7 @@ function normValue(v) {
  *
  * I matrix-visningen sender appen ALDRIG en "Opdel" til motoren
  * (`MATRIX_EXCLUDED_RULES`, kontrakten version 3 — se buildEngineInput i
- * nextEngine.js). Opskriften tilbyder den ikke, men en ældre gemt eller
+ * engineRun.js). Opskriften tilbyder den ikke, men en ældre gemt eller
  * importeret matrixregel kan stadig have den. Placeringen læste den alligevel:
  * en efternøler blev holdt væk fra grupper med en anden værdi i kolonnen (med
  * en vægt over undgåelserne og gruppestørrelsen), og Balancér blev målt mod
@@ -211,7 +215,7 @@ function separateRulesFor(student, rules) {
         if (studVal === null) continue;
         // "Adskil" gælder KUN de værdier, læreren har valgt — det er den
         // eneste regeltype, hvor værdien betyder noget hele vejen ned
-        // gennem motoren (se RULES_WITHOUT_VALUES i utils.js). Har eleven
+        // gennem motoren (se RULES_WITHOUT_VALUES i ruleTypes.js). Har eleven
         // ikke en af dem, kan reglen ikke sige noget om hende.
         const values = Array.isArray(r.values) ? r.values : (r.value ? [r.value] : []);
         const wanted = new Set(values.map(normValue).filter(v => v !== null));
@@ -291,7 +295,7 @@ export function brokenSplitRule(student, group, { idCol, rules = [], allStudents
  * stadig står i gruppen, sættes tilbage.
  *
  * BEMÆRK at fraværende medlemmer tæller MED her, i modsætning til de tre
- * andre niveauer. `brokenSeparations()` i utils.js gør det modsatte — men
+ * andre niveauer. `brokenSeparations()` i groups.js gør det modsatte — men
  * den beskriver lokalet i dag (badget på gruppekortet), mens en undgåelse er
  * en beslutning om gruppens sammensætning, og stamgrupperne lever videre
  * efter timen. Tav vi om en fraværende, ville efternøleren blive sat ved
@@ -358,13 +362,13 @@ export function partnersInGroup(student, group, { idCol, togetherComponents = []
 /**
  * Balancér, Ensartede og Saml på en RANGERET tekstkolonne ("Lav < Middel <
  * Høj"). Gruppedannelsen regner dem med rangen 1, 2, 3 — buildEngineInput
- * (nextEngine.js) sender trinene til motoren, som selv giver hvert trin sit
+ * (engineRun.js) sender trinene til motoren, som selv giver hvert trin sit
  * tal. Placeringen læste
  * cellen direkte, og `cellNumber("Høj")` er ingenting: reglen blev sprunget
  * over, og efternøleren blev sat efter gruppestørrelse og lodtrækning, mens
  * gruppedannelsen havde balanceret på niveauet.
  *
- * Derfor samme trin her som i motorens input (`rankSteps()` i utils.js, som
+ * Derfor samme trin her som i motorens input (`rankSteps()` i columnOrders.js, som
  * både `applyColumnOrders()` og buildEngineInput bruger), så "hvad tæller som
  * rangeret" (store/små bogstaver, mellemrum, dubletter, ét trin, en rangering
  * ingen elev rammer) ikke kan drive fra gruppedannelsen. Rækkerne kopieres; klassens

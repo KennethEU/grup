@@ -11,10 +11,10 @@
 //     låst elev fra den store: "→ 4 matrixgrupper", der kom 5), og
 //  2. "EU" og "eu" var ét emne i appen, men to kilder i motoren.
 import { it, expect } from 'vitest';
-import { buildEngineInput } from './nextEngine.js';
+import { buildEngineInput } from './engineRun.js';
 import { fullMatrixInfo } from './matrixInfo.js';
 import { expectedNewGroups } from './recipe.js';
-import { splitByLockedGroups } from './utils.js';
+import { splitByLockedGroups } from './groups.js';
 import { buildTask } from '../../../motor/engine/task.js';
 import { computeLayout } from '../../../motor/engine/sizes.js';
 

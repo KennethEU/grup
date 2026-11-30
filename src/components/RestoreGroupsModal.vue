@@ -8,7 +8,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
-import { memberDisplayName, buildStudentIndex } from '../js/modules/utils.js';
+import { memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
 import * as rg from '../js/modules/restoreGroups.js';
 
 const props = defineProps({
@@ -432,7 +432,7 @@ select:disabled { opacity: 0.5; }
 .btn.ghost:hover:not(:disabled) { border-color: var(--primary); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Annuller står ved siden af hovedknappen: lille og stille, mens hovedknappen
-   tager resten af bredden. (I beta overtager vinduer.css bunden.) */
+   tager resten af bredden. (vinduer.css overtager bunden.) */
 .modal-single-action { display: flex; align-items: center; gap: 8px; }
 .modal-single-action .btn.primary { flex: 1; inline-size: auto; }
 </style>

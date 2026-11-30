@@ -3,7 +3,8 @@
 import { reactiveState } from './reactiveState.js';
 import { autoSave } from './classActions.js';
 import { clearTopics, saveTopic, saveGroupsToStorage } from './storage.js';
-import { eqTopic, nfc, mergeClassTopics, classTopicSpelling } from './utils.js';
+import { eqTopic, mergeClassTopics, classTopicSpelling } from './topics.js';
+import { nfc } from './cells.js';
 
 /** Opret emne-listen på klassen, når den mangler. */
 export function ensureTopicsArray() {

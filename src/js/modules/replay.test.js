@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import KLASSE from '../../../testdata/realistisk_klasse.json';
 import { seatingAt, frameCount, start, stop, seek, ruleLabel, withCardOrder, KIND_IMPROVE, KIND_UPHILL } from './replay.js';
 import { state } from './state.js';
-import { buildEngineInput, playbackToRecording } from './nextEngine.js';
+import { buildEngineInput, playbackToRecording } from './engineRun.js';
 import { run as runEngine } from '../../../motor/engine/engine.js';
 
 describe('seatingAt — rækkefølgen inde i gruppen', () => {
@@ -59,7 +59,7 @@ describe('blok-bytte — en Skal sammen-aftale flytter i ÉT billede', () => {
     // Motoren flytter en aftale samlet (en blok i motor/engine/playback.js).
     // Billedet imellem må ikke vise aftalens elever i hver sin gruppe —
     // noget motoren aldrig gør. Det er én hændelse med de øvrige par som
-    // ottende felt (playbackToRecording i nextEngine.js).
+    // ottende felt (playbackToRecording i engineRun.js).
     const block = {
         seed: [['a1', 'a2', 'c'], ['x', 'y', 'z']],
         deal: [],

@@ -1,13 +1,13 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
-import { UI_NAMES } from '../../js/modules/beta.js';
+import { UI_NAMES } from '../../js/modules/page.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import GroupCard from './GroupCard.vue';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as groupActions from '../../js/modules/groupActions.js';
 import { addEmptyGroup } from '../../js/modules/groupActions.js';
 import ShareMenu from './ShareMenu.vue';
-import SaveMenu from '../beta/SaveMenu.vue';
+import SaveMenu from '../app/SaveMenu.vue';
 import { Tag, Clipboard, ClipboardPaste, Save, Users, Shuffle, UserPlus, Lock, Trash2, Grid2x2Plus, History, Share2, ChevronDown, Clapperboard } from 'lucide-vue-next';
 import { isDragging, dropOnTrash, pickedMemberId, pickedMemberName, cancelPickUp } from '../../composables/useDragDrop.js';
 import { isModalOpen } from '../../composables/useModalFocus.js';
@@ -16,8 +16,10 @@ import { hints } from '../../js/modules/hints.js';
 import RunHistoryMenu from './RunHistoryMenu.vue';
 import ReplayMenu from './ReplayMenu.vue';
 import * as replay from '../../js/modules/replay.js';
-import { groupSetFingerprint, memberIdStr, MATRIX_EXCLUDED_RULES } from '../../js/modules/utils.js';
-import { groupNumberOf } from '../../js/modules/nextEngine.js';
+import { groupSetFingerprint } from '../../js/modules/groups.js';
+import { memberIdStr } from '../../js/modules/students.js';
+import { MATRIX_EXCLUDED_RULES } from '../../js/modules/ruleTypes.js';
+import { groupNumberOf } from '../../js/modules/engineRun.js';
 
 const props = defineProps({
     isMatrix: { type: Boolean, default: false },
@@ -86,7 +88,7 @@ function toggleShareMenu() {
     shareMenuOpen.value = !shareMenuOpen.value;
 }
 
-// Beta: Gem-menuen (to slags gem bag én knap). Lukker selv ved klik udenfor.
+// Gem-menuen (to slags gem bag én knap). Lukker selv ved klik udenfor.
 const saveMenuOpen = ref(false);
 
 function toggleSaveMenu() {
@@ -379,7 +381,7 @@ watch(() => reactiveState.replay && reactiveState.replay.frameIndex, async () =>
 // Tilbage og Frem igen, og Grupper viste afspilningens billede (ét kort med tre
 // elever), kortene var låst, og der var ingen afspiller at stoppe den med.
 //
-// Det dækker også skiftet mellem stamgrupper og matrix: BetaGroupsTab skifter
+// Det dækker også skiftet mellem stamgrupper og matrix: GroupsTab skifter
 // opskriften med `<component :is>`, og panelet står i dens slot, så det bliver
 // monteret om. Før stod her en `watch` på `isMatrix`, men den fyrede aldrig
 // (målt 3/11) — det gamle panel får aldrig den nye værdi, det bliver fjernet.
@@ -776,8 +778,8 @@ function onTrashDrop(e) {
     text-wrap: pretty;
 }
 
-/* Bjælkens placering, størrelse og udseende står i BetaGroupsTab.vue
-   (html.beta .floating-action-bar) — en flad linje i bunden af skærmen. */
+/* Bjælkens placering, størrelse og udseende står i GroupsTab.vue
+   (html.grup .floating-action-bar) — en flad linje i bunden af skærmen. */
 .floating-action-bar {
     position: fixed;
     /* Holdepunkt for historik-menuen — se .run-history-anchor ovenfor. */
@@ -797,7 +799,7 @@ function onTrashDrop(e) {
     block-size: 16px;
 }
 
-/* Højde, hjørner, farve og skrift: BetaGroupsTab.vue og BetaStyles.vue. */
+/* Højde, hjørner, farve og skrift: GroupsTab.vue og AppStyles.vue. */
 .action-pill {
     padding: 0 14px;
     border: 1px solid transparent;
@@ -829,7 +831,7 @@ function onTrashDrop(e) {
     justify-content: center;
 }
 
-/* Papirkurven — vises kun under et træk; størrelse og plads i BetaStyles.vue */
+/* Papirkurven — vises kun under et træk; størrelse og plads i AppStyles.vue */
 .trash-zone-floating {
     align-items: center;
     justify-content: center;
@@ -877,7 +879,7 @@ function onTrashDrop(e) {
     padding-block-end: 100px; /* Plads til den svævende knaprække */
 }
 
-/* Udseendet (ingen kasse, tekst direkte på arket) står i BetaStyles.vue. */
+/* Udseendet (ingen kasse, tekst direkte på arket) står i AppStyles.vue. */
 .empty-state {
     grid-column: 1 / -1;
     display: flex;

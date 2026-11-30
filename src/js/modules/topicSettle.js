@@ -12,7 +12,7 @@
 // Reglen er derfor ét sted (gennemsyn 84 og 85): prøv det nye kort; går det
 // ikke, så fjern de gamle emner i stedet (en MINDRE skrivning, som plejer at
 // gå); går heller ikke det, får grupperne emnerne fra lageret. Kalderen
-// vælger beskeden ud fra svaret. Bruges af landingen (nextEngine.js), Hent
+// vælger beskeden ud fra svaret. Bruges af landingen (engineRun.js), Hent
 // session (history.js) og Gendan grupper (restoreGroups.js).
 import { replaceTopicsForPrefix, hydrateGroupTopics } from './storage.js';
 

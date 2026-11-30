@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { isLectioFormat, extractLectioNames, readLectio } from './lectio.js';
-import { pyBridge } from './py_bridge.js';
+import { classStore } from './classStore.js';
 // Listen er i Lectios eget format (taget fra en rigtig liste), men navnene er
 // opdigtede — se testdata/README.md. `?raw` giver filen som tekst.
 import LIST from '../../../testdata/lectio_elevliste.txt?raw';
@@ -122,13 +122,13 @@ describe('Lectio-hold med mellemrum i navnet', () => {
 describe('navne med skilletegn bliver i ét felt hele vejen ind i klassen', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
     });
 
     const importNames = (text) => {
-        const res = pyBridge.createClass('2Tz', extractLectioNames(text), false);
+        const res = classStore.createClass('2Tz', extractLectioNames(text), false);
         expect(res.error).toBeUndefined();
-        return pyBridge.getClass(res.filename).content;
+        return classStore.getClass(res.filename).content;
     };
 
     it.each([
@@ -388,14 +388,14 @@ describe('Lectios lektionsside og "Lærere og elever"', () => {
 describe('Lectios sider hele vejen ind i klassen', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
     });
 
     it.each([['lektionssiden', LESSON], ['"Lærere og elever"', TABLE], ['tomme kolonner', TABLE_EMPTY_COLS]])(
         '%s giver én kolonne Navn med 29 elever', (_label, text) => {
-            const res = pyBridge.createClass('2bx', extractLectioNames(text), false);
+            const res = classStore.createClass('2bx', extractLectioNames(text), false);
             expect(res.error).toBeUndefined();
-            const content = pyBridge.getClass(res.filename).content;
+            const content = classStore.getClass(res.filename).content;
             expect(content.columns).toEqual(['Navn']);
             expect(content.data).toHaveLength(29);
             expect(content.data[0].Navn).toBe('Adam Karim Haddad');
@@ -404,9 +404,9 @@ describe('Lectios sider hele vejen ind i klassen', () => {
 
     it('egen liste (Navn + Køn) over tabellen giver én kolonne Navn med 31 elever (185)', () => {
         const text = 'Ida Lund\tPige\nOle Dam\tDreng\n' + TABLE;
-        const res = pyBridge.createClass('2bx', extractLectioNames(text), false);
+        const res = classStore.createClass('2bx', extractLectioNames(text), false);
         expect(res.error).toBeUndefined();
-        const content = pyBridge.getClass(res.filename).content;
+        const content = classStore.getClass(res.filename).content;
         expect(content.columns).toEqual(['Navn']);
         expect(content.data).toHaveLength(31);
         expect(content.data.slice(0, 2).map(r => r.Navn)).toEqual(['Ida Lund', 'Ole Dam']);
@@ -414,9 +414,9 @@ describe('Lectios sider hele vejen ind i klassen', () => {
 
     it('lektionsside (2a) + tabel (2bx) giver én kolonne Navn med 58 elever (184)', () => {
         const text = LESSON.replace(/2bx/g, '2a') + '\n' + TABLE;
-        const res = pyBridge.createClass('2a+2bx', extractLectioNames(text), false);
+        const res = classStore.createClass('2a+2bx', extractLectioNames(text), false);
         expect(res.error).toBeUndefined();
-        const content = pyBridge.getClass(res.filename).content;
+        const content = classStore.getClass(res.filename).content;
         expect(content.columns).toEqual(['Navn']);
         expect(content.data).toHaveLength(58);
         expect(content.data.some(r => /\(|,/.test(r.Navn))).toBe(false);

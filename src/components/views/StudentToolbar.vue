@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, clearUndoHistory, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
-import { teacherColumns } from '../../js/modules/utils.js';
+import { teacherColumns } from '../../js/modules/students.js';
 import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as classActions from '../../js/modules/classActions.js';

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { state } from './state.js';
-import { ROW_ID_PATTERN } from './utils.js';
+import { ROW_ID_PATTERN } from './students.js';
 
 const topics = {};
 vi.mock('./storage.js', () => ({

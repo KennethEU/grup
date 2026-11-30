@@ -160,8 +160,8 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 </template>
 
 <style scoped>
-/* Farver, skrift, luft og knappernes udseende står i BetaStyles.vue og
-   vinduernes ark (beta/screens/vinduer.css), som vinder over de scoped regler.
+/* Farver, skrift, luft og knappernes udseende står i AppStyles.vue og
+   vinduernes ark (app/screens/vinduer.css), som vinder over de scoped regler.
    Her står kun opbygningen. */
 .news-dialog {
     border: none;

@@ -5,7 +5,7 @@ import { autoSave } from './classActions.js';
 import { modalActions } from './modalState.js';
 import { handleGenerate as _handleGenerate } from './generation.js';
 import { cancelPickUp } from '../../composables/useDragDrop.js';
-import { UI_NAMES } from './beta.js';
+import { UI_NAMES } from './page.js';
 
 export function handleGenerate() {
     _handleGenerate();

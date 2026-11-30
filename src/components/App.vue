@@ -12,8 +12,8 @@ const GdprView = defineAsyncComponent(() => import('./GdprView.vue'));
 const EduGuideView = defineAsyncComponent(() => import('./EduGuideView.vue'));
 const ImportExportTab = defineAsyncComponent(() => import('./views/ImportExportTab.vue'));
 import ModalsRoot from './ModalsRoot.vue';
-const BetaStyles = defineAsyncComponent(() => import('./beta/BetaStyles.vue'));
-const SmallScreenNotice = defineAsyncComponent(() => import('./beta/SmallScreenNotice.vue'));
+const AppStyles = defineAsyncComponent(() => import('./app/AppStyles.vue'));
+const SmallScreenNotice = defineAsyncComponent(() => import('./app/SmallScreenNotice.vue'));
 // Telefonbeskeden ("Grupper er lavet til computer"): kun under 700 px, og
 // kun til den lukkes (SmallScreenNotice gemmer det).
 const showSmallScreenNotice = (() => {
@@ -22,7 +22,7 @@ const showSmallScreenNotice = (() => {
 })();
 import { TriangleAlert, X } from 'lucide-vue-next';
 import { cancelGeneration } from '../js/modules/generation.js';
-import { nextRun } from '../js/modules/nextEngine.js';
+import { nextRun } from '../js/modules/engineRun.js';
 import { setBlockingOverlay, takeFocusFallback, isModalOpen } from '../composables/useModalFocus.js';
 
 // Motoren fortæller undervejs, hvor langt den er. Linjen står kun, mens den kører.
@@ -176,7 +176,7 @@ const currentViewComponent = computed(() => {
     <AppTopbar />
 
     <!-- Fælles stil, og telefonbeskeden én gang -->
-    <BetaStyles />
+    <AppStyles />
     <SmallScreenNotice v-if="showSmallScreenNotice" />
 
     <!-- Indholdet -->

@@ -1,1 +1,0 @@
-import{E as e,u as t}from"./runtime-core.esm-bundler-MPgZnAvU.js";var n={hidden:``},r={__name:`BetaStyles`,setup(r){return(r,i)=>(e(),t(`span`,n))}};export{r as default};

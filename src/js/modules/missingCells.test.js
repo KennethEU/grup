@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildEngineInput } from './nextEngine.js';
-import { canonicalSpellings, fillMissingCells, columnsOfRows } from './utils.js';
+import { buildEngineInput } from './engineRun.js';
+import { canonicalSpellings, fillMissingCells } from './cells.js';
+import { columnsOfRows } from './students.js';
 
 // En række UDEN en celle (et "hul") kan stå i en klasse gemt af en ældre
 // udgave eller i en håndredigeret backup. Hedder kolonnen som noget, ethvert

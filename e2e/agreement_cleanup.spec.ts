@@ -80,7 +80,7 @@ test('En aftale, der ikke gælder længere, kan ryddes op — men kun når den e
     // Oprydningen skal være gemt, ikke kun tegnet.
     await page.locator('.avoid-modal-close').click();
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
     await openAvoidTab(page);
     await expect(dialog.locator('.avoid-row')).toHaveCount(1);
 });

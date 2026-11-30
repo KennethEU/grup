@@ -22,7 +22,7 @@ import { ref, computed, watch, nextTick } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
-import { UI_NAMES } from '../../js/modules/beta.js';
+import { UI_NAMES } from '../../js/modules/page.js';
 import * as replay from '../../js/modules/replay.js';
 import { Play, Pause, SkipForward, RotateCcw, Clapperboard } from 'lucide-vue-next';
 
@@ -236,7 +236,7 @@ watch(() => !!rp.value, (running) => {
 </template>
 
 <style scoped>
-/* Flade, ramme, skygge og knappernes udseende står i BetaStyles.vue (samme
+/* Flade, ramme, skygge og knappernes udseende står i AppStyles.vue (samme
    som de andre menuer, der svæver), som vinder over de scoped regler. */
 .replay-menu {
     position: absolute;

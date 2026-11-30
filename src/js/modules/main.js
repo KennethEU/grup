@@ -1,7 +1,3 @@
-// FØRST: lageret på plads (gamle nøglenavne flyttes, klasser fra dida.dk
-// tages imod). Moduler kører i importrækkefølge, så intet nedenfor når at
-// læse lageret før — se storageStartup.js.
-import './storageStartup.js';
 import { createApp } from 'vue';
 import App from '../../components/App.vue';
 import { undo, redo, state, undoShortcut } from './state.js';
@@ -9,10 +5,9 @@ import { autoSave, flushPendingWrites } from './classActions.js';
 import { rememberStorageAtHide, checkStorageAfterRestore } from './storage.js';
 import { initGlobalTooltip } from './tooltip.js';
 import { isModalOpen } from '../../composables/useModalFocus.js';
-import { pyBridge } from './py_bridge.js';
-import { initApiAdapter } from './api_adapter.js';
+import { classStore } from './classStore.js';
 import { watchForNewBuild } from './newBuild.js';
-import { prepareBetaPage } from './beta.js';
+import { preparePage } from './page.js';
 
 // --- INITIALIZATION ---
 // Initialize Global Tooltip
@@ -21,19 +16,11 @@ initGlobalTooltip();
 // En ny udgave lagt op, mens fanen stod åben — se newBuild.js
 watchForNewBuild();
 
-// Initialize Backend Bridge
-initApiAdapter();
-
-// Valget af gruppemotor fra afprøvningen (grup.dk/?beta, november 2026) —
-// der er kun én motor nu, så nøglen ryddes, hvor den ligger.
-try { localStorage.removeItem('grupper-motor'); } catch { /* uden lager: intet at rydde */ }
-
 // Expose Debug Helper
-window.appDebug = { pyBridge, state, undo, redo };
+window.appDebug = { classStore, state, undo, redo };
 
-// Rolig-temaet og klassen html.beta, som opskriftens stilark hænger på (se
-// beta.js). Den gamle skærm og temavalget er væk siden 2/11 2026.
-prepareBetaPage();
+// Rolig-temaet og klassen html.grup, som stilarkene hænger på (se page.js).
+preparePage();
 
 // Mount Root Vue App
 const app = createApp(App);

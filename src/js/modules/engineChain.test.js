@@ -23,7 +23,7 @@ import { it, expect } from 'vitest';
 import {
     buildEngineInput, contractProblem, fillMessageText, freeNumbers, playbackToRecording,
     ruleSources, severityOf, issueKey, dedupeAnswerMessages, groupNumberOf,
-} from './nextEngine.js';
+} from './engineRun.js';
 import { ruleMarks } from './ruleMarks.js';
 import { seatingAt, frameCount } from './replay.js';
 import { run } from '../../../motor/engine/engine.js';

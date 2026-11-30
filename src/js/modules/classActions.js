@@ -3,7 +3,7 @@ import { modalActions } from './modalState.js';
 import * as api from './api.js';
 import { togetherComponents, togetherConflict, togetherPath } from './together.js';
 import { namesText } from './recipe.js';
-import { ensureRowIds, ROW_ID, memberDisplayName, orderIdsByRow, teacherColumns } from './utils.js';
+import { ensureRowIds, ROW_ID, memberDisplayName, orderIdsByRow, teacherColumns } from './students.js';
 
 // Ting der venter på at blive skrevet ind i klassen, når fanen lukkes.
 //
@@ -171,7 +171,7 @@ export function autoSave() {
             togetherGroups: state.currentClass.togetherGroups || [],
             hiddenColumns: state.currentClass.hiddenColumns || [],
             // Kun brugt, når klassen ingen elever har: så er der ingen
-            // rækker at udlede kolonnerne af (se updateClass i py_bridge.js).
+            // rækker at udlede kolonnerne af (se updateClass i classStore.js).
             columns: state.currentClass.columns || []
         }
     ).then(() => {
@@ -267,7 +267,7 @@ export function handleSeparateAction() {
     // den samme vagt som handleTogetherAction() nedenfor har haft hele tiden,
     // på det sted hvor aftalen faktisk skrives.
     const known = knownRowIds(cls.data);
-    // Rækkefølge = elevlistens, ikke id'ets. Se orderIdsByRow() i utils.js:
+    // Rækkefølge = elevlistens, ikke id'ets. Se orderIdsByRow() i students.js:
     // sammenligningerne nedenfor sorterer deres egne kopier, så den gemte
     // orden er ren visning — og den skal følge det, læreren ser.
     const ids = orderIdsByRow(

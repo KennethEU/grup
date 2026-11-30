@@ -187,7 +187,7 @@ test('Et nyt emne på et kort fjerner ikke mærkerne fra sidste dannelse', async
 // kort netværksudfald), men der er IKKE lagt en ny udgave op. Før blev tjekket
 // først sendt igen, når læreren ændrede opskriften — så opskriften stod uden
 // motorens advarsler og uden prøvekørsel, så længe læreren bare kiggede. Nu
-// prøves der igen af sig selv (CHECK_RETRY_MS i nextEngine.js).
+// prøves der igen af sig selv (CHECK_RETRY_MS i engineRun.js).
 test('Kan tjek-tråden ikke hentes et øjeblik, kommer tjekket og prøvekørslen igen af sig selv', async ({ page }) => {
     await page.addInitScript(() => {
         const Original = window.Worker;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renameColumn, reorderColumns, movableColumns, validateColumnName, deleteColumn, freeColumnName } from './columnActions.js';
-import { teacherColumns } from './utils.js';
+import { teacherColumns } from './students.js';
 
 /** En lille klasse med de felter et omdøb skal kunne ramme. */
 function makeClass() {
@@ -235,7 +235,7 @@ describe('reorderColumns', () => {
         expect(res.ok).toBe(true);
         expect(res.changed).toBe(true);
         expect(cls.columns).toEqual(['Niveau', 'Navn', 'Køn']);
-        // Dét her er hele pointen: py_bridge gemmer Object.keys(data[0]).
+        // Dét her er hele pointen: classStore gemmer Object.keys(data[0]).
         expect(Object.keys(cls.data[0]).filter(k => k !== '_rowId'))
             .toEqual(['Niveau', 'Navn', 'Køn']);
         expect(Object.keys(cls.data[1]).filter(k => k !== '_rowId'))

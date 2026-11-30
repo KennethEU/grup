@@ -15,10 +15,9 @@
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, reportPartUnavailable } from './newBuild.js';
-import {
-    memberDisplayName, memberIdStr, isMemberAbsent, groupDisplayName, groupShortName,
-    todayStamp, safeFileName, buildStudentIndex,
-} from './utils.js';
+import { memberDisplayName, memberIdStr, isMemberAbsent, buildStudentIndex } from './students.js';
+import { groupDisplayName, groupShortName } from './groups.js';
+import { todayStamp, safeFileName } from './utils.js';
 
 /** Navnene på de to gruppesæt, som de står på fanerne i Excel-filen. */
 export const SET_LABELS = { standard: 'Stamgrupper', matrix: 'Matrixgrupper' };

@@ -16,7 +16,7 @@ import { gotoAppReady } from '../e2e/helpers';
 const OUT = process.env.ROLIG_OUT || join(process.cwd(), 'rolig-gennemgang-ud');
 const W = Number(process.env.ROLIG_W || 1280);
 const H = Number(process.env.ROLIG_H || 800);
-const THEME = process.env.ROLIG_THEME || 'rolig';
+const THEME = 'rolig'; // der er kun ét tema
 
 type Finding = { step: string; kind: string; what: string };
 const findings: Finding[] = [];
@@ -139,7 +139,6 @@ test('Rolig-gennemgang', async ({ page }) => {
     test.setTimeout(25 * 60 * 1000);
     mkdirSync(OUT, { recursive: true });
     await page.setViewportSize({ width: W, height: H });
-    await page.addInitScript((t) => { try { localStorage.setItem('groupeng-theme', t); } catch (e) { /* ingen */ } }, THEME);
     await gotoAppReady(page);
     page.setDefaultTimeout(3000); // et trin der ikke kan åbnes må ikke holde kørslen op
 

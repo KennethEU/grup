@@ -1,4 +1,4 @@
-// Aftrykket af motorens input (inputFingerprint i nextEngine.js) afgør, om
+// Aftrykket af motorens input (inputFingerprint i engineRun.js) afgør, om
 // "Sidste dannelse" stadig gælder: mærkerne ved reglerne, noterne i stakken og
 // om prøvekørslen holder pause (lastRunApplies). Det skal ændre sig, når
 // motoren ville regne på noget andet — og KUN da.
@@ -10,7 +10,7 @@
 // (129. rettede det samme for matrix-advarslen og stamvisningens mærker.)
 
 import { describe, it, expect, vi } from 'vitest';
-import { buildEngineInput, inputFingerprint } from './nextEngine.js';
+import { buildEngineInput, inputFingerprint } from './engineRun.js';
 
 vi.mock('./storage.js', () => ({
     readTopicMap: () => ({}),

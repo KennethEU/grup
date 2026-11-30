@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 async function groupsAndShow(page: Page, name: string, { keyboard = false } = {}) {
     test.setTimeout(120000);
     await createClass(page, name);
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 120000 });
     await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
     await page.getByRole('button', { name: /Dan grupper/ }).last().click();
     await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });

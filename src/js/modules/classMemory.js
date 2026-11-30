@@ -36,7 +36,7 @@ import { clearColorRegistry } from './utils.js';
 import * as replay from './replay.js';
 import { cancelPickUp } from '../../composables/useDragDrop.js';
 import { clearSetupNotices } from './setupNotices.js';
-import { lastRunStatus } from './nextEngine.js';
+import { lastRunStatus } from './engineRun.js';
 import { clearDismissedHints } from './dismissedHints.js';
 
 /**
@@ -112,7 +112,7 @@ export function clearClassMemory() {
     // aftrykket af det, motoren fik. En KOPI af en klasse har de samme
     // elev-id'er og dermed præcis samme aftryk, så uden rydningen kunne
     // kopien svare "ja, sidste dannelse handler om det, der står nu" om en
-    // dannelse, der blev lavet i originalen (nextEngine.js, runStatusFor og
+    // dannelse, der blev lavet i originalen (engineRun.js, runStatusFor og
     // lastRunInputIsCurrent). En genindlæsning giver ingen mærker.
     lastRunStatus.standard = null;
     lastRunStatus.matrix = null;

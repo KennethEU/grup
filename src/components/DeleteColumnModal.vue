@@ -4,7 +4,7 @@ import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
 import { clearUndoHistory } from '../js/modules/state.js';
-import { teacherColumns } from '../js/modules/utils.js';
+import { teacherColumns } from '../js/modules/students.js';
 import { deleteColumn } from '../js/modules/columnActions.js';
 
 const emit = defineEmits(['close']);

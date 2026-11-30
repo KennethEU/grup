@@ -39,7 +39,7 @@ for (const mode of ['async', 'sync', 'ingen']) test(`en hjælpetråd kaster (${m
     const origin = `http://127.0.0.1:${server.address().port}`;
     await skipGuides(page);
     await page.goto(origin + '/');
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
     await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();
     await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
     await page.getByPlaceholder('F.eks. 1.g Dansk').fill('Sonde');

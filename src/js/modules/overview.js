@@ -1,8 +1,10 @@
 
 import { state } from './state.js';
-import { escapeHtml, memberIdStr, memberDisplayName, isMemberAbsent, groupDisplayName, groupShortName, buildStudentIndex } from './utils.js';
+import { escapeHtml } from './utils.js';
+import { memberIdStr, memberDisplayName, isMemberAbsent, buildStudentIndex } from './students.js';
+import { groupDisplayName, groupShortName } from './groups.js';
 import { getTopic } from './storage.js';
-import { UI_NAMES } from './beta.js';
+import { UI_NAMES } from './page.js';
 
 // --- UDSKRIFTEN (Del → "Udskriv / gem som PDF") ---
 // Åbner et nyt vindue med stamgrupperne og matrixen sat op som et DOKUMENT:
@@ -58,7 +60,7 @@ export function openOverview() {
 
     // Fraværende elever står stadig i gruppen (kun papirkurven fjerner dem),
     // men de skal ikke stå på papiret som om de er der. Samme regel som på
-    // gruppekortet — se isMemberAbsent() i utils.js.
+    // gruppekortet — se isMemberAbsent() i students.js.
     const memberAbsent = (m) => isMemberAbsent(m, data, byId);
     const memberLine = (m) => {
         const name = esc(memberName(m));

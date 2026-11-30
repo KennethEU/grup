@@ -6,8 +6,8 @@
   <title>Privatlivspolitik — grup.dk</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <!-- Skrift og Rolig-tokens kommer fra sitet selv (ingen tredjeparter).
-       Siden ligger i grup.dk/public/, så Vite kopierer den til
-       public/grupper/privatliv.html. app.js serverer den på grup.dk/privatliv. -->
+       Siden ligger i public/, så Vite kopierer den til dist/privatliv.html.
+       Nginx viser den på grup.dk/privatliv. -->
   <link rel="stylesheet" href="/fonts/fonts.css">
   <link rel="stylesheet" href="/rolig.css">
   <style>
@@ -216,8 +216,7 @@
 <body>
 
   <header>
-    <!-- "./" og ikke "/": på grup.dk/privatliv er det roden, og på
-         dida.dk/grupper/privatliv.html er det /grupper/ -->
+    <!-- "./": på grup.dk/privatliv er det roden. -->
     <a href="./" class="brand-link">
       <span class="brand-name">grup<span>.</span>dk</span>
       <span class="brand-sub">/ privatliv</span>
@@ -226,7 +225,7 @@
 
   <main>
     <h1>Privatlivspolitik for grup.dk</h1>
-    <p class="updated">Sidst opdateret: 13. november 2026</p>
+    <p class="updated">Sidst opdateret: 30. november 2026</p>
 
     <div class="summary">
       <ul>
@@ -280,13 +279,6 @@
         udskrift og backup-filer laves i browseren. Serveren bag grup.dk sender kun selve programmet ud:
         siden, koden (også gruppemotoren) og skrifttyperne. Som enhver webserver ser den din IP-adresse, når den
         sender filerne, men den modtager aldrig klasser eller elevnavne.
-      </p>
-      <p>
-        <strong>Én undtagelse: flytningen fra dida.dk.</strong> Programmet lå tidligere på dida.dk/grupper (og hed dengang Grupper).
-        Åbner du den gamle adresse, flytter siden dine gemte klasser med over til grup.dk. For at kunne
-        det sender den dem gennem serveren (i Tyskland, se afsnit 3): de ligger i serverens hukommelse,
-        aldrig i en database, og slettes, så snart grup.dk har hentet dem, eller senest
-        efter 5 minutter. Det sker kun, når du selv åbner dida.dk/grupper.
       </p>
     </section>
 
@@ -365,11 +357,6 @@
             <tr>
               <td><code>grupdk_news_filter</code></td>
               <td>Filteret i Nyheder.</td>
-              <td><span class="life">Til du sletter</span></td>
-            </tr>
-            <tr>
-              <td><code>dida_grupper_from_www</code><br><code>dida_grupper_www_settled</code></td>
-              <td>Klasser på vej fra dida.dk/grupper (slettes, når de er hentet ind), og om flytningen er afklaret.</td>
               <td><span class="life">Til du sletter</span></td>
             </tr>
 

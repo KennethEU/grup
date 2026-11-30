@@ -4,7 +4,8 @@ import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
 import { pushUndo, clearUndoHistory } from '../js/modules/state.js';
-import { teacherColumns, canonicalSpellings, valueKey } from '../js/modules/utils.js';
+import { teacherColumns } from '../js/modules/students.js';
+import { canonicalSpellings, valueKey } from '../js/modules/cells.js';
 import { validateColumnName } from '../js/modules/columnActions.js';
 
 const emit = defineEmits(['close']);

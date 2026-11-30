@@ -16,16 +16,16 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('./classActions.js', () => ({ autoSave: vi.fn() }));
 vi.mock('./generation.js', () => ({ generateMatrixGroups: vi.fn(), generateWithoutTogether: vi.fn() }));
 // engineCheck er normalt svaret fra motorens tråd. Her er det en ref, testen
-// selv fylder med svaret fra check() — resten af nextEngine.js er den ægte.
-vi.mock('./nextEngine.js', async (importOriginal) => {
+// selv fylder med svaret fra check() — resten af engineRun.js er den ægte.
+vi.mock('./engineRun.js', async (importOriginal) => {
     const original = await importOriginal();
     const { ref } = await import('vue');
     return { ...original, engineCheck: ref(null) };
 });
 
-import { buildEngineInput, engineCheck, APP_OWNED_CODES } from './nextEngine.js';
+import { buildEngineInput, engineCheck, APP_OWNED_CODES } from './engineRun.js';
 import { state } from './state.js';
-import { columnIsNumeric } from './utils.js';
+import { columnIsNumeric } from './cells.js';
 import { allHints } from './hints.js';
 import { check } from '../../../motor/engine/engine.js';
 
@@ -106,7 +106,7 @@ function hintsWithCheck({ cls, groupMode, locked }) {
     const input = buildEngineInput({ cls, isMatrix: false, groupMode, viewGroups: locked, homeGroups: locked });
     const answer = input ? check(input) : null;
     const usable = answer && answer.status !== 'error' && answer.status !== 'unsupported';
-    // Samme filter som den ægte engineCheck i nextEngine.js.
+    // Samme filter som den ægte engineCheck i engineRun.js.
     engineCheck.value = usable
         ? { input, status: answer.status, messages: answer.messages.filter(m => !APP_OWNED_CODES.has(m.code)) }
         : null;

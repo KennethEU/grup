@@ -2,7 +2,7 @@
 <script setup>
 import PageLayout from './PageLayout.vue';
 import { ShieldCheck, CheckCircle, CloudOff, FolderOpen, Globe, FileText } from 'lucide-vue-next';
-import { UI_NAMES } from '../js/modules/beta.js';
+import { UI_NAMES } from '../js/modules/page.js';
 </script>
 
 <template>
@@ -15,7 +15,7 @@ import { UI_NAMES } from '../js/modules/beta.js';
         <!-- Privatlivspolitikken står øverst her, bag skjoldet "Privatliv & GDPR"
              i topbjælken. Før lagde den fælles /privacy-link.js et løst felt
              nederst til højre oven på Grupper; det er fjernet (10/11 2026).
-             Relativ: grup.dk/privatliv.html (app.js) og dida.dk/grupper/privatliv.html -->
+             Relativ, så den peger på grup.dk/privatliv.html. -->
         <p class="content-text">
             <!-- Afstanden står i stilen: Vue fjerner mellemrummet mellem ikonet og
                  linket, når de står på hver sin linje -->
@@ -49,7 +49,7 @@ import { UI_NAMES } from '../js/modules/beta.js';
             grup.dk</strong>, når du bruger programmet. Skrifttyper, kode, ikoner og selve gruppemotoren ligger
             her. Motoren er skrevet i JavaScript og kører i din browser. Det betyder også, at værktøjet virker på
             en skole, der blokerer eksterne CDN'er. Det står også i
-            <!-- Relativ: grup.dk/privatliv.html (app.js) og dida.dk/grupper/privatliv.html -->
+            <!-- Relativ, så den peger på grup.dk/privatliv.html. -->
             <a href="privatliv.html" target="_blank" rel="noopener noreferrer"
                 class="content-link">privatlivspolitikken</a>.
         </p>
@@ -85,7 +85,7 @@ import { UI_NAMES } from '../js/modules/beta.js';
 
 <style scoped>
 /* Afsnitsoverskrifter, de to bokse og farverne står i infosidernes ark
-   (beta/screens/info-sider.css), som vinder over de scoped regler. */
+   (app/screens/info-sider.css), som vinder over de scoped regler. */
 .feature-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

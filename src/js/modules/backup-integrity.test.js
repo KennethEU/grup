@@ -1,20 +1,18 @@
 // Fejlveje for backup: kontrollér indhold og lager, ikke kun kvitteringen.
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { initApiAdapter } from './api_adapter.js';
-import { pyBridge, safeStorageSet } from './py_bridge.js';
+import { classStore, safeStorageSet } from './classStore.js';
 import * as api from './api.js';
 import { writeClassExtras } from './storage.js';
 
-vi.mock('./py_bridge.js', async (importOriginal) => {
+vi.mock('./classStore.js', async (importOriginal) => {
     const actual = await importOriginal();
     return { ...actual, safeStorageSet: vi.fn(actual.safeStorageSet) };
 });
 
-beforeAll(() => initApiAdapter());
 beforeEach(() => {
     safeStorageSet.mockReset();
     localStorage.clear();
-    pyBridge._invalidateClassesCache();
+    classStore._invalidateClassesCache();
     window.notifyError = () => {};
 });
 afterEach(() => {
@@ -34,7 +32,7 @@ describe('backup-integritet', () => {
         const res = await api.restoreBackup([entry('3a.csv', 'Bo'), entry('3a.csv', 'Emma')],
             { collisionMode: 'rename' });
         expect(res.written).toBe(2);
-        const names = pyBridge.getClasses().map(c => c.content.data[0].Navn);
+        const names = classStore.getClasses().map(c => c.content.data[0].Navn);
         expect(names.sort()).toEqual(['Anna', 'Bo', 'Cecilie', 'David', 'Emma']);
     });
 
@@ -79,7 +77,7 @@ describe('backup-integritet', () => {
         const res = await api.inspectBackup([entry('3/a.csv', 'Anna'), entry('3:a.csv', 'Bo')]);
         expect(res.valid).toHaveLength(2);
         expect(res.collisions).toEqual(['3_a.csv']);
-        expect(pyBridge.getClasses()).toEqual([]);
+        expect(classStore.getClasses()).toEqual([]);
     });
 
     it('en normal tom klasse får ingen eksportadvarsel', async () => {
@@ -103,8 +101,8 @@ describe('backup-integritet', () => {
         await api.restoreBackup([entry('3a.csv', 'Anna')]);
         await api.restoreBackup([entry('3a.csv', 'Bo'), entry('3a_restored_1234.csv', 'Cecilie')],
             { collisionMode: 'rename' });
-        expect(pyBridge.getClass('3a_restored_1234.csv').content.data[0].Navn).toBe('Cecilie');
-        expect(pyBridge.getClass('3a_restored_1234_2.csv').content.data[0].Navn).toBe('Bo');
+        expect(classStore.getClass('3a_restored_1234.csv').content.data[0].Navn).toBe('Cecilie');
+        expect(classStore.getClass('3a_restored_1234_2.csv').content.data[0].Navn).toBe('Bo');
     });
 
     it('en afvist historikliste rydder kun de nye payloads og frigør plads straks', () => {
@@ -234,13 +232,13 @@ describe('gendannelse i et næsten fuldt lager', () => {
     });
 
     it('kvitteringen fra restoreBackup bærer tallene pr. klasse', async () => {
-        // Hvad klassen selv fylder (den skrives af py_bridge, uden om kvoten
+        // Hvad klassen selv fylder (den skrives af classStore, uden om kvoten
         // her), måles først — så er budgettet det samme som ovenfor.
         quota(Infinity);
         await api.restoreBackup([entry('3a.csv')]);
         const classSize = used();
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
 
         quota(classSize + 3 * ONE + 500);
         const res = await api.restoreBackup([{ ...entry('3a.csv'), ...twelveSessions() }]);

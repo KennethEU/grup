@@ -62,7 +62,7 @@ test('det byggede program danner grupper på flere kerner med de pakkede trådfi
 
     await skipGuides(page);
     await page.goto(origin + '/');
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
 
     // En klasse, som createClass() i helpers.ts (den går til baseURL).
     await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();

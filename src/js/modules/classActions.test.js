@@ -5,7 +5,7 @@ import { state } from './state.js';
 vi.mock('./api.js', () => ({
     saveClassData: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('./py_bridge.js', () => ({
+vi.mock('./classStore.js', () => ({
     safeStorageSet: (key, value) => { localStorage.setItem(key, value); return true; },
 }));
 // Den rigtige openAgreements (den sætter kun state), resten er attrapper.

@@ -4,7 +4,7 @@ import { state } from './state.js';
 // Gruppedannelsen fra knapperne (generation.js) og de udgange, hvor der IKKE
 // kommer grupper: læreren får en rolig besked, grupperne på skærmen står
 // urørte, og historikken får intet skridt. Motoren selv (svaret, der lander)
-// prøves i nextEngine.test.js og engineNext.test.js.
+// prøves i engineRun.test.js og engineNext.test.js.
 //
 // (Indtil 3/11 2026 prøvede filen den gamle Python-motors vej: forberedelsen
 // af reglerne, emnefordelingen og beskederne fra Python. Den vej er fjernet.)
@@ -22,7 +22,7 @@ vi.mock('./storage.js', () => ({
 }));
 
 import { handleGenerate, executeGeneration, cancelGeneration, generateMatrixGroups } from './generation.js';
-import { abortNextEngine } from './nextEngine.js';
+import { abortEngine } from './engineRun.js';
 import { listRuns, clearRuns } from './runHistory.js';
 
 /** En tråd, der svarer med `answer` — eller aldrig, når den er undefined. */
@@ -74,7 +74,7 @@ beforeEach(() => {
     window.notifyError = vi.fn();
 });
 afterEach(() => {
-    abortNextEngine();
+    abortEngine();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
@@ -191,7 +191,7 @@ describe('cancelGeneration — udgangen ud af en lang kørsel', () => {
         const run = executeGeneration(false);
         expect(state.isGenerating).toBe(true);
         cancelGeneration();
-        abortNextEngine();
+        abortEngine();
         await run;
         expect(state.isGenerating).toBe(false);
         expect(state.storedStandardGroups).toStrictEqual(OLD_GROUPS());

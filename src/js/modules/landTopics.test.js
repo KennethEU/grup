@@ -11,7 +11,7 @@
 // emner på de nye grupper. Løftet her: hvad grupperne har som emne, er
 // præcis det, der står i lageret — og beskeden siger det, der faktisk står.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { tryNextEngine, abortNextEngine, buildEngineInput } from './nextEngine.js';
+import { tryEngine, abortEngine, buildEngineInput } from './engineRun.js';
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { clearRuns } from './runHistory.js';
@@ -49,7 +49,7 @@ function stubWorkers() {
 const lastRunWorker = () => workers.filter(w => w.posted.some(m => m.type === 'run')).at(-1);
 
 async function land(groups) {
-    const done = tryNextEngine(false);
+    const done = tryEngine(false);
     lastRunWorker().onmessage({ data: { type: 'answer', answer: {
         contractVersion: 3, status: 'ok', groups, lockedTopics: {},
         messages: [], rules: [{ rule: 0, met: true }], playback: null,
@@ -96,7 +96,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    abortNextEngine();
+    abortEngine();
     clearRuns();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -160,7 +160,7 @@ describe('en matrix-runde lander, og emnekortet har matrix-emner fra før', () =
     // og "Group 2" arvede før de gamle emner fra kortet — på skærmen
     // (GroupCard: group.topic || getTopic), i eksporten og efter en genindlæsning.
     async function landMatrix(groups) {
-        const done = tryNextEngine(true);
+        const done = tryEngine(true);
         lastRunWorker().onmessage({ data: { type: 'answer', answer: {
             contractVersion: 3, status: 'ok', groups, lockedTopics: {},
             messages: [], rules: [], playback: null,

@@ -42,7 +42,7 @@ test('Tilbage midt i en afspilning stopper den', async ({ page }) => {
     expect(await replayState(page)).toBe(false);
 });
 
-// Skiftet mellem stamgrupper og matrix monterer panelet om (BetaGroupsTab
+// Skiftet mellem stamgrupper og matrix monterer panelet om (GroupsTab
 // skifter opskriften med `<component :is>`). I appen lukker klikket eller
 // fokuset på "Matrix-runde" afspilleren først, så her TVINGES skiftet direkte
 // i state — testen viser kun, at genmonteringen stopper afspilningen.

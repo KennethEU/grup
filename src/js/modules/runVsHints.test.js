@@ -20,8 +20,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./classActions.js', () => ({ autoSave: vi.fn() }));
 vi.mock('./generation.js', () => ({ generateMatrixGroups: vi.fn(), generateWithoutTogether: vi.fn() }));
 // engineCheck er normalt svaret fra motorens tråd. Her er det en ref, testen
-// selv fylder med svaret fra check() — resten af nextEngine.js er den ægte.
-vi.mock('./nextEngine.js', async (importOriginal) => {
+// selv fylder med svaret fra check() — resten af engineRun.js er den ægte.
+vi.mock('./engineRun.js', async (importOriginal) => {
     const original = await importOriginal();
     const { ref } = await import('vue');
     return { ...original, engineCheck: ref(null) };
@@ -31,9 +31,10 @@ import {
     buildEngineInput, engineCheck, APP_OWNED_CODES, freeNumbers, fillMessageText, severityOf, noteKeys,
     dedupeAnswerMessages, lastRunStatus, inputFingerprint, replacedByResult, issueKey, isResultNote,
     shownLastNotes, lastRunApplies,
-} from './nextEngine.js';
+} from './engineRun.js';
 import { state } from './state.js';
-import { brokenSeparations, groupDisplayName, valueKey } from './utils.js';
+import { brokenSeparations, groupDisplayName } from './groups.js';
+import { valueKey } from './cells.js';
 import { beginRun, announce, commitRun, clearSetupNotices, setupNotices, forgetRunResults } from './setupNotices.js';
 import { allHints, hints as shownHints, dismiss } from './hints.js';
 import { check, run } from '../../../motor/engine/engine.js';

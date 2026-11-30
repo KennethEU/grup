@@ -1,7 +1,9 @@
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
-import { ROW_ID, newUuid, memberIdStr, memberDisplayName, matrixOrigins, mergeClassTopics, classTopicSpelling, buildStudentIndex } from './utils.js';
+import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex } from './students.js';
+import { matrixOrigins } from './matrix.js';
+import { mergeClassTopics, classTopicSpelling } from './topics.js';
 import { pushRun, markClean, markCleanWithInputs } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
 import { isRuleShape, giveUsableGroupNames, topicText } from './classShape.js';
@@ -78,7 +80,7 @@ function usableSavedGroups(groups) {
  * ikke; de reddes her.
  *
  * Navnene uddeles fra en PULJE, én elev ad gangen — samme regel som
- * `migrateRefsToRowIds()` i utils.js. Et almindeligt kort (navn → én elev)
+ * `migrateRefsToRowIds()` i students.js. Et almindeligt kort (navn → én elev)
  * gav begge "Anna"-referencer den SAMME Anna: hun stod i to grupper på én
  * gang, og den anden Anna forsvandt ud af alle grupper og blev meldt som
  * efternøler. Puljen gælder ét gruppesæt, fordi et sæt er en opdeling —
@@ -98,7 +100,7 @@ function makeSessionResolver(groups, currentStudents) {
         if (s[ROW_ID] != null) byId.set(String(s[ROW_ID]), s);
         // Case-SENSITIVT — to elever hvis navn kun adskiller sig i store/små
         // bogstaver er stadig to forskellige elever (samme invariant som
-        // canonicalizeCategoricalCasing i py_bridge.js bevidst IKKE anvender
+        // canonicalizeCategoricalCasing i classStore.js bevidst IKKE anvender
         // på ID-kolonnen).
         const possibleName = s[state.displayColumn] || s.Navn || s.name || s.navn;
         if (!possibleName) return;

@@ -10,9 +10,10 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { state } from './state.js';
-import { ROW_ID, ROW_ID_PATTERN, migrateRefsToRowIds, memberDisplayName, memberIdStr, RULE_TYPES } from './utils.js';
+import { ROW_ID, ROW_ID_PATTERN, migrateRefsToRowIds, memberDisplayName, memberIdStr } from './students.js';
+import { RULE_TYPES } from './ruleTypes.js';
 
-vi.mock('./py_bridge.js', () => ({
+vi.mock('./classStore.js', () => ({
     safeStorageSet: (k, v) => { localStorage.setItem(k, v); return true; },
 }));
 vi.mock('./storage.js', () => ({
@@ -30,12 +31,12 @@ vi.mock('./storage.js', () => ({
 }));
 
 import { executeGeneration } from './generation.js';
-import { abortNextEngine } from './nextEngine.js';
+import { abortEngine } from './engineRun.js';
 import { restoreSession } from './history.js';
 import * as storage from './storage.js';
 
 // ── Legacy-fixtures ────────────────────────────────────────────────────────
-// Præcis som py_bridge.updateClass gemte dem før _rowId: rå CSV-rækker uden
+// Præcis som classStore.updateClass gemte dem før _rowId: rå CSV-rækker uden
 // nogen intern nøgle, og referencer der peger på ID-kolonnens VÆRDI.
 
 /** Ældste format: intet id_column, ingen separations, ingen columns. */
@@ -260,7 +261,7 @@ describe('migration — gruppedannelse på en urørt legacy-klasse', () => {
         window.appDebug = {};
         const run = executeGeneration(false);
         const input = window.appDebug.nextInput;
-        abortNextEngine();
+        abortEngine();
         await run;
         vi.unstubAllGlobals();
         return input;

@@ -47,7 +47,7 @@ test('Skal sammen: opret, genåbn, genindlæs, dan grupper, backup, fjern', asyn
         const state = (window as any).appDebug.state;
         const data = await api.exportClasses([state.currentClass.filename]);
         const result = await api.restoreBackup(data.data, { collisionMode: 'rename' });
-        return { result, classes: (window as any).appDebug.pyBridge.getClasses().map(c => c.content.togetherGroups) };
+        return { result, classes: (window as any).appDebug.classStore.getClasses().map(c => c.content.togetherGroups) };
     });
     expect(restored.result.failed).toHaveLength(0);
     expect(restored.classes).toHaveLength(2);

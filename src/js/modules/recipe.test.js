@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ruleSentence, ruleIsIncomplete, sizeSentence, namesText, recipeSummary, ruleTypeLabel, findTwinRule, ruleValueExists, expectedNewGroups, typingOutsideRecipe, perGroupEstimate } from './recipe.js';
-import { RULE_TYPES, RULE_OPTIONS } from './utils.js';
+import { RULE_TYPES, RULE_OPTIONS } from './ruleTypes.js';
 
 const plain = (parts) => parts.map(p => p.text).join('');
 
@@ -83,7 +83,7 @@ describe('opskriften: ændringer i regellisten', () => {
     });
 
     it('en gammel værdiliste (values) går, når læreren retter reglen — det viste valg er det, motoren får', async () => {
-        const { buildEngineInput } = await import('./nextEngine.js');
+        const { buildEngineInput } = await import('./engineRun.js');
         const cls = (rules) => ({
             data: [{ _rowId: 'r1', Niveau: 'Høj' }, { _rowId: 'r2', Niveau: 'Lav' }, { _rowId: 'r3', Niveau: 'Lav' }],
             rules, settings: { groupMode: 'size', groupTarget: 2, groupMod: '+' }, togetherGroups: [], separations: [],

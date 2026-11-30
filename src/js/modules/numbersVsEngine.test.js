@@ -16,8 +16,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('./classActions.js', () => ({ autoSave: vi.fn() }));
 vi.mock('./generation.js', () => ({ generateMatrixGroups: vi.fn(), generateWithoutTogether: vi.fn() }));
 
-import { buildEngineInput } from './nextEngine.js';
-import { cellNumber, columnIsNumeric, compareCellValues } from './utils.js';
+import { buildEngineInput } from './engineRun.js';
+import { cellNumber, columnIsNumeric, compareCellValues } from './cells.js';
 import { state } from './state.js';
 import { allHints } from './hints.js';
 import { buildTask } from '../../../motor/engine/task.js';

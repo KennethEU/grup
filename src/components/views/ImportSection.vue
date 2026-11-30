@@ -5,7 +5,7 @@ import * as api from '../../js/modules/api.js';
 import { planPaste, readClassText, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
-import { MAX_ROWS_PER_CLASS } from '../../js/modules/py_bridge.js';
+import { MAX_ROWS_PER_CLASS } from '../../js/modules/classStore.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
 
@@ -15,7 +15,7 @@ function announceClassCreated(filename) {
     document.dispatchEvent(new CustomEvent('classCreated', { detail: { filename } }));
 }
 
-// Grænsen for antal elever hentes fra py_bridge — den samme konstant som
+// Grænsen for antal elever hentes fra classStore — den samme konstant som
 // importen selv tjekker mod. Stod den skrevet af her, kunne de to tal drifte
 // fra hinanden, og advarslen ville tale om en grænse der ikke findes.
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -252,7 +252,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     const res = await api.restoreBackup(tagged, { collisionMode, shownCollisions });
     // Har backuppen skrevet oven i den klasse, der er åben, er det, fanen har
     // i hukommelsen, den GAMLE udgave — og lageret kalder nu den gendannede
-    // for fanens egen (py_bridge._seenContent). Et gem herfra, fx når fanen
+    // for fanens egen (classStore._seenContent). Et gem herfra, fx når fanen
     // lukkes, mens næste fils "Disse klasser findes allerede" står åben,
     // skrev den gamle udgave oven i den gendannede uden en lyd. Så slip den
     // gamle; klassen hentes frisk, når importen er færdig (117. gennemsyn).
@@ -419,7 +419,7 @@ async function importExcelOrCsv(excelFiles, options) {
             // (skjulte rækker og kolonner, gættede kolonnenavne), står først,
             // så de flettede celler, og til sidst hvilket ark der blev
             // importeret — det har hun selv valgt sekunder før. En lang besked
-            // ruller efter et par linjer (BetaStyles.vue), og uden en synlig
+            // ruller efter et par linjer (AppStyles.vue), og uden en synlig
             // rullebjælke (macOS) ses det nederste ikke. Før stod arket først,
             // og "Kolonne C var skjult" (fx CPR) lå under kanten (156. gennemsyn).
             const fileNotes = [];
@@ -550,7 +550,7 @@ const lectioBadgeText = computed(() => {
 // Nu står klassen, som den bliver, under feltet, mens man indsætter og
 // retter: kolonnenavnene, de første elever og de samme advarsler, som ellers
 // først kom bagefter. Udsnittet laves af readClassText() — den samme
-// funktion, som opretter klassen (py_bridge.createClass) — så det kan ikke
+// funktion, som opretter klassen (classStore.createClass) — så det kan ikke
 // vise noget andet end det, der bliver oprettet.
 const PREVIEW_ROWS = 6;
 const PREVIEW_COLS = 6;
@@ -922,7 +922,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 }
 
 /* Formularens farver, kanter og flader står i Import & backups ark
-   (beta/screens/historik-filer.css), som vinder over de scoped regler. Her
+   (app/screens/historik-filer.css), som vinder over de scoped regler. Her
    står kun det, arket ikke sætter. Vinduerne nederst (sammenstød, ark-valg)
    styles derimod helt herfra. */
 .import-container {

@@ -2,7 +2,7 @@
 //
 // HVORFOR (Kenneth 12/11 2026): motoren er blevet så hurtig, at den kan prøve
 // opskriften, MENS læreren skriver den. Det hurtige tjek (check() i
-// nextEngine.js, under 1 ms) siger kun, hvad der ikke KAN gå op. Prøvekørslen
+// engineRun.js, under 1 ms) siger kun, hvad der ikke KAN gå op. Prøvekørslen
 // danner faktisk grupper og siger, hvad der ikke GIK op: "Adskil på Rolle: to
 // ender i samme gruppe". Så ser læreren det, før hun trykker Dan grupper.
 //
@@ -51,9 +51,9 @@ import {
     checkInput, engineCheck, lastRunApplies, inputFingerprint, makeEngineWorker, ruleSources,
     contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, currentRecipeHintIds,
     fillMessageText, severityOf, issueKey, resultSlot, noteKeys,
-} from './nextEngine.js';
+} from './engineRun.js';
 import { ruleMarks } from './ruleMarks.js';
-import { nameLookup } from './utils.js';
+import { nameLookup } from './students.js';
 import { checkForNewBuild } from './newBuild.js';
 
 /** Tre forsøg, fast frø: hurtig og altid den samme for samme opskrift. */
@@ -200,7 +200,7 @@ function wantedKey() {
     if (!chk || chk.status !== 'ok' || toRaw(chk.input) !== toRaw(input)) return '';
     // Et rigtigt resultat for præcis det, der skal dannes, vinder over en
     // prøve. Samme svar som noterne i stakken (lastRunApplies i
-    // nextEngine.js, forslag 78): før holdt prøvekørslen pause efter det
+    // engineRun.js, forslag 78): før holdt prøvekørslen pause efter det
     // løsere aftryk af opsætningen, så en låsning eller en rettet celle
     // efter Dan grupper hverken gav en prøve eller fjernede det gamle resultat.
     if (lastRunApplies(isMatrix)) return '';

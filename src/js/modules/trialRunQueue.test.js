@@ -80,7 +80,7 @@ beforeEach(async () => {
     vi.resetModules();
     stubWorkers();
     ({ state } = await import('./state.js'));
-    NE = await import('./nextEngine.js');
+    NE = await import('./engineRun.js');
     T = await import('./trialRun.js');
     state.navView = 'class';
     state.classViewTab = 'groups';
@@ -306,7 +306,7 @@ describe('Prøvekørslens tråd svigter', () => {
         vi.resetModules();
         vi.doMock('./newBuild.js', async (orig) => ({ ...(await orig()), checkForNewBuild: () => Promise.resolve(true) }));
         ({ state } = await import('./state.js'));
-        NE = await import('./nextEngine.js');
+        NE = await import('./engineRun.js');
         T = await import('./trialRun.js');
         state.navView = 'class';
         state.classViewTab = 'groups';

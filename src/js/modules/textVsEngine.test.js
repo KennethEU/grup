@@ -13,8 +13,9 @@
 // værdi som "Dreng" hos en låst elev og som "dreng" hos de frie, blev reglen
 // slet ikke sendt, og drengene blev ikke spredt.
 import { it, expect } from 'vitest';
-import { buildEngineInput } from './nextEngine.js';
-import { valueKey, applyColumnOrders, rankingAffectsColumn } from './utils.js';
+import { buildEngineInput } from './engineRun.js';
+import { valueKey } from './cells.js';
+import { applyColumnOrders, rankingAffectsColumn } from './columnOrders.js';
 import { buildTask } from '../../../motor/engine/task.js';
 import { normalizeText } from '../../../motor/engine/values.js';
 

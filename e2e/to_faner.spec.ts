@@ -310,7 +310,7 @@ test('lukkes den urørte anden fane, skriver den ikke en rettelse væk', async (
  * En backup i den gamle fane er heller ikke en rettelse.
  *
  * Fanen husker, hvilken udgave af klassen den har på skærmen, og skriver kun,
- * når den selv har ændret noget (_hasOwnChange i py_bridge.js). Men backuppen
+ * når den selv har ændret noget (_hasOwnChange i classStore.js). Men backuppen
  * læste klasserne gennem samme vej som indlæsningen og flyttede dermed fanens
  * "set" til lagerets NYE udgave — mens skærmen stadig viste den gamle. Tog
  * læreren en backup i den gamle fane og lukkede den bagefter, skrev den sin
@@ -356,7 +356,7 @@ test('en backup i den urørte anden fane skriver ikke en rettelse væk, når den
  * Ældre klasser har størrelsen gemt som tekst ("4"), feltet giver et tal (4).
  * Bare at klikke i feltet og videre talte derfor som en ændring, og den
  * gamle fane gemte HELE sin udgave af klassen — oven i den nye fanes
- * rettelser. Målt 10/11 2026. Se sameSettings() i BetaGroupsTab.vue.
+ * rettelser. Målt 10/11 2026. Se sameSettings() i GroupsTab.vue.
  */
 test('et klik i gruppestørrelsen i den anden fane skriver ikke en rettelse væk', async ({ context }) => {
     const tabA = await context.newPage();
@@ -814,7 +814,7 @@ test('"Slet" på en klasse, der allerede er væk, siger det — og rører ikke d
         const list = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
         localStorage.setItem('grupdk_classes',
             JSON.stringify(list.filter((c: any) => c.name !== '2a Væk')));
-        (window as any).appDebug.pyBridge._invalidateClassesCache();
+        (window as any).appDebug.classStore._invalidateClassesCache();
     });
     await confirm.getByRole('button', { name: 'Slet', exact: true }).click();
 

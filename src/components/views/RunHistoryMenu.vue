@@ -20,7 +20,7 @@ import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { listRuns, restoreRun, hasManualChanges, settingsChanges, unsavedRecipeChanges } from '../../js/modules/runHistory.js';
 import { autoSave } from '../../js/modules/classActions.js';
-import { groupCountText } from '../../js/modules/utils.js';
+import { groupCountText } from '../../js/modules/groups.js';
 import { Undo2, SlidersHorizontal } from 'lucide-vue-next';
 
 const emit = defineEmits(['close']);

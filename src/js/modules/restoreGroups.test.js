@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { state } from './state.js';
-import { ROW_ID_PATTERN } from './utils.js';
+import { ROW_ID_PATTERN } from './students.js';
 import { setupNotices, beginRun, announce, commitRun, clearSetupNotices } from './setupNotices.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

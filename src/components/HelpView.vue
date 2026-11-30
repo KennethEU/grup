@@ -29,7 +29,7 @@ const lastUpdated = computed(() => {
     <div class="card">
         <h2 class="view-title"><HelpCircle :size="24" class="title-icon" /> Om grup.dk</h2>
         <p class="view-subtitle">
-            Intelligent gruppedannelse direkte i din browser — en del af <strong>dida.dk</strong>.
+            Intelligent gruppedannelse direkte i din browser. Søsterværktøjerne ligger på <strong>dida.dk</strong>.
         </p>
 
       <h2 class="section-heading">Hvordan virker det?</h2>
@@ -76,7 +76,7 @@ const lastUpdated = computed(() => {
 
 <style scoped>
 /* Afsnitsoverskrifter, Credits-boksen og farverne står i infosidernes ark
-   (beta/screens/info-sider.css), som vinder over de scoped regler. */
+   (app/screens/info-sider.css), som vinder over de scoped regler. */
 .content-text--spaced {
     margin-block-end: 30px;
 }

@@ -1,8 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { state, pushUndo, undo, redo, clearUndoHistory } from './state.js';
 import { togetherComponents } from './together.js';
-import { RULE_WEIGHT_NOTES, newUuid } from './utils.js';
-import { orderIdsByRow, cellIsNumber, cellNumber, compareCellValues, sortRowsByColumn, columnNumericStats, columnIsNumeric, splitByLockedGroups, escapeHtml, detectDelimiter, parseCSV, stripEmptyColumns, ROW_ID, ROW_ID_PATTERN, ensureRowIds, memberDisplayName, migrateRefsToRowIds, getColorForString, clearColorRegistry, debounce, RULE_TYPES, RULE_OPTIONS, RULE_DESCRIPTIONS, RULES_WITHOUT_VALUES, MATRIX_EXCLUDED_RULES, isInternalField, teacherColumns, isMemberAbsent, memberIdStr, groupSetFingerprint, buildStudentIndex, nameLookup, brokenSeparations, groupDisplayName, groupShortName, nfc, valueKey, canonicalSpellings, normalizeCellText } from './utils.js';
+import { RULE_WEIGHT_NOTES } from './ruleTypes.js';
+import { newUuid } from './students.js';
+import { orderIdsByRow, stripEmptyColumns, ROW_ID, ROW_ID_PATTERN, ensureRowIds, memberDisplayName, migrateRefsToRowIds, isInternalField, teacherColumns, isMemberAbsent, memberIdStr, buildStudentIndex, nameLookup } from './students.js';
+import { cellIsNumber, cellNumber, compareCellValues, columnNumericStats, columnIsNumeric, nfc, valueKey, canonicalSpellings, normalizeCellText } from './cells.js';
+import { sortRowsByColumn } from './columnOrders.js';
+import { splitByLockedGroups, groupSetFingerprint, brokenSeparations, groupDisplayName, groupShortName } from './groups.js';
+import { escapeHtml, getColorForString, clearColorRegistry, debounce } from './utils.js';
+import { detectDelimiter, parseCSV } from './csv.js';
+import { RULE_TYPES, RULE_OPTIONS, RULE_DESCRIPTIONS, RULES_WITHOUT_VALUES, MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 1. escapeHtml
@@ -766,12 +773,7 @@ describe('MATRIX_EXCLUDED_RULES', () => {
 // Topic comparison and rounding helpers
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-import {
-    eqTopic,
-    findTopicIndex,
-    computeTopicAdjustedTarget,
-    suggestTopicMultiple,
-} from './utils.js';
+import { eqTopic, findTopicIndex, computeTopicAdjustedTarget, suggestTopicMultiple } from './topics.js';
 
 describe('eqTopic', () => {
     it('null/tomt er aldrig ens', () => {
@@ -813,15 +815,15 @@ describe('findTopicIndex', () => {
 
 describe('mergeClassTopics og classTopicSpelling med NFC', () => {
     it('lægger ikke "Århus" (a + ring) til ved siden af klassens "Århus"', async () => {
-        const { mergeClassTopics } = await import('./utils.js');
+        const { mergeClassTopics } = await import('./topics.js');
         expect(mergeClassTopics(['\u00c5rhus'], ['A\u030arhus', 'Klima'])).toEqual(['\u00c5rhus', 'Klima']);
     });
     it('et nyt emne gemmes i NFC', async () => {
-        const { mergeClassTopics } = await import('./utils.js');
+        const { mergeClassTopics } = await import('./topics.js');
         expect(mergeClassTopics([], ['A\u030arhus'])).toEqual(['\u00c5rhus']);
     });
     it('gruppekortets vælger får klassens stavemåde', async () => {
-        const { classTopicSpelling } = await import('./utils.js');
+        const { classTopicSpelling } = await import('./topics.js');
         expect(classTopicSpelling(['\u00c5rhus'], 'A\u030arhus')).toBe('\u00c5rhus');
     });
 });
@@ -1713,7 +1715,7 @@ describe('orderIdsByRow', () => {
     });
 });
 
-import { columnsOfRows } from './utils.js';
+import { columnsOfRows } from './students.js';
 
 describe('columnsOfRows — kolonnerne fra ALLE rækker', () => {
     it('første række bestemmer rækkefølgen, de andre lægger kun til', () => {

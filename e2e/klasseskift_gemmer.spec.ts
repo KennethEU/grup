@@ -5,7 +5,7 @@ import { createClass, addRecipeRule, openRecipe, closeRecipe, goToGroups } from 
  * Et klasseskift må ikke æde lærerens sidste ændring.
  *
  * Opskriften gemmer klassen med en lille forsinkelse: en ny regel efter 1 sek.
- * (BetaGroupsTab.debouncedAutoSave), gruppestørrelsen efter 0,3 sek.
+ * (GroupsTab.debouncedAutoSave), gruppestørrelsen efter 0,3 sek.
  * (RecipePanel.saveSettingsSoon). Indtil da findes ændringen KUN i hukommelsen,
  * på den klasse, der står på skærmen. Skiftede læreren klasse i menuen inden
  * da, hentede `selectClass()` den nye klasse ind i stedet — og den ventende
@@ -104,7 +104,7 @@ test('en backup oven i den åbne klasse skrives ikke væk, når fanen lukkes mid
     // Genindlæsning: pagehide → flushPendingWrites → autoSave() af det, der
     // stod i hukommelsen.
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined);
     const names = await page.evaluate((f) => {
         const list = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
         return list.find((c: any) => c.filename === f)?.content?.data?.map((r: any) => r.Navn);

@@ -9,8 +9,9 @@
 // tekstkolonnen, ikke i stedet for. Ellers ville de lærervendte beskeder
 // begynde at sige "2" i stedet for "Middel".
 import { describe, it, expect } from 'vitest';
-import { applyColumnOrders, rankingAffectsColumn, rankSteps, RANK_PREFIX, RULE_TYPES } from './utils.js';
-import { buildEngineInput } from './nextEngine.js';
+import { applyColumnOrders, rankingAffectsColumn, rankSteps, RANK_PREFIX } from './columnOrders.js';
+import { RULE_TYPES } from './ruleTypes.js';
+import { buildEngineInput } from './engineRun.js';
 import { buildTask } from '../../../motor/engine/task.js';
 
 const LEVEL_COLUMN = ['Lav', 'Middel', 'Høj'];
@@ -178,7 +179,7 @@ describe('applyColumnOrders — den må ikke ødelægge noget', () => {
     });
 
     it('rang-kolonnen overlever til motoren — den er ikke et internt felt', async () => {
-        const { isInternalField } = await import('./utils.js');
+        const { isInternalField } = await import('./students.js');
         expect(isInternalField(rankCol)).toBe(false);
     });
 

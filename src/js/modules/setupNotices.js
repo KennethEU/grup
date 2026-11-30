@@ -9,7 +9,7 @@
 // øverst i opskriften sammen med de andre advarsler (lastRunHints i hints.js,
 // siden 13/11 2026 — før under "Sidste dannelse" nederst) og talt med i
 // bjælkens "N advarsler". De står der, mens det, der skal dannes, er det
-// samme som sidst (lastRunApplies i nextEngine.js).
+// samme som sidst (lastRunApplies i engineRun.js).
 //
 // HUKOMMELSEN er kun i fanen: den ryddes ved klasseskift (classMemory.js) og
 // ved en genindlæsning — samme prøve som resten af classMemory: tomt er
@@ -36,7 +36,7 @@ export const setupNotices = reactive({
      * igen ved næste dannelse — også når teksten er den samme.
      */
     lastRunNo: { standard: 0, matrix: 0 },
-    // Om noterne gælder endnu, afgør lastRunApplies i nextEngine.js
+    // Om noterne gælder endnu, afgør lastRunApplies i engineRun.js
     // (forslag 78) ud fra motorens input. Her stod før også et løsere
     // "aftryk" af opsætningen, men intet læste det efter forslag 78; det er
     // fjernet (149. gennemsyn).
@@ -85,7 +85,7 @@ export function announce(text, type = 'info', keys = null, result = false) {
         return;
     }
     // `keys`: fra motorens beskeder — deres nøgler for "samme
-    // sag" (nextEngine.noteKeys), så opskriften kan skjule motorens varsel om
+    // sag" (engineRun.noteKeys), så opskriften kan skjule motorens varsel om
     // en sag, sidste dannelse allerede har resultatet af. Uden nøgler som før.
     const note = keys && keys.length ? { text, type, keys } : { text, type };
     // `result`: noten handler om netop DE grupper, kørslen gav ("2 par ender i
@@ -98,7 +98,7 @@ export function announce(text, type = 'info', keys = null, result = false) {
  * Hele fordelingen er skiftet ud uden en ny kørsel: en gemt session gendannet, grupper sat ind fra en liste (Gendan
  * grupper) eller hentet fra en anden fane. (En tidligere kørsel fra
  * kørselshistorikken får siden 13/11 2026 sine EGNE noter tilbage i stedet —
- * restoreLastRun i nextEngine.js, forslag 88; kun et snapshot uden dem
+ * restoreLastRun i engineRun.js, forslag 88; kun et snapshot uden dem
  * falder tilbage hertil.) Noterne om RESULTATET handler så
  * om grupper, der ikke står på skærmen længere, og fjernes. Noterne om
  * opsætningen ("Fordel på "Køn" kan ikke gå helt lige op …") gælder stadig og

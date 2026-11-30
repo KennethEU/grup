@@ -2,7 +2,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import StudentToolbar from './StudentToolbar.vue';
 import StudentTable from './StudentTable.vue';
-import StudentGuide from '../beta/StudentGuide.vue';
+import StudentGuide from '../app/StudentGuide.vue';
 
 defineProps({
     idColumn: { type: String, required: true }       // identitet (_rowId)

@@ -8,9 +8,10 @@
 //
 // Ren omregning uden Vue og uden tilstand, så den kan prøves for sig
 // (ruleMarks.test.js). Om mærkerne stadig hører til det, der står på skærmen,
-// afgør nextEngine.js (runStatusFor).
+// afgør engineRun.js (runStatusFor).
 
-import { RULE_TYPES, valueKey } from './utils.js';
+import { RULE_TYPES } from './ruleTypes.js';
+import { valueKey } from './cells.js';
 
 /** Regler, motoren giver ét resultat pr. pulje med Opdel (spørgsmål 50). */
 const PER_POOL_TYPES = new Set([RULE_TYPES.SEPARATE, RULE_TYPES.STRICT_SEPARATE, RULE_TYPES.CLUSTER, RULE_TYPES.DISTRIBUTE]);
@@ -69,7 +70,7 @@ function markFor(rule, met, messages, pools, severityOf, status) {
  * @param input       det input, motoren fik
  * @param answer      motorens svar ("ok" eller "stopped")
  * @param sources     for hver regel i input: dens plads i klassens liste
- * @param severityOf  nextEngine.severityOf (rød/blå) — sendt med for at
+ * @param severityOf  engineRun.severityOf (rød/blå) — sendt med for at
  *                    undgå en import-kreds
  * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenIds, mark } }}
  */

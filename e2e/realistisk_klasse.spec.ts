@@ -204,7 +204,7 @@ test('opskriften siger en skæv Fordel én gang, ikke også under "Sidste dannel
 // En tidsregression på store hold ses kun i browseren (motorens tråde). 120
 // elever = den realistiske klasse fem gange (med nummer bag navnet), inkl.
 // fravær og aftaler i hver kopi. Grænsen er gavmild: budgettet er 30 sekunder
-// over 100 elever (nextEngine.appBudget), og parallelle tests lægger oveni.
+// over 100 elever (engineRun.appBudget), og parallelle tests lægger oveni.
 // Tiden skrives i rapporten, så en langsom glidning kan ses, før grænsen rammes.
 const COPIES = 5;
 const BIG = Array.from({ length: COPIES }, (_, k) =>

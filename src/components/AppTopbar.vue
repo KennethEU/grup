@@ -1,14 +1,13 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
-import { adoptFromWww } from '../js/modules/adoptWww.js';
 import { CLASSES_KEY, NAV_VIEW_KEY, CLASS_TAB_KEY, STORAGE_WARNED_KEY } from '../js/modules/storageKeys.js';
-import { reportStorageMigration } from '../js/modules/storageStartup.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import * as api from '../js/modules/api.js';
 import * as storage from '../js/modules/storage.js';
-import { getStoragePressureWarning, pyBridge } from '../js/modules/py_bridge.js';
+import { getStoragePressureWarning, classStore } from '../js/modules/classStore.js';
 import { autoSave, syncDisplayColumn, flushPendingEdits } from '../js/modules/classActions.js';
-import { migrateRefsToRowIds, teacherColumns, columnsOfRows, normalizeCellText, fillMissingCells } from '../js/modules/utils.js';
+import { migrateRefsToRowIds, teacherColumns, columnsOfRows } from '../js/modules/students.js';
+import { normalizeCellText, fillMissingCells } from '../js/modules/cells.js';
 import { clearClassMemory } from '../js/modules/classMemory.js';
 import { keepShaped, isRuleShape, isSeparationShape, isUsableTarget } from '../js/modules/classShape.js';
 import { tidyClassTopics } from '../js/modules/topicActions.js';
@@ -33,7 +32,7 @@ const showNewsDialog = ref(false);
 // Alle seks opslag her (tema + fane-hukommelse) kørte ubeskyttet, og ét af
 // dem kører i modul-toppen: fejlen ramte altså FØR komponenten var tegnet,
 // og læreren fik en hvid skærm i stedet for en app. `safeStorageSet()`
-// dækkede kun skrivningerne i py_bridge.js, ikke læsningerne her.
+// dækkede kun skrivningerne i classStore.js, ikke læsningerne her.
 // Fane-hukommelsen er pynt; den må aldrig kunne vælte resten.
 const storageRead = (store, key) => {
     try { return window[store].getItem(key); } catch (e) { return null; }
@@ -42,7 +41,7 @@ const storageWrite = (store, key, value) => {
     try { window[store].setItem(key, value); } catch (e) { /* ingen hukommelse — fint */ }
 };
 
-// Temaet (Rolig) sættes af prepareBetaPage() i beta.js, før topbaren tegnes.
+// Temaet (Rolig) sættes af preparePage() i page.js, før topbaren tegnes.
 
 const classes = ref([]);
 
@@ -247,7 +246,7 @@ const closeOpenClass = () => {
  * ville rive læreren væk fra den, hun står i. Her opdateres kun menuen —
  * plus det ene tilfælde, der ikke kan ignoreres: klassen på skærmen er væk.
  *
- * (`pyBridge`s egen storage-lytter ryddede allerede sin cache. Den blev
+ * (`classStore`s egen storage-lytter ryddede allerede sin cache. Den blev
  * tilføjet da modulet blev læst ind, altså før denne — så listen vi henter
  * her, er den friske.)
  */
@@ -283,7 +282,7 @@ const onForeignClassesChange = async (e) => {
     // blive afvist (se updateClass), og grupper, emner og historik er slettet
     // med klassen. Samme oprydning som en sletning i FANEN SELV; begge veje
     // går gennem closeOpenClass().
-    pyBridge.warnClassDeletedElsewhere(open.filename, open.name);
+    classStore.warnClassDeletedElsewhere(open.filename, open.name);
     closeOpenClass();
 };
 
@@ -412,14 +411,14 @@ const selectClass = async (filename, index, goToStudents = false) => {
         if (_mig.refsRemapped > 0) storage.saveGroupsToStorage();
 
         // Migration: "å" som a + ring (kopieret ud af en PDF, importeret før
-        // 2026-09-24) gemmes som ét tegn — se nfc() i utils.js. Idempotent:
+        // 2026-09-24) gemmes som ét tegn — se nfc() i cells.js. Idempotent:
         // på en klasse i orden ændres intet, og der gemmes ikke.
         normalizeCellText(state.currentClass.data);
 
         // Migration: en række, hvor en celle mangler helt (klasse fra en
         // ældre udgave, håndredigeret backup), får en tom celle. Ellers kan en
         // kolonne kaldt fx "constructor" læse en indbygget funktion på hullet
-        // — se fillMissingCells() i utils.js. Idempotent; gemmes med autoSave
+        // — se fillMissingCells() i cells.js. Idempotent; gemmes med autoSave
         // nedenfor, kun hvis noget blev fyldt.
         fillMissingCells(state.currentClass.data, state.currentClass.columns);
 
@@ -548,7 +547,7 @@ const confirmRename = async (newName) => {
             // Før 124. gennemsyn blev klassen hentet forfra fra lageret og sat
             // ind på skærmen som et nyt objekt. Det tabte det, der endnu kun
             // lå i hukommelsen: en ny regel venter 1 sek. på at blive gemt
-            // (BetaGroupsTab.debouncedAutoSave), og når gemmet så kørte, læste
+            // (GroupsTab.debouncedAutoSave), og når gemmet så kørte, læste
             // det den hentede udgave uden reglen — intet nyt at gemme, og
             // reglen var væk uden en lyd (e2e/omdoeb_gemmer.spec.ts). Den
             // hentede udgave sprang også indlæsningens rettelser over
@@ -585,8 +584,8 @@ const confirmNewClass = async (name) => {
             // luften. Nedenunder blev det andet valg sat i gang med det samme.
             //
             // I DAG kan det ikke gå galt, og det er værd at vide hvorfor:
-            // `fetch` fanges af api_adapter.js, som læser localStorage
-            // synkront og returnerer en allerede indfriet Promise. De to valg
+            // api.js læser localStorage synkront og returnerer en allerede
+            // indfriet Promise. De to valg
             // lander derfor i den rækkefølge de blev sat i gang, og det andet
             // — den nye klasse — vinder hver gang. Efterprøvet: den gamle kode
             // vælger den rigtige klasse 3 ud af 3 gange.
@@ -717,9 +716,6 @@ watch(() => [state.navView, state.classViewTab], ([navView, classTab]) => {
 });
 
 onMounted(() => {
-    // Kunne noget ikke flyttes til de nye nøglenavne ved opstarten, siges det
-    // nu, hvor beskederne findes (se storageStartup.js).
-    reportStorageMigration();
     // Rækkefølgen: klasserne først. Den rydder hele nøglesættet for en
     // slettet klasse (inkl. dens sessioner), så payload-oprydningen bagefter
     // kun har de ægte forældreløse tilbage at se på.
@@ -744,12 +740,7 @@ onMounted(() => {
             }
         }
     } catch (e) { console.error(e); }
-    // Klasser flyttet med fra www.dida.dk hentes ind FØR listen læses, så de
-    // står i menuen fra første øjeblik (se adoptWww.js). Er der intet at
-    // hente, svarer den med det samme.
-    adoptFromWww()
-        .catch(e => console.error('[adoptWww]', e))
-        .finally(() => loadClasses());
+    loadClasses();
     document.addEventListener('classCreated', onClassCreated);
     document.addEventListener('click', closeMenu);
     document.addEventListener('keydown', onEscapeClassMenu);

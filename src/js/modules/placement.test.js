@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule } from './placement.js';
-import { matrixSourceById } from './utils.js';
+import { matrixSourceById } from './matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // placement.js — efternøler-placering

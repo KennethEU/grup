@@ -6,7 +6,7 @@
 //   3. en sletning må ikke rydde data, før klassen faktisk ER slettet
 //   4. advarslen om fyldt lagerplads skal komme MENS der er plads at rydde
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { pyBridge } from './py_bridge.js';
+import { classStore } from './classStore.js';
 import { state } from './state.js';
 import * as storage from './storage.js';
 
@@ -22,96 +22,96 @@ function blockWrites() {
 describe('klasselisten — fejlede skrivninger', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
     afterEach(() => vi.restoreAllMocks());
 
     it('en klasse der ikke kunne gemmes, står heller ikke i listen bagefter', () => {
         const spy = blockWrites();
-        const res = pyBridge.createClass('3a', 'Navn\nAnna\n', true);
+        const res = classStore.createClass('3a', 'Navn\nAnna\n', true);
         expect(res.error).toBeTruthy();
 
         spy.mockRestore();
         // Før invalideringen lå klassen tilbage i cachen og blev vist i
         // klasse-listen, som om den var gemt — indtil næste reload.
-        expect(pyBridge.getClasses()).toEqual([]);
+        expect(classStore.getClasses()).toEqual([]);
     });
 
     it('et omdøb der ikke kunne gemmes, ruller tilbage til det gamle navn', () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
 
         const spy = blockWrites();
-        expect(pyBridge.renameClass(file, '3b').error).toBeTruthy();
+        expect(classStore.renameClass(file, '3b').error).toBeTruthy();
         spy.mockRestore();
 
-        expect(pyBridge.getClass(file).name).toBe('3a');
+        expect(classStore.getClass(file).name).toBe('3a');
     });
 
     it('deleteClass melder fejl i stedet for success når skrivningen afvises', () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
 
         const spy = blockWrites();
-        const res = pyBridge.deleteClass(file);
+        const res = classStore.deleteClass(file);
         spy.mockRestore();
 
         expect(res.success).toBeUndefined();
         expect(res.error).toBeTruthy();
         // Klassen er der stadig — så oprydningen af grupper/historik/emner
         // (som kalderen kører BAGEFTER) heller ikke løber.
-        expect(pyBridge.getClass(file)).toBeTruthy();
+        expect(classStore.getClass(file)).toBeTruthy();
     });
 });
 
 describe('klasselisten — to faner', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
-        // pyBridge er en singleton og lever videre mellem testene. En rigtig
+        classStore._invalidateClassesCache();
+        // classStore er en singleton og lever videre mellem testene. En rigtig
         // fane starter tom, så det skal den også gøre her — ellers tier
         // advarslen om en slettet klasse, fordi den blev sagt i forrige test.
-        pyBridge._seenModified.clear();
-        pyBridge._seenContent.clear();
-        pyBridge._foreignEditWarned.clear();
-        pyBridge._deletedElsewhereWarned.clear();
+        classStore._seenModified.clear();
+        classStore._seenContent.clear();
+        classStore._foreignEditWarned.clear();
+        classStore._deletedElsewhereWarned.clear();
         window.notifyError = () => {};
     });
 
     // En fane uden egne rettelser må ikke skrive sin gamle udgave over den
     // anden fanes. Det skete før ved hvert gem uden ændring — et klik i en
     // celle, og især når fanen blev lukket (flushPendingWrites). Se
-    // _hasOwnChange() i py_bridge.js.
+    // _hasOwnChange() i classStore.js.
     describe('en fane uden egne rettelser skriver ikke', () => {
-        /** Den anden fane retter Anna til Annika — udenom pyBridge's cache. */
+        /** Den anden fane retter Anna til Annika — udenom classStore's cache. */
         function otherTabRenames(file, name) {
             const list = JSON.parse(localStorage.getItem('grupdk_classes'));
             const cls = list.find(c => c.filename === file);
             cls.content.data[0].Navn = name;
             cls.last_modified = new Date(Date.now() + 1000).toISOString();
             localStorage.setItem('grupdk_classes', JSON.stringify(list));
-            pyBridge._invalidateClassesCache();
+            classStore._invalidateClassesCache();
         }
         const stored = (file) => JSON.parse(localStorage.getItem('grupdk_classes'))
             .find(c => c.filename === file);
         /** Opret og gem én gang med alle felter — som appen gør lige efter oprettelsen. */
         function createSaved(csv) {
-            pyBridge.createClass('3a', csv, true);
-            const file = pyBridge.getClasses()[0].filename;
-            const first = pyBridge.getClass(file, { track: true });
-            pyBridge.updateClass(file, first.content.data, [], 'Navn', [], {}, {}, [], [], {});
+            classStore.createClass('3a', csv, true);
+            const file = classStore.getClasses()[0].filename;
+            const first = classStore.getClass(file, { track: true });
+            classStore.updateClass(file, first.content.data, [], 'Navn', [], {}, {}, [], [], {});
             return file;
         }
 
         it('et gem af det, fanen allerede kender, lader den anden fanes rettelse stå', () => {
             const file = createSaved('Navn\nAnna\nBo\n');
-            const mine = pyBridge.getClass(file, { track: true });   // denne fane har klassen åben
+            const mine = classStore.getClass(file, { track: true });   // denne fane har klassen åben
             const data = structuredClone(mine.content.data);
             otherTabRenames(file, 'Annika');
             const stamp = stored(file).last_modified;
 
-            const res = pyBridge.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            const res = classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
 
             expect(res.success).toBe(true);
             expect(stored(file).content.data[0].Navn).toBe('Annika');
@@ -122,12 +122,12 @@ describe('klasselisten — to faner', () => {
             const warnings = [];
             window.notifyError = (m) => warnings.push(m);
             const file = createSaved('Navn\nAnna\nBo\n');
-            const mine = pyBridge.getClass(file, { track: true });
+            const mine = classStore.getClass(file, { track: true });
             const data = structuredClone(mine.content.data);
             otherTabRenames(file, 'Annika');
 
             data[1].Navn = 'Bodil';
-            pyBridge.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
 
             expect(stored(file).content.data[1].Navn).toBe('Bodil');
             expect(warnings.join(' ')).toContain('også åben i en anden fane');
@@ -135,29 +135,29 @@ describe('klasselisten — to faner', () => {
 
         it('efter et gem er DET den udgave, fanen kender — fortryd tilbage gemmes', () => {
             const file = createSaved('Navn\nAnna\n');
-            const mine = pyBridge.getClass(file, { track: true });
+            const mine = classStore.getClass(file, { track: true });
             const data = structuredClone(mine.content.data);
 
             data[0].Navn = 'Anne';
-            pyBridge.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
             expect(stored(file).content.data[0].Navn).toBe('Anne');
 
             // Ctrl+Z: tilbage til den udgave, fanen åbnede med. Det ER en ændring.
             data[0].Navn = 'Anna';
-            pyBridge.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
             expect(stored(file).content.data[0].Navn).toBe('Anna');
         });
     });
 
     it('en klasse oprettet i den anden fane overlever et gem i denne fane', () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file3a = pyBridge.getClasses()[0].filename;
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file3a = classStore.getClasses()[0].filename;
 
         // Denne fane har læst listen og holder den i cachen.
-        expect(pyBridge.getClasses()).toHaveLength(1);
+        expect(classStore.getClasses()).toHaveLength(1);
 
         // Den anden fane opretter "3b". Den deler localStorage, men ikke
-        // cachen — her simuleret ved at skrive udenom pyBridge.
+        // cachen — her simuleret ved at skrive udenom classStore.
         const classList = JSON.parse(localStorage.getItem('grupdk_classes'));
         classList.push({
             filename: '3b.csv', name: '3b', last_modified: new Date().toISOString(),
@@ -167,7 +167,7 @@ describe('klasselisten — to faner', () => {
 
         // Denne fane gemmer sin egen klasse — hele listen skrives ud på én
         // gang. Læses udgangspunktet fra den forældede cache, forsvinder 3b.
-        pyBridge.updateClass(file3a, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], []);
+        classStore.updateClass(file3a, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], []);
 
         const after = JSON.parse(localStorage.getItem('grupdk_classes')).map(c => c.filename);
         expect(after).toContain('3b.csv');
@@ -177,17 +177,17 @@ describe('klasselisten — to faner', () => {
     // Den modsatte vej af testen ovenfor: dér måtte et gem ikke SLETTE den
     // anden fanes klasse — her må det ikke GENSKABE en, hun har slettet.
     it('en klasse slettet i den anden fane bliver ikke skrevet tilbage', () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
-        pyBridge.getClass(file);   // denne fane har klassen åben
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        classStore.getClass(file);   // denne fane har klassen åben
 
         // Den anden fane sletter klassen.
         localStorage.setItem('grupdk_classes', JSON.stringify([]));
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
 
         // …og denne fane gemmer sin ugemte udgave (et tastetryk, eller
         // flushPendingWrites() når fanen lukkes).
-        const res = pyBridge.updateClass(file, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
+        const res = classStore.updateClass(file, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
 
         expect(res.error).toBeTruthy();
         expect(JSON.parse(localStorage.getItem('grupdk_classes'))).toHaveLength(0);
@@ -197,15 +197,15 @@ describe('klasselisten — to faner', () => {
         const warnings = [];
         window.notifyError = (m) => warnings.push(m);
 
-        pyBridge.createClass('3a', 'Navn\nAnna\n', true);
-        const file = pyBridge.getClasses()[0].filename;
-        pyBridge.getClass(file);
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        classStore.getClass(file);
         localStorage.setItem('grupdk_classes', JSON.stringify([]));
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
 
-        pyBridge.updateClass(file, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
-        pyBridge.updateClass(file, [{ Navn: 'Anna B' }], [], 'Navn', [], {}, {}, [], [], {});
-        pyBridge.updateClass(file, [{ Navn: 'Anna C' }], [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(file, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(file, [{ Navn: 'Anna B' }], [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(file, [{ Navn: 'Anna C' }], [], 'Navn', [], {}, {}, [], [], {});
 
         expect(warnings).toHaveLength(1);
         expect(warnings[0]).toContain('slettet i en anden fane');
@@ -214,7 +214,7 @@ describe('klasselisten — to faner', () => {
     // Værnet må ikke ramme den ene vej, hvor en klasse der ikke findes,
     // SKAL kunne skrives: backuppen er lærerens sidste udvej.
     it('en gendannelse fra backup opretter stadig klassen', () => {
-        const res = pyBridge.updateClass(
+        const res = classStore.updateClass(
             '3a.csv', [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {},
             { allowCreate: true });
 
@@ -347,13 +347,13 @@ describe('advarsel om fyldt lagerplads', () => {
     beforeEach(() => localStorage.clear());
 
     it('tier når der er rigeligt plads', async () => {
-        const { getStoragePressureWarning } = await import('./py_bridge.js');
+        const { getStoragePressureWarning } = await import('./classStore.js');
         localStorage.setItem('lidt', 'x'.repeat(1000));
         expect(getStoragePressureWarning()).toBeNull();
     });
 
     it('advarer med procent og en konkret handling over 80 %', async () => {
-        const { getStoragePressureWarning } = await import('./py_bridge.js');
+        const { getStoragePressureWarning } = await import('./classStore.js');
         // ~4,2 MB i UTF-16 = to bytes pr. tegn.
         localStorage.setItem('meget', 'x'.repeat(2_150_000));
         const warning = getStoragePressureWarning();
@@ -623,12 +623,12 @@ describe('grupperne — to faner', () => {
     });
 
     it('klasselisten læses forfra ved Tilbage — en klasse oprettet i en anden fane imens er med', () => {
-        pyBridge._invalidateClassesCache();
-        expect(pyBridge.getClasses()).toEqual([]);
+        classStore._invalidateClassesCache();
+        expect(classStore.getClasses()).toEqual([]);
         storage.rememberStorageAtHide();
         localStorage.setItem('grupdk_classes', JSON.stringify([{ filename: 'ny.csv', name: 'Ny' }]));
         storage.checkStorageAfterRestore(pageshow(true));
-        expect(pyBridge.getClasses().map(c => c.filename)).toEqual(['ny.csv']);
+        expect(classStore.getClasses().map(c => c.filename)).toEqual(['ny.csv']);
     });
 
     it('en anden klasses grupper rører os ikke', () => {
@@ -875,32 +875,32 @@ describe('gendan session — en gendannelse der ikke blev gemt', () => {
 // væk (Lectio-eksporter har let ti, hun er ligeglad med). Valget står i
 // `hiddenColumns` på klassen, og `onHeaderContextMenu` gemmer med det samme —
 // men feltet blev aldrig skrevet med, så kolonnerne var tilbage efter et
-// reload. Se updateClass() i py_bridge.js.
+// reload. Se updateClass() i classStore.js.
 describe('skjulte kolonner overlever et gem', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
+        classStore._invalidateClassesCache();
         window.notifyError = () => {};
     });
 
     it('en skjult kolonne står der stadig, når klassen læses ind igen', () => {
-        pyBridge.updateClass(
+        classStore.updateClass(
             '3a.csv', [{ Navn: 'Anna', Klasse: '3a' }], [], 'Navn', [], {}, {}, [], [], {},
             { allowCreate: true, hiddenColumns: ['Klasse'] });
 
-        expect(pyBridge.getClass('3a.csv').content.hiddenColumns).toEqual(['Klasse']);
+        expect(classStore.getClass('3a.csv').content.hiddenColumns).toEqual(['Klasse']);
     });
 
     // Et gem fra en vej der ikke kender feltet, må ikke tørre det af —
     // samme værn som togetherGroups har.
     it('et gem uden feltet lader den skjulte kolonne stå', () => {
-        pyBridge.updateClass(
+        classStore.updateClass(
             '3a.csv', [{ Navn: 'Anna', Klasse: '3a' }], [], 'Navn', [], {}, {}, [], [], {},
             { allowCreate: true, hiddenColumns: ['Klasse'] });
-        pyBridge.updateClass(
+        classStore.updateClass(
             '3a.csv', [{ Navn: 'Anna B', Klasse: '3a' }], [], 'Navn', [], {}, {}, [], [], {});
 
-        expect(pyBridge.getClass('3a.csv').content.hiddenColumns).toEqual(['Klasse']);
+        expect(classStore.getClass('3a.csv').content.hiddenColumns).toEqual(['Klasse']);
     });
 });
 
@@ -911,21 +911,21 @@ describe('skjulte kolonner overlever et gem', () => {
 describe('kolonnelisten læses af alle rækker', () => {
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
-        pyBridge._seenModified.clear();
-        pyBridge._deletedElsewhereWarned.clear();
+        classStore._invalidateClassesCache();
+        classStore._seenModified.clear();
+        classStore._deletedElsewhereWarned.clear();
         window.notifyError = () => {};
     });
 
     it('en kolonne, den første elev mangler, overlever et gem', () => {
-        pyBridge.createClass('3a', 'Navn\nAnna\nBo\n', true);
-        const file = pyBridge.getClasses()[0].filename;
-        pyBridge.getClass(file);
+        classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
+        classStore.getClass(file);
 
-        pyBridge.updateClass(file, [{ Navn: 'Anna' }, { Navn: 'Bo', Karakter: '7' }],
+        classStore.updateClass(file, [{ Navn: 'Anna' }, { Navn: 'Bo', Karakter: '7' }],
             [], 'Navn', [], {}, {}, [], [], {});
 
-        expect(pyBridge.getClass(file).content.columns).toEqual(['Navn', 'Karakter']);
+        expect(classStore.getClass(file).content.columns).toEqual(['Navn', 'Karakter']);
     });
 });
 
@@ -934,8 +934,8 @@ describe('en ulæselig klasseliste skrives ikke væk', () => {
 
     beforeEach(() => {
         localStorage.clear();
-        pyBridge._invalidateClassesCache();
-        pyBridge._unreadableRaw = null;
+        classStore._invalidateClassesCache();
+        classStore._unreadableRaw = null;
         window.notifyError = () => {};
         localStorage.setItem('grupdk_classes', BROKEN);
         // Det eneste læsbare, der er tilbage af 3a.
@@ -946,13 +946,13 @@ describe('en ulæselig klasseliste skrives ikke væk', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('en ny klasse lægger de gamle bytes til side, før listen skrives', () => {
-        expect(pyBridge.createClass('2b', 'Navn\nAnna\n', true).error).toBeUndefined();
+        expect(classStore.createClass('2b', 'Navn\nAnna\n', true).error).toBeUndefined();
         expect(localStorage.getItem('grupdk_unreadable_classes')).toBe(BROKEN);
-        expect(pyBridge.getClasses().map(c => c.name)).toEqual(['2b']);
+        expect(classStore.getClasses().map(c => c.name)).toEqual(['2b']);
     });
 
     it('en gendannelse fra backup gør det samme (allowCreate)', () => {
-        const res = pyBridge.updateClass('4c.csv', [{ Navn: 'Bo', _rowId: 'r1' }], [], 'Navn',
+        const res = classStore.updateClass('4c.csv', [{ Navn: 'Bo', _rowId: 'r1' }], [], 'Navn',
             [], {}, {}, [], [], {}, { allowCreate: true, name: '4c' });
         expect(res.success).toBe(true);
         expect(localStorage.getItem('grupdk_unreadable_classes')).toBe(BROKEN);
@@ -960,19 +960,19 @@ describe('en ulæselig klasseliste skrives ikke væk', () => {
 
     it('også en liste, der kan læses, men ikke er en liste', () => {
         localStorage.setItem('grupdk_classes', '{"3a.csv":{}}');
-        pyBridge._invalidateClassesCache();
-        pyBridge.createClass('2b', 'Navn\nAnna\n', true);
+        classStore._invalidateClassesCache();
+        classStore.createClass('2b', 'Navn\nAnna\n', true);
         expect(localStorage.getItem('grupdk_unreadable_classes')).toBe('{"3a.csv":{}}');
     });
 
     it('den første kopi bliver stående — en senere skrives ikke ovenpå', () => {
         localStorage.setItem('grupdk_unreadable_classes', 'den første');
-        pyBridge.createClass('2b', 'Navn\nAnna\n', true);
+        classStore.createClass('2b', 'Navn\nAnna\n', true);
         expect(localStorage.getItem('grupdk_unreadable_classes')).toBe('den første');
     });
 
     it('opstartens oprydning rører ikke de gamle klassers grupper og sessioner', () => {
-        pyBridge.createClass('2b', 'Navn\nAnna\n', true);
+        classStore.createClass('2b', 'Navn\nAnna\n', true);
         // Næste opstart: listen kan læses igen og kender kun 2b.
         expect(storage.cleanupOrphanedClassData()).toBe(0);
         // Payload-oprydningen går efter historik-listerne, ikke klasselisten:
@@ -993,14 +993,14 @@ describe('en ulæselig klasseliste skrives ikke væk', () => {
             }
             return real(key, value);
         });
-        expect(pyBridge.createClass('2b', 'Navn\nAnna\n', true).error).toBeTruthy();
+        expect(classStore.createClass('2b', 'Navn\nAnna\n', true).error).toBeTruthy();
         expect(localStorage.getItem('grupdk_classes')).toBe(BROKEN);
     });
 
     it('en læsbar liste lægges ikke til side', () => {
         localStorage.setItem('grupdk_classes', '[]');
-        pyBridge._invalidateClassesCache();
-        pyBridge.createClass('2b', 'Navn\nAnna\n', true);
+        classStore._invalidateClassesCache();
+        classStore.createClass('2b', 'Navn\nAnna\n', true);
         expect(localStorage.getItem('grupdk_unreadable_classes')).toBeNull();
     });
 });

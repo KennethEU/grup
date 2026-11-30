@@ -1,6 +1,6 @@
 // generation.js — indgangen til gruppedannelsen fra knapperne.
 //
-// Selve dannelsen sker i nextEngine.js (input → motoren i motor/engine →
+// Selve dannelsen sker i engineRun.js (input → motoren i motor/engine →
 // svaret på skærmen). Her står kun knappernes vagter: ingen ny kørsel oveni
 // en, der er i gang; matrix kræver stamgrupper; Stop; og en ydre fanger, så
 // en fejl aldrig efterlader overlayet tændt.
@@ -10,7 +10,7 @@
 // gennem motoren i motor/engine.)
 
 import { state } from './state.js';
-import { tryNextEngine, isNextEngineRunning, stopNextEngine, STOPPED_TEXT, NEED_HOME_GROUPS } from './nextEngine.js';
+import { tryEngine, isEngineRunning, stopEngine, STOPPED_TEXT, NEED_HOME_GROUPS } from './engineRun.js';
 
 export async function generateMatrixGroups() {
     // En kørsel er allerede i gang: en ny oveni ville nulstille activeJobId og
@@ -30,18 +30,18 @@ export async function generateMatrixGroups() {
  * Stop en gruppedannelse der er i gang.
  *
  * Kører motoren, beder Stop om den foreløbig bedste deling: motoren svarer
- * inden for ca. et sekund, og svaret lander gennem tryNextEngine() —
+ * inden for ca. et sekund, og svaret lander gennem tryEngine() —
  * overlayet står imens med "Stopper …". Ellers (fx en kørsel, der hænger, før
  * motoren er startet) nulstilles det hele, og grupperne fra sidste kørsel
  * bliver stående.
  */
 export function cancelGeneration() {
     if (!state.isGenerating) return;
-    if (isNextEngineRunning()) {
-        stopNextEngine();
+    if (isEngineRunning()) {
+        stopEngine();
         return;
     }
-    // (Ingen motor-tråd at afbryde her: isNextEngineRunning() var falsk.)
+    // (Ingen motor-tråd at afbryde her: isEngineRunning() var falsk.)
     state.activeJobId = null;
     state.isGenerating = false;
     window.notifyInfo(STOPPED_TEXT);
@@ -86,7 +86,7 @@ export function generateWithoutTogether(ids) {
  */
 export async function executeGeneration(isMatrix, overrideSettings = null, options = {}) {
     try {
-        await tryNextEngine(isMatrix, overrideSettings, options);
+        await tryEngine(isMatrix, overrideSettings, options);
     } catch (e) {
         console.error('[Gruppemotor]', e);
         state.isGenerating = false;

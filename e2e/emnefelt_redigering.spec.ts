@@ -74,7 +74,7 @@ test('et matrixkorts emne kan slettes og skrives forfra', async ({ page }) => {
         localStorage.setItem(key, JSON.stringify(map));
     }, name);
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined);
     await openMatrixAgain(page);
 
     const card = page.locator('.group-card').first();
@@ -117,7 +117,7 @@ test('et tømt matrixkort mister sit felt, når læreren går videre', async ({ 
         localStorage.setItem(key, JSON.stringify(map));
     }, name);
     await page.reload();
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true);
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined);
     await openMatrixAgain(page);
 
     const card = page.locator('.group-card').first();

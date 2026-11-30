@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock py_bridge.js before importing storage.
+// Mock classStore.js before importing storage.
 // Nøglerne der skrives, samles op i `writtenKeys`: flere af testene handler om
 // HVOR MANGE skrivninger en handling koster, ikke kun hvad der står bagefter.
 const writtenKeys = [];
-vi.mock('./py_bridge.js', () => ({
+vi.mock('./classStore.js', () => ({
     safeStorageSet: (key, value) => {
         writtenKeys.push(key);
         localStorage.setItem(key, value);

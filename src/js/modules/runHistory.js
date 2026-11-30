@@ -21,17 +21,17 @@
 
 import { state } from './state.js';
 import * as storage from './storage.js';
-import {
-    memberDisplayName, memberIdStr, ROW_ID, matrixOrigins, groupCountText,
-    mergeClassTopics, classTopicSpelling, newUuid, buildStudentIndex,
-} from './utils.js';
+import { memberDisplayName, memberIdStr, ROW_ID, newUuid, buildStudentIndex } from './students.js';
+import { matrixOrigins } from './matrix.js';
+import { groupCountText } from './groups.js';
+import { mergeClassTopics, classTopicSpelling } from './topics.js';
 import { cancelPickUp } from '../../composables/useDragDrop.js';
 import * as replay from './replay.js';
 import { forgetRunResults } from './setupNotices.js';
 import { ruleTypeLabel } from './recipe.js';
 
-// Sidste dannelses noter og mærker (forslag 88). nextEngine.js leverer de to
-// funktioner (captureLastRun/restoreLastRun), fordi nextEngine.js selv
+// Sidste dannelses noter og mærker (forslag 88). engineRun.js leverer de to
+// funktioner (captureLastRun/restoreLastRun), fordi engineRun.js selv
 // importerer denne fil — samme greb som provideRecipeHintIds.
 let lastRunState = { capture: () => null, restore: () => false };
 export function provideLastRunState(fns) { lastRunState = fns; }
@@ -411,7 +411,7 @@ export function describeRules(run, { matrix = false } = {}) {
     });
 
     const s = (matrix ? run.matrixSettings : run.settings) || {};
-    // Samme valg som buildEngineInput() i nextEngine.js: matrixen har sine
+    // Samme valg som buildEngineInput() i engineRun.js: matrixen har sine
     // egne tre (Én fra hver, Pr. gruppe, Antal), stamgrupperne følger groupMode.
     const strategy = s.matrixStrategy === 'full' || s.matrixStrategy === 'full_flex' ? 'full_strict' : (s.matrixStrategy || 'full_strict');
     if (matrix && strategy === 'full_strict') {
@@ -485,7 +485,7 @@ export function markClean(view = null) {
 /**
  * De felter i inputtet, kun den ene runde bruger. `togetherGroups` og
  * emnelisten sendes ikke til motoren i matrixrunden (se buildEngineInput i
- * nextEngine.js), så de hører til stamrunden.
+ * engineRun.js), så de hører til stamrunden.
  */
 const OWN_FIELDS = Object.freeze({
     standard: ['rules', 'settings', 'groupMode', 'togetherGroups', 'classTopics'],
@@ -717,7 +717,7 @@ export function restoreRun(index, alsoSettings = false) {
     // Kørslens gyldige matrix hører til kørslens EGNE stamgrupper — begge dele
     // kom fra samme snapshot. En forældet eller manglende matrix har intet at
     // holde øje med: dén sag ejer matrixGroupsStale (samme som efter en ny
-    // stamrunde i nextEngine.js).
+    // stamrunde i engineRun.js).
     state.matrixSourceFingerprint = state.matrixGroupsStale ? null
         : (fresh.matrixSourceFingerprint
             || matrixOrigins(state.storedStandardGroups, state.storedMatrixGroups));

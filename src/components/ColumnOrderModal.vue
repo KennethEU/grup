@@ -4,7 +4,7 @@
 // Hvorfor den findes: "Ensartede" og "Balancér" kan kun arbejde med tal, så på
 // en tekstkolonne gør de bogstaveligt talt ingenting. Fortæller læreren
 // rækkefølgen, lægger generation.js en skjult tal-kolonne ved siden af og peger
-// de tre tal-regler over på den (se applyColumnOrders i utils.js).
+// de tre tal-regler over på den (se applyColumnOrders i columnOrders.js).
 //
 // Rangeringen gemmes på klassen som `columnOrders` — ikke i `settings`, som
 // bliver erstattet, når man går tilbage til en tidligere kørsel.
@@ -14,7 +14,8 @@ import { useModalFocus } from '../composables/useModalFocus.js';
 import { useReorderDrag, useReorderKeys } from '../composables/useReorderDrag.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
-import { isInternalField, columnIsNumeric, valueKey } from '../js/modules/utils.js';
+import { isInternalField } from '../js/modules/students.js';
+import { columnIsNumeric, valueKey } from '../js/modules/cells.js';
 
 const props = defineProps({
     // Kolonnen der skal rangeres, hvis vinduet er åbnet fra en advarsel om

@@ -77,7 +77,7 @@ test('En besked fra FØR båndet fandtes, flytter ned under det', async ({ page 
         .toBeGreaterThanOrEqual(band.y + band.height);
 });
 
-// Beta-stakken står nederst og vokser opad. Dens loft var en fast
+// Beskedstakken står nederst og vokser opad. Dens loft var en fast
 // `100dvh - topbjælken - 96px`, der ikke kendte bjælken over grupperne: fem
 // blivende fejlbeskeder nåede op over den og dækkede "Dan grupper igen",
 // "Vis for klassen" og "Matrix-runde" (målt 10/11 ved 1280×600, 800×600 og
@@ -394,8 +394,8 @@ for (const [width, height, mayLackRoom] of [[1280, 600, false], [375, 700, false
     test(`Mange fejlbeskeder ved importens spørgsmål — knapperne er fri, når der er plads, ${width}×${height}`, async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 720 });
         await page.goto('/');
-        await page.waitForFunction(() => Boolean((window as any).appDebug?.pyBridge));
-        await page.evaluate(() => (window as any).appDebug.pyBridge.createClass('Existing', 'Name\nOriginal'));
+        await page.waitForFunction(() => Boolean((window as any).appDebug?.classStore));
+        await page.evaluate(() => (window as any).appDebug.classStore.createClass('Existing', 'Name\nOriginal'));
         await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();
         await page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
         await page.locator('input[type=file]').setInputFiles([existingBackup]);

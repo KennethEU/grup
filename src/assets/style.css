@@ -787,7 +787,7 @@ input[type="checkbox"] {
 
 /* Et felt, som fik fokus fordi et vindue åbnede (musen åbnede det), viser
    ikke fokusringen, før der tastes — se focusOnOpen() i useModalFocus.js.
-   !important: vinduernes egne :focus-regler (almindelig og beta) har
+   !important: vinduernes egne :focus-regler (almindelige og under html.grup) har
    forskellig vægt, og ringen skal væk i dem alle. */
 .open-focus-quiet:focus,
 .open-focus-quiet:focus-visible {

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { studentById } from '../../js/modules/lookups.js';
-import { UNNAMED_STUDENT } from '../../js/modules/utils.js';
+import { UNNAMED_STUDENT } from '../../js/modules/students.js';
 import { mergeTogether, deadTogetherIndexes } from '../../js/modules/together.js';
 import { autoSave, coveredSeparationIndexes } from '../../js/modules/classActions.js';
 

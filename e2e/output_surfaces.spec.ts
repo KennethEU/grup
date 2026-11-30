@@ -117,7 +117,7 @@ test('Excel-eksporten holder interne felter ude og sladrer om tomme klasser', as
 
     // Læg en klasse UDEN elever ved siden af, så vi kan se at den nævnes.
     await page.evaluate(() => {
-        (window as any).appDebug.pyBridge.createClass('Tom klasse', 'Navn,Køn', true);
+        (window as any).appDebug.classStore.createClass('Tom klasse', 'Navn,Køn', true);
     });
 
     // Fang beskeden og zip-blobben i stedet for at downloade den.

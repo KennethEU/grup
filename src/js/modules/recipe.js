@@ -3,13 +3,16 @@
 // Filen ÆNDRER ingenting. Den oversætter kun det, der allerede står i
 // klassen (`settings`, `rules`, `togetherGroups`, `separations`, `topics`),
 // til sætningsdele, som RecipePanel tegner. Selve ændringerne sker i
-// klassens data, som motoren læser (buildEngineInput i nextEngine.js).
+// klassens data, som motoren læser (buildEngineInput i engineRun.js).
 //
 // En sætningsdel er enten almindelig tekst `{ text }` eller et ord, man kan
 // klikke på `{ token, text, missing }`. `token` siger, hvad ordet ændrer:
 // 'type' (regeltypen), 'column' (kolonnen) eller 'value' (værdien).
 
-import { RULE_TYPES, RULE_OPTIONS, RULES_WITHOUT_VALUES, columnIsNumeric, rankingAffectsColumn, valueKey, canonicalSpellings, plannedNewGroups } from './utils.js';
+import { RULE_TYPES, RULE_OPTIONS, RULES_WITHOUT_VALUES } from './ruleTypes.js';
+import { columnIsNumeric, valueKey, canonicalSpellings } from './cells.js';
+import { rankingAffectsColumn } from './columnOrders.js';
+import { plannedNewGroups } from './groups.js';
 
 /** Navnet på regeltypen — det samme ord i opskriften, regelmenuen og afspilningen. */
 export function ruleTypeLabel(type) {
@@ -197,8 +200,7 @@ export function updateRuleField(rules, index, field, value) {
     // læreren reglen, skal det, hun ser, være det, der virker — så listen går.
     // Ingen udgave af appen har gemt listen i klassens regler (tjekket 13/11
     // 2026, 104. gennemsyn: RuleBuilder.vue/RuleItem.vue ved 46aab0d5 og lige
-    // før de blev slettet i 28fd1232 gemte `value`; migrateStorage.js rører
-    // ikke reglerne; `values` kom først med kontrakten i 7f89a041 og står kun
+    // før de blev slettet i 28fd1232 gemte `value`; `values` kom først med kontrakten i 7f89a041 og står kun
     // i motorens input og i sessionernes activeRules). Det er en sikring mod
     // en håndrettet backup.
     if ('values' in rule) delete rule.values;
@@ -305,7 +307,7 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
 }
 
 // ─── Hvor mange grupper giver størrelsen? ───────────────────────────────────
-// Regnes af motorens egen funktion (plannedNewGroups i utils.js kalder
+// Regnes af motorens egen funktion (plannedNewGroups i groups.js kalder
 // planGroupCounts i motor/engine/sizes.js), så skønnet og den dannede klasse
 // ikke kan sige hver sit tal:
 //   "én elev ekstra" ('+'): ned-afrunding, men en gruppe mere, hvis den største
@@ -318,7 +320,7 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
  * @param {{ mode: 'size'|'number', target: number, mod: '+'|'-', students: number,
  *           poolSizes?: number[], lockedGroups?: number, topicCount?: number }} o
  *        students  = tilstedeværende elever UDEN for låste grupper
- *        poolSizes = de samme elever pr. Opdel-pulje (poolSizesFor i utils.js);
+ *        poolSizes = de samme elever pr. Opdel-pulje (poolSizesFor i groups.js);
  *                    udeladt: én pulje
  * @returns {number} antal NYE grupper (de låste kommer oveni)
  */
@@ -368,7 +370,7 @@ export function typingOutsideRecipe(target) {
 }
 
 // ─── Hvor hører en advarsel hjemme? ─────────────────────────────────────────
-// hints.js laver de advarsler, der står i banneret over grupperne. I beta er
+// hints.js laver de advarsler, der står i banneret over grupperne. I appen er
 // gruppeopskriften stedet, hvor alt om DANNELSEN besluttes, så advarsler om
 // opsætningen (regler der modsiger hinanden, mangler en værdi, ikke kan gå op,
 // eller som en aftale begrænser) står i opskriften — før man trykker Dan
@@ -382,7 +384,7 @@ const RECIPE_HINT_PREFIXES = [
 ];
 
 // "Sidste dannelse"-noterne afgøres af lastRunApplies/shownLastNotes i
-// nextEngine.js (forslag 78, 13/11 2026) — ikke af et løsere aftryk af
+// engineRun.js (forslag 78, 13/11 2026) — ikke af et løsere aftryk af
 // opsætningen, som hverken så celler, låste grupper eller hvem der er væk.
 
 /** Hører advarslen til opsætningen (gruppeopskriften) frem for resultatet? */

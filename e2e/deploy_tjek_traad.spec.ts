@@ -7,7 +7,7 @@ import { skipGuides } from './helpers';
 // Tjek-tråden i en fane, der blev åbnet før en deploy (115. gennemsyn).
 //
 // Fanen står på forsiden uden en åben klasse, så tjek-tråden (check() i
-// nextEngine.js) er aldrig startet. Så "deployes" der: trådfilerne giver 404,
+// engineRun.js) er aldrig startet. Så "deployes" der: trådfilerne giver 404,
 // og index.html peger på en ny hovedfil. Læreren opretter en klasse og retter
 // i opskriften. Før: en ny tråd blev startet — og fejlede — ved hver ændring
 // (6 forgæves hentninger i sonden), og ingen besked; opskriften stod uden
@@ -36,7 +36,7 @@ test('en fane fra før en deploy siger én gang, at den skal genindlæses, når 
     });
     await skipGuides(page);
     await page.goto('/bygget/');
-    await page.waitForFunction(() => (window as any).appDebug?.pyBridge?.isReady === true, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
     deployed = true;
     await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();
     await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();

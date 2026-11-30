@@ -189,7 +189,7 @@ function chooseModalRoom(el) {
 }
 
 // ─── En lang besked: kan læses til ende ─────────────────────────────────────
-// En besked ruller efter ca. seks linjer (`.toast-message` i BetaStyles.vue).
+// En besked ruller efter ca. seks linjer (`.toast-message` i AppStyles.vue).
 // Målt 15/11 2026 ved 1280×720 og 1440×900 (157. gennemsyn): importens fulde
 // besked er 9 linjer (3 under kanten), og motorens stop-fejl med tre problemer
 // er 8 (det tredje problem stod helt under kanten). Rullebjælken ses ikke på
@@ -523,7 +523,7 @@ body.has-modal .notification-container {
 /* Ved siden af eller under vinduets panel, når der er plads (målt i
    measureModalRoom; `data-modal-room` og de to mål sættes derfra). Uden
    plads gælder reglen ovenfor uændret. Attribut-vælgeren gør reglen tungere
-   end bredden i BetaStyles.vue (html.beta). */
+   end bredden i AppStyles.vue (html.grup). */
 body.has-modal .notification-container[data-modal-room="beside"] {
     max-inline-size: var(--toast-modal-inline, min(92vw, 400px));
 }
@@ -552,7 +552,7 @@ body:not(.has-modal):has([data-popup-menu]) .notification-container {
    andre vinduer. z-index 1, ikke 10000: inde i vinduet er det vinduets egne
    lag, stakken skal under — opskriftens ordvælger (60) og guiden — mens den
    stadig står over vinduets almindelige indhold. `dialog[open] >` gør reglen
-   tungere end body.has-modal og beta-reglen i BetaStyles.vue. */
+   tungere end body.has-modal og reglen i AppStyles.vue. */
 dialog[open] > .notification-container.in-dialog {
     z-index: 1;
     inset-block-start: auto;

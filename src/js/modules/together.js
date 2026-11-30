@@ -1,6 +1,6 @@
 // Aftaler om bestemte elever. Overlap samles FØR fravær filtreres fra:
 // Anna+Bo og Bo+Sara betyder også Anna+Sara den dag Bo er fraværende.
-import { ROW_ID, memberIdStr } from './utils.js';
+import { ROW_ID, memberIdStr } from './students.js';
 
 export function mergeTogether(agreements = []) {
     const components = [];

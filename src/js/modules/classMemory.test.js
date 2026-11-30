@@ -9,9 +9,9 @@ import { state, pushUndo, canUndo } from './state.js';
 import { clearClassMemory } from './classMemory.js';
 import * as replay from './replay.js';
 import { dismissedIds, dismiss } from './dismissedHints.js';
-import { lastRunStatus, lastRunInputIsCurrent, inputFingerprint, buildEngineInput } from './nextEngine.js';
+import { lastRunStatus, lastRunInputIsCurrent, inputFingerprint, buildEngineInput } from './engineRun.js';
 
-// storage.js rører localStorage gennem py_bridge; her handler testene kun om
+// storage.js rører localStorage gennem classStore; her handler testene kun om
 // state, så lageret stubbes væk.
 vi.mock('./storage.js', () => ({
     readTopicMap: () => ({}),

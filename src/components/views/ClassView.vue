@@ -6,7 +6,7 @@ import StudentsTab from './StudentsTab.vue';
 import HistoryTab from './HistoryTab.vue';
 
 // Grupper-fanen: opskriften og gruppekortene. Hentes først, når fanen åbnes.
-const GroupsView = defineAsyncComponent(() => import('../beta/BetaGroupsTab.vue'));
+const GroupsView = defineAsyncComponent(() => import('../app/GroupsTab.vue'));
 
 // Active tab
 const activeTab = computed({

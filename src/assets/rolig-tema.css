@@ -4,8 +4,8 @@
  * varme papirfarver, tynde streger i stedet for glas og skygger.
  *
  * Temaet ændrer KUN værdierne på de variabler, resten af appen allerede bruger
- * — ingen komponenter er bygget om. Det er standard: prepareBetaPage() i
- * src/js/modules/beta.js sætter data-theme="rolig" på <html>, når den nye
+ * — ingen komponenter er bygget om. Det er standard: preparePage() i
+ * src/js/modules/page.js sætter data-theme="rolig" på <html>, når den nye
  * udgave af Grupper vises (og det gør den for alle).
  *
  * Skrifterne (Plus Jakarta Sans og JetBrains Mono) hentes fra dida.dk's

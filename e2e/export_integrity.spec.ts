@@ -35,7 +35,7 @@ async function prepareExport(page: Page, fixture: ExportFixture) {
         localStorage.setItem('grupdk_classes', JSON.stringify(classes));
         localStorage.setItem(`grupdk_groups_${fixture.filename}`, JSON.stringify(fixture.groups));
         localStorage.setItem(`grupdk_topics_${fixture.filename}`, JSON.stringify(fixture.groupTopics));
-        debug.pyBridge._invalidateClassesCache();
+        debug.classStore._invalidateClassesCache();
 
         // Aktuel skærmtilstand tilhører en helt anden klasse. Et globalt
         // emneopslag eller matrixflag må ikke lække ind i eksporten.

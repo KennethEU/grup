@@ -1,7 +1,11 @@
 <script setup>
 import { computed, ref, watch, nextTick, onUnmounted } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { getColorForString, memberDisplayName, isMemberAbsent, groupDisplayName, groupShortName, debounce, cellNumber, rankingAffectsColumn, ownCell } from '../../js/modules/utils.js';
+import { getColorForString, debounce } from '../../js/modules/utils.js';
+import { memberDisplayName, isMemberAbsent } from '../../js/modules/students.js';
+import { groupDisplayName, groupShortName } from '../../js/modules/groups.js';
+import { cellNumber, ownCell } from '../../js/modules/cells.js';
+import { rankingAffectsColumn } from '../../js/modules/columnOrders.js';
 import { studentById, homeGroupOriginById, avoidConflictIds } from '../../js/modules/lookups.js';
 import { getTopic, saveTopic, saveGroupsToStorage, refreshTopicDatalistSoon } from '../../js/modules/storage.js';
 import {
@@ -835,7 +839,7 @@ function isGhost(m) {
 // Markeret fraværende i elevlisten, men står stadig på kortet. Fluebenet i
 // elevlisten rører nemlig ikke grupperne — kun papirkurven gør det — så uden
 // den her markering udleverer læreren en gruppeliste med en elev, der ikke
-// er i lokalet. Se isMemberAbsent() i utils.js.
+// er i lokalet. Se isMemberAbsent() i students.js.
 function isAbsent(m) {
     // Regnet én gang pr. gennemtegning i memberInfo — her er det et opslag.
     return info(m).absent;
@@ -1169,7 +1173,7 @@ function onDrop(e) {
 
 <style scoped>
 /* --- Kortets hoved ---
-   Højde, luft, farver og skrift står i BetaGroupsTab.vue (kortet som et ark),
+   Højde, luft, farver og skrift står i GroupsTab.vue (kortet som et ark),
    som vinder over de scoped regler. */
 .group-header-row {
     display: flex;
@@ -1391,7 +1395,7 @@ function onDrop(e) {
 }
 
 /* Emnefeltet i kortets hoved */
-/* Kant, flade og farve står i BetaGroupsTab.vue (emnet som tekst). */
+/* Kant, flade og farve står i GroupsTab.vue (emnet som tekst). */
 .compact-input {
     block-size: 28px;
     padding: 0 10px;
@@ -1465,7 +1469,7 @@ function onDrop(e) {
    style.css aldrig noget: pladsholderen var det eneste tegn på, hvor eleven
    ville lande. Ingen transform: et kort, der skalerer under musen, flytter de
    rækker, getInsertIndex() måler pladsen ud fra. Tonen og stregen foroven
-   står i BetaGroupsTab.vue (`.group-card.drag-over`). */
+   står i GroupsTab.vue (`.group-card.drag-over`). */
 .group-card.drag-over {
     z-index: 10;
 }
