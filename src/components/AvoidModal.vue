@@ -1,5 +1,6 @@
 <script setup>
-// Aftale-vinduet med tre faner: "Skal sammen", "Gerne med én af" og undgåelser. Det er en
+// Aftale-vinduet med tre faner: "Gerne med én af", "Skal sammen" og undgåelser.
+// Gerne med én af står først, fordi den bruges mest (Kenneth 2/12 2026). Det er en
 // selvstændig komponent, der v-if'es ude fra, så useModalFocus følger
 // vinduets livscyklus: Escape lukker, fokus flyttes ind, og Tab bliver i
 // vinduet.
@@ -17,9 +18,9 @@ const preferTabRef = ref(null);
 
 // Fanen står i state, så den, der åbner vinduet, bestemmer, hvilken slags aftale
 // læreren kigger på. Den overlever ikke et klasseskift (se classMemory.js).
-const TABS = ['together', 'prefer', 'separate'];
+const TABS = ['prefer', 'together', 'separate'];
 const activeTab = computed({
-    get: () => (TABS.includes(reactiveState.agreementTab) ? reactiveState.agreementTab : 'together'),
+    get: () => (TABS.includes(reactiveState.agreementTab) ? reactiveState.agreementTab : 'prefer'),
     set: (v) => { reactiveState.agreementTab = v; }
 });
 const togetherCount = computed(() => reactiveState.currentClass?.togetherGroups?.length || 0);
@@ -50,21 +51,6 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             <div class="agreement-tabs" role="tablist" aria-label="Aftaletyper"
                  @keydown.left.prevent="moveTab(-1)" @keydown.right.prevent="moveTab(1)">
                 <button
-                    ref="togetherTabRef"
-                    id="tab-together"
-                    class="agreement-tab"
-                    :class="{ 'agreement-tab--active': activeTab === 'together' }"
-                    type="button"
-                    role="tab"
-                    aria-controls="panel-aftaler"
-                    :aria-selected="activeTab === 'together'"
-                    :tabindex="activeTab === 'together' ? 0 : -1"
-                    @click="activeTab = 'together'"
-                >
-                    Skal sammen
-                    <span v-if="togetherCount" class="agreement-count">{{ togetherCount }}</span>
-                </button>
-                <button
                     ref="preferTabRef"
                     id="tab-prefer"
                     class="agreement-tab"
@@ -78,6 +64,21 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 >
                     Gerne med én af
                     <span v-if="preferCount" class="agreement-count">{{ preferCount }}</span>
+                </button>
+                <button
+                    ref="togetherTabRef"
+                    id="tab-together"
+                    class="agreement-tab"
+                    :class="{ 'agreement-tab--active': activeTab === 'together' }"
+                    type="button"
+                    role="tab"
+                    aria-controls="panel-aftaler"
+                    :aria-selected="activeTab === 'together'"
+                    :tabindex="activeTab === 'together' ? 0 : -1"
+                    @click="activeTab = 'together'"
+                >
+                    Skal sammen
+                    <span v-if="togetherCount" class="agreement-count">{{ togetherCount }}</span>
                 </button>
                 <button
                     ref="separateTabRef"

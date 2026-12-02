@@ -67,10 +67,22 @@ function onSeparate() {
     classActions.handleSeparateAction();
 }
 
+// Fanerne i Aftaler, i den rækkefølge de står, og listen hver fane viser.
+const TAB_LISTS = [['prefer', 'preferGroups'], ['together', 'togetherGroups'], ['separate', 'separations']];
+
 function openAgreementModal() {
     showAgreementMenu.value = false;
     // Samme fane som sidst, men uden en markering fra en tidligere advarsel.
-    modalActions.openAgreements(reactiveState.agreementTab);
+    // Er den fane tom, og har en anden aftaler, åbnes den første med aftaler.
+    // Ellers åbner en klasse med kun Skal sammen på den tomme Gerne-fane.
+    const cls = reactiveState.currentClass;
+    const count = (key) => (cls?.[key] || []).length;
+    let tab = reactiveState.agreementTab;
+    const current = TAB_LISTS.find(([name]) => name === tab);
+    if (!current || count(current[1]) === 0) {
+        tab = TAB_LISTS.find(([, key]) => count(key) > 0)?.[0] || 'prefer';
+    }
+    modalActions.openAgreements(tab);
 }
 
 function toggleAgreementMenu() {
@@ -78,12 +90,12 @@ function toggleAgreementMenu() {
     showAgreementMenu.value = !showAgreementMenu.value;
     // role="menu" lover tastaturbetjening. Fokus skal derfor flytte ind i
     // menuen, ellers står læreren stadig på knappen med en åben menu foran sig.
-    if (showAgreementMenu.value) nextTick(() => togetherItemRef.value?.focus());
+    if (showAgreementMenu.value) nextTick(() => preferItemRef.value?.focus());
 }
 
 // Pil op og ned går rundt mellem de tre menupunkter.
 function moveAgreementMenu(step) {
-    const items = [togetherItemRef, preferItemRef, separateItemRef];
+    const items = [preferItemRef, togetherItemRef, separateItemRef];
     const at = items.findIndex(item => item.value === document.activeElement);
     items[(at + step + items.length) % items.length].value?.focus();
 }
@@ -247,18 +259,18 @@ function onColumnLayout() {
                         </button>
                         <div v-if="showAgreementMenu && hasSelection" class="agreement-menu" data-popup-menu role="menu"
                              @keydown.down.prevent="moveAgreementMenu(1)" @keydown.up.prevent="moveAgreementMenu(-1)">
-                            <button ref="togetherItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('together')">
-                                <Link2 :size="15" />
-                                <span>
-                                    <strong>Skal sammen</strong>
-                                    <small>Hold eleverne samlet</small>
-                                </span>
-                            </button>
                             <button ref="preferItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('prefer')">
                                 <Shuffle :size="15" />
                                 <span>
                                     <strong>Gerne med én af</strong>
                                     <small>Helst med en af de andre</small>
+                                </span>
+                            </button>
+                            <button ref="togetherItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('together')">
+                                <Link2 :size="15" />
+                                <span>
+                                    <strong>Skal sammen</strong>
+                                    <small>Hold eleverne samlet</small>
                                 </span>
                             </button>
                             <button ref="separateItemRef" class="agreement-menu-btn agreement-menu-btn--conflict" type="button" role="menuitem" @click="chooseAgreement('separate')">

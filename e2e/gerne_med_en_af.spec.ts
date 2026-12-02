@@ -102,3 +102,17 @@ test('Dan grupper: hovedpersonen står med mindst én af makkerne, og motoren fi
     const text = await card.innerText();
     expect(/Anna|Emil/.test(text)).toBe(true);
 });
+
+test('Gerne med én af står først: i Lav aftale, blandt fanerne, og fokus starter dér', async ({ page }) => {
+    await createClass(page, 'Gerne foerst', CSV);
+    await select(page, ['Anna', 'Bo']);
+    await page.locator('#create-agreement-btn').click();
+    const items = page.locator('.agreement-menu [role="menuitem"]');
+    await expect(items.first()).toContainText('Gerne med én af');
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.locator('#together-list-btn').click();
+    const tabs = page.getByRole('dialog', { name: 'Aftaler', exact: true }).getByRole('tab');
+    await expect(tabs.first()).toContainText('Gerne med én af');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+});

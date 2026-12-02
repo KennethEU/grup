@@ -121,7 +121,7 @@ describe('clearClassMemory', () => {
         clearClassMemory();
 
         expect(state.showAgreementsModal).toBe(false);
-        expect(state.agreementTab).toBe('together');
+        expect(state.agreementTab).toBe('prefer');
     });
 
     it('rydder mærkerne fra sidste dannelse: en kopi af klassen har samme aftryk', () => {

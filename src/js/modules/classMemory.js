@@ -71,7 +71,7 @@ export function clearClassMemory() {
     // klasse, så en markering, der overlevede skiftet, kunne flytte en helt
     // anden elev i den nye klasse.
     state.showAgreementsModal = false;
-    state.agreementTab = 'together';
+    state.agreementTab = 'prefer';
     state.agreementHighlight = [];
     state.selectedForAction.clear();
     cancelPickUp();

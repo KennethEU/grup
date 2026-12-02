@@ -160,7 +160,7 @@ function openAgreements() {
     // Opskriften lukkes først: den står i browserens øverste lag (showModal),
     // og Aftaler-vinduet er et almindeligt lag, der ellers ville åbne usynligt BAG den.
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
-    modalActions.openAgreements(togetherCount.value ? 'together' : separationCount.value ? 'separate' : 'prefer', [], true);
+    modalActions.openAgreements(preferCount.value ? 'prefer' : togetherCount.value ? 'together' : 'separate', [], true);
 }
 
 // Holdt aftalerne ved sidste kørsel? (null, når opskriften, klassen eller
