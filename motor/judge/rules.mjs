@@ -118,6 +118,37 @@ export function measureAvoid(ctx) {
   return { value, best, met: value === 0, groups: perGroup };
 }
 
+// Gerne med én af: antal aftaler, hvor hovedpersonen (listens første) ikke
+// står i gruppe med nogen af de andre på listen. Elever uden for dannelsen
+// tæller ikke. Bedst mulige: 1 for en aftale, hvor ingen makker er i
+// hovedpersonens pulje uden en Undgå hinanden-aftale med hovedpersonen, eller
+// ingen gruppe i puljen har plads til to.
+export function measurePrefer(ctx) {
+  const { task, groups } = ctx;
+  const groupOf = new Map();
+  groups.forEach((members, i) => members.forEach((id) => groupOf.set(id, i)));
+  const perGroup = groups.map(() => ({ met: true, value: 0 }));
+  let best = 0;
+  for (const list of task.prefer) {
+    const [main, ...rest] = list;
+    if (!groupOf.has(main)) continue;
+    const partners = rest.filter((id) => id !== main && groupOf.has(id));
+    if (!partners.length) continue;
+    const g = groupOf.get(main);
+    if (!partners.some((id) => groupOf.get(id) === g)) {
+      perGroup[g].value++;
+      perGroup[g].met = false;
+    }
+    const key = task.poolKeyOf.get(main);
+    // Til at nå: samme pulje og ingen Undgå hinanden-aftale med hovedpersonen.
+    const reachable = partners.some((id) => task.poolKeyOf.get(id) === key
+      && !task.avoid.some((list) => list.includes(id) && list.includes(main)));
+    if (!reachable || maxSizeInPool(ctx, key) < 2) best++;
+  }
+  const value = perGroup.reduce((sum, g) => sum + g.value, 0);
+  return { value, best, met: value === 0, groups: perGroup };
+}
+
 // Matrix: "højst én fra hver kilde". Tælles i par.
 export function measureMatrixSources(ctx) {
   const { task, groups } = ctx;

@@ -89,7 +89,7 @@ describe('ruleMarks — aftalerne', () => {
 
     it('alle holdt', () => {
         const { agreements } = ruleMarks(withAgreements(), { status: 'ok', rules: [], messages: [] }, sources, severityOf);
-        expect(agreements).toEqual({ total: 3, broken: 0, brokenIds: [], mark: { state: 'met', label: 'Alle aftaler holdt' } });
+        expect(agreements).toEqual({ total: 3, broken: 0, brokenPrefer: 0, brokenIds: [], mark: { state: 'met', label: 'Alle aftaler holdt' } });
     });
 
     it('en brudt Undgå hinanden (også i to puljer) tæller som én, med dens elever', () => {
@@ -98,8 +98,22 @@ describe('ruleMarks — aftalerne', () => {
             messages: [rnm(null, { students: ['g', 'e', 'f'], pool: '2.a', unavoidable: true }), rnm(null, { students: ['e', 'f', 'g'], pool: '2.b', unavoidable: true })],
         };
         const { agreements } = ruleMarks(withAgreements(), answer, sources, severityOf);
-        expect(agreements).toEqual({ total: 3, broken: 1, brokenIds: ['e', 'f', 'g'],
+        expect(agreements).toEqual({ total: 3, broken: 1, brokenPrefer: 0, brokenIds: ['e', 'f', 'g'],
             mark: { state: 'best', label: '1 aftale brudt — det bedst mulige' } });
+    });
+
+    it('Gerne med én af: tælles med i alt, og en brudt tælles som brudt (og som brudt Gerne)', () => {
+        const inp = input({ agreements: { together: [], avoid: [['c', 'd']], prefer: [['a', 'b', 'e'], ['f', 'g']] } });
+        const answer = {
+            status: 'ok', rules: [],
+            // Hovedpersonen står først i motorens besked; tælles uanset rækkefølge.
+            messages: [rnm(null, { students: ['a', 'b', 'e'], unavoidable: false })],
+        };
+        const { agreements } = ruleMarks(inp, answer, sources, severityOf);
+        expect(agreements.total).toBe(3);
+        expect(agreements.broken).toBe(1);
+        expect(agreements.brokenPrefer).toBe(1);
+        expect(agreements.brokenIds).toEqual(['a', 'b', 'e']);
     });
 
     it('to ens Undgå-aftaler, begge brudt: to brud, selv om motoren sender én besked', () => {

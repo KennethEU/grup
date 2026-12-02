@@ -86,12 +86,31 @@ export function buildTask(input) {
       .map((list) => [...new Set(list.filter((id) => indexOf.has(id)).map((id) => indexOf.get(id)))])
       .filter((list) => list.length >= 2),
     avoidIds: agreements.avoid || [],
+    // Gerne med én af: listens første elev er hovedpersonen, resten er
+    // makkerne. Aftalen er opfyldt, når hovedpersonen står i gruppe med
+    // mindst én af makkerne. Den er blød og stopper aldrig en dannelse.
+    // Gælder kun stamgrupper, som Skal sammen.
+    prefer: view === 'home' ? preparePrefer(agreements.prefer, indexOf) : [],
     topics: input.topics || [],
     size: input.size || { mode: 'perGroup', target: 4, adjust: 'plus' },
     matrix: null,
   };
   if (view === 'matrix' && input.matrix) task.matrix = prepareMatrix(input.matrix, indexOf, n);
   return task;
+}
+
+// Gerne med én af som { main, partners } i elevnumre. Kun elever, der er med i
+// dannelsen. Hovedpersonen tælles aldrig som sin egen makker, og en aftale
+// uden hovedperson eller uden makkere falder bort.
+function preparePrefer(lists, indexOf) {
+  const out = [];
+  for (const list of Array.isArray(lists) ? lists : []) {
+    if (!Array.isArray(list) || !indexOf.has(list[0])) continue;
+    const main = indexOf.get(list[0]);
+    const partners = [...new Set(list.slice(1).filter((id) => indexOf.has(id)).map((id) => indexOf.get(id)))].filter((s) => s !== main);
+    if (partners.length) out.push({ main, partners });
+  }
+  return out;
 }
 
 // En regel med behandlede værdier:

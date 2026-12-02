@@ -154,17 +154,18 @@ async function onAddRule() {
 // end selve opskriften. Navnene står i Aftaler-vinduet, som ordet åbner.
 const togetherCount = computed(() => (state.currentClass?.togetherGroups || []).length);
 const separationCount = computed(() => (state.currentClass?.separations || []).length);
-const agreementCount = computed(() => togetherCount.value + separationCount.value);
+const preferCount = computed(() => (state.currentClass?.preferGroups || []).length);
+const agreementCount = computed(() => togetherCount.value + separationCount.value + preferCount.value);
 function openAgreements() {
     // Opskriften lukkes først: den står i browserens øverste lag (showModal),
     // og Aftaler-vinduet er et almindeligt lag, der ellers ville åbne usynligt BAG den.
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
-    modalActions.openAgreements(togetherCount.value ? 'together' : 'separate', [], true);
+    modalActions.openAgreements(togetherCount.value ? 'together' : separationCount.value ? 'separate' : 'prefer', [], true);
 }
 
 // Holdt aftalerne ved sidste kørsel? (null, når opskriften, klassen eller
-// grupperne er ændret siden, se runStatusFor). Kun Undgå hinanden kan brydes
-// i et svar med grupper. Skal sammen holder altid.
+// grupperne er ændret siden, se runStatusFor). Kun Undgå hinanden og Gerne
+// med én af kan brydes i et svar med grupper. Skal sammen holder altid.
 //
 // Uden tal for "af hvor mange": sætningen tæller de aftaler, læreren har lavet,
 // mens motoren får dem renset (fraværende ud, Skal sammen-blokke, der deler en
@@ -184,7 +185,10 @@ const agreementStatus = computed(() => {
 });
 function openBrokenAgreements() {
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
-    modalActions.openAgreements('separate', agreementStatus.value?.brokenIds || [], true);
+    const a = agreementStatus.value;
+    // Er alle de brudte Gerne med én af, åbnes den fane. Ellers Undgå hinanden.
+    const tab = a && a.brokenPrefer && a.brokenPrefer === a.broken ? 'prefer' : 'separate';
+    modalActions.openAgreements(tab, a?.brokenIds || [], true);
 }
 
 // ─── Emner ──────────────────────────────────────────────────────────────────
@@ -193,7 +197,7 @@ const topicCount = computed(() => (state.currentClass?.topics || []).length);
 // ─── Opsummeringen i bjælken ─────────────────────────────────────────────────
 const summary = computed(() => recipeSummary({
     mode: groupMode.value, target: clampedTarget(), rules: rules.value,
-    together: togetherCount.value, separations: separationCount.value, topics: topicCount.value,
+    together: togetherCount.value + preferCount.value, separations: separationCount.value, topics: topicCount.value,
 }));
 
 // ─── Dan grupper ────────────────────────────────────────────────────────────

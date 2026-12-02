@@ -71,9 +71,22 @@ export function fillMessageText(msg, { studentName, groupName }) {
     const names = text.includes('{elever}')
         ? (msg.students || []).map(studentName).filter(Boolean).join(', ')
         : '';
+    // Gerne med én af: {elev} er hovedpersonen (den første i students) og
+    // {andre} er makkerne, bundet sammen med "eller".
+    const [first, ...rest] = msg.students || [];
+    const one = text.includes('{elev}') ? studentName(first) : '';
+    const others = text.includes('{andre}') ? orList(rest.map(studentName).filter(Boolean)) : '';
     return text
+        .split('{elev}').join(one || 'eleven')
+        .split('{andre}').join(others || 'de andre')
         .split('{elever}').join(names || 'eleverne')
         .replace(/\{gruppe:(\d+)\}/g, (_, n) => groupName(parseInt(n, 10)) || `gruppe ${parseInt(n, 10) + 1}`);
+}
+
+/** "Bo", "Bo eller Sara", "Bo, Sara eller Ali". */
+function orList(names) {
+    if (names.length <= 1) return names[0] || '';
+    return `${names.slice(0, -1).join(', ')} eller ${names[names.length - 1]}`;
 }
 
 /**
@@ -113,7 +126,7 @@ export function issueKey(msg) {
  * kørslen afløser: advarslerne om det, der ikke kan opfyldes, og noten om et
  * Skal sammen-par, Adskil alligevel må lade stå sammen.
  */
-const WARNING_CODES = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable', 'together-separate-pair']);
+const WARNING_CODES = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable', 'prefer-unavoidable', 'together-separate-pair']);
 
 /**
  * En Skal sammen-blok, der stopper dannelsen (rød, med "Dan grupper uden
@@ -137,7 +150,9 @@ export function resultSlot(msg) {
     const code = msg?.code;
     const rule = Number.isInteger(msg?.rule) ? msg.rule : null;
     const students = msg?.students || [];
-    const avoid = code === 'avoid-unavoidable' || (code === 'rule-not-met' && rule === null && students.length > 0);
+    // Undgå hinanden og Gerne med én af: pladsen er aftalens elever.
+    const avoid = code === 'avoid-unavoidable' || code === 'prefer-unavoidable'
+        || (code === 'rule-not-met' && rule === null && students.length > 0);
     if (!WARNING_CODES.has(code) && code !== 'rule-not-met') return null;
     if (rule === null && !avoid) return null;      // fx matrix-kilderne
     return ['slot', rule ?? '', msg?.pool ?? '', avoid ? [...students].sort().join(',') : ''].join('~');

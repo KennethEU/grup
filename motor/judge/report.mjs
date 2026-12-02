@@ -65,6 +65,9 @@ export function formatReport(grade, title = '') {
   if (grade.avoid.met !== null) {
     add(`  Undgå hinanden: ${formatNumber(grade.avoid.value)} par · bedst mulige ${formatNumber(grade.avoid.best)} · ${formatMet(grade.avoid.met)}`);
   }
+  if (grade.prefer && grade.prefer.met !== null) {
+    add(`  Gerne med én af: ${formatNumber(grade.prefer.value)} uden makker · bedst mulige ${formatNumber(grade.prefer.best)} · ${formatMet(grade.prefer.met)}`);
+  }
   if (grade.matrixSources) {
     add(`  Højst én fra hver kilde: ${formatNumber(grade.matrixSources.value)} par · bedst mulige ${formatNumber(grade.matrixSources.best)}`);
   }

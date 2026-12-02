@@ -7,9 +7,11 @@
 // tal med samme skabelon ("To ender i samme gruppe ({gruppe:2})").
 //
 // Teksterne nævner aldrig en elevs navn eller _rowId: {elever} sættes ind af
-// appen, og {gruppe:N} er gruppens plads i svarets groups.
+// appen, og {gruppe:N} er gruppens plads i svarets groups. Gerne med én af
+// bruger {elev} (den første i students, hovedpersonen) og {andre} (resten,
+// med "eller").
 
-import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest } from './rules.js';
+import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners } from './rules.js';
 
 const MAX_GROUPS_IN_TEXT = 5;
 
@@ -432,6 +434,27 @@ function ruleLimitMessages(task, layout, blocks, poolCount) {
       );
     });
   }
+  // Gerne med én af: kan aftalen slet ikke opfyldes med denne opdeling? Det
+  // er en note, ikke en rød besked: aftalen er blød og stopper intet.
+  for (const agreement of task.prefer) {
+    const p = task.poolOf[agreement.main];
+    const reachable = reachablePartners(task, agreement).length > 0;
+    const sameSide = agreement.partners.some((s) => task.poolOf[s] === p);
+    const sizes = layout.wholeTask ? layout.pools[0]?.sizes || [] : layout.pools[p]?.sizes || [];
+    const room = sizes.some((size) => size >= 2);
+    if (reachable && room) continue;
+    let reason;
+    if (!sameSide) reason = 'fordi Opdel deler dem i hver sin pulje';
+    else if (!reachable) reason = 'fordi en Undgå hinanden-aftale holder dem adskilt';
+    else reason = 'fordi ingen gruppe har plads til to';
+    out.push(
+      message(
+        task,
+        { type: 'note', code: 'prefer-unavoidable', pool: p, students: [agreement.main, ...agreement.partners] },
+        `Gerne med én af${sameSide ? inPool(task, p) : ''}: {elev} kan ikke komme i gruppe med {andre}, ${reason}.`,
+      ),
+    );
+  }
   // Matrix uden "Fuld": flere fra en kilde end matrixgrupper (9.3).
   const spread = sourceSpreadMessage(task, layout.total);
   if (spread) out.push(spread);
@@ -614,6 +637,29 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
           ),
         );
       }
+    }
+  }
+  // Gerne med én af: én besked pr. aftale, hvor hovedpersonen står uden
+  // nogen af sine makkere. Eleverne er aftalens (hovedpersonen først), som i
+  // noten før kørslen, så de to har samme plads i appen.
+  if (evaluation.prefer && evaluation.prefer.value > 0) {
+    const groupOf = new Int32Array(task.n).fill(-1);
+    groups.forEach((members, g) => {
+      for (const s of members) groupOf[s] = g;
+    });
+    for (const agreement of task.prefer) {
+      const g = groupOf[agreement.main];
+      if (g < 0 || agreement.partners.some((s) => groupOf[s] === g)) continue;
+      const p = task.poolOf[agreement.main];
+      const reachable = reachablePartners(task, agreement).length > 0;
+      const room = groups.some((members, h) => (wholeTask || groupPool[h] === p) && members.length >= 2);
+      const unavoidable = !reachable || !room;
+      out.push(
+        note(
+          { pool: p, students: [agreement.main, ...agreement.partners], unavoidable },
+          `Gerne med én af: {elev} står ikke i gruppe med {andre} ({gruppe:${g}}).${ending(unavoidable)}`,
+        ),
+      );
     }
   }
   // Matrix-kilder: er de spredt så jævnt, som det kan lade sig gøre, siger

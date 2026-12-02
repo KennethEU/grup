@@ -357,6 +357,10 @@ class ClassStore {
             separations: separations,
             togetherGroups: Array.isArray(options.togetherGroups) ? options.togetherGroups
                 : (classes[idx]?.content?.togetherGroups || []),
+            // Gerne med én af: { ids: [hovedperson, makker, makker …] }. Falder
+            // tilbage på det gemte som togetherGroups.
+            preferGroups: Array.isArray(options.preferGroups) ? options.preferGroups
+                : (classes[idx]?.content?.preferGroups || []),
             settings: settings || {},
             matrixSettings: matrixSettings || {},
             matrixRules: matrixRules || [],

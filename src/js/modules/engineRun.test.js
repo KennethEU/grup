@@ -76,6 +76,25 @@ describe('buildEngineInput — kontraktens input', () => {
         expect(across.agreements.together).toEqual([['r1', 'r5']]);
     });
 
+    it('Gerne med én af: hovedpersonen først, fraværende og låste ud, kun med mindst én makker', () => {
+        // Uden aftalen: intet prefer-felt (inputtet er som før).
+        expect(base().agreements.prefer).toBeUndefined();
+        const cls = makeClass({ preferGroups: [
+            { ids: ['r1', 'r6', 'r2', 'r3', 'r2'] },   // r6 fraværende, r2 to gange
+            { ids: ['r4', 'r5', 'r6'] },               // r5 låst, r6 fraværende → ingen makker
+            { ids: ['r6', 'r1'] },                     // hovedpersonen fraværende
+            { ids: ['r2', 'r2', 'r3'] },               // hovedpersonen er ikke sin egen makker
+        ] });
+        const input = buildEngineInput({ cls, isMatrix: false, groupMode: 'size', viewGroups: locked });
+        expect(input.agreements.prefer).toEqual([['r1', 'r2', 'r3'], ['r2', 'r3']]);
+        // Matrix: gælder ikke.
+        const matrix = buildEngineInput({
+            cls: makeClass({ preferGroups: [{ ids: ['r1', 'r2'] }], matrixSettings: { matrixStrategy: 'size', groupTarget: 2 } }),
+            isMatrix: true, groupMode: 'size', viewGroups: [], homeGroups: [{ name: 'Group 1', members: ['r1', 'r2', 'r3', 'r4'] }],
+        });
+        expect(matrix.agreements.prefer).toBeUndefined();
+    });
+
     it('"Dan uden aftalen" fjerner blokken', () => {
         expect(base({ skipTogether: ['r2'] }).agreements.together).toEqual([]);
     });
@@ -231,6 +250,13 @@ describe('svaret → appens form', () => {
         const fill = { studentName: (id) => ({ a: 'Ida', b: 'Bo' })[id], groupName: (i) => ['Gruppe 1', 'Gruppe 3'][i] };
         expect(fillMessageText({ text: 'To ({elever}) står i {gruppe:1}.', students: ['a', 'b'] }, fill))
             .toBe('To (Ida, Bo) står i Gruppe 3.');
+    });
+
+    it('{elev} og {andre}: hovedpersonen og makkerne med "eller" (Gerne med én af)', () => {
+        const fill = { studentName: (id) => ({ a: 'Ida', b: 'Bo', c: 'Ali', d: 'Eva' })[id], groupName: (i) => `Gruppe ${i + 1}` };
+        expect(fillMessageText({ text: 'Gerne med én af: {elev} står ikke i gruppe med {andre} ({gruppe:0}).', students: ['a', 'b', 'c', 'd'] }, fill))
+            .toBe('Gerne med én af: Ida står ikke i gruppe med Bo, Ali eller Eva (Gruppe 1).');
+        expect(fillMessageText({ text: '{elev} med {andre}.', students: ['a', 'b'] }, fill)).toBe('Ida med Bo.');
     });
 
     it('en tekst uden {elever} slår ingen navne op (181. gennemsyn)', () => {

@@ -87,13 +87,15 @@ export function normalizedGoal(rule, measure, baseline) {
 
 // Bygger rangordens-rækken. results: målingerne pr. regel (samme rækkefølge
 // som task.rules), avoid og matrix: målingerne for aftalerne og kilderne.
-export function precedence(task, failures, results, avoid, matrixSources, baselines) {
+export function precedence(task, failures, results, avoid, matrixSources, baselines, prefer = null) {
   const steps = [];
   steps.push({ step: 0, label: 'Faste krav (antal fejl)', value: failures.length });
   for (const r of task.rules) {
     if (r.type === 'strict_separate') steps.push({ step: 1, label: `Adskil altid på "${r.column}" (regel ${r.index})`, rule: r.index, value: results[r.index].value });
   }
   steps.push({ step: 2, label: 'Undgå hinanden', value: avoid ? avoid.value : 0 });
+  // Gerne med én af: kun et trin, når der er sådan en aftale.
+  if (task.prefer && task.prefer.length) steps.push({ step: 2.5, label: 'Gerne med én af', value: prefer ? prefer.value : 0 });
   if (task.view === 'matrix' && matrixSources) {
     steps.push({ step: 3, label: 'Højst én fra hver kilde', value: matrixSources.value });
   }

@@ -95,7 +95,7 @@ export async function createClassFromPaste(name, content, hasHeaders) {
  * opretter klassen forfra, og uden navnet her finder updateClass() på et selv
  * ud fra filnavnet ("3_b_samfundsfag_a"). Se updateClass() i classStore.js.
  */
-// togetherGroups og hiddenColumns følger klassens øvrige indhold; options
+// togetherGroups, preferGroups og hiddenColumns følger klassens øvrige indhold; options
 // holder den lange argumentliste stabil. hiddenColumns er de kolonner,
 // læreren har foldet væk i elevlisten. Udelades den, bevarer
 // updateClass() det gemte valg frem for at tørre det af.
@@ -105,6 +105,7 @@ export async function saveClassData(filename, data, rules, idColumn, separations
         const b = viaJson({
             data, rules, idColumn, separations, settings, matrixSettings, matrixRules, topics, columnOrders,
             togetherGroups: options.togetherGroups,
+            preferGroups: options.preferGroups,
             hiddenColumns: options.hiddenColumns,
             columns: options.columns,
         });
@@ -126,6 +127,7 @@ export async function saveClassData(filename, data, rules, idColumn, separations
                 allowCreate: options.allowCreate === true,
                 name: typeof options.name === 'string' ? options.name : undefined,
                 togetherGroups: b.togetherGroups,
+                preferGroups: b.preferGroups,
                 hiddenColumns: b.hiddenColumns,
                 // Bruges kun, når klassen ingen elever har (se updateClass i classStore.js).
                 columns: b.columns,
@@ -216,6 +218,11 @@ function validateBackupEntry(cls) {
         || cls.togetherGroups.some(a => !a || !Array.isArray(a.ids)
             || a.ids.some(id => typeof id !== 'string')))) {
         return 'Skal sammen-aftaler skal være en liste med elev-id’er';
+    }
+    if (cls.preferGroups != null && (!Array.isArray(cls.preferGroups)
+        || cls.preferGroups.some(a => !a || !Array.isArray(a.ids)
+            || a.ids.some(id => typeof id !== 'string')))) {
+        return 'Gerne med én af-aftaler skal være en liste med elev-id’er';
     }
     if (cls.separations !== undefined && cls.separations !== null && !Array.isArray(cls.separations)) {
         return 'separations skal være en liste';
@@ -399,6 +406,7 @@ export async function restoreBackup(entries, opts = {}) {
                     allowCreate: true,
                     name: displayName || undefined,
                     togetherGroups: cls.togetherGroups || [],
+                    preferGroups: cls.preferGroups || [],
                     // Backuppen bærer også de skjulte kolonner, så klassen ikke
                     // står med alle Lectio-kolonnerne foldet ud igen.
                     hiddenColumns: Array.isArray(cls.hiddenColumns) ? cls.hiddenColumns : [],

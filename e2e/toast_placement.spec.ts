@@ -149,8 +149,9 @@ test('En åben menu ligger over mange fejlbeskeder — Gem og Lav aftale, 800×4
     await page.getByRole('checkbox', { name: 'Bob med i aftale', exact: true }).check();
     await page.locator('#create-agreement-btn').click();
     const agreementItems = page.locator('.agreement-menu [role="menuitem"]');
-    await expect(agreementItems).toHaveCount(2);
-    expect(await centreHitsItself(agreementItems)).toEqual([true, true]);
+    // Skal sammen, Gerne med én af og Undgå hinanden.
+    await expect(agreementItems).toHaveCount(3);
+    expect(await centreHitsItself(agreementItems)).toEqual([true, true, true]);
     await page.keyboard.press('Escape');
     await expect(page.locator('.agreement-menu')).toHaveCount(0);
 

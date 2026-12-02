@@ -32,6 +32,7 @@ export function buildModules(task, layout, baselines) {
   const plan = levelPlan(task);
   const levelOfRule = new Map();
   let avoidLevel = -1;
+  let preferLevel = -1;
   let sourcesLevel = -1;
   let goalsLevel = -1;
   let collectLevel = -1;
@@ -39,10 +40,12 @@ export function buildModules(task, layout, baselines) {
   plan.forEach((level, i) => {
     if (level.kind === 'heavy') levelOfRule.set(level.rule, i);
     else if (level.kind === 'avoid') avoidLevel = i;
+    else if (level.kind === 'prefer') preferLevel = i;
     else if (level.kind === 'sources') sourcesLevel = i;
     else if (level.kind === 'goals') goalsLevel = i;
     else if (level.kind === 'today') todayLevel = i;
-    else collectLevel = i;
+    else if (level.kind === 'collect') collectLevel = i;
+    else throw new Error(`Ukendt trin i rangordenen: ${level.kind}`);
   });
   const weights = goalWeights(task);
   const modules = [];
@@ -91,6 +94,7 @@ export function buildModules(task, layout, baselines) {
     }
   }
   if (task.avoid.length) modules.push(avoidModule(task, G, avoidLevel));
+  if (preferLevel >= 0) modules.push(preferModule(task, G, preferLevel));
   if (sourcesLevel >= 0) modules.push(sourcesModule(task, G, sourcesLevel));
   return { modules, levels: plan, size, groupPool, G };
 }
@@ -164,6 +168,86 @@ function avoidModule(task, G, level) {
       // inn kommer ind: et par med hver fra samme aftale, der stadig er der
       // (out er gået, så den tæller ikke med).
       for (const L of listsOf[inn]) sum += count[L * G + g] - inList[L * n + out];
+      return sum;
+    },
+  };
+}
+
+// Gerne med én af: antal aftaler, hvor hovedpersonen står i gruppen uden
+// nogen af sine makkere.
+//
+// Tællerne pr. aftale L:
+//   mainGroup[L]        – gruppen, hovedpersonen står i (−1 = ingen),
+//   partners[L · G + g] – antal af aftalens makkere i gruppe g.
+// unmet[g] er antallet af aftaler, hvis hovedperson står i g uden makkere.
+// En elev kan være hovedperson i én aftale og makker i andre.
+function preferModule(task, G, level) {
+  const n = task.n;
+  const count = task.prefer.length;
+  const mainOf = Array.from({ length: n }, () => []);
+  const partnerOf = Array.from({ length: n }, () => []);
+  // isPartner[L · n + s] = 1, når elev s er makker i aftale L.
+  const isPartner = new Uint8Array(Math.max(1, count) * n);
+  const mainStudent = new Int32Array(count);
+  task.prefer.forEach((agreement, L) => {
+    mainStudent[L] = agreement.main;
+    mainOf[agreement.main].push(L);
+    for (const s of agreement.partners) {
+      partnerOf[s].push(L);
+      isPartner[L * n + s] = 1;
+    }
+  });
+  const mainGroup = new Int32Array(count).fill(-1);
+  const partners = new Int32Array(Math.max(1, count) * G);
+  const unmet = new Int32Array(G);
+  // Til after: hver aftale skal kun regnes én gang pr. kald.
+  const seen = new Int32Array(Math.max(1, count));
+  let stamp = 0;
+  return {
+    rule: null,
+    level,
+    weight: 1,
+    add(s, g) {
+      for (const L of mainOf[s]) {
+        mainGroup[L] = g;
+        if (partners[L * G + g] === 0) unmet[g]++;
+      }
+      for (const L of partnerOf[s]) {
+        if (partners[L * G + g] === 0 && mainGroup[L] === g) unmet[g]--;
+        partners[L * G + g]++;
+      }
+    },
+    remove(s, g) {
+      for (const L of mainOf[s]) {
+        if (partners[L * G + g] === 0) unmet[g]--;
+        mainGroup[L] = -1;
+      }
+      for (const L of partnerOf[s]) {
+        partners[L * G + g]--;
+        if (partners[L * G + g] === 0 && mainGroup[L] === g) unmet[g]++;
+      }
+    },
+    value(g) {
+      return unmet[g];
+    },
+    after(g, out, inn) {
+      // out går ud af g, inn kommer ind. Kun aftaler, som en af de to er med
+      // i, kan skifte; for hver af dem regnes "uden makker" før og efter.
+      let sum = unmet[g];
+      stamp++;
+      const visit = (L) => {
+        if (seen[L] === stamp) return;
+        seen[L] = stamp;
+        const before = mainGroup[L] === g && partners[L * G + g] === 0;
+        const mainHere = mainStudent[L] === inn || (mainGroup[L] === g && mainStudent[L] !== out);
+        const left = partners[L * G + g] - isPartner[L * n + out] + isPartner[L * n + inn];
+        const after = mainHere && left === 0;
+        sum += (after ? 1 : 0) - (before ? 1 : 0);
+      };
+      for (const L of mainOf[out]) visit(L);
+      for (const L of partnerOf[out]) visit(L);
+      for (const L of mainOf[inn]) visit(L);
+      for (const L of partnerOf[inn]) visit(L);
       return sum;
     },
   };

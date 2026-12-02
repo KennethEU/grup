@@ -63,6 +63,10 @@ export function validateInput(input) {
     if (list.length < 2) err('En Undgå-aftale har under to elever.');
     for (const id of list) if (!ids.has(id)) err(`Undgå-aftale med ${id}, som ikke er i students.`);
   }
+  for (const list of agreements.prefer || []) {
+    if (!Array.isArray(list) || list.length < 2) err('En Gerne med én af-aftale har under to elever.');
+    else for (const id of list) if (!ids.has(id)) err(`Gerne med én af-aftale med ${id}, som ikke er i students.`);
+  }
   const inBlock = new Set();
   for (const list of agreements.together || []) {
     if (list.length < 2) err('En Skal sammen-blok har under to elever.');

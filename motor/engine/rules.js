@@ -137,6 +137,46 @@ export function avoidListBest(ctx, list) {
   return best;
 }
 
+// Gerne med én af: antal aftaler, hvor hovedpersonen IKKE står i gruppe med
+// nogen af sine makkere. Tallet står på hovedpersonens gruppe.
+export function measurePrefer(ctx) {
+  const { task, groups } = ctx;
+  const groupOf = groupIndex(task, groups);
+  const perGroup = groups.map(() => ({ met: true, value: 0 }));
+  let best = 0;
+  for (const agreement of task.prefer) {
+    const g = groupOf[agreement.main];
+    if (g < 0) continue;
+    if (!agreement.partners.some((s) => groupOf[s] === g)) {
+      perGroup[g].value++;
+      perGroup[g].met = false;
+    }
+    best += preferBest(ctx, agreement);
+  }
+  const value = perGroup.reduce((sum, g) => sum + g.value, 0);
+  return { value, best, met: value === 0, groups: perGroup };
+}
+
+// 1, når aftalen ikke kan opfyldes med denne opdeling: ingen af makkerne er
+// til at nå (se reachablePartners), eller ingen gruppe i hovedpersonens pulje
+// har plads til to. Ellers 0.
+export function preferBest(ctx, agreement) {
+  const { task } = ctx;
+  const p = task.poolOf[agreement.main];
+  if (!reachablePartners(task, agreement).length) return 1;
+  const room = (ctx.groupsInPool[p] || []).some((g) => ctx.groups[g].length >= 2);
+  return room ? 0 : 1;
+}
+
+// De makkere, hovedpersonen overhovedet kan komme i gruppe med: i samme
+// pulje (Opdel), og uden en Undgå hinanden-aftale med hovedpersonen (den
+// vejer tungere og vinder altid).
+export function reachablePartners(task, agreement) {
+  const p = task.poolOf[agreement.main];
+  return agreement.partners.filter((s) => task.poolOf[s] === p
+    && !task.avoid.some((list) => list.includes(s) && list.includes(agreement.main)));
+}
+
 // Matrix: "højst én fra hver kilde" (9.2), i par.
 export function measureMatrixSources(ctx) {
   const { task, groups } = ctx;
@@ -460,6 +500,9 @@ export function levelPlan(task) {
   const levels = [];
   for (const rule of task.rules) if (rule.type === 'strict_separate') levels.push({ kind: 'heavy', rule: rule.index });
   levels.push({ kind: 'avoid', rule: null });
+  // Gerne med én af: kun et trin, når der er sådan en aftale. Så får en
+  // klasse uden aftalen præcis samme række som før.
+  if (task.prefer.length) levels.push({ kind: 'prefer', rule: null });
   if (task.view === 'matrix' && task.matrix) levels.push({ kind: 'sources', rule: null });
   for (const rule of task.rules) {
     if (rule.type === 'separate' || rule.type === 'cluster') levels.push({ kind: 'heavy', rule: rule.index });
@@ -550,12 +593,14 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
   const ctx = makeContext(task, groups, groupPool);
   const results = task.rules.map((rule) => measureRule(ctx, rule, blocks));
   const avoid = measureAvoid(ctx);
+  const prefer = measurePrefer(ctx);
   const sources = task.view === 'matrix' && task.matrix ? measureMatrixSources(ctx) : null;
   const weights = goalWeights(task);
   const vector = [];
   for (const level of levelPlan(task)) {
     if (level.kind === 'heavy') vector.push(results[level.rule].value);
     else if (level.kind === 'avoid') vector.push(avoid.value);
+    else if (level.kind === 'prefer') vector.push(prefer.value);
     else if (level.kind === 'sources') vector.push(sources.value);
     else if (level.kind === 'today') {
       if (!tieBreak) continue;
@@ -572,7 +617,7 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
       vector.push(sum);
     }
   }
-  return { results, avoid, sources, vector };
+  return { results, avoid, prefer, sources, vector };
 }
 
 // Er en værdi nede på en grænse fra bounds.js? (Lidt luft for afrunding.)
@@ -622,6 +667,7 @@ export function atBestPossible(task, evaluation, bounds = null) {
     } else if (r.value > r.best + EPSILON) return false;
   }
   if (evaluation.avoid.value > evaluation.avoid.best) return false;
+  if (evaluation.prefer && evaluation.prefer.value > evaluation.prefer.best) return false;
   if (evaluation.sources && evaluation.sources.value > evaluation.sources.best) return false;
   return true;
 }

@@ -32,7 +32,8 @@ const rows = computed(() => state.currentClass?.data || []);
 // Har klassen aftaler om bestemte elever? Så forklarer "Hvorfor?" også dem
 // (kun i stamgrupperne, for Skal sammen gælder ikke matrix-runden).
 const hasAgreements = computed(() => !props.isMatrix
-    && ((state.currentClass?.togetherGroups || []).length + (state.currentClass?.separations || []).length) > 0);
+    && ((state.currentClass?.togetherGroups || []).length + (state.currentClass?.separations || []).length
+        + (state.currentClass?.preferGroups || []).length) > 0);
 const hasAggregate = computed(() => props.rules.some(r => r?.type === RULE_TYPES.AGGREGATE));
 // En gemt "Opdel" i matrix-runden gør ingenting (motoren får den aldrig).
 // Advarslen øverst i opskriften siger det og har "Fjern reglen". Linjen selv
@@ -329,7 +330,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                         <li><strong>Hvis det kan lade sig gøre</strong> — Saml står altid sidst.</li>
                     </ul>
                     <p>Typen bestemmer trinnet. Inden for trinnet bestemmer du rækkefølgen: træk i en regel, eller brug pilene. En regel kan ikke flyttes til et andet trin.</p>
-                    <p v-if="hasAgreements">Aftalerne om bestemte elever går forud for reglerne: <strong>Skal sammen</strong> brydes aldrig — kan den ikke holdes, dannes grupperne ikke, og du får besked. <strong>Undgå hinanden</strong> vejer lige efter Adskil altid, altså tungere end Klyng og Adskil, og brydes kun, hvis det slet ikke kan gå op.</p>
+                    <p v-if="hasAgreements">Aftalerne om bestemte elever går forud for reglerne: <strong>Skal sammen</strong> brydes aldrig — kan den ikke holdes, dannes grupperne ikke, og du får besked. <strong>Undgå hinanden</strong> vejer lige efter Adskil altid, altså tungere end Klyng og Adskil, og brydes kun, hvis det slet ikke kan gå op. <strong>Gerne med én af</strong> kommer lige efter Undgå hinanden: den holder næsten altid, men giver efter, hvis Adskil altid eller en undgåelse står i vejen.</p>
                 </div>
             </RecipeToken>
         </span>

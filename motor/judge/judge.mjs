@@ -6,7 +6,7 @@
 
 import { buildTask } from './task.mjs';
 import { expectedLayout } from './sizes.mjs';
-import { makeContext, measureRule, measureAvoid, measureMatrixSources } from './rules.mjs';
+import { makeContext, measureRule, measureAvoid, measurePrefer, measureMatrixSources } from './rules.mjs';
 import { fixedChecks } from './checks.mjs';
 import { stopReasons } from './feasibility.mjs';
 import { computeBaselines, precedence, BASELINE_SAMPLES } from './rank.mjs';
@@ -35,6 +35,7 @@ export function judge(input, answer, options = {}) {
     failures: [],
     rules: [],
     avoid: null,
+    prefer: null,
     matrixSources: null,
     precedence: null,
   };
@@ -62,6 +63,7 @@ export function judge(input, answer, options = {}) {
   const ctx = makeContext(task, groups);
   const results = task.rules.map((rule) => measureRule(ctx, rule));
   const avoid = measureAvoid(ctx);
+  const prefer = measurePrefer(ctx);
   const matrixSources = task.view === 'matrix' && task.matrix ? measureMatrixSources(ctx) : null;
   const baselines = computeBaselines(task, layout, options.samples ?? BASELINE_SAMPLES);
 
@@ -87,10 +89,11 @@ export function judge(input, answer, options = {}) {
     return entry;
   });
   grade.avoid = { value: avoid.value, best: avoid.best, distance: avoid.value - avoid.best, met: task.avoid.length ? avoid.met : null };
+  grade.prefer = { value: prefer.value, best: prefer.best, distance: prefer.value - prefer.best, met: task.prefer.length ? prefer.met : null };
   if (matrixSources) {
     grade.matrixSources = { value: matrixSources.value, best: matrixSources.best, distance: matrixSources.value - matrixSources.best, met: matrixSources.met };
   }
-  grade.precedence = precedence(task, grade.failures, results, avoid, matrixSources, baselines);
+  grade.precedence = precedence(task, grade.failures, results, avoid, matrixSources, baselines, prefer);
   grade.tiebreak = poolTiebreak(task, groups, layout);
   return grade;
 }

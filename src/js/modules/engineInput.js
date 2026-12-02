@@ -165,6 +165,14 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
     const avoid = (cls.separations || [])
         .map(sep => (sep.ids || []).map(id => String(id).trim()).filter(id => freeIds.has(id)))
         .filter(ids => ids.length >= 2);
+    // Gerne med én af: ids[0] er hovedpersonen, resten er makkerne. Kun elever,
+    // der er til stede og ikke låst fast. Er hovedpersonen væk, eller er der
+    // ingen makker tilbage, sendes aftalen ikke. Gælder kun stamgrupper.
+    const prefer = isMatrix ? [] : (cls.preferGroups || [])
+        .map(agreement => (agreement?.ids || []).map(id => String(id).trim()))
+        .filter(ids => freeIds.has(ids[0]))
+        .map(([main, ...partners]) => [main, ...new Set(partners.filter(id => id !== main && freeIds.has(id)))])
+        .filter(ids => ids.length >= 2);
 
     // Nummeret, læreren ser. En låst gruppe uden nummer i navnet (bør ikke
     // ske) får et højt, ledigt nummer, så den ikke tager et af de nye.
@@ -252,7 +260,9 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         students,
         rules,
         columnOrders,
-        agreements: { together, avoid },
+        // prefer kun, når der er en aftale: så er inputtet (og dets aftryk)
+        // for en klasse uden aftalen præcis som før.
+        agreements: prefer.length ? { together, avoid, prefer } : { together, avoid },
         lockedGroups,
         size,
         topics: classTopics,

@@ -23,7 +23,11 @@ export const modalState = reactive({
     restoreGroupsTab: 'text',
     // Åbnede opskriften Aftaler-vinduet? Så skal opskriften åbne igen, når
     // Aftaler lukkes. Ellers står læreren på siden uden den, hun kom fra.
-    agreementsReturnToRecipe: false
+    agreementsReturnToRecipe: false,
+    // "Gerne med én af": de markerede elever, læreren vælger hovedpersonen
+    // blandt (PreferModal.vue).
+    showPreferChoice: false,
+    preferChoiceIds: []
 });
 
 export const modalActions = {
@@ -57,6 +61,12 @@ export const modalActions = {
     },
     closeRestoreGroups: () => { modalState.showRestoreGroups = false; },
 
+    openPreferChoice: (ids = []) => {
+        modalState.preferChoiceIds = [...ids];
+        modalState.showPreferChoice = true;
+    },
+    closePreferChoice: () => { modalState.showPreferChoice = false; },
+
     openColumnLayout: () => { modalState.showColumnLayout = true; },
     closeColumnLayout: () => { modalState.showColumnLayout = false; },
 
@@ -75,7 +85,7 @@ export const modalActions = {
     // selv skal lede efter den aftale, advarslen handler om.
     openAgreements: (tab = 'together', highlight = [], returnToRecipe = false) => {
         modalState.agreementsReturnToRecipe = returnToRecipe;
-        state.agreementTab = tab === 'separate' ? 'separate' : 'together';
+        state.agreementTab = ['separate', 'prefer'].includes(tab) ? tab : 'together';
         state.agreementHighlight = [...highlight].map(id => String(id).trim());
         state.showAgreementsModal = true;
     },

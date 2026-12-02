@@ -111,12 +111,12 @@ export async function run(input, hooks = {}) {
 }
 
 // Siger resultatet efter kørslen det samme som advarslen før kørslen?
-const WARNINGS = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable', 'together-separate-pair']);
+const WARNINGS = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable', 'prefer-unavoidable', 'together-separate-pair']);
 
 function coversWarning(result, warning) {
   if (!WARNINGS.has(warning.code) || result.rule !== warning.rule || result.pool !== warning.pool) return false;
   if (warning.rule !== null) return true;
-  // Undgå hinanden: samme aftale, altså de samme elever.
+  // Undgå hinanden og Gerne med én af: samme aftale, altså de samme elever.
   return JSON.stringify([...result.students].sort()) === JSON.stringify([...warning.students].sort());
 }
 

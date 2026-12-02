@@ -216,7 +216,7 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // vælte beskederne i Grupper-fanen og hver gruppedannelse
             // (classShape.js). Gemmes med autoSave nedenfor.
             for (const [key, isShaped] of [['rules', isRuleShape], ['matrixRules', isRuleShape],
-                ['separations', isSeparationShape]]) {
+                ['separations', isSeparationShape], ['preferGroups', isSeparationShape]]) {
                 const list = state.currentClass[key];
                 if (!Array.isArray(list)) continue;
                 const { kept, dropped } = keepShaped(list, isShaped);

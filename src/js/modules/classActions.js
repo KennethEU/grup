@@ -161,6 +161,7 @@ export function autoSave() {
         state.currentClass.columnOrders || {},
         {
             togetherGroups: state.currentClass.togetherGroups || [],
+            preferGroups: state.currentClass.preferGroups || [],
             hiddenColumns: state.currentClass.hiddenColumns || [],
             // Kun brugt, når klassen ingen elever har: så er der ingen
             // rækker at udlede kolonnerne af (se updateClass i classStore.js).
@@ -330,4 +331,61 @@ export function handleTogetherAction() {
     state.selectedForAction.clear();
     // Vinduet fortæller selv, hvad aftalen betyder. Se openAgreements().
     openAgreements('together');
+}
+
+/**
+ * De markerede elever, der stadig står i klassen, i elevlistens rækkefølge.
+ * "Gerne med én af" åbner sit valgvindue med dem (StudentToolbar.vue).
+ */
+export function selectedStudentIds() {
+    const cls = state.currentClass;
+    if (!cls) return [];
+    const known = knownRowIds(cls.data);
+    return orderIdsByRow([...state.selectedForAction].filter(id => known.has(String(id ?? '').trim())), cls.data);
+}
+
+/**
+ * Gem en "Gerne med én af"-aftale: `main` kommer helst i gruppe med mindst én
+ * af de andre i `ids`. Gemmes som { ids: [main, makker, makker …] }, altså med
+ * hovedpersonen først. Det er den samme form, motoren får (engineInput.js).
+ *
+ * Som de andre aftaler ændrer den ikke dagens grupper. Den bruges ved næste
+ * stamgruppedannelse.
+ */
+export function handlePreferAction(main, ids) {
+    const cls = state.currentClass;
+    if (!cls || state.isGenerating) return;
+    const known = knownRowIds(cls.data);
+    const mainId = String(main ?? '').trim();
+    const partners = orderIdsByRow(
+        [...new Set((ids || []).map(id => String(id ?? '').trim()))].filter(id => id && id !== mainId && known.has(id)),
+        cls.data);
+    if (!known.has(mainId) || partners.length < 1) {
+        window.notifyInfo?.('Vælg mindst 2 elever.');
+        return;
+    }
+    // En makker, hovedpersonen skal undgå, giver ingen mening: Undgå hinanden
+    // vejer tungere og vinder altid. Siges tydeligt, og intet gemmes.
+    const nameOf = (id) => memberDisplayName(id, cls.data, state.displayColumn);
+    const avoided = partners.filter(id => (cls.separations || []).some(sep =>
+        Array.isArray(sep?.ids) && sep.ids.map(x => String(x).trim()).includes(mainId)
+        && sep.ids.map(x => String(x).trim()).includes(id)));
+    if (avoided.length) {
+        window.notifyError?.(`Gerne med én af blev ikke gemt: ${nameOf(mainId)} har en Undgå hinanden-aftale med `
+            + `${namesText(avoided.map(nameOf))}. Fjern undgåelsen under Elevliste → Aftaler først, `
+            + 'eller lav aftalen uden de elever.');
+        return;
+    }
+    const agreements = cls.preferGroups || [];
+    // Samme hovedperson og samme makkere (i vilkårlig rækkefølge) er den samme aftale.
+    const key = (list) => `${list[0]}|${[...list.slice(1)].sort().join(',')}`;
+    const next = [mainId, ...partners];
+    if (agreements.some(a => Array.isArray(a?.ids) && a.ids.length && key(a.ids.map(x => String(x).trim())) === key(next))) {
+        window.notifyInfo?.('Denne Gerne med én af-aftale findes allerede.');
+        return;
+    }
+    cls.preferGroups = [...agreements, { ids: next, timestamp: Date.now() }];
+    autoSave();
+    state.selectedForAction.clear();
+    openAgreements('prefer');
 }

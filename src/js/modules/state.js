@@ -41,7 +41,7 @@ const _rawState = {
     classViewTab: 'students', // 'students', 'groups', 'history'
     // Ét vindue til begge slags aftaler; fanen siger hvilken der vises.
     showAgreementsModal: false,
-    agreementTab: 'together', // 'together' | 'separate'
+    agreementTab: 'together', // 'together' | 'separate' | 'prefer'
     // Elever (_rowId) hvis aftale(r) skal markeres, når vinduet åbnes fra en
     // advarsel ("Vis aftalen"). Tom = ingen markering.
     agreementHighlight: [],

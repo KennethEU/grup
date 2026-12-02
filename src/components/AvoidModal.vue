@@ -1,5 +1,5 @@
 <script setup>
-// Aftale-vinduet med to faner: "Skal sammen" og undgåelser. Det er en
+// Aftale-vinduet med tre faner: "Skal sammen", "Gerne med én af" og undgåelser. Det er en
 // selvstændig komponent, der v-if'es ude fra, så useModalFocus følger
 // vinduets livscyklus: Escape lukker, fokus flyttes ind, og Tab bliver i
 // vinduet.
@@ -13,23 +13,27 @@ const emit = defineEmits(['close']);
 const overlayRef = ref(null);
 const togetherTabRef = ref(null);
 const separateTabRef = ref(null);
+const preferTabRef = ref(null);
 
 // Fanen står i state, så den, der åbner vinduet, bestemmer, hvilken slags aftale
 // læreren kigger på. Den overlever ikke et klasseskift (se classMemory.js).
+const TABS = ['together', 'prefer', 'separate'];
 const activeTab = computed({
-    get: () => (reactiveState.agreementTab === 'separate' ? 'separate' : 'together'),
+    get: () => (TABS.includes(reactiveState.agreementTab) ? reactiveState.agreementTab : 'together'),
     set: (v) => { reactiveState.agreementTab = v; }
 });
 const togetherCount = computed(() => reactiveState.currentClass?.togetherGroups?.length || 0);
+const preferCount = computed(() => reactiveState.currentClass?.preferGroups?.length || 0);
 const separationCount = computed(() => reactiveState.currentClass?.separations?.length || 0);
 
 // Piletaster mellem fanerne, som en fanerække skal kunne. Uden dem er
-// role="tablist" et løfte, tastaturet ikke kan indfri. Med kun to faner er
-// venstre og højre den samme bevægelse: skift til den anden.
-function moveTab() {
-    const next = activeTab.value === 'together' ? 'separate' : 'together';
+// role="tablist" et løfte, tastaturet ikke kan indfri. Venstre og højre går
+// rundt mellem de tre faner.
+function moveTab(step) {
+    const next = TABS[(TABS.indexOf(activeTab.value) + step + TABS.length) % TABS.length];
     activeTab.value = next;
-    nextTick(() => (next === 'together' ? togetherTabRef : separateTabRef).value?.focus());
+    const refs = { together: togetherTabRef, prefer: preferTabRef, separate: separateTabRef };
+    nextTick(() => refs[next].value?.focus());
 }
 
 const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('close') });
@@ -44,7 +48,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 <button class="avoid-modal-close" aria-label="Luk" @click="$emit('close')">&times;</button>
             </div>
             <div class="agreement-tabs" role="tablist" aria-label="Aftaletyper"
-                 @keydown.left.prevent="moveTab()" @keydown.right.prevent="moveTab()">
+                 @keydown.left.prevent="moveTab(-1)" @keydown.right.prevent="moveTab(1)">
                 <button
                     ref="togetherTabRef"
                     id="tab-together"
@@ -59,6 +63,21 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 >
                     Skal sammen
                     <span v-if="togetherCount" class="agreement-count">{{ togetherCount }}</span>
+                </button>
+                <button
+                    ref="preferTabRef"
+                    id="tab-prefer"
+                    class="agreement-tab"
+                    :class="{ 'agreement-tab--active': activeTab === 'prefer' }"
+                    type="button"
+                    role="tab"
+                    aria-controls="panel-aftaler"
+                    :aria-selected="activeTab === 'prefer'"
+                    :tabindex="activeTab === 'prefer' ? 0 : -1"
+                    @click="activeTab = 'prefer'"
+                >
+                    Gerne med én af
+                    <span v-if="preferCount" class="agreement-count">{{ preferCount }}</span>
                 </button>
                 <button
                     ref="separateTabRef"
@@ -77,8 +96,9 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 </button>
             </div>
             <div class="avoid-modal-body" id="panel-aftaler" role="tabpanel"
-                 :aria-labelledby="activeTab === 'together' ? 'tab-together' : 'tab-separate'">
+                 :aria-labelledby="`tab-${activeTab}`">
                 <AvoidTab v-if="activeTab === 'together'" together />
+                <AvoidTab v-else-if="activeTab === 'prefer'" prefer />
                 <AvoidTab v-else />
             </div>
         </div>

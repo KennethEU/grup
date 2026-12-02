@@ -306,8 +306,11 @@ test('Begge menupunkter fører til det SAMME vindue, på hver sin fane', async (
     await expect(dialog.getByRole('tab', { name: /Undgå hinanden/ })).toHaveAttribute('aria-selected', 'true');
     await expect(dialog.locator('.avoid-row')).toHaveCount(1);
 
-    // Piletast mellem fanerne, og aftalen fra før står stadig på den anden.
+    // Piletast mellem fanerne (Gerne med én af står i midten), og aftalen fra
+    // før står stadig på Skal sammen.
     await dialog.getByRole('tab', { name: /Undgå hinanden/ }).press('ArrowLeft');
+    await expect(dialog.getByRole('tab', { name: /Gerne med én af/ })).toHaveAttribute('aria-selected', 'true');
+    await dialog.getByRole('tab', { name: /Gerne med én af/ }).press('ArrowLeft');
     await expect(dialog.getByRole('tab', { name: /Skal sammen/ })).toHaveAttribute('aria-selected', 'true');
     await expect(dialog).toContainText('Anna');
 

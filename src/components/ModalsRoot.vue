@@ -12,6 +12,7 @@ import ColumnOrderModal from './ColumnOrderModal.vue';
 import ColumnLayoutModal from './ColumnLayoutModal.vue';
 import RestoreGroupsModal from './RestoreGroupsModal.vue';
 import AvoidModal from './AvoidModal.vue';
+import PreferModal from './PreferModal.vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
 
 // Aftaler-vinduet bor her og ikke under Elevliste-fanen: advarslen over
@@ -91,6 +92,11 @@ function closeAgreements() {
         v-if="modalState.showRestoreGroups"
         :start-tab="modalState.restoreGroupsTab"
         @close="modalActions.closeRestoreGroups"
+      />
+
+      <PreferModal
+        v-if="modalState.showPreferChoice && reactiveState.currentClass"
+        @close="modalActions.closePreferChoice"
       />
 
       <!-- v-if'et HER, ikke inde i komponenten: så følger useModalFocus'

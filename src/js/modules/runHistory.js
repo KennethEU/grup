@@ -146,6 +146,7 @@ function snapshotInputs() {
         matrixSettings: cloneOrNull(cls.matrixSettings) || {},
         separations: cloneOrNull(cls.separations) || [],
         togetherGroups: cloneOrNull(cls.togetherGroups) || [],
+        preferGroups: cloneOrNull(cls.preferGroups) || [],
         classTopics: cloneOrNull(cls.topics) || [],
         groupMode: state.groupMode,
     };
@@ -460,12 +461,12 @@ export function markClean(view = null) {
 }
 
 /**
- * De felter i inputtet, kun den ene runde bruger. `togetherGroups` og
- * emnelisten sendes ikke til motoren i matrixrunden (se buildEngineInput i
+ * De felter i inputtet, kun den ene runde bruger. `togetherGroups`,
+ * `preferGroups` og emnelisten sendes ikke til motoren i matrixrunden (se buildEngineInput i
  * engineInput.js), så de hører til stamrunden.
  */
 const OWN_FIELDS = Object.freeze({
-    standard: ['rules', 'settings', 'groupMode', 'togetherGroups', 'classTopics'],
+    standard: ['rules', 'settings', 'groupMode', 'togetherGroups', 'preferGroups', 'classTopics'],
     matrix: ['matrixRules', 'matrixSettings'],
 });
 
@@ -566,7 +567,7 @@ export function hasSettingsChanges(index) {
 const SETTINGS_KINDS = Object.freeze({
     rules: ['rules', 'matrixRules'],
     settings: ['settings', 'matrixSettings', 'groupMode'],
-    agreements: ['separations', 'togetherGroups'],
+    agreements: ['separations', 'togetherGroups', 'preferGroups'],
 });
 
 /**
@@ -676,6 +677,7 @@ export function restoreRun(index, alsoSettings = false) {
         state.currentClass.matrixSettings = cloneOrNull(fresh.matrixSettings) || {};
         state.currentClass.separations = cloneOrNull(fresh.separations) || [];
         state.currentClass.togetherGroups = cloneOrNull(fresh.togetherGroups) || [];
+        state.currentClass.preferGroups = cloneOrNull(fresh.preferGroups) || [];
         state.groupMode = fresh.groupMode || state.groupMode;
     }
 
@@ -714,6 +716,7 @@ export function restoreRun(index, alsoSettings = false) {
         matrixSettings: cloneOrNull(fresh.matrixSettings) || {},
         separations: cloneOrNull(fresh.separations) || [],
         togetherGroups: cloneOrNull(fresh.togetherGroups) || [],
+        preferGroups: cloneOrNull(fresh.preferGroups) || [],
         classTopics: cloneOrNull(fresh.classTopics) || [],
         groupMode: fresh.groupMode,
     };

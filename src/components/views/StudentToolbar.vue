@@ -7,7 +7,7 @@ import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as classActions from '../../js/modules/classActions.js';
 import { autoSave } from '../../js/modules/classActions.js';
-import { Eye, EyeOff, Zap, Ban, UserPlus, ListPlus, Trash2, ChevronDown, ArrowDownWideNarrow, Columns3, Link2, Handshake, Undo2, Redo2 } from 'lucide-vue-next';
+import { Eye, EyeOff, Zap, Ban, UserPlus, ListPlus, Trash2, ChevronDown, ArrowDownWideNarrow, Columns3, Link2, Handshake, Undo2, Redo2, Shuffle } from 'lucide-vue-next';
 import PromptModal from '../PromptModal.vue';
 
 const showAddColPrompt = ref(false);
@@ -15,6 +15,7 @@ const showAgreementMenu = ref(false);
 const agreementMenuRef = ref(null);
 const togetherItemRef = ref(null);
 const separateItemRef = ref(null);
+const preferItemRef = ref(null);
 
 const columns = computed(() =>
     teacherColumns(reactiveState.currentClass?.columns));
@@ -25,7 +26,7 @@ const hasSelection = computed(() => {
 
 const agreementCount = computed(() => {
     const cls = reactiveState.currentClass;
-    return (cls?.separations?.length || 0) + (cls?.togetherGroups?.length || 0);
+    return (cls?.separations?.length || 0) + (cls?.togetherGroups?.length || 0) + (cls?.preferGroups?.length || 0);
 });
 
 const hasHiddenColumns = computed(() => {
@@ -80,9 +81,11 @@ function toggleAgreementMenu() {
     if (showAgreementMenu.value) nextTick(() => togetherItemRef.value?.focus());
 }
 
-function moveAgreementMenu() {
-    const next = document.activeElement === togetherItemRef.value ? separateItemRef : togetherItemRef;
-    next.value?.focus();
+// Pil op og ned går rundt mellem de tre menupunkter.
+function moveAgreementMenu(step) {
+    const items = [togetherItemRef, preferItemRef, separateItemRef];
+    const at = items.findIndex(item => item.value === document.activeElement);
+    items[(at + step + items.length) % items.length].value?.focus();
 }
 
 function chooseAgreement(type) {
@@ -99,6 +102,11 @@ function chooseAgreement(type) {
     document.getElementById('together-list-btn')?.focus();
     if (type === 'together') {
         classActions.handleTogetherAction();
+    } else if (type === 'prefer') {
+        // Læreren vælger hovedpersonen i et lille vindue (PreferModal.vue).
+        const ids = classActions.selectedStudentIds();
+        if (ids.length < 2) { window.notifyInfo?.('Vælg mindst 2 elever.'); return; }
+        modalActions.openPreferChoice(ids);
     } else {
         onSeparate();
     }
@@ -238,12 +246,19 @@ function onColumnLayout() {
                             <ChevronDown :size="13" :class="{ 'menu-chevron-open': showAgreementMenu }" />
                         </button>
                         <div v-if="showAgreementMenu && hasSelection" class="agreement-menu" data-popup-menu role="menu"
-                             @keydown.down.prevent="moveAgreementMenu()" @keydown.up.prevent="moveAgreementMenu()">
+                             @keydown.down.prevent="moveAgreementMenu(1)" @keydown.up.prevent="moveAgreementMenu(-1)">
                             <button ref="togetherItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('together')">
                                 <Link2 :size="15" />
                                 <span>
                                     <strong>Skal sammen</strong>
                                     <small>Hold eleverne samlet</small>
+                                </span>
+                            </button>
+                            <button ref="preferItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('prefer')">
+                                <Shuffle :size="15" />
+                                <span>
+                                    <strong>Gerne med én af</strong>
+                                    <small>Helst med en af de andre</small>
                                 </span>
                             </button>
                             <button ref="separateItemRef" class="agreement-menu-btn agreement-menu-btn--conflict" type="button" role="menuitem" @click="chooseAgreement('separate')">

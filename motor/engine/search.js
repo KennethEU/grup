@@ -143,7 +143,7 @@ export class Attempt {
   }
 
   // Rækkefølgen (spec. 10.1): først elever med Adskil altid, så elever med
-  // Undgå-aftaler og værdier fra Adskil og Klyng (Klyng to og to), til sidst
+  // Undgå- og Gerne med én af-aftaler og værdier fra Adskil og Klyng (Klyng to og to), til sidst
   // resten. Lidt tilfældighed inden for hvert lag.
   studentOrder() {
     const { task, random } = this;
@@ -152,6 +152,12 @@ export class Attempt {
     const cluster = task.rules.filter((r) => r.type === 'cluster');
     const inAvoid = new Uint8Array(task.n);
     for (const list of task.avoid) for (const s of list) inAvoid[s] = 1;
+    // Gerne med én af: hovedpersonen og makkerne lægges i samme lag, så en
+    // makker kan følge efter hovedpersonen, mens der stadig er plads.
+    for (const agreement of task.prefer) {
+      inAvoid[agreement.main] = 1;
+      for (const s of agreement.partners) inAvoid[s] = 1;
+    }
     const tiers = [[], [], []];
     for (let s = 0; s < task.n; s++) {
       if (this.blockOf[s] >= 0) continue;

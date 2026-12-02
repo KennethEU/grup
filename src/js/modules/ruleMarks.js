@@ -70,7 +70,7 @@ function markFor(rule, met, messages, pools, severityOf, status) {
  * @param sources     for hver regel i input: dens plads i klassens liste
  * @param severityOf  engineAnswer.severityOf (rød/blå), sendt med for at
  *                    undgå en import-kreds
- * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenIds, mark } }}
+ * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenPrefer, brokenIds, mark } }}
  */
 export function ruleMarks(input, answer, sources, severityOf) {
     const pools = poolCount(input);
@@ -87,11 +87,16 @@ export function ruleMarks(input, answer, sources, severityOf) {
     // pulje, med aftalens elever.
     // Tælles på de aftaler, motoren fik (to ens Undgå-aftaler er to aftaler,
     // selv om motoren kun sender én besked om dem).
+    // Gerne med én af giver også én rule-not-met pr. brudt aftale, med
+    // hovedpersonen og makkerne som elever.
     const together = input?.agreements?.together || [];
     const avoid = input?.agreements?.avoid || [];
+    const prefer = input?.agreements?.prefer || [];
     const results = messages.filter(m => m.code === 'rule-not-met' && !Number.isInteger(m.rule) && (m.students || []).length);
-    const brokenKeys = new Set(results.map(m => [...m.students].map(String).sort().join(',')));
-    const brokenAvoid = avoid.filter(ids => brokenKeys.has([...ids].map(String).sort().join(',')));
+    const keyOf = (ids) => [...ids].map(String).sort().join(',');
+    const brokenKeys = new Set(results.map(m => keyOf(m.students)));
+    const brokenPrefer = prefer.filter(ids => brokenKeys.has(keyOf(ids)));
+    const brokenAvoid = [...avoid.filter(ids => brokenKeys.has(keyOf(ids))), ...brokenPrefer];
     const broken = brokenAvoid.length;
     // Mærket som for en regel (se failureState).
     const state = !broken ? 'met' : failureState(results, severityOf, answer.status);
@@ -100,8 +105,11 @@ export function ruleMarks(input, answer, sources, severityOf) {
     return {
         rules,
         agreements: {
-            total: together.length + avoid.length,
+            total: together.length + avoid.length + prefer.length,
             broken,
+            // Hvor mange af de brudte, der er Gerne med én af (så "Vis den
+            // brudte" kan åbne den rigtige fane).
+            brokenPrefer: brokenPrefer.length,
             brokenIds: [...new Set(brokenAvoid.flat().map(String))],
             mark: { state, label },
         },
