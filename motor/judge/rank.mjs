@@ -94,11 +94,15 @@ export function precedence(task, failures, results, avoid, matrixSources, baseli
     if (r.type === 'strict_separate') steps.push({ step: 1, label: `Adskil altid på "${r.column}" (regel ${r.index})`, rule: r.index, value: results[r.index].value });
   }
   steps.push({ step: 2, label: 'Undgå hinanden', value: avoid ? avoid.value : 0 });
-  // Gerne med én af: kun et trin, når der er sådan en aftale.
-  if (task.prefer && task.prefer.length) steps.push({ step: 2.5, label: 'Gerne med én af', value: prefer ? prefer.value : 0 });
-  if (task.view === 'matrix' && matrixSources) {
+  // Gerne med én af: kun et trin, når der er sådan en aftale. I matrix står
+  // den under kilderne (3.5): den må aldrig gøre blandingen værre.
+  const hasPrefer = task.prefer && task.prefer.length;
+  const inMatrix = task.view === 'matrix' && matrixSources;
+  if (hasPrefer && !inMatrix) steps.push({ step: 2.5, label: 'Gerne med én af', value: prefer ? prefer.value : 0 });
+  if (inMatrix) {
     steps.push({ step: 3, label: 'Højst én fra hver kilde', value: matrixSources.value });
   }
+  if (hasPrefer && inMatrix) steps.push({ step: 3.5, label: 'Gerne med én af', value: prefer ? prefer.value : 0 });
   for (const r of task.rules) {
     if (r.type === 'separate' || r.type === 'cluster') {
       steps.push({ step: 4, label: `${r.name} på "${r.column}" (regel ${r.index})`, rule: r.index, value: results[r.index].value });

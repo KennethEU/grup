@@ -163,7 +163,7 @@ export function measurePrefer(ctx) {
 export function preferBest(ctx, agreement) {
   const { task } = ctx;
   const p = task.poolOf[agreement.main];
-  if (!reachablePartners(task, agreement).length) return 1;
+  if (!reachablePartners(task, agreement, ctx.groups.length).length) return 1;
   const room = (ctx.groupsInPool[p] || []).some((g) => ctx.groups[g].length >= 2);
   return room ? 0 : 1;
 }
@@ -171,10 +171,25 @@ export function preferBest(ctx, agreement) {
 // De makkere, hovedpersonen overhovedet kan komme i gruppe med: i samme
 // pulje (Opdel), og uden en Undgå hinanden-aftale med hovedpersonen (den
 // vejer tungere og vinder altid).
-export function reachablePartners(task, agreement) {
+// I matrix også: ikke fra samme kilde (stamgruppe eller emne) som
+// hovedpersonen, når kilden kan spredes med højst én i hver af de groupCount
+// grupper. Så ville de to stå i samme gruppe på blandingens bekostning, og
+// den vejer tungere. Er kilden for stor til det, må nogle fra den stå
+// sammen alligevel, og så kan det lige så godt være de to.
+export function reachablePartners(task, agreement, groupCount) {
   const p = task.poolOf[agreement.main];
   return agreement.partners.filter((s) => task.poolOf[s] === p
-    && !task.avoid.some((list) => list.includes(s) && list.includes(agreement.main)));
+    && !task.avoid.some((list) => list.includes(s) && list.includes(agreement.main))
+    && !sameSpreadSource(task, agreement.main, s, groupCount));
+}
+
+// Matrix: står a og b i samme kilde, og kan kilden spredes med højst én i
+// hver gruppe? Uden matrix altid nej.
+export function sameSpreadSource(task, a, b, groupCount) {
+  if (task.view !== 'matrix' || !task.matrix) return false;
+  const src = task.matrix.sourceOf[a];
+  if (src < 0 || task.matrix.sourceOf[b] !== src) return false;
+  return evenSpreadPairs(task.matrix.sources[src].members.length, groupCount) === 0;
 }
 
 // Matrix: "højst én fra hver kilde" (9.2), i par.
@@ -501,9 +516,14 @@ export function levelPlan(task) {
   for (const rule of task.rules) if (rule.type === 'strict_separate') levels.push({ kind: 'heavy', rule: rule.index });
   levels.push({ kind: 'avoid', rule: null });
   // Gerne med én af: kun et trin, når der er sådan en aftale. Så får en
-  // klasse uden aftalen præcis samme række som før.
-  if (task.prefer.length) levels.push({ kind: 'prefer', rule: null });
-  if (task.view === 'matrix' && task.matrix) levels.push({ kind: 'sources', rule: null });
+  // klasse uden aftalen præcis samme række som før. I stamgrupper står den
+  // lige efter Undgå hinanden. I matrix står den under "højst én fra hver
+  // kilde": aftalen må aldrig gøre blandingen af stamgrupperne værre. Den
+  // bruges kun, når der er en makker fra en anden kilde at tage med.
+  const matrixSources = task.view === 'matrix' && task.matrix;
+  if (task.prefer.length && !matrixSources) levels.push({ kind: 'prefer', rule: null });
+  if (matrixSources) levels.push({ kind: 'sources', rule: null });
+  if (task.prefer.length && matrixSources) levels.push({ kind: 'prefer', rule: null });
   for (const rule of task.rules) {
     if (rule.type === 'separate' || rule.type === 'cluster') levels.push({ kind: 'heavy', rule: rule.index });
   }

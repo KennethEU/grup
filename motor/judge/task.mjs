@@ -78,9 +78,9 @@ export function buildTask(input) {
     lockedIds,
     together: agreements.together || [],
     avoid: agreements.avoid || [],
-    // Gerne med én af gælder kun stamgrupper, som Skal sammen.
+    // Gerne med én af gælder også i matrix (under kilderne, se rank.mjs).
     // Kun aftaler med en hovedperson og mindst én makker i dannelsen.
-    prefer: input.view === 'matrix' ? [] : (agreements.prefer || []).filter((list) => {
+    prefer: (agreements.prefer || []).filter((list) => {
       const known = new Set(ids);
       return Array.isArray(list) && known.has(list[0]) && list.slice(1).some((id) => id !== list[0] && known.has(id));
     }),

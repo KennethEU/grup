@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClass, goToGroups, generateGroups, setGroupSize } from './helpers';
+import { createClass, goToGroups, generateGroups, setGroupSize, goToMatrix, openRecipe } from './helpers';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // "Gerne med én af": læreren markerer en elev og de mulige makkere, vælger
@@ -115,4 +115,54 @@ test('Gerne med én af står først: i Lav aftale, blandt fanerne, og fokus star
     const tabs = page.getByRole('dialog', { name: 'Aftaler', exact: true }).getByRole('tab');
     await expect(tabs.first()).toContainText('Gerne med én af');
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+});
+
+test('Matrix: aftalen sendes med, står i opskriften, og blandingen holder', async ({ page }) => {
+    await createClass(page, 'Gerne i matrix', CSV);
+    await makePrefer(page, 'Hanne', ['Anna', 'Emil', 'Bo', 'Hanne']);
+    await page.locator('.avoid-modal-close').click();
+
+    await goToGroups(page);
+    await setGroupSize(page, 4);
+    await generateGroups(page);
+    await goToMatrix(page);
+
+    // Matrix-opskriften nævner aftalen.
+    const dialog = await openRecipe(page);
+    await expect(dialog.getByRole('button', { name: '1 aftale om Gerne med én af' })).toBeVisible();
+    await generateGroups(page);
+    await page.waitForFunction(() => (window as any).appDebug.state.storedMatrixGroups?.length > 0, null, { timeout: 90000 });
+
+    const ids = await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const id = (n: string) => st.currentClass.data.find((r: any) => r.Navn === n)._rowId;
+        const memberId = (m: any) => (typeof m === 'object' ? m.id : m);
+        return {
+            main: id('Hanne'), partners: ['Anna', 'Emil', 'Bo'].map(id),
+            input: (window as any).appDebug.engineInput,
+            home: (st.storedStandardGroups || []).map((g: any) => g.members.map(memberId)),
+        };
+    });
+    expect(ids.input.view).toBe('matrix');
+    // Hovedpersonen først; makkerne i elevlistens rækkefølge.
+    expect(ids.input.agreements.prefer).toHaveLength(1);
+    expect(ids.input.agreements.prefer[0][0]).toBe(ids.main);
+    expect([...ids.input.agreements.prefer[0].slice(1)].sort()).toEqual([...ids.partners].sort());
+
+    // Hver matrixgruppe har højst én fra hver stamgruppe.
+    const homeOf = (id: string) => ids.home.findIndex((g: string[]) => g.includes(id));
+    const matrix = await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const memberId = (m: any) => (typeof m === 'object' ? m.id : m);
+        return (st.storedMatrixGroups || []).map((g: any) => g.members.map(memberId));
+    });
+    expect(matrix.length).toBe(4);
+    for (const g of matrix) {
+        const homes = g.map(homeOf);
+        expect(new Set(homes).size).toBe(homes.length);
+    }
+    // Står en makker i en anden stamgruppe end Hanne, kommer Hanne med en af dem.
+    const mine = matrix.find((g: string[]) => g.includes(ids.main));
+    const elsewhere = ids.partners.filter((p: string) => homeOf(p) !== homeOf(ids.main));
+    if (elsewhere.length) expect(elsewhere.some((p: string) => mine.includes(p))).toBe(true);
 });

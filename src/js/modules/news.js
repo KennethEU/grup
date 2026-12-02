@@ -21,7 +21,7 @@ export const NEWS = [
         date: '2026-12-02',
         title: 'Ny aftale: Gerne med én af',
         type: 'feature',
-        body: 'Under Lav aftale er der en ny slags aftale: Gerne med én af. Markér en elev og de mulige makkere, vælg Gerne med én af, og vælg så, hvem aftalen handler om. Når du danner stamgrupper, kommer eleven helst i gruppe med mindst én af makkerne. Hvem af dem det bliver, kan skifte fra gang til gang.\nDet er nyttigt, når fx en studievejleder ønsker, at en elev har en kendt makker i gruppen, men uden at det altid skal være den samme. Aftalen er ikke et krav: står Adskil altid eller en Undgå hinanden-aftale i vejen, giver den efter, og du får en besked over grupperne. Den gælder stamgrupper, ikke matrixgrupper.'
+        body: 'Under Lav aftale er der en ny slags aftale: Gerne med én af. Markér en elev og de mulige makkere, vælg Gerne med én af, og vælg så, hvem aftalen handler om. Når du danner stamgrupper, kommer eleven helst i gruppe med mindst én af makkerne. Hvem af dem det bliver, kan skifte fra gang til gang.\nDet er nyttigt, når fx en studievejleder ønsker, at en elev har en kendt makker i gruppen, men uden at det altid skal være den samme. Aftalen er ikke et krav: står Adskil altid eller en Undgå hinanden-aftale i vejen, giver den efter, og du får en besked over grupperne. Den gælder også i Matrix-runden, når en af makkerne kommer fra en anden stamgruppe end eleven. Blandingen af stamgrupperne går altid forud.'
     },
     {
         date: '2026-11-24',

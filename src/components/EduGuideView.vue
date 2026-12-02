@@ -269,7 +269,7 @@ import RuleMark from './app/RuleMark.vue';
                         <li>Ved hver dannelse af stamgrupper kommer eleven helst i gruppe med mindst én af makkerne. Hvem af dem det bliver, kan skifte fra gang til gang.</li>
                         <li>Det er ikke et krav. Står Adskil altid eller en Undgå hinanden-aftale i vejen, giver aftalen efter, og du får en besked over grupperne.</li>
                         <li>Er eleven eller alle makkerne fraværende, gør aftalen ingenting den dag. Den bliver gemt, til du fjerner den under <strong>Aftaler → Gerne med én af</strong>.</li>
-                        <li>Aftalen gælder <strong>stamgrupper</strong>. Matrixgrupper følger deres egne regler.</li>
+                        <li>Aftalen gælder også i <strong>Matrix-runden</strong>, når en af makkerne kommer fra en anden stamgruppe end eleven. Blandingen af stamgrupperne går forud: har eleven kun én makker, og står de i samme stamgruppe, bliver de som regel skilt ad i matrixen.</li>
                     </ul>
                 </div>
             </div>

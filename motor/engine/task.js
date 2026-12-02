@@ -89,8 +89,9 @@ export function buildTask(input) {
     // Gerne med én af: listens første elev er hovedpersonen, resten er
     // makkerne. Aftalen er opfyldt, når hovedpersonen står i gruppe med
     // mindst én af makkerne. Den er blød og stopper aldrig en dannelse.
-    // Gælder kun stamgrupper, som Skal sammen.
-    prefer: view === 'home' ? preparePrefer(agreements.prefer, indexOf) : [],
+    // Gælder også i matrix (2/12 2026), men dér står den under blandingen
+    // af stamgrupperne (se levelPlan i rules.js).
+    prefer: preparePrefer(agreements.prefer, indexOf),
     topics: input.topics || [],
     size: input.size || { mode: 'perGroup', target: 4, adjust: 'plus' },
     matrix: null,

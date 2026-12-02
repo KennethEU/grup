@@ -87,12 +87,14 @@ describe('buildEngineInput — kontraktens input', () => {
         ] });
         const input = buildEngineInput({ cls, isMatrix: false, groupMode: 'size', viewGroups: locked });
         expect(input.agreements.prefer).toEqual([['r1', 'r2', 'r3'], ['r2', 'r3']]);
-        // Matrix: gælder ikke.
+        // Matrix: gælder også (motoren lægger den under blandingen). Skal
+        // sammen gælder stadig ikke.
         const matrix = buildEngineInput({
-            cls: makeClass({ preferGroups: [{ ids: ['r1', 'r2'] }], matrixSettings: { matrixStrategy: 'size', groupTarget: 2 } }),
+            cls: makeClass({ preferGroups: [{ ids: ['r1', 'r2'] }], togetherGroups: [{ ids: ['r3', 'r4'] }], matrixSettings: { matrixStrategy: 'size', groupTarget: 2 } }),
             isMatrix: true, groupMode: 'size', viewGroups: [], homeGroups: [{ name: 'Group 1', members: ['r1', 'r2', 'r3', 'r4'] }],
         });
-        expect(matrix.agreements.prefer).toBeUndefined();
+        expect(matrix.agreements.prefer).toEqual([['r1', 'r2']]);
+        expect(matrix.agreements.together).toEqual([]);
     });
 
     it('"Dan uden aftalen" fjerner blokken', () => {

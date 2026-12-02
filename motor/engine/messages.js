@@ -11,7 +11,7 @@
 // bruger {elev} (den første i students, hovedpersonen) og {andre} (resten,
 // med "eller").
 
-import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners } from './rules.js';
+import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners, sameSpreadSource } from './rules.js';
 
 const MAX_GROUPS_IN_TEXT = 5;
 
@@ -438,15 +438,21 @@ function ruleLimitMessages(task, layout, blocks, poolCount) {
   // er en note, ikke en rød besked: aftalen er blød og stopper intet.
   for (const agreement of task.prefer) {
     const p = task.poolOf[agreement.main];
-    const reachable = reachablePartners(task, agreement).length > 0;
+    const reachable = reachablePartners(task, agreement, layout.total).length > 0;
     const sameSide = agreement.partners.some((s) => task.poolOf[s] === p);
     const sizes = layout.wholeTask ? layout.pools[0]?.sizes || [] : layout.pools[p]?.sizes || [];
     const room = sizes.some((size) => size >= 2);
     if (reachable && room) continue;
+    // Matrix: står alle makkerne, der ellers kunne nås, i samme kilde som
+    // hovedpersonen? Så er det blandingen af stamgrupperne, der skiller dem.
+    const avoided = (s) => task.avoid.some((list) => list.includes(s) && list.includes(agreement.main));
+    const bySource = agreement.partners.some((s) => task.poolOf[s] === p && !avoided(s)
+      && sameSpreadSource(task, agreement.main, s, layout.total));
     let reason;
     if (!sameSide) reason = 'fordi Opdel deler dem i hver sin pulje';
-    else if (!reachable) reason = 'fordi en Undgå hinanden-aftale holder dem adskilt';
-    else reason = 'fordi ingen gruppe har plads til to';
+    else if (!room) reason = 'fordi ingen gruppe har plads til to';
+    else if (bySource) reason = `fordi matrixen tager højst én fra ${sourceWords(task).each}, og de står i samme ${sourceWords(task).one}`;
+    else reason = 'fordi en Undgå hinanden-aftale holder dem adskilt';
     out.push(
       message(
         task,
@@ -651,7 +657,7 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
       const g = groupOf[agreement.main];
       if (g < 0 || agreement.partners.some((s) => groupOf[s] === g)) continue;
       const p = task.poolOf[agreement.main];
-      const reachable = reachablePartners(task, agreement).length > 0;
+      const reachable = reachablePartners(task, agreement, groups.length).length > 0;
       const room = groups.some((members, h) => (wholeTask || groupPool[h] === p) && members.length >= 2);
       const unavoidable = !reachable || !room;
       out.push(

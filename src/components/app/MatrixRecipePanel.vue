@@ -45,11 +45,13 @@ const groupTarget = ref(4);
 const groupMod = ref('+');
 // Aftaler om at undgå hinanden: kun antallet. Navnene står i Aftaler-vinduet.
 const separationCount = computed(() => (state.currentClass?.separations || []).length);
-function openSeparations() {
+// Gerne med én af gælder også i matrixen, men under blandingen.
+const preferCount = computed(() => (state.currentClass?.preferGroups || []).length);
+function openSeparations(tab = 'separate') {
     // Opskriften lukkes først: den står i browserens øverste lag (showModal),
     // og Aftaler-vinduet ville ellers åbne usynligt bag den (som i RecipePanel).
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
-    modalActions.openAgreements('separate', [], true);
+    modalActions.openAgreements(tab, [], true);
 }
 
 const strategy = ref('full_strict');
@@ -298,7 +300,16 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
                         <span class="recipe__no"></span>
                         <span class="recipe__text">
                             Der tages først hensyn til
-                            <button type="button" class="recipe-tokenlike" @click="openSeparations">{{ separationCount }} {{ separationCount === 1 ? 'aftale' : 'aftaler' }} om at undgå hinanden</button>.
+                            <button type="button" class="recipe-tokenlike" @click="openSeparations()">{{ separationCount }} {{ separationCount === 1 ? 'aftale' : 'aftaler' }} om at undgå hinanden</button>.
+                        </span>
+                    </li>
+                    <!-- Gerne med én af: motoren bruger den kun, når blandingen af
+                         stamgrupperne ikke bliver værre (levelPlan i motor/engine/rules.js). -->
+                    <li v-if="preferCount" class="recipe__line recipe__line--agreements">
+                        <span class="recipe__no"></span>
+                        <span class="recipe__text">
+                            <button type="button" class="recipe-tokenlike" @click="openSeparations('prefer')">{{ preferCount }} {{ preferCount === 1 ? 'aftale' : 'aftaler' }} om Gerne med én af</button>
+                            bruges, når en af de andre kommer fra {{ repType === 'topic' ? 'et andet emne' : 'en anden stamgruppe' }}.
                         </span>
                     </li>
                     <RecipeRules :rules="rules" :is-matrix="true" :id-column="idColumn" @changed="emit('rulesChanged')" />

@@ -56,6 +56,16 @@ function homeInputs() {
     .filter(([, input]) => input.view !== 'matrix');
 }
 
+// Sæt 1's matrix-input (aftalen gælder også dér, under kilderne).
+function matrixInputs() {
+  const SET = 'testdata/saet-1';
+  return readdirSync(SET)
+    .filter((f) => f.endsWith('.json') && !f.startsWith('_'))
+    .sort()
+    .map((f) => [f, JSON.parse(readFileSync(join(SET, f), 'utf8'))])
+    .filter(([, input]) => input.view === 'matrix');
+}
+
 function attemptFor(input, seed = 1) {
   const task = buildTask(input);
   const layout = computeLayout(task);
@@ -72,7 +82,7 @@ test('tællerne = den præcise måling, og et bytte uden at flytte = ved at flyt
   const random = makeRandom(5);
   let inputs = 0;
   let swaps = 0;
-  for (const [file, base] of homeInputs()) {
+  for (const [file, base] of [...homeInputs(), ...matrixInputs()]) {
     const input = withRandomPrefer(base, random);
     const built = attemptFor(input);
     if (!built) continue;
@@ -122,7 +132,7 @@ test('tællerne = den præcise måling, og et bytte uden at flytte = ved at flyt
 test('motorens måling = dommerens, og rangordenen har samme trin', () => {
   const random = makeRandom(9);
   let compared = 0;
-  for (const [file, base] of homeInputs().slice(0, 120)) {
+  for (const [file, base] of [...homeInputs().slice(0, 120), ...matrixInputs()]) {
     const input = withRandomPrefer(base, random);
     const built = attemptFor(input);
     if (!built) continue;
@@ -139,7 +149,7 @@ test('motorens måling = dommerens, og rangordenen har samme trin', () => {
     assert.equal(step < 0 ? -1 : step - 1, at, `${file}: trinnet står forskellige steder`);
     compared++;
   }
-  assert.ok(compared > 100);
+  assert.ok(compared > 100 + matrixInputs().length / 2);
 });
 
 test('uden aftalen: ingen prefer-trin, og en tom liste giver heller intet', () => {
@@ -180,9 +190,79 @@ test('aftalen holder: X står med A eller B, og ingen besked om den', async () =
   assert.ok(!answer.messages.some((m) => m.students.includes('X')));
 });
 
-test('matrix: aftalen gælder ikke', () => {
-  const task = buildTask({ ...small(), view: 'matrix', matrix: { source: 'homeGroup', homeGroups: [] } });
-  assert.equal(task.prefer.length, 0);
+// Matrix "Fuld": to stamgrupper à fire, så fire matrixgrupper à to med én
+// fra hver stamgruppe. X og A står i samme stamgruppe, B i den anden.
+function smallMatrix(prefer) {
+  return {
+    ...small({ agreements: { avoid: [], together: [], prefer } }),
+    view: 'matrix',
+    size: { mode: 'full' },
+    matrix: { source: 'homeGroup', homeGroups: [
+      { id: 'S1', members: ['X', 'A', 'c', 'd'], topic: null },
+      { id: 'S2', members: ['B', 'e', 'f', 'g'], topic: null },
+    ] },
+  };
+}
+
+test('matrix: aftalen gælder, og trinnet står lige under kilderne', () => {
+  const task = buildTask(smallMatrix([['X', 'A', 'B']]));
+  assert.equal(task.prefer.length, 1);
+  const kinds = levelPlan(task).map((l) => l.kind);
+  assert.equal(kinds.indexOf('prefer'), kinds.indexOf('sources') + 1);
+  // Uden aftalen er rækken præcis som før.
+  const without = levelPlan(buildTask(smallMatrix([]))).map((l) => l.kind);
+  assert.deepEqual(kinds.filter((k) => k !== 'prefer'), without);
+});
+
+test('matrix: X kommer med B fra den anden stamgruppe, og blandingen holder', async () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const answer = await run({ ...smallMatrix([['X', 'A', 'B']]), seed });
+    const mine = groupWith(answer, 'X');
+    assert.ok(mine.includes('B'), `seed ${seed}: X står med ${mine}`);
+    assert.ok(!mine.includes('A'), `seed ${seed}: to fra samme stamgruppe`);
+    assert.ok(!answer.messages.some((m) => m.students.includes('X')), `seed ${seed}: besked om X`);
+  }
+});
+
+test('matrix: kun en makker fra samme stamgruppe giver en blå note og "kunne ikke undgås"', async () => {
+  const input = smallMatrix([['X', 'A']]);
+  const before = check(input).messages.filter((m) => m.code === 'prefer-unavoidable');
+  assert.equal(before.length, 1);
+  assert.match(before[0].text, /matrixen tager højst én fra hver stamgruppe, og de står i samme stamgruppe/);
+  const answer = await run(input);
+  const mine = groupWith(answer, 'X');
+  assert.ok(!mine.includes('A'), 'blandingen blev brudt for aftalens skyld');
+  const after = answer.messages.filter((m) => m.code === 'rule-not-met' && m.students[0] === 'X');
+  assert.equal(after.length, 1);
+  assert.equal(after[0].unavoidable, true);
+  // Og søgningen ved, at det er det bedst mulige.
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const groups = answer.groups.map((g) => g.members.map((id) => task.indexOf.get(id)));
+  const ev = evaluate(task, groups, groupPool, checkFeasibility(task, layout).blocks, computeBaselines(task, layout, groupPool, 20));
+  assert.equal(ev.prefer.best, 1);
+  assert.equal(ev.prefer.value, 1);
+});
+
+test('matrix: aftalen gør aldrig blandingen af stamgrupperne værre', async () => {
+  // For hvert matrix-input i sæt 1 med tilfældige aftaler: står kilderne ved
+  // det bedst mulige uden aftalen, så gør de det også med aftalen.
+  const random = makeRandom(13);
+  let compared = 0;
+  for (const [file, base] of matrixInputs()) {
+    const input = withRandomPrefer({ ...base, seed: 3, budget: { maxSeconds: 2, maxAttempts: 3 } }, random);
+    const plain = { ...input, agreements: { ...(input.agreements || {}), prefer: [] } };
+    const a = await run(plain, { cores: 1 });
+    const b = await run(input, { cores: 1 });
+    if (a.status !== 'ok' || b.status !== 'ok') continue;
+    const ja = judge(plain, a).matrixSources;
+    const jb = judge(input, b).matrixSources;
+    if (!ja || !jb) continue;
+    if (ja.value <= ja.best) assert.ok(jb.value <= jb.best, `${file}: kilderne ${jb.value} > bedst ${jb.best} med aftalen`);
+    compared++;
+  }
+  assert.ok(compared >= 5, `kun ${compared} matrix-input`);
 });
 
 test('hovedpersonen er ikke sin egen makker, og en aftale uden makkere falder bort', () => {

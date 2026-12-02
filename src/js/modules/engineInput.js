@@ -167,8 +167,9 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         .filter(ids => ids.length >= 2);
     // Gerne med én af: ids[0] er hovedpersonen, resten er makkerne. Kun elever,
     // der er til stede og ikke låst fast. Er hovedpersonen væk, eller er der
-    // ingen makker tilbage, sendes aftalen ikke. Gælder kun stamgrupper.
-    const prefer = isMatrix ? [] : (cls.preferGroups || [])
+    // ingen makker tilbage, sendes aftalen ikke. Gælder også i matrix, hvor
+    // motoren lægger den under blandingen af stamgrupperne (2/12 2026).
+    const prefer = (cls.preferGroups || [])
         .map(agreement => (agreement?.ids || []).map(id => String(id).trim()))
         .filter(ids => freeIds.has(ids[0]))
         .map(([main, ...partners]) => [main, ...new Set(partners.filter(id => id !== main && freeIds.has(id)))])

@@ -184,8 +184,9 @@ function removeSeparation(index) {
         <p v-if="prefer" class="avoid-hint">
             Den første elev kommer helst i gruppe med mindst én af de andre. Det er ikke et krav,
             og hvem af de andre det bliver, kan skifte fra gang til gang. Kun Undgå hinanden og
-            Adskil altid vejer tungere. Aftalen bliver gemt, til du fjerner den. Matrixgrupper
-            følger deres egne regler.
+            Adskil altid vejer tungere. Aftalen bliver gemt, til du fjerner den. I matrixgrupper
+            gælder den også, men kun når en af de andre kommer fra en anden stamgruppe, så
+            blandingen holder.
         </p>
         <p v-if="prefer && separations.length === 0" class="avoid-hint">
             Luk vinduet, markér mindst to elever og vælg <strong>Lav aftale → Gerne med én af</strong>.

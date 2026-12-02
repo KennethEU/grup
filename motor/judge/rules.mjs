@@ -122,7 +122,9 @@ export function measureAvoid(ctx) {
 // står i gruppe med nogen af de andre på listen. Elever uden for dannelsen
 // tæller ikke. Bedst mulige: 1 for en aftale, hvor ingen makker er i
 // hovedpersonens pulje uden en Undgå hinanden-aftale med hovedpersonen, eller
-// ingen gruppe i puljen har plads til to.
+// ingen gruppe i puljen har plads til to. I matrix kan en makker heller ikke
+// nås, når den står i samme kilde som hovedpersonen, og kilden kan spredes
+// med højst én i hver gruppe (kilderne vejer tungere).
 export function measurePrefer(ctx) {
   const { task, groups } = ctx;
   const groupOf = new Map();
@@ -142,11 +144,21 @@ export function measurePrefer(ctx) {
     const key = task.poolKeyOf.get(main);
     // Til at nå: samme pulje og ingen Undgå hinanden-aftale med hovedpersonen.
     const reachable = partners.some((id) => task.poolKeyOf.get(id) === key
-      && !task.avoid.some((list) => list.includes(id) && list.includes(main)));
+      && !task.avoid.some((list) => list.includes(id) && list.includes(main))
+      && !spreadSameSource(task, main, id, groups.length));
     if (!reachable || maxSizeInPool(ctx, key) < 2) best++;
   }
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   return { value, best, met: value === 0, groups: perGroup };
+}
+
+// Matrix: står a og b i samme kilde, og kan kilden spredes med højst én i
+// hver af de k grupper?
+function spreadSameSource(task, a, b, k) {
+  if (task.view !== 'matrix' || !task.matrix) return false;
+  const src = task.matrix.sourceOf.get(a);
+  if (src === undefined || task.matrix.sourceOf.get(b) !== src) return false;
+  return evenSpreadPairs(task.matrix.sources.get(src).ids.length, k) === 0;
 }
 
 // Matrix: "højst én fra hver kilde". Tælles i par.
