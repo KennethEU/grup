@@ -1,0 +1,399 @@
+// backup.js: backup-filen ud og ind (Import & backup).
+//
+// exportClasses() samler de valgte klasser med deres grupper, emner og
+// gemte sessioner. inspectBackup() gennemgår en fil uden at skrive noget, og
+// restoreBackup() skriver den. Klasserne læses og gemmes gennem api.js
+// (fetchClass, saveClassData), ligesom resten af appen gør. Backup-filen er
+// lærerens eneste kopi: appen har ingen server.
+
+import { cleanupClassStorage, readClassExtras, writeClassExtras } from './storage.js';
+import { classStore, MAX_ROWS_PER_CLASS } from './classStore.js';
+import { keepShaped, isRuleShape, isSeparationShape } from './classShape.js';
+import { fetchClass, saveClassData } from './api.js';
+
+/**
+ * Hent de valgte klasser i den form, backup-filen skal have.
+ *
+ * En klasse er mere end sit klasse-objekt. Grupperne, emnerne pr. gruppe og
+ * de gemte sessioner ligger i deres egne localStorage-nøgler (se
+ * readClassExtras i storage.js), og de skal med i backuppen. Appen har ingen
+ * server, så filen er lærerens eneste kopi.
+ *
+ * Felterne lægges ved siden af klassens egne (`groups`, `groupTopics`,
+ * `history`, `sessions`). Klassens eget `topics` er noget andet: det er
+ * klassens emneliste, mens `groupTopics` er kortet fra gruppe til emne.
+ */
+export async function exportClasses(filenames) {
+    try {
+        const classesData = [];
+        const warnings = [];
+        for (const filename of filenames) {
+            // fetchClass giver også filnavnet med, så gendannelsen kender det.
+            const cls = await fetchClass(filename);
+            // Filnavnet går med i svaret, så siden kan nævne klassen ved navn.
+            // Klassen kan være slettet i en anden fane, og så kender lageret
+            // ikke navnet længere, men det gør listen på siden.
+            if (cls.error) return { error: cls.error, filename };
+
+            const extras = readClassExtras(filename);
+            if (extras.failed.length) warnings.push({ filename, parts: extras.failed });
+            cls.groups = extras.groups;
+            cls.groupTopics = extras.groupTopics;
+            cls.history = extras.history;
+            cls.sessions = extras.sessions;
+
+            classesData.push(cls);
+        }
+        return { data: classesData, warnings };
+    } catch (e) {
+        console.error('[api] Backup-fejl:', e);
+        return { error: 'Intern fejl: ' + (e && e.message) };
+    }
+}
+
+/**
+ * Renser et filnavn fra en backup, så en ødelagt eller håndredigeret fil ikke
+ * kan snige mærkelige tegn ind, der vælter siden eller rammer vilkårlige
+ * nøgler. Svarer til classStore._safeFilename.
+ */
+function sanitizeBackupFilename(name) {
+    const stripped = String(name || '').replace(/[^a-z0-9æøåÆØÅ_.]/gi, '_').toLowerCase();
+    const trimmed = stripped.replace(/^_+|_+$/g, '');
+    if (!trimmed) return null;
+    // Altid .csv, så koden bagefter ikke skal tage højde for andre endelser.
+    return trimmed.endsWith('.csv') ? trimmed : trimmed.replace(/\.[a-z0-9]+$/i, '') + '.csv';
+}
+
+/**
+ * Tjekker, at en backup-indgang har den forventede form. Svarer null, hvis
+ * alt er i orden, ellers en tekst, der siger, hvad der er galt.
+ */
+function validateBackupEntry(cls) {
+    if (!cls || typeof cls !== 'object') return 'ikke et objekt';
+    if (!cls.filename || typeof cls.filename !== 'string') return 'mangler filename';
+    if (cls.data !== undefined && cls.data !== null && !Array.isArray(cls.data)) {
+        return 'data skal være en liste';
+    }
+    if (Array.isArray(cls.data)) {
+        // Samme to værn som import fra Excel/CSV (se classStore.createClass).
+        //
+        // En række, der ikke er et objekt, vælter senere: ensureRowIds() kan
+        // ikke sætte et _rowId på et tal, og gruppedannelsen dør med en
+        // teknisk fejl langt fra filen. Bedre at sige det her, hvor læreren
+        // stadig ved, hvilken fil hen valgte.
+        if (cls.data.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+            return 'elevrækker skal være objekter';
+        }
+        // Samme grænse som ved import. Uden den kunne en håndredigeret eller
+        // ødelagt backup fylde hele browserens lagerplads op med én klasse.
+        if (cls.data.length > MAX_ROWS_PER_CLASS) {
+            return `for mange elever (${cls.data.length}, maks ${MAX_ROWS_PER_CLASS})`;
+        }
+    }
+    if (cls.rules !== undefined && cls.rules !== null && !Array.isArray(cls.rules)) {
+        return 'rules skal være en liste';
+    }
+    // Kun den yderste form tjekkes her. Er listen der, men en enkelt aftale
+    // har forkert form, lades netop den ude ved gendannelsen og nævnes i
+    // kvitteringen (keepShaped i restoreBackup), ligesom "Undgå hinanden".
+    // Før afviste en enkelt `null` eller et tal-id hele klassen med eleverne.
+    if (cls.togetherGroups != null && !Array.isArray(cls.togetherGroups)) {
+        return 'Skal sammen-aftaler skal være en liste';
+    }
+    if (cls.preferGroups != null && !Array.isArray(cls.preferGroups)) {
+        return 'Gerne med én af-aftaler skal være en liste';
+    }
+    if (cls.separations !== undefined && cls.separations !== null && !Array.isArray(cls.separations)) {
+        return 'separations skal være en liste';
+    }
+    if (cls.matrixRules !== undefined && cls.matrixRules !== null && !Array.isArray(cls.matrixRules)) {
+        return 'matrixRules skal være en liste';
+    }
+    if (cls.topics !== undefined && cls.topics !== null && !Array.isArray(cls.topics)) {
+        return 'topics skal være en liste';
+    }
+    // columnOrders er et opslag (kolonne -> rækkefølge), ikke en liste. En
+    // håndredigeret fil med en liste her ville give Object.keys() tal-nøgler
+    // og en rangering på kolonner, der ikke findes.
+    if (cls.columnOrders !== undefined && cls.columnOrders !== null
+        && (typeof cls.columnOrders !== 'object' || Array.isArray(cls.columnOrders))) {
+        return 'columnOrders skal være et opslag pr. kolonne';
+    }
+    return null;
+}
+
+/** Filnavnene på klasserne, der allerede ligger i lageret (tom, hvis de ikke kan læses). */
+async function existingFilenames() {
+    return new Set(classStore.getClasses().map(c => c.filename));
+}
+
+/**
+ * Gennemgår en backup uden at skrive noget. Svarer { valid, invalid,
+ * collisions }, så siden kan vise en bekræftelse, før restoreBackup() skriver.
+ *
+ *  - valid:      rensede indgange klar til at blive skrevet
+ *  - invalid:    indgange, der springes over, med en begrundelse
+ *  - collisions: filnavne, der findes lokalt eller flere gange i backuppen
+ */
+export async function inspectBackup(data) {
+    if (!Array.isArray(data)) {
+        return { error: 'Backup-fil skal være en liste af klasser.' };
+    }
+
+    const valid = [];
+    const invalid = [];
+    for (const raw of data) {
+        const reason = validateBackupEntry(raw);
+        if (reason) {
+            invalid.push({ filename: raw && raw.filename, reason });
+            continue;
+        }
+        const safeName = sanitizeBackupFilename(raw.filename);
+        if (!safeName) {
+            invalid.push({ filename: raw.filename, reason: 'ugyldigt filename' });
+            continue;
+        }
+        valid.push({ ...raw, filename: safeName });
+    }
+
+    const existingNames = await existingFilenames();
+    // Også to indgange i samme fil kan få samme navn efter normalisering.
+    // Læreren skal vælge, før nogen af dem skrives, selv i en tom browser.
+    const collisions = new Set();
+    for (const entry of valid) {
+        if (existingNames.has(entry.filename)) collisions.add(entry.filename);
+        existingNames.add(entry.filename);
+    }
+
+    return { valid, invalid, collisions: [...collisions] };
+}
+
+/**
+ * Skriver et allerede tjekket sæt backup-indgange til lageret.
+ *
+ * @param {Array} entries  Backup-indgangene, fx inspectBackup().valid. De tjekkes igen her.
+ * @param {Object} opts
+ * @param {'overwrite'|'skip'|'rename'} opts.collisionMode  Hvad der sker med
+ *        indgange, hvis filnavn allerede findes. Standard 'overwrite'.
+ * @param {string[]} [opts.shownCollisions]  De filnavne, læreren så i
+ *        "Disse klasser findes allerede". Med 'overwrite' og 'skip' gælder
+ *        valget kun dem. Et sammenstød, der ikke stod på listen, gendannes som
+ *        kopi i stedet. Uden feltet gælder valget alle sammenstød.
+ *        Et sammenstød med en klasse, samme gendannelse lige har skrevet
+ *        (filnavnet står flere gange i filen), gendannes altid som kopi og
+ *        meldes i `repeatedInFile`.
+ */
+export async function restoreBackup(entries, opts = {}) {
+    // Indgangene tjekkes og renses altid her, også når kalderen allerede har
+    // kaldt inspectBackup(). Tjekket giver det samme svar anden gang, og så
+    // afhænger lageret ikke af, at kalderen huskede det. Ugyldige indgange
+    // lades ude; kalderen har allerede vist dem fra sit eget tjek.
+    const inspected = await inspectBackup(entries);
+    if (inspected.error) return inspected;
+    entries = inspected.valid;
+
+    const collisionMode = opts.collisionMode || 'overwrite';
+    // Listen, læreren sagde ja til. Vinduet "Disse klasser findes allerede"
+    // står åbent, til læreren vælger, og imens kan en anden fane oprette en
+    // klasse med samme filnavn som en anden klasse i backuppen. Lageret læses
+    // først her, så "Overskriv mine" og "Spring over" må kun gælde de
+    // klasser, læreren faktisk så på listen.
+    const shown = Array.isArray(opts.shownCollisions) ? new Set(opts.shownCollisions) : null;
+    // Klasser, der blev gendannet som kopi, fordi de ikke stod på listen.
+    const keptBoth = [];
+    // Filnavne, denne gendannelse selv har skrevet. Står samme filnavn to
+    // gange i backuppen (fx to klasser med samme navn fra før 69c7449, eller
+    // "3a" og "3A", der renses til det samme), er det andet sammenstød med
+    // backuppens EGEN klasse, ikke med lærerens. "Overskriv mine" og "Spring
+    // over" handler om lærerens klasser; ellers ville den anden udgave
+    // skrive den første væk, eller blive sprunget over, og kvitteringen sige
+    // "2 gendannet". Begge udgaver beholdes derfor, ligesom ved "Importér som kopi".
+    const writtenHere = new Set();
+    // Klasser, der stod flere gange i filen og derfor er gendannet som kopi.
+    const repeatedInFile = [];
+    const existingNames = await existingFilenames();
+
+    const reservedNames = new Set([...existingNames, ...entries.map(entry => entry.filename)]);
+    const failed = [];
+    // Klassen kom ind, men en del af den (grupper/emner/historik) kunne ikke
+    // skrives, typisk på grund af fyldt lagerplads. Det er ikke en fejlet
+    // gendannelse, men læreren skal vide det.
+    const partial = [];
+    // Filnavnene, klasserne faktisk blev skrevet under, efter en eventuel
+    // omdøbning. Kalderen skal kunne åbne netop dén klasse bagefter: en
+    // klasse, der skrives oven i en eksisterende, beholder sin plads i
+    // listen, så "den sidste i listen" er ikke nødvendigvis den gendannede.
+    const writtenFilenames = [];
+    let written = 0;
+    let skipped = 0;
+    let prunedSessions = 0;
+    // Klasser, hvor en backup uden grupper og sessioner er skrevet oven i en
+    // klasse, der havde nogle. Se `emptied` nedenfor.
+    const emptied = [];
+
+    try {
+        for (const cls of entries) {
+            let target = cls.filename;
+            let overwriting = false;
+            let keptCopy = false;
+            // Navnet i menuen. Backuppen bærer det med, og uden det her ville
+            // klassen komme tilbage under sit filnavn. Se saveClassData().
+            let displayName = typeof cls.name === 'string' && cls.name.trim()
+                ? cls.name.trim() : null;
+            if (existingNames.has(target)) {
+                // Et sammenstød, læreren ikke har set, hverken overskrives
+                // eller springes over: begge udgaver beholdes, ligesom ved
+                // "Importér som kopi".
+                const repeated = writtenHere.has(target);
+                const unseen = !repeated && collisionMode !== 'rename' && shown && !shown.has(target);
+                if (unseen) keptCopy = true;
+                if (collisionMode === 'skip' && !unseen && !repeated) {
+                    skipped++;
+                    continue;
+                }
+                if (collisionMode === 'rename' || unseen || repeated) {
+                    if (repeated && collisionMode !== 'rename') repeatedInFile.push(cls.filename);
+                    const base = target.replace(/\.csv$/, '');
+                    const restoredBase = `${base}_restored_${Date.now()}`;
+                    target = `${restoredBase}.csv`;
+                    // Et tidsstempel er ikke et unikt navn: flere indgange
+                    // kan blive skrevet i samme millisekund. Reservér også
+                    // originalnavnene længere fremme i samme backup.
+                    for (let suffix = 2; reservedNames.has(target); suffix++) {
+                        target = `${restoredBase}_${suffix}.csv`;
+                    }
+                    // "Behold begge" giver to klasser med hvert sit filnavn.
+                    // Med samme navn i menuen kan læreren ikke se, hvilken der
+                    // er den gendannede.
+                    if (displayName) displayName = `${displayName} (gendannet)`;
+                } else {
+                    overwriting = true;
+                }
+            }
+
+            // Regler og aftaler uden den form, appen kan regne på (fx `null` i
+            // listen), lades ude. Ellers virker "Dan grupper" eller Aftaler-
+            // fanen ikke (classShape.js). De tre slags aftaler har samme form,
+            // { ids: [...] }. At noget manglede, kommer med i kvitteringen.
+            const rules = keepShaped(cls.rules, isRuleShape);
+            const matrixRules = keepShaped(cls.matrixRules, isRuleShape);
+            const separations = keepShaped(cls.separations, isSeparationShape);
+            const together = keepShaped(cls.togetherGroups, isSeparationShape);
+            const prefer = keepShaped(cls.preferGroups, isSeparationShape);
+            const droppedParts = [];
+            if (rules.dropped + matrixRules.dropped > 0) droppedParts.push('nogle regler');
+            if (separations.dropped > 0) droppedParts.push('nogle "Undgå hinanden"-aftaler');
+            if (together.dropped > 0) droppedParts.push('nogle "Skal sammen"-aftaler');
+            if (prefer.dropped > 0) droppedParts.push('nogle "Gerne med én af"-aftaler');
+
+            const res = await saveClassData(
+                target,
+                {
+                    data: cls.data || [],
+                    rules: rules.kept,
+                    id_column: cls.id_column || null,
+                    separations: separations.kept,
+                    settings: (cls.settings && typeof cls.settings === 'object') ? cls.settings : {},
+                    matrixSettings: (cls.matrixSettings && typeof cls.matrixSettings === 'object') ? cls.matrixSettings : {},
+                    matrixRules: matrixRules.kept,
+                    topics: Array.isArray(cls.topics) ? cls.topics : [],
+                    columnOrders: (cls.columnOrders && typeof cls.columnOrders === 'object'
+                        && !Array.isArray(cls.columnOrders)) ? cls.columnOrders : {},
+                    togetherGroups: together.kept,
+                    preferGroups: prefer.kept,
+                    // Backuppen bærer også de skjulte kolonner, så klassen ikke
+                    // står med alle Lectio-kolonnerne foldet ud igen.
+                    hiddenColumns: Array.isArray(cls.hiddenColumns) ? cls.hiddenColumns : [],
+                    // En klasse uden elever har kun denne liste til at bære
+                    // sine kolonner. Se updateClass() i classStore.js.
+                    columns: Array.isArray(cls.columns) ? cls.columns : undefined,
+                },
+                // Gendannelsen er den ene vej, hvor en klasse, der ikke findes,
+                // skal oprettes: backuppen er lærerens sidste udvej, og den
+                // gendannes typisk i en browser, hvor klassen er væk.
+                { allowCreate: true, name: displayName || undefined },
+            );
+            if (res && res.error) {
+                // En fejlet skrivning må ikke tælles som gendannet. Så får
+                // læreren en grøn kvittering på data, der ikke er tilbage.
+                // name: klassens navn, som læreren kender det (den blev ikke
+                // skrevet, så heller ikke omdøbt), og ikke filnavnet.
+                const knownName = typeof cls.name === 'string' && cls.name.trim() ? cls.name.trim() : cls.filename;
+                failed.push({ filename: target, name: knownName, error: res.error });
+                continue;
+            }
+            // Klassen er skrevet. Først nu ryddes de gamle grupper, historik og
+            // emner, der stod under samme filnavn. De peger på den forrige
+            // klasses elever, som har andre _rowId'er, så uden oprydningen
+            // ville gruppekortene vise forkerte navne.
+            // Havde klassen, der skrives oven i, selv grupper? Læses én gang,
+            // før oprydningen, og bruges af begge beskeder herunder (`emptied`
+            // og `replacedGroups`), så kvitteringen aldrig siger "dine grupper
+            // er fjernet" om en klasse, der ingen havde.
+            let hadGroups = false;
+            if (overwriting) {
+                // En gammel backup uden grupper og sessioner har slet ikke
+                // felterne. Så fjerner oprydningen klassens grupper og gemte
+                // sessioner uden at sætte noget i stedet. Det er "Overskriv",
+                // men kvitteringen skal sige det.
+                const oldFormat = cls.groups === undefined && cls.history === undefined
+                    && cls.sessions === undefined;
+                try {
+                    const before = readClassExtras(target);
+                    hadGroups = !!before.groups && ['standard', 'matrix']
+                        .some(key => Array.isArray(before.groups[key]) && before.groups[key].length > 0);
+                    const hadSessions = before.history.length > 0;
+                    if (oldFormat && (hadGroups || hadSessions)) emptied.push({ filename: target, hadGroups, hadSessions });
+                } catch (e) { console.error(e); }
+                try { cleanupClassStorage(target); } catch (e) { console.error(e); }
+            }
+
+            // …og så lægges backuppens egne grupper, emner og sessioner ind.
+            try {
+                const extrasRes = writeClassExtras(target, {
+                    groups: cls.groups,
+                    groupTopics: cls.groupTopics,
+                    history: cls.history,
+                    sessions: cls.sessions
+                });
+                const parts = [...droppedParts, ...extrasRes.failed];
+                if (parts.length > 0) {
+                    // Tallene følger med pr. klasse, så kvitteringen kan
+                    // sige "3 af 12 gemte sessioner" om netop den klasse.
+                    partial.push({
+                        filename: target,
+                        // Navnet, klassen fik her (fx "3.a (gendannet)").
+                        // Kvitteringen nævner den ved det (restoreReceipt.js).
+                        ...(displayName ? { name: displayName } : {}),
+                        parts,
+                        sessionsRestored: extrasRes.sessionsRestored || 0,
+                        sessionsMissing: extrasRes.sessionsMissing || 0,
+                        // Pladsen slap op undervejs (ikke bare indhold, filen
+                        // manglede). Kvitteringen siger så, hvad læreren kan gøre.
+                        ...(extrasRes.storageFull ? { storageFull: true } : {}),
+                        // Skrevet oven i en klasse, der havde grupper. De er nu
+                        // ryddet, og backuppens kunne ikke bruges i stedet.
+                        ...(hadGroups && extrasRes.failed.includes('grupper') ? { replacedGroups: true } : {}),
+                    });
+                }
+                // De to lofter (50 sessioner, 90 dage) kan have luget i det,
+                // filen indeholdt. Det skal med i kvitteringen, så læreren
+                // ikke tror, alt kom med.
+                if (extrasRes.prunedSessions > 0) prunedSessions += extrasRes.prunedSessions;
+            } catch (e) {
+                console.error(e);
+                partial.push({ filename: target, ...(displayName ? { name: displayName } : {}), parts: [...droppedParts, 'grupper, emner eller historik'] });
+            }
+
+            existingNames.add(target);
+            reservedNames.add(target);
+            writtenHere.add(target);
+            writtenFilenames.push(target);
+            if (keptCopy) keptBoth.push(cls.filename);
+            written++;
+        }
+        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, keptBoth, repeatedInFile };
+    } catch (e) {
+        return { error: e.message };
+    }
+}

@@ -9,9 +9,10 @@
 // kom tilbage helt uden kolonner. (92. gennemsyn, 11/11 2026.)
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { classStore } from './classStore.js';
-import { saveClassData, restoreBackup } from './api.js';
+import { saveClassData } from './api.js';
 import { state } from './state.js';
 import { autoSave } from './classActions.js';
+import { restoreBackup } from './backup.js';
 
 function stored(filename) {
     classStore._invalidateClassesCache();
@@ -21,8 +22,7 @@ function stored(filename) {
 /** En klasse med to kolonner, hvor alle elever derefter er slettet. */
 function emptyClass(name) {
     const res = classStore.createClass(name, 'Navn,Køn\nAnna,K\nBo,M\n', true);
-    classStore.updateClass(res.filename, [], [], 'Navn', [], {}, {}, [], [], {},
-        { columns: ['Navn', 'Køn'] });
+    classStore.updateClass(res.filename, { data: [], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, columns: ['Navn', 'Køn'] });
     classStore.getClass(res.filename, { track: true });
     return res.filename;
 }
@@ -37,8 +37,7 @@ describe('kolonnerne i en klasse uden elever', () => {
 
     it('en ny kolonne ("+ Kolonne") gemmes — også gennem autoSaves vej (fetch → adapter)', async () => {
         const filename = emptyClass('tom1');
-        await saveClassData(filename, [], [], 'Navn', [], {}, {}, [], [], {},
-            { columns: ['Navn', 'Køn', 'Niveau'] });
+        await saveClassData(filename, { data: [], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, columns: ['Navn', 'Køn', 'Niveau'] });
         expect(stored(filename).content.columns).toEqual(['Navn', 'Køn', 'Niveau']);
     });
 
@@ -60,8 +59,7 @@ describe('kolonnerne i en klasse uden elever', () => {
     it('et omdøb gemmes sammen med reglen, så de to peger på samme navn', async () => {
         const filename = emptyClass('tom2');
         const rules = [{ column: 'Elevnavn', type: 'spread' }];
-        await saveClassData(filename, [], rules, 'Elevnavn', [], {}, {}, [], [], {},
-            { columns: ['Elevnavn', 'Køn'] });
+        await saveClassData(filename, { data: [], rules: rules, id_column: 'Elevnavn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, columns: ['Elevnavn', 'Køn'] });
         const cls = stored(filename);
         expect(cls.content.columns).toEqual(['Elevnavn', 'Køn']);
         expect(cls.content.rules[0].column).toBe('Elevnavn');
@@ -69,21 +67,19 @@ describe('kolonnerne i en klasse uden elever', () => {
 
     it('interne felter og andet end tekst kommer ikke med i listen', () => {
         const filename = emptyClass('tom3');
-        classStore.updateClass(filename, [], [], 'Navn', [], {}, {}, [], [], {},
-            { columns: ['Navn', '_rowId', 42, null, 'Navn', '__MatrixSource__'] });
+        classStore.updateClass(filename, { data: [], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, columns: ['Navn', '_rowId', 42, null, 'Navn', '__MatrixSource__'] });
         expect(stored(filename).content.columns).toEqual(['Navn', '__MatrixSource__']);
     });
 
     it('har klassen elever, bestemmer rækkerne stadig — en forældet liste vinder ikke', () => {
         const res = classStore.createClass('fuld', 'Navn,Køn\nAnna,K\n', true);
-        classStore.updateClass(res.filename, [{ Køn: 'K', Navn: 'Anna', _rowId: 'r1' }],
-            [], 'Navn', [], {}, {}, [], [], {}, { columns: ['Navn', 'Køn', 'Gammel'] });
+        classStore.updateClass(res.filename, { data: [{ Køn: 'K', Navn: 'Anna', _rowId: 'r1' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, columns: ['Navn', 'Køn', 'Gammel'] });
         expect(stored(res.filename).content.columns).toEqual(['Køn', 'Navn']);
     });
 
     it('uden en liste (ældre kalder) bliver de gemte kolonner stående som før', () => {
         const filename = emptyClass('tom4');
-        classStore.updateClass(filename, [], [{ column: 'Køn' }], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(filename, { data: [], rules: [{ column: 'Køn' }], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
         expect(stored(filename).content.columns).toEqual(['Navn', 'Køn']);
     });
 

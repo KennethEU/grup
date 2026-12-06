@@ -56,7 +56,7 @@ export function ruleSentence(rule, context = null) {
         case RULE_TYPES.STRICT_SEPARATE:
             return [typeTok, t(' elever med '), valTok, t(' i '), colTok, t(', så højst én er i hver gruppe.')];
         case RULE_TYPES.MINIMIZEDIFF:
-            return [typeTok, t(' grupper efter '), colTok, t(' — hver gruppe så ens som muligt.')];
+            return [typeTok, t(' grupper efter '), colTok, t(', så hver gruppe er så ens som muligt.')];
         case RULE_TYPES.BALANCE:
             return [typeTok, t(' '), colTok, t(', så grupperne får samme gennemsnit.')];
         case RULE_TYPES.CLUSTER:
@@ -68,6 +68,24 @@ export function ruleSentence(rule, context = null) {
         default:
             return [typeTok, t(' '), colTok, t('.')];
     }
+}
+
+/**
+ * Reglens korte navn til skærmlæseren: "Fordel Køn" eller "Adskil Leder i
+ * Rolle". Knapperne på regellinjen (Flyt op, Flyt ned, Fjern reglen) står ens
+ * på hver linje, så navnet siger, hvilken regel knappen hører til
+ * ("Fjern reglen: Fordel Køn"). Mangler kolonnen eller værdien, står
+ * pladsholderen fra sætningen ("vælg kolonne").
+ */
+export function ruleShortName(rule) {
+    const type = rule?.type;
+    const col = String(rule?.column ?? '').trim() || 'vælg kolonne';
+    const label = ruleTypeLabel(type);
+    if (type === RULE_TYPES.SEPARATE || type === RULE_TYPES.STRICT_SEPARATE) {
+        const val = String(rule?.value ?? '').trim() || 'vælg værdi';
+        return `${label} ${val} i ${col}`;
+    }
+    return `${label} ${col}`;
 }
 
 /** Findes værdien i kolonnen (uden hensyn til store/små bogstaver)? */
@@ -164,7 +182,7 @@ export function recipeSummary({ mode = 'size', target = 4, rules = [], together 
 
 export const ONLY_ONE_AGGREGATE =
     'Der kan kun være én "Opdel". Den deler klassen i puljer, og alle ' +
-    'de andre regler arbejder inde i puljerne — to opdelinger på én ' +
+    'de andre regler arbejder inde i puljerne. To opdelinger på én ' +
     'gang findes der ikke. Skal du dele efter to ting, så lav en ' +
     'kolonne der kombinerer dem (fx "A-drenge", "A-piger", "B-drenge") ' +
     'og opdel efter den.';
@@ -245,7 +263,7 @@ export function matrixMixText({ strategy = 'full_strict', repType = 'group', tar
     const n = Number(target) || 1;
     if (strategy === 'size') return `til grupper på ${n} ${n === 1 ? 'elev' : 'elever'}`;
     if (strategy === 'count') return `til ${n} ${n === 1 ? 'gruppe' : 'grupper'}`;
-    return repType === 'topic' ? 'helt — én fra hvert emne' : 'helt — én fra hver stamgruppe';
+    return repType === 'topic' ? 'helt, én fra hvert emne' : 'helt, én fra hver stamgruppe';
 }
 
 export function matrixSentence({ strategy = 'full_strict', repType = 'group', target = 4, mod = '+' } = {}) {
@@ -289,7 +307,7 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
     if (!filled.length) return { ok: false, reason: 'tom', note: 'kolonnen er tom' };
     if (NUMBER_TYPES.has(type)) {
         if (columnIsNumeric(rows, column) || rankingAffectsColumn(rows, column, columnOrders?.[column])) return fine;
-        return { ok: false, reason: 'tekst', note: 'tekst — ranger værdierne først' };
+        return { ok: false, reason: 'tekst', note: 'tekst (ranger værdierne først)' };
     }
     const distinct = new Set(filled.map(valueKey)).size;
     if (filled.length > 3 && distinct === filled.length) {
@@ -382,6 +400,18 @@ const RECIPE_HINT_PREFIXES = [
 export function isRecipeHint(hint) {
     const id = String(hint?.id ?? '');
     return RECIPE_HINT_PREFIXES.some(p => id.startsWith(p));
+}
+
+/**
+ * Tæller beskeden med i bjælkens "1 advarsel"? Alle opskriftens beskeder,
+ * undtagen kørslens blå "Fordel på X går ikke helt op … Det kunne ikke undgås"
+ * (hints.js, lastRunHints). Den beder ikke læreren om noget, og før kørslen er
+ * samme note bare et i ved reglen. Efter kørslen står den i stakken, fordi
+ * den nævner grupperne, men en advarselsprik i bjælken ville sige, at noget
+ * er galt (206. gennemsyn).
+ */
+export function countsAsWarning(hint) {
+    return isRecipeHint(hint) && hint.unavoidable !== true;
 }
 
 // ─── Reglerne i den rækkefølge, motoren bruger ──────────────────────────────

@@ -16,13 +16,13 @@
 
 export const NEW_BUILD_MESSAGE =
     'grup.dk er blevet opdateret, mens siden stod åben. Genindlæs siden (F5, på Mac Cmd+R) '
-    + 'for at hente den nye udgave — dine klasser er gemt.';
+    + 'for at hente den nye udgave. Dine klasser er gemt.';
 
 // En del, der ikke kunne hentes, UDEN at der er kommet en ny udgave (typisk
 // forbindelsen). Beskeden siger "genindlæs", ikke "prøv igen": WebKit (Safari)
 // husker en fejlet hentning af en programdel og spørger aldrig serveren igen
 // i den samme fane. Chrome og Firefox prøver igen, men kun en genindlæsning virker overalt.
-const RELOAD_HINT = 'Tjek forbindelsen, og genindlæs siden (F5, på Mac Cmd+R) — dine klasser er gemt.';
+const RELOAD_HINT = 'Tjek forbindelsen, og genindlæs siden (F5, på Mac Cmd+R). Dine klasser er gemt.';
 export const PART_UNAVAILABLE_MESSAGE = `En del af programmet kunne ikke hentes. ${RELOAD_HINT}`;
 export const EXCEL_UNAVAILABLE_MESSAGE = `Excel-delen af programmet kunne ikke hentes. ${RELOAD_HINT}`;
 

@@ -62,7 +62,7 @@ describe('lockedMatrixNote', () => {
     it('siger det om en låst matrixgruppe med to fra samme stamgruppe', () => {
         const text = lockedMatrixNote(inputWith([{ name: 'Group 2', members: ['r1', 'r2'], locked: true }]));
         expect(text).toMatch(/^Den låste matrixgruppe Gruppe 2 har to eller flere elever fra samme stamgruppe/);
-        expect(text).toMatch(/lås den op/);
+        expect(text).toMatch(/Lås den op/);
     });
 
     it('nævner flere grupper', () => {

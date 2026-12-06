@@ -1,0 +1,90 @@
+// Tilbage/Frem med et skridt, som en ældre udgave af appen har lagt i
+// browserens historik (230. kandidat, 186. gennemsyn).
+import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { reactiveState as state } from '../js/modules/reactiveState.js';
+import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
+import { useTopbarNav } from './useTopbarNav.js';
+
+describe('onPopState: fanen fra browserens historik', () => {
+    let onPopState;
+    beforeEach(() => {
+        state.currentClass = { filename: 'test.json', data: [] };
+        state.navView = 'class';
+        state.classViewTab = 'groups';
+        ({ onPopState } = useTopbarNav());
+    });
+
+    it('en fane, appen ikke kender, efterlader læreren på den fane, der står', () => {
+        onPopState({ state: { navView: 'class', classTab: 'roster' } });
+        expect(state.navView).toBe('class');
+        expect(state.classViewTab).toBe('groups');
+    });
+
+    it('en fane, der ikke er tekst, gør det samme', () => {
+        onPopState({ state: { navView: 'class', classTab: 5 } });
+        expect(state.classViewTab).toBe('groups');
+    });
+
+    it('en kendt fane skifter som før', () => {
+        for (const tab of CLASS_TABS) {
+            onPopState({ state: { navView: 'class', classTab: tab } });
+            expect(state.classViewTab).toBe(tab);
+        }
+    });
+
+    it('et skridt uden fane beholder fanen', () => {
+        onPopState({ state: { navView: 'class' } });
+        expect(state.classViewTab).toBe('groups');
+    });
+});
+
+describe('onPopState: visningen fra browserens historik (232)', () => {
+    let onPopState;
+    beforeEach(() => {
+        state.currentClass = { filename: 'test.json', data: [] };
+        state.navView = 'class';
+        state.classViewTab = 'groups';
+        ({ onPopState } = useTopbarNav());
+    });
+
+    it('en visning, appen ikke kender, efterlader læreren på klassen', () => {
+        onPopState({ state: { navView: 'backup', classTab: 'history' } });
+        expect(state.navView).toBe('class');
+        // Fanen i skridtet er kendt og bruges stadig.
+        expect(state.classViewTab).toBe('history');
+    });
+
+    it('uden klasse lander en ukendt visning ikke i klassevisningen', () => {
+        state.currentClass = null;
+        state.navView = 'import';
+        onPopState({ state: { navView: 'backup' } });
+        expect(state.navView).toBe('import');
+    });
+
+    it('en kendt visning skifter som før', () => {
+        for (const view of NAV_VIEWS) {
+            onPopState({ state: { navView: view } });
+            expect(state.navView).toBe(view);
+        }
+    });
+});
+
+// Listerne skal følge appen: en ny visning eller fane, der ikke står på
+// listen, ville blive afvist efter en genindlæsning og ved Tilbage/Frem.
+describe('CLASS_TABS og NAV_VIEWS følger appen', () => {
+    it('CLASS_TABS er præcis klassens faner i topbjælken', () => {
+        state.currentClass = { filename: 'test.json', data: [] };
+        const { currentTabs } = useTopbarNav();
+        const tabs = currentTabs.value.filter(t => t.view === 'class').map(t => t.id);
+        expect([...tabs].sort()).toEqual([...CLASS_TABS].sort());
+    });
+
+    it('NAV_VIEWS er præcis de visninger, App.vue kan vise', () => {
+        const src = readFileSync(`${process.cwd()}/src/components/App.vue`, 'utf8');
+        const block = src.slice(src.indexOf('currentViewComponent'));
+        const cases = [...block.slice(0, block.indexOf('default:')).matchAll(/case '([a-z]+)'/g)].map(m => m[1]);
+        // `default` viser Oversigt.
+        expect([...cases, 'dashboard'].sort()).toEqual([...NAV_VIEWS].sort());
+    });
+});

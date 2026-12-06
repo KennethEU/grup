@@ -159,7 +159,8 @@ test('rækkefølgen følger med ud i Excel-filen', async ({ page }) => {
 
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
     await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
-    await page.getByRole('button', { name: /Vælg alle/i }).click();
+    // Alle klasser er valgt fra start (249).
+    await expect(page.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     await page.getByRole('button', { name: /Download Excel-filer/i }).click();
 
     const headerTexts = await page.evaluate(async () => {

@@ -18,7 +18,7 @@
 //   4. imports       — navngivne imports uden en tilsvarende eksport
 //   5. CSS-tokens    — var(--x) uden fallback, hvor --x aldrig er defineret
 //   6. skrift-tokens — var(--x, …) på en font-linje, hvor fallbacken altid vinder
-//   7. farve-syntaks — oklch(from …), som ældre Safari/Firefox smider væk
+//   7. farve-syntaks — oklch(from …) og color-mix(), som ældre Safari smider væk
 //   8. falske tokens — var(--x, …), hvor --x aldrig er defineret (fallbacken vinder altid)
 //   9. døde tokens   — --x defineres, men læses ingen steder
 //
@@ -212,6 +212,19 @@ for (const file of allFiles) {
     }
 }
 
+// Tjek 7 (se ved brugen nedenfor): farvesyntaks, ældre Safari ikke kan læse.
+function colorSyntaxProblems(file, src) {
+    src.split('\n').forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line)) return; // kommentarer må nævne den
+        if (/\b(oklch|oklab|lch|lab|rgb|hsl|hwb|color)\(\s*from\s+(var\(|#|currentcolor|[a-z]+\()/i.test(line)) {
+            problems.push(`${rel(file)}:${i + 1}: relativ farvesyntaks (… from …) virker først i Safari 18. Brug oklch(var(--x-lch) / 10%)`);
+        }
+        if (/\bcolor-mix\(/i.test(line)) {
+            problems.push(`${rel(file)}:${i + 1}: color-mix() virker først i Safari 16.2. Brug oklch(var(--x-lch) / 10%) (rolig-tema.css)`);
+        }
+    });
+}
+
 // ── 5: var(--token) uden fallback, hvor tokenet aldrig er defineret ──────
 //
 // Rå tekst, ikke AST: tokens optræder i .css, i <style>-blokke, i inline
@@ -263,19 +276,30 @@ for (const file of allFiles) {
                 }
             }
         });
-        // ── 7: relativ farvesyntaks — `oklch(from var(--x) l c h / 14%)` ──
+        // ── 7: farver, ældre Safari ikke kan læse ──
         //
-        // Kom først i Safari 18 og Firefox 128. I en ældre browser er hele
-        // erklæringen ugyldig og falder væk — tavst. Grupper havde den to
-        // steder (advarslerne i Del-menuen og i kørselsmenuen), som så stod
-        // uden farve. `color-mix(in srgb, var(--x) 14%, transparent)` giver
-        // de samme pixels og virker fra Safari 16.2 (målt 24/9).
-        src.split('\n').forEach((line, i) => {
-            if (/^\s*(\/\/|\*|\/\*)/.test(line)) return; // kommentarer må nævne den
-            if (/\b(oklch|oklab|lch|lab|rgb|hsl|hwb|color)\(\s*from\s+(var\(|#|currentcolor|[a-z]+\()/i.test(line)) {
-                problems.push(`${rel(file)}:${i + 1}: relativ farvesyntaks (… from …) — brug color-mix, den virker i ældre Safari/Firefox`);
-            }
-        });
+        // `oklch(from var(--x) l c h / 14%)` kom først i Safari 18 og
+        // `color-mix()` i Safari 16.2. Appen skal virke fra Safari 15.4
+        // (cssTarget i vite.config.js). I en ældre browser er hele
+        // erklæringen ugyldig og falder væk, tavst. Står den i et token
+        // (--focus-ring), forsvinder den alle steder, tokenet bruges: i
+        // Safari 15.4-16.1 var fokusringen og markeringen af valgte elever
+        // væk (målt 6/12 2026, alle color-mix skrevet om).
+        //
+        // Det, der virker fra 15.4: farvens tre tal i et eget token og
+        // `oklch(var(--primary-lch) / 10%)`. Det giver præcis den samme farve
+        // som color-mix(in oklch, var(--primary) 10%, transparent).
+        colorSyntaxProblems(file, src);
+    }
+
+    // Tjek 7 gælder også de sider, der ligger i public/ (privatliv.html).
+    // Den hentede dida.dk's rolig.css med 39 color-mix, og ingen så det,
+    // fordi tjekket kun læste src/ (214. gennemsyn).
+    const PUBLIC = path.resolve(ROOT, '..', 'public');
+    for (const e of fs.readdirSync(PUBLIC, { withFileTypes: true })) {
+        if (!e.isFile() || !/\.(html|css)$/.test(e.name)) continue;
+        const file = path.join(PUBLIC, e.name);
+        colorSyntaxProblems(file, fs.readFileSync(file, 'utf8'));
     }
 
     // ── 8+9: tokens, der kun ser ud til at virke — og tokens, ingen bruger ──

@@ -23,7 +23,7 @@
 
 import { Attempt } from './search.js';
 import { attemptSeed } from './random.js';
-import { computeBaselines, evaluate, compareVectors, atBestPossible, levelPlan } from './rules.js';
+import { computeBaselines, evaluate, compareVectors, atBestPossible, levelPlan, shownMet } from './rules.js';
 import { computeBounds } from './bounds.js';
 
 // Hvor mange bytninger motoren regner med at kunne prøve pr. sekund. Bruges
@@ -345,7 +345,7 @@ export function progressMessage(task, best, attempts, maxAttempts, seconds, boun
   let met = 0;
   let measured = 0; // regler med met = null ("ikke målt") tæller ikke med
   for (const rule of task.rules) {
-    const m = results[rule.index].met;
+    const m = shownMet(rule, results[rule.index]);
     if (m === null || m === undefined) continue;
     measured++;
     if (m === false) notMet.push(rule.index);

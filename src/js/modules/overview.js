@@ -149,7 +149,7 @@ export function openOverview() {
      <html lang="da">
      <head>
         <meta charset="utf-8">
-        <title>Gruppeoversigt – ${title}</title>
+        <title>Gruppeoversigt: ${title}</title>
         <link href="${fontHref}" rel="stylesheet">
         <style>
             @page { size: A4; margin: 14mm 14mm 16mm; }

@@ -19,7 +19,7 @@ import RuleMark from './app/RuleMark.vue';
         <h2 class="section-heading">Hvordan virker det?</h2>
         <div class="info-box info-box--blue">
             <h3 class="info-box__title">Nøgleforståelse: reglerne arbejder SAMMEN</h3>
-            Programmet prøver at opfylde alle dine regler på én gang — de konkurrerer ikke om
+            Programmet prøver at opfylde alle dine regler på én gang. De konkurrerer ikke om
             pladsen. Du kan altså roligt sætte <em>Balancér (Karakter)</em> og
             <em>Fordel (Køn)</em> på samtidig; målt giver det både en jævn karakterfordeling
             <strong>og</strong> lige mange drenge og piger i hver gruppe.<br>
@@ -30,7 +30,7 @@ import RuleMark from './app/RuleMark.vue';
                 samme, uanset hvilke regler du har valgt:
             </p>
             <p class="muted-text muted-text--tight">
-                <strong>"Skal sammen" er en særskilt aftale — ikke en almindelig regel.</strong>
+                <strong>"Skal sammen" er en særskilt aftale, ikke en almindelig regel.</strong>
                 Den holder bestemte elever samlet i stamgrupper, før de øvrige regler finjusterer
                 fordelingen. Aftalen gælder ikke automatisk i Matrix.
             </p>
@@ -38,38 +38,38 @@ import RuleMark from './app/RuleMark.vue';
                  Undgå hinanden er en aftale, ikke en regel i opskriften, men motoren
                  vejer den lige efter Adskil altid (levelPlan i motor/engine/rules.js). -->
             <ol class="info-box__list">
-                <li><strong>Deles op først</strong> — <strong>Opdel</strong> deler klassen i adskilte puljer</li>
-                <li><strong>Brydes kun, hvis intet andet er muligt</strong> — <strong>Adskil altid</strong></li>
-                <li><strong>Lige efter</strong> — aftalerne om, at bestemte elever skal <strong>undgå hinanden</strong>. De står ikke i opskriften, men vejer tungere end Klyng og Adskil</li>
-                <li><strong>Vejer tungt</strong> — <strong>Klyng</strong> (ingen sidder alene) og <strong>Adskil</strong> (fx personkonflikter)</li>
-                <li><strong>Mål</strong> — <strong>Fordel</strong> (spreder en egenskab jævnt ud), <strong>Balancér</strong> (jævner gennemsnittet ud) og <strong>Ensartede</strong> (samler dem, der ligner hinanden)</li>
-                <li><strong>Hvis det kan lade sig gøre</strong> — <strong>Saml</strong> (sorterer grupperne indbyrdes)</li>
+                <li><strong>Deles op først:</strong> <strong>Opdel</strong> deler klassen i adskilte puljer</li>
+                <li><strong>Brydes kun, hvis intet andet er muligt:</strong> <strong>Adskil altid</strong></li>
+                <li><strong>Lige efter:</strong> aftalerne om, at bestemte elever skal <strong>undgå hinanden</strong>. De står ikke i opskriften, men vejer tungere end Klyng og Adskil</li>
+                <li><strong>Vejer tungt:</strong> <strong>Klyng</strong> (ingen sidder alene) og <strong>Adskil</strong> (fx personkonflikter)</li>
+                <li><strong>Mål:</strong> <strong>Fordel</strong> (spreder en egenskab jævnt ud), <strong>Balancér</strong> (jævner gennemsnittet ud) og <strong>Ensartede</strong> (samler dem, der ligner hinanden)</li>
+                <li><strong>Hvis det kan lade sig gøre:</strong> <strong>Saml</strong> (sorterer grupperne indbyrdes)</li>
             </ol>
             <p class="muted-text muted-text--tight">
                 <em>Bemærk at <strong>Saml</strong> ligger nederst, ikke øverst: den arbejder på
                 grupperne som helhed, når alt det andet er faldet på plads.</em>
             </p>
 
-            <strong class="info-box__label info-box__label--blue">Typen bestemmer trinnet — inden for trinnet bestemmer du</strong>
+            <strong class="info-box__label info-box__label--blue">Typen bestemmer trinnet. Inden for trinnet bestemmer du</strong>
             <p class="muted-text muted-text--tight">
                 Gruppeopskriften viser reglerne i de trin, de vejer i. Inden for et trin er
                 rækkefølgen en prioritering, og <strong>den øverste vejer mest</strong>: to regler
                 i "Vejer tungt", der ikke kan holdes samtidig, afgøres altid til fordel for den
                 øverste, og målene trækker alle, men den øverste mest, den næste lidt mindre, og så
-                videre. Har du fx to <em>Fordel</em>-regler — på køn og på niveau — så træk den
+                videre. Har du fx to <em>Fordel</em>-regler, på køn og på niveau, så træk den
                 vigtigste op med pilene eller med musen. En regel kan ikke flyttes til et andet
                 trin: står der en <em>Klyng</em> under en <em>Fordel</em> i din liste, vejer Klyng
                 alligevel tungest.
             </p>
 
-            <strong class="info-box__label info-box__label--blue">"Opdel" laver rum — og reglerne gælder INDE i rummet</strong>
+            <strong class="info-box__label info-box__label--blue">"Opdel" laver rum, og reglerne gælder INDE i rummet</strong>
             <p class="muted-text muted-text--tight">
                 Bruger du <strong>Opdel</strong>, deles klassen først i adskilte puljer (ét pr.
                 værdi), og grupperne dannes derefter inde i hver pulje for sig. Uden Opdel er der
                 ét rum: hele klassen.
             </p>
             <p class="muted-text muted-text--tight">
-                <strong>Opdel bryder ikke dine andre regler — den begrænser dem.</strong> De
+                <strong>Opdel bryder ikke dine andre regler. Den begrænser dem.</strong> De
                 bliver stadig opfyldt, bare inde i hver pulje. To elever der skal undgå hinanden,
                 men ligger i hver sin pulje, kan aldrig mødes; den regel er opfyldt på forhånd.
                 Skal tre elever i den SAMME pulje adskilles, kræver det, at netop den pulje får
@@ -79,34 +79,34 @@ import RuleMark from './app/RuleMark.vue';
             <p class="muted-text muted-text--tight">
                 <strong>Undtagelsen er, når to regler rører den SAMME kolonne.</strong> Sætter du
                 <em>Opdel (Køn)</em> og <em>Fordel (Køn)</em> på samtidig, beder du om at samle og
-                sprede det samme. Opdel vinder totalt — du får rene drenge- og pigegrupper, og
+                sprede det samme. Opdel vinder totalt: du får rene drenge- og pigegrupper, og
                 Fordel gør ingenting. Det siger programmet til om, men det retter det ikke for dig.
-                Er de to regler derimod på hver sin kolonne — <em>Opdel (Hold)</em> og
-                <em>Fordel (Køn)</em> — bliver de begge opfyldt: hvert hold for sig, med drenge og
+                Er de to regler derimod på hver sin kolonne, fx <em>Opdel (Hold)</em> og
+                <em>Fordel (Køn)</em>, bliver de begge opfyldt: hvert hold for sig, med drenge og
                 piger blandet inden i.
             </p>
             <p class="muted-text muted-text--tight">
                 <strong>Der kan kun være ÉN Opdel, og den ligger altid øverst i listen.</strong>
-                Det er ikke en begrænsning, programmet har fundet på — det er sådan, opdelingen
+                Det er ikke en begrænsning, programmet har fundet på. Det er sådan, opdelingen
                 virker: klassen deles i puljer én gang, og alt andet sker inde i puljerne. Derfor
                 kan Opdel ikke trækkes ned under en anden regel, og har du allerede en, er
                 muligheden slået fra i menuen. Skal der deles op efter <em>to</em> ting på én gang,
-                så lav en kolonne der kombinerer dem — fx <em>"A-drenge", "A-piger", "B-drenge"
-                …</em> — og opdel efter den.
+                så lav en kolonne der kombinerer dem (fx <em>"A-drenge", "A-piger", "B-drenge"
+                …</em>), og opdel efter den.
             </p>
 
             <!-- Motoren regner alle regler med, i trinene ovenfor. -->
             <strong class="info-box__label info-box__label--blue">Flere talregler på én gang</strong>
             <p class="muted-text muted-text--tight">
                 Du kan godt have flere af <strong>Balancér</strong>, <strong>Ensartede</strong> og
-                <strong>Saml</strong> på én gang — fx balancere både karakter og fravær. Balancér og
+                <strong>Saml</strong> på én gang, fx balancere både karakter og fravær. Balancér og
                 Ensartede er mål og regnes med sammen med Fordel, den øverste mest; Saml kommer
-                altid sidst. Kan de ikke alle gå op, giver den nederste efter først — så træk den
+                altid sidst. Kan de ikke alle gå op, giver den nederste efter først. Så træk den
                 vigtigste op. En talregel på en <em>tekst</em>kolonne kan ikke regne: giv kolonnen
                 en rækkefølge først (se afsnittet om rangering nedenfor).
                 <br><br>
                 To ting er værd at vide. <strong>Balancér og Ensartede på den SAMME kolonne</strong>
-                arbejder mod hinanden — den ene blander værdierne, den anden samler dem — og det
+                arbejder mod hinanden (den ene blander værdierne, den anden samler dem), og det
                 siger programmet til om. Og <strong>Ensartede på en rangeret tekstkolonne</strong>
                 (Lav &lt; Middel &lt; Høj) vejer let ved siden af fx karakterer, fordi den kun
                 regner i trinene 1, 2, 3. Vil du samle ens niveauer, gør <strong>Saml</strong>
@@ -117,7 +117,7 @@ import RuleMark from './app/RuleMark.vue';
             <p class="muted-text muted-text--tight">
                 Når du danner matrixgrupper (Runde 2), får hver elev et usynligt mærke efter den
                 stamgruppe, eleven kom fra, og systemet spreder de mærker ud. Det arbejde går forud
-                for dine egne regler — det er hele pointen med en matrix.
+                for dine egne regler. Det er hele pointen med en matrix.
             </p>
             <p class="muted-text muted-text--tight">
                 En "Skal sammen"-aftale kan derfor godt være opfyldt i stamgruppen og derefter
@@ -133,11 +133,11 @@ import RuleMark from './app/RuleMark.vue';
         <div class="info-panel">
             <div class="two-col-grid">
                 <div>
-                    <strong class="step-label step-label--teal">"Vis:" — hvad der står på kortene</strong>
+                    <strong class="step-label step-label--teal">"Vis:" bestemmer, hvad der står på kortene</strong>
                     <p class="muted-text">
                         Vælgeren yderst til venstre over elevlisten bestemmer, hvilken kolonne
-                        elevernes navne læses fra. Den behøver hverken være unik eller udfyldt —
-                        programmet holder selv styr på, hvem der er hvem, uanset hvad du vælger.
+                        elevernes navne læses fra. Den behøver hverken være unik eller udfyldt.
+                        Programmet holder selv styr på, hvem der er hvem, uanset hvad du vælger.
                         Har to elever samme navn, bliver de altså ikke blandet sammen. Vælger du
                         en anden kolonne, skifter teksten på gruppekortene, på udskriften og i
                         det du kopierer.
@@ -147,8 +147,8 @@ import RuleMark from './app/RuleMark.vue';
                     <strong class="step-label step-label--purple">Elever pr. gruppe eller Antal grupper</strong>
                     <p class="muted-text">
                         Klik på tallet i opskriftens første linje for at vælge.
-                        <strong>Elever pr. gruppe</strong> = "cirka 4 i hver" — antallet af grupper regnes ud.
-                        <strong>Antal grupper</strong> = "præcis 6 grupper" — størrelsen regnes ud.
+                        <strong>Elever pr. gruppe</strong> = "cirka 4 i hver", og antallet af grupper regnes ud.
+                        <strong>Antal grupper</strong> = "præcis 6 grupper", og størrelsen regnes ud.
                         Har du emner på, rundes antallet, så hvert emne får lige mange grupper,
                         men kun når størrelsen stadig holder. Er der flere emner end grupper, får hvert
                         emne én gruppe med "én elev mindre". Med "én elev ekstra" kan et emne stå uden
@@ -177,7 +177,7 @@ import RuleMark from './app/RuleMark.vue';
                             <strong class="step-label step-label--teal">Trin 1: Stamgrupper</strong>
                             <ul class="step-list">
                                 <li>Brug regel: <strong>Balancér ... (Karakter)</strong></li>
-                                <li class="muted-text">Står der <em>ord</em> i kolonnen (Lav/Middel/Høj) i stedet for tal, så giv den en rækkefølge først — se afsnittet nedenfor.</li>
+                                <li class="muted-text">Står der <em>ord</em> i kolonnen (Lav/Middel/Høj) i stedet for tal, så giv den en rækkefølge først (se afsnittet nedenfor).</li>
                             </ul>
                         </div>
                         <div>
@@ -199,7 +199,7 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
                 <div class="recipe-card__body">
                     <ul class="step-list">
-                        <li><strong>Stamgrupper:</strong> Skriv emnerne i linjen <strong>"Grupperne får …"</strong> i gruppeopskriften — så fordeles de automatisk til grupperne, når du trykker <strong>"{{ UI_NAMES.generate }}"</strong>.</li>
+                        <li><strong>Stamgrupper:</strong> Skriv emnerne i linjen <strong>"Grupperne får …"</strong> i gruppeopskriften. Så fordeles de automatisk til grupperne, når du trykker <strong>"{{ UI_NAMES.generate }}"</strong>.</li>
                         <li><strong>Matrixgrupper:</strong> Tryk <strong>"{{ UI_NAMES.matrix }}"</strong> og derefter <strong>"{{ UI_NAMES.generateMatrix }}"</strong>. Systemet splitter eksperterne ad, så hver matrixgruppe får én fra hvert emne.</li>
                     </ul>
                     <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
@@ -230,12 +230,12 @@ import RuleMark from './app/RuleMark.vue';
                 <div class="recipe-card__body">
                     <ul class="step-list">
                         <li>Markér de to (eller flere) elever i <strong>Elevliste</strong>, tryk <strong>"Lav aftale"</strong> og vælg <strong>"Undgå hinanden"</strong>.</li>
-                        <li>Det er ikke en regel på en kolonne — det er en aftale om lige præcis de elever, og den bliver stående, til du fjerner den under <strong>Aftaler → Undgå hinanden</strong>.</li>
-                        <li>Ender de alligevel sammen, står de <strong>med rødt på gruppekortet</strong>, og der kommer en besked over grupperne med navnene. Det sker, hvis du selv har flyttet den ene, hvis gruppen er <strong>låst</strong> (så springer gruppedannelsen undgåelsen over — der er ingen at flytte), eller hvis du har hentet en gemt session frem fra dengang undgåelsen ikke fandtes. Flyt den ene, så forsvinder markeringen.</li>
-                        <li>Bruger du <strong>Opdel</strong>, dannes grupperne inde i hvert emne for sig. Har de to valgt <em>samme</em> emne, og er der kun én gruppe dér, kan de ikke skilles ad — det siger programmet før kørslen, men det kan ikke løses uden at give dem hvert sit emne eller flere grupper.</li>
+                        <li>Det er ikke en regel på en kolonne. Det er en aftale om lige præcis de elever, og den bliver stående, til du fjerner den under <strong>Aftaler → Undgå hinanden</strong>.</li>
+                        <li>Ender de alligevel sammen, står de <strong>med rødt på gruppekortet</strong>, og der kommer en besked over grupperne med navnene. Det sker, hvis du selv har flyttet den ene, hvis gruppen er <strong>låst</strong> (så springer gruppedannelsen undgåelsen over, for der er ingen at flytte), eller hvis du har hentet en gemt session frem fra dengang undgåelsen ikke fandtes. Flyt den ene, så forsvinder markeringen.</li>
+                        <li>Bruger du <strong>Opdel</strong>, dannes grupperne inde i hvert emne for sig. Har de to valgt <em>samme</em> emne, og er der kun én gruppe dér, kan de ikke skilles ad. Det siger programmet før kørslen, men det kan ikke løses uden at give dem hvert sit emne eller flere grupper.</li>
                     </ul>
                     <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
-                        <em>Brug reglen <strong>Adskil</strong> i stedet, når det er en hel kategori der skal spredes — fx "aldrig to fra samme folkeskole".</em>
+                        <em>Brug reglen <strong>Adskil</strong> i stedet, når det er en hel kategori der skal spredes, fx "aldrig to fra samme folkeskole".</em>
                     </p>
                 </div>
             </div>
@@ -284,10 +284,10 @@ import RuleMark from './app/RuleMark.vue';
                     <ul class="step-list">
                         <li><strong>Efter hver gang:</strong> tryk <strong>"Gem"</strong> → <strong>"Gem som kolonne i elevlisten"</strong> og gem dagens opdeling, fx <em>Uge 34</em>.</li>
                         <li><strong>Næste gang:</strong> læg reglen <strong>Fordel ... (Uge 34)</strong> på. Den spreder hver gammel gruppe ud over de nye, så makkerne bliver skiftet ud.</li>
-                        <li>Har du flere uger, kan du lægge en regel på hver — men husk at de så konkurrerer indbyrdes, og de nederste ofres først.</li>
+                        <li>Har du flere uger, kan du lægge en regel på hver, men husk at de så konkurrerer indbyrdes, og de nederste ofres først.</li>
                     </ul>
                     <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
-                        <em>Elever der var fraværende, får en tom celle i kolonnen. En tom celle er "ikke udfyldt" — ikke en gruppe — så de bliver hverken spredt eller samlet på grund af den dag, de manglede.</em>
+                        <em>Elever der var fraværende, får en tom celle i kolonnen. En tom celle er "ikke udfyldt" og ikke en gruppe, så de bliver hverken spredt eller samlet på grund af den dag, de manglede.</em>
                     </p>
                 </div>
             </div>
@@ -296,7 +296,7 @@ import RuleMark from './app/RuleMark.vue';
             <div class="recipe-card">
                 <div class="recipe-card__header">
                     <h4 class="recipe-card__title">6. Samme grupper som sidste uge</h4>
-                    <p class="recipe-card__desc">Et forløb der strækker sig over flere moduler — uden at sætte grupperne op i hånden igen.</p>
+                    <p class="recipe-card__desc">Et forløb der strækker sig over flere moduler, uden at sætte grupperne op i hånden igen.</p>
                 </div>
                 <div class="recipe-card__body">
                     <ul class="step-list">
@@ -315,10 +315,10 @@ import RuleMark from './app/RuleMark.vue';
 
         <div class="info-panel">
             <p class="info-panel__intro">
-                Tre af reglerne — <strong>Balancér</strong>, <strong>Ensartede</strong> og
-                <strong>Saml</strong> — regner. De skal kunne se, at én værdi er højere end en
+                Tre af reglerne, <strong>Balancér</strong>, <strong>Ensartede</strong> og
+                <strong>Saml</strong>, regner. De skal kunne se, at én værdi er højere end en
                 anden. Står der <em>tal</em> i kolonnen (karakterer, fraværsprocent), går det af
-                sig selv. Står der <em>ord</em> — Lav, Middel, Høj — kan programmet ikke vide,
+                sig selv. Står der <em>ord</em> (Lav, Middel, Høj), kan programmet ikke vide,
                 hvad der er mest, og reglen ville gøre bogstaveligt talt ingenting.
             </p>
 
@@ -338,13 +338,13 @@ import RuleMark from './app/RuleMark.vue';
                 <p class="muted-text muted-text--tight">
                     Sætter du en af de tre regler på en tekstkolonne uden rækkefølge, dukker der en
                     advarsel op med en knap, der åbner rangeringen på netop den kolonne. Advarslen
-                    forsvinder, når rækkefølgen er gemt — men kun hvis den passer på nogen: skifter
+                    forsvinder, når rækkefølgen er gemt, men kun hvis den passer på nogen: skifter
                     du senere klasselisten ud med en, der bruger andre ord, kommer den igen.
                 </p>
             </div>
 
             <p class="muted-text" style="margin-top: 16px; font-size: 0.85em; opacity: 0.8;">
-                <em>Rangeringen hører til kolonnen, ikke til en enkelt gruppedannelse — den bliver
+                <em>Rangeringen hører til kolonnen, ikke til en enkelt gruppedannelse. Den bliver
                 stående, også når du henter en tidligere kørsel frem.</em>
             </p>
         </div>
@@ -355,7 +355,7 @@ import RuleMark from './app/RuleMark.vue';
 
         <div class="info-panel">
             <p class="info-panel__intro">
-                Definér klassens emner ét sted — så fordeler systemet dem automatisk til grupperne ved generering. Det sikrer optimal matrix-fordeling, også når elever er fraværende.
+                Definér klassens emner ét sted. Så fordeler systemet dem automatisk til grupperne ved generering. Det sikrer optimal matrix-fordeling, også når elever er fraværende.
             </p>
 
             <div class="two-col-grid">
@@ -370,10 +370,10 @@ import RuleMark from './app/RuleMark.vue';
             </div>
 
             <div class="info-box info-box--yellow" style="margin-top: 24px; margin-bottom: 16px;">
-                <strong class="info-box__label info-box__label--yellow">Fravær har to indgange — og de gør ikke det samme</strong>
+                <strong class="info-box__label info-box__label--yellow">Fravær har to indgange, og de gør ikke det samme</strong>
                 <p class="muted-text muted-text--tight" style="margin-top: 8px;">
                     <strong>Den runde knap foran navnet</strong> i elevlisten melder eleven
-                    væk. Eleven bliver <em>stående</em> på gruppekortet, men mærket — og
+                    væk. Eleven bliver <em>stående</em> på gruppekortet, men mærket, og
                     tælles ikke med, næste gang du genererer. Det er den skånsomme vej:
                     du kan klikke på knappen igen, uden at noget er gået tabt.<br><br>
                     <strong>Papirkurven</strong> i værktøjslinjen er vejen <em>ud af gruppen</em>.
@@ -398,10 +398,10 @@ import RuleMark from './app/RuleMark.vue';
                 <li><strong>én elev ekstra</strong> → færre, lidt større grupper (fx 6 grupper a 4-5 elever)</li>
                 <li><strong>én elev mindre</strong> → flere, lidt mindre grupper (fx 9 grupper a 3 elever)</li>
             </ul>
-            <p class="muted-text muted-text--tight">Begge giver stadig optimal matrix-fordeling — kun gruppe-størrelsen ændrer sig.</p>
+            <p class="muted-text muted-text--tight">Begge giver stadig optimal matrix-fordeling. Kun gruppe-størrelsen ændrer sig.</p>
 
             <p class="muted-text" style="margin-top: 20px; font-size: 0.85em; opacity: 0.8;">
-                <em>Bemærk: Hvis du ikke definerer emner (i linjen "Grupperne får …" i gruppeopskriften), virker det klassiske flow stadig — du kan skrive et emne direkte på hver gruppe.</em>
+                <em>Bemærk: Hvis du ikke definerer emner (i linjen "Grupperne får …" i gruppeopskriften), virker det klassiske flow stadig. Du kan skrive et emne direkte på hver gruppe.</em>
             </p>
         </div>
 
@@ -416,11 +416,11 @@ import RuleMark from './app/RuleMark.vue';
             </div>
             <div class="tip-box tip-box--green">
                 <strong class="tip-box__title">2. Flyt en elev <Hand :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
-                <p class="tip-box__desc">Du bestemmer altid til sidst. Træk eleven fra én gruppe til en anden — de øvrige skubber sig til side undervejs, så du kan se, hvor eleven lander. Holder du eleven stille over en elev i en anden gruppe, står der <strong>"byt"</strong>: slipper du dér, bytter de to elever gruppe.</p>
+                <p class="tip-box__desc">Du bestemmer altid til sidst. Træk eleven fra én gruppe til en anden. De øvrige skubber sig til side undervejs, så du kan se, hvor eleven lander. Holder du eleven stille over en elev i en anden gruppe, står der <strong>"byt"</strong>: slipper du dér, bytter de to elever gruppe.</p>
             </div>
             <div class="tip-box tip-box--green">
-                <strong class="tip-box__title">3. Uden mus — på tavlen eller en iPad <Hand :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
-                <p class="tip-box__desc">Træk-og-slip findes ikke på en touchskærm. Tryk i stedet på eleven — så bliver eleven markeret, og hvert af de andre kort får en <strong>"Flyt hertil"</strong>-knap forneden. I elevens egen række kommer der samtidig <strong>"Meld fraværende"</strong> og et lille kryds, der fortryder. Escape eller et tryk mere på navnet fortryder også.</p>
+                <strong class="tip-box__title">3. Uden mus: på tavlen eller en iPad <Hand :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <p class="tip-box__desc">Træk-og-slip findes ikke på en touchskærm. Tryk i stedet på eleven. Så bliver eleven markeret, og hvert af de andre kort får en <strong>"Flyt hertil"</strong>-knap forneden. I elevens egen række kommer der samtidig <strong>"Meld fraværende"</strong> og et lille kryds, der fortryder. Escape eller et tryk mere på navnet fortryder også.</p>
             </div>
             <div class="tip-box tip-box--amber">
                 <strong class="tip-box__title">4. Efternølere <UserPlus :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
@@ -449,16 +449,16 @@ import RuleMark from './app/RuleMark.vue';
             <div class="two-col-grid">
                 <div>
                     <strong class="step-label step-label--teal">Tidligere kørsler <Undo2 :size="14" style="vertical-align:-2px;" /></strong>
-                    <p class="muted-text">Knappen <strong>"{{ UI_NAMES.runHistory }}"</strong> nederst på Grupper-fanen gemmer de <strong>fem seneste</strong> gruppedannelser. Peg på et tal, og kortene viser den kørsel med det samme — der bliver ikke gemt noget, før du klikker. Har du flyttet elever i hånden siden, bliver du spurgt først, og den fordeling du forlader, lægges øverst i menuen, så du kan hente den tilbage igen.</p>
+                    <p class="muted-text">Knappen <strong>"{{ UI_NAMES.runHistory }}"</strong> nederst på Grupper-fanen gemmer de <strong>fem seneste</strong> gruppedannelser. Peg på et tal, og kortene viser den kørsel med det samme. Der bliver ikke gemt noget, før du klikker. Har du flyttet elever i hånden siden, bliver du spurgt først, og den fordeling du forlader, lægges øverst i menuen, så du kan hente den tilbage igen.</p>
                 </div>
                 <div>
                     <strong class="step-label step-label--purple">Gemte sessioner <Save :size="14" style="vertical-align:-2px;" /></strong>
-                    <p class="muted-text">Tryk <strong>"Gem"</strong> → <strong>"Gem i Historik"</strong> for at lægge en gruppedannelse til side med et navn. Den ligger under <strong>Historik</strong> og forsvinder ikke, når du danner nye grupper. Brug den til noget du skal bruge igen om tre uger — kørselshistorikken rækker kun over de seneste fem.</p>
+                    <p class="muted-text">Tryk <strong>"Gem"</strong> → <strong>"Gem i Historik"</strong> for at lægge en gruppedannelse til side med et navn. Den ligger under <strong>Historik</strong> og forsvinder ikke, når du danner nye grupper. Brug den til noget du skal bruge igen om tre uger. Kørselshistorikken rækker kun over de seneste fem.</p>
                 </div>
             </div>
 
             <div class="info-box info-box--blue" style="margin-top: 24px;">
-                <strong class="info-box__title">Gem som kolonne — den mest holdbare</strong>
+                <strong class="info-box__title">Gem som kolonne: den mest holdbare</strong>
                 <p class="muted-text" style="margin: 8px 0 0;">
                     Tryk <strong>"Gem"</strong> → <strong>"Gem som kolonne i elevlisten"</strong>, og opdelingen skrives ind i elevlisten som en
                     ganske almindelig kolonne. Den følger med ud i Excel-eksporten, den kan læses
@@ -468,7 +468,7 @@ import RuleMark from './app/RuleMark.vue';
             </div>
 
             <p class="muted-text" style="margin-top: 20px; font-size: 0.85em; opacity: 0.8;">
-                <em>Ctrl+Z fortryder ændringer i <strong>elevlisten</strong> — ikke gruppedannelser.
+                <em>Ctrl+Z fortryder ændringer i <strong>elevlisten</strong>, ikke gruppedannelser.
                 Står der et vindue åbent, gør genvejen ingenting; dér er det knappen "Annuller".</em>
             </p>
         </div>
@@ -485,7 +485,7 @@ import RuleMark from './app/RuleMark.vue';
                 <p class="muted-text muted-text--tight">Efter en dannelse står der et lille mærke ved hver regel i gruppeopskriften:</p>
                 <ul class="muted-list">
                     <li><RuleMark :mark="{ state: 'met', label: 'Opfyldt' }" /> <strong>Flueben:</strong> reglen er opfyldt.</li>
-                    <li><RuleMark :mark="{ state: 'best', label: 'Det bedst mulige' }" /> <strong>Blå streg:</strong> ikke helt, men det bedst mulige med netop den klasse — fx 9 stærke elever, der skal adskilles i 7 grupper.</li>
+                    <li><RuleMark :mark="{ state: 'best', label: 'Det bedst mulige' }" /> <strong>Blå streg:</strong> ikke helt, men det bedst mulige med netop den klasse, fx 9 stærke elever, der skal adskilles i 7 grupper.</li>
                     <li><RuleMark :mark="{ state: 'open', label: 'Ikke opfyldt' }" /> <strong>Blå pil rundt:</strong> ikke opfyldt, men en ny dannelse kan måske gøre det bedre.</li>
                     <li><RuleMark :mark="{ state: 'fix', label: 'Skal rettes' }" /> <strong>Rødt kryds:</strong> noget, du kan rette i opskriften, fx en regel, der ikke kan gå op.</li>
                 </ul>
@@ -493,11 +493,11 @@ import RuleMark from './app/RuleMark.vue';
                     Ved aftalerne står "alle holdt" eller fx "1 brudt". Øverst i opskriften står
                     advarslerne: også det, systemet fandt ud af om din opsætning ved sidste dannelse, fx
                     hvorfor en regel ikke kunne gå helt op. Mærkerne og teksten bliver stående til næste
-                    dannelse — ændrer du opskriften, forsvinder de, for så passer de ikke længere.
+                    dannelse. Ændrer du opskriften, forsvinder de, for så passer de ikke længere.
                 </p>
                 <p class="muted-text muted-text--tight">
                     Trykker du på filmklappen ved siden af "{{ UI_NAMES.runHistory }}",
-                    afspilles kørslen med det samme, og der står fx "Forsøg 7 af 12 – det bedste.": systemet
+                    afspilles kørslen med det samme, og der står fx "Forsøg 7 af 12 var det bedste". Det betyder, at systemet
                     prøvede 12 fordelinger, og den syvende blev den bedste. Står der
                     også, at andre forsøg endte lige så godt, var der flere lige gode fordelinger at vælge
                     imellem.
@@ -511,10 +511,10 @@ import RuleMark from './app/RuleMark.vue';
                     <ul class="muted-list">
                         <li><strong><Ban :size="12" style="vertical-align:-2px;" /> Umulige regler:</strong> F.eks. 5 elever skal adskilles, men der er kun 3 grupper.</li>
                         <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> Modstridende regler:</strong> F.eks. "Klyng" + "Fordel" på samme kolonne (samle OG sprede samtidig).</li>
-                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En regel der ikke rører noget:</strong> Står kolonnen tom for alle elever — eller indeholder den ord, hvor reglen har brug for tal — gør reglen ingenting. Det siger programmet nu, i stedet for at lade den se ud til at virke.</li>
-                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En matrix der er blevet skæv:</strong> Flytter du en elev i hånden, efter matrixen er dannet, passer den ikke længere til stamgrupperne. Du får et hint med en knap, der danner den igen — men du bestemmer, om den skal trykkes.</li>
-                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En Skal sammen-aftale er brudt:</strong> Det kan ske, hvis du flytter en elev manuelt eller henter gamle grupper frem. Saml eleverne igen, dan stamgrupperne på ny, eller fjern aftalen — knappen <strong>"Vis aftalen"</strong> i advarslen åbner den direkte.</li>
-                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En aftale kan ikke gå op:</strong> For små grupper, låste grupper, Opdel eller en Undgå hinanden-aftale kan gøre en Skal sammen-aftale umulig. Programmet forklarer problemet og lader de eksisterende grupper stå. Advarslen har to knapper: <strong>"Vis aftalen"</strong>, og — når en Undgå hinanden-aftale, en Adskil-regel eller en låst gruppe står i vejen — <strong>"Dan grupper uden aftalen"</strong>, der springer aftalen over denne ene gang. Aftalen bliver liggende.</li>
+                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En regel der ikke rører noget:</strong> Står kolonnen tom for alle elever, eller indeholder den ord, hvor reglen har brug for tal, gør reglen ingenting. Det siger programmet nu, i stedet for at lade den se ud til at virke.</li>
+                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En matrix der er blevet skæv:</strong> Flytter du en elev i hånden, efter matrixen er dannet, passer den ikke længere til stamgrupperne. Du får et hint med en knap, der danner den igen, men du bestemmer, om den skal trykkes.</li>
+                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En Skal sammen-aftale er brudt:</strong> Det kan ske, hvis du flytter en elev manuelt eller henter gamle grupper frem. Saml eleverne igen, dan stamgrupperne på ny, eller fjern aftalen. Knappen <strong>"Vis aftalen"</strong> i advarslen åbner den direkte.</li>
+                        <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> En aftale kan ikke gå op:</strong> For små grupper, låste grupper, Opdel eller en Undgå hinanden-aftale kan gøre en Skal sammen-aftale umulig. Programmet forklarer problemet og lader de eksisterende grupper stå. Advarslen har to knapper: <strong>"Vis aftalen"</strong>, og, når en Undgå hinanden-aftale, en Adskil-regel eller en låst gruppe står i vejen, <strong>"Dan grupper uden aftalen"</strong>, der springer aftalen over denne ene gang. Aftalen bliver liggende.</li>
                         <li><strong><AlertTriangle :size="12" style="vertical-align:-2px;" /> Skal sammen og Adskil på samme elever:</strong> Skal to elever være sammen, men holder en Adskil-regel dem adskilt, stopper programmet kun, hvis parret virkelig giver flere par i samme gruppe, end klassen alligevel er nødt til. Ellers dannes grupperne: opskriften nævner parret med en blå note før dannelsen og blandt advarslerne øverst i opskriften bagefter.</li>
                     </ul>
                 </div>
@@ -532,26 +532,26 @@ import RuleMark from './app/RuleMark.vue';
         <div class="info-panel">
             <p class="info-panel__intro">
                 Grupperne gør først gavn, når klassen kan se dem. Der er tre veje ud, og de
-                viser alle sammen elevernes navne — ikke programmets interne numre.
+                viser alle sammen elevernes navne, ikke programmets interne numre.
             </p>
 
             <div class="two-col-grid">
                 <div>
                     <strong class="step-label step-label--teal">Del <Share2 :size="14" style="vertical-align:-2px;" /></strong>
-                    <p class="muted-text">Åbner en ren udskrift, du kan sende til printeren, gemme som PDF eller vise på tavlen — eller henter grupperne som en Excel-fil med én kolonne eller én række pr. gruppe, klar til Lectio. Fraværende elever er markeret, så ingen leder efter en, der ikke er der.</p>
+                    <p class="muted-text">Åbner en ren udskrift, du kan sende til printeren, gemme som PDF eller vise på tavlen, eller henter grupperne som en Excel-fil med én kolonne eller én række pr. gruppe, klar til Lectio. Fraværende elever er markeret, så ingen leder efter en, der ikke er der.</p>
                 </div>
                 <div>
                     <strong class="step-label step-label--purple">Kopiér <Clipboard :size="14" style="vertical-align:-2px;" /></strong>
-                    <p class="muted-text">Lægger opdelingen på udklipsholderen som almindelig tekst — klar til at lime ind i Lectio, en mail eller et dokument.</p>
+                    <p class="muted-text">Lægger opdelingen på udklipsholderen som almindelig tekst, klar til at lime ind i Lectio, en mail eller et dokument.</p>
                 </div>
             </div>
 
             <div class="info-box info-box--blue" style="margin-top: 24px;">
-                <strong class="info-box__title">Excel — hele klassen med grupperne i</strong>
+                <strong class="info-box__title">Excel: hele klassen med grupperne i</strong>
                 <p class="muted-text" style="margin: 8px 0 0;">
                     Under <strong>Import &amp; backup → Eksportér</strong> får du hver klasse som
-                    sit eget regneark: alle dine kolonner, en "Til stede"-kolonne, og — hvis du
-                    har dannet grupper — en <strong>Stamgruppe</strong>- og en
+                    sit eget regneark: alle dine kolonner, en "Til stede"-kolonne og, hvis du
+                    har dannet grupper, en <strong>Stamgruppe</strong>- og en
                     <strong>Matrixgruppe</strong>-kolonne. Kolonnerne står i den rækkefølge, du
                     har givet dem under "Flyt".
                 </p>
@@ -560,7 +560,7 @@ import RuleMark from './app/RuleMark.vue';
             <div class="info-box info-box--yellow" style="margin-top: 16px;">
                 <strong class="info-box__label info-box__label--yellow">Backup: det ligger kun hos dig</strong>
                 <p class="muted-text muted-text--tight">
-                    Alt — klasser, regler, grupper, emner, Skal sammen-aftaler og gemte sessioner — ligger i din
+                    Alt (klasser, regler, grupper, emner, Skal sammen-aftaler og gemte sessioner) ligger i din
                     browser på denne computer. Der er ingen server med en kopi. Skifter du
                     computer, eller rydder browseren sine data, er det væk. Tag en
                     <strong>backup-fil</strong> (samme sted som eksporten), når du har lagt
@@ -577,11 +577,11 @@ import RuleMark from './app/RuleMark.vue';
         </div>
 
         <div class="example-box">
-            <strong>2. Reglen har intet at arbejde med.</strong> Regner reglen (Balancér, Ensartede, Saml), skal kolonnen indeholde tal — eller have fået en rækkefølge under "Ranger". Er kolonnen tom for alle elever, gør reglen heller ingenting. Begge dele siger programmet nu højt.
+            <strong>2. Reglen har intet at arbejde med.</strong> Regner reglen (Balancér, Ensartede, Saml), skal kolonnen indeholde tal eller have fået en rækkefølge under "Ranger". Er kolonnen tom for alle elever, gør reglen heller ingenting. Begge dele siger programmet nu højt.
         </div>
 
         <div class="example-box">
-            <strong>3. Du kigger på det andet gruppesæt.</strong> Stamgrupper og matrixgrupper er to forskellige fordelinger med hver sine regler. Skifter du mellem <strong>"Matrix-runde"</strong> og <strong>"← Stamgrupperne"</strong> uden at danne grupper, ser du den anden — og reglerne du lige har rettet, hører måske til den, du ikke kigger på.
+            <strong>3. Du kigger på det andet gruppesæt.</strong> Stamgrupper og matrixgrupper er to forskellige fordelinger med hver sine regler. Skifter du mellem <strong>"Matrix-runde"</strong> og <strong>"← Stamgrupperne"</strong> uden at danne grupper, ser du den anden, og reglerne du lige har rettet, hører måske til den, du ikke kigger på.
         </div>
 
         <div class="example-box">
@@ -592,9 +592,117 @@ import RuleMark from './app/RuleMark.vue';
 </template>
 
 <style scoped>
-/* Overskrifter, bokse, kort og paneler får deres udseende fra infosidernes ark
-   (app/screens/info-sider.css), som vinder over de scoped regler. Her står
-   kun det, arket ikke sætter: opbygningen og teksternes størrelser. */
+/* Reglerne med #view-edu-guide kom fra infosidernes ark
+   (app/screens/info-sider.css, væk 6/12 2026). Id'et giver dem (1,2,0), så de
+   vinder over PageLayouts :deep-regler (0,2,0) og de scoped regler længere
+   nede, som før. Resten er opbygningen og teksternes størrelser. */
+
+/* Kortet forsvinder: ingen kasse, ingen skygge */
+#view-edu-guide .card {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding: 8px 0 0;
+    margin-block-end: 0;
+}
+
+/* Sidens titel */
+#view-edu-guide .view-title {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+}
+#view-edu-guide .title-icon { color: var(--ink-3); }
+#view-edu-guide .view-subtitle {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    margin-block-end: 8px;
+}
+
+/* Afsnittenes overskrifter: mono-etiket med en kort blå streg foran, og en
+   hårlinje over, så afsnittene skilles uden kasser */
+#view-edu-guide .section-heading,
+#view-edu-guide .section-heading-lg,
+#view-edu-guide .section-faq-title,
+#view-edu-guide .info-panel__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-block: 32px 14px;
+    padding-block: 24px 0;
+    padding-inline: 0;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+    font: 500 10.5px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+}
+#view-edu-guide .section-heading::before,
+#view-edu-guide .section-heading-lg::before,
+#view-edu-guide .section-faq-title::before,
+#view-edu-guide .info-panel__title::before {
+    content: "";
+    flex: none;
+    inline-size: 20px;
+    block-size: 1px;
+    background: var(--primary);
+}
+
+/* Bokse, kort og paneler bliver åbne afsnit */
+#view-edu-guide .info-box,
+#view-edu-guide .info-panel,
+#view-edu-guide .recipe-card,
+#view-edu-guide .tip-box {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+#view-edu-guide .info-box { padding: 0; margin-block-end: 32px; }
+#view-edu-guide .info-panel { padding: 0; margin-block-end: 32px; }
+#view-edu-guide .info-box__title {
+    margin: 0 0 10px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+}
+/* Underoverskrifterne i en boks: ink i stedet for blå/gul */
+#view-edu-guide .info-box__label {
+    margin-block-start: 14px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+}
+#view-edu-guide .info-box__list { color: var(--ink-2); }
+/* Opskrifterne: hårlinje i stedet for ramme, hovedet uden flade */
+#view-edu-guide .recipe-card {
+    border-block-start: 1px solid var(--rule);
+    padding-block-start: 16px;
+}
+#view-edu-guide .recipe-card__header {
+    background: transparent;
+    border: 0;
+    padding: 0 0 10px;
+}
+#view-edu-guide .recipe-card__body { padding: 0; }
+#view-edu-guide .tip-box {
+    padding: 0 0 0 12px;
+    border-inline-start: 2px solid var(--rule-2);
+}
+#view-edu-guide .tip-box__title { color: var(--ink); }
+/* Eksempler og noter: en stille streg i venstre side, ingen flade */
+#view-edu-guide .example-box,
+#view-edu-guide .tip-note {
+    background: transparent;
+    border-radius: 0;
+    border-inline-start: 2px solid var(--rule-2);
+    padding: 2px 0 2px 12px;
+}
 
 /* Infobokse */
 .info-box__label { display: block; }

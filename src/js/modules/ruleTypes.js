@@ -28,14 +28,14 @@ export const RULE_OPTIONS = Object.freeze([
 // Vises under regelnavnet i opskriftens regelmenu (RecipeRules.vue). Hold dem
 // konkrete og uden fagord.
 export const RULE_DESCRIPTIONS = Object.freeze({
-    [RULE_TYPES.DISTRIBUTE]: 'Spreder en egenskab jævnt ud — fx lige mange drenge og piger i hver gruppe.',
+    [RULE_TYPES.DISTRIBUTE]: 'Spreder en egenskab jævnt ud, fx lige mange drenge og piger i hver gruppe.',
     [RULE_TYPES.SEPARATE]: 'Spreder elever med en valgt værdi, så højst én af dem er i hver gruppe.',
     [RULE_TYPES.MINIMIZEDIFF]: 'Gør medlemmerne i hver gruppe så ens som muligt (fx ens karakterniveau sammen).',
-    [RULE_TYPES.BALANCE]: 'Gør gruppernes gennemsnit ens — fx samme karaktergennemsnit i hver gruppe.',
-    [RULE_TYPES.CLUSTER]: 'Sørger for at elever med samme værdi ikke ender alene — mindst to sammen.',
+    [RULE_TYPES.BALANCE]: 'Gør gruppernes gennemsnit ens, fx samme karaktergennemsnit i hver gruppe.',
+    [RULE_TYPES.CLUSTER]: 'Sørger for at elever med samme værdi ikke ender alene, men mindst to sammen.',
     [RULE_TYPES.GROUP_SORT]: 'Forsøger blødt at samle elever med samme værdi i samme gruppe.',
-    [RULE_TYPES.AGGREGATE]: 'Hver gruppe får kun elever med samme værdi — streng opdeling efter en egenskab.',
-    [RULE_TYPES.STRICT_SEPARATE]: 'Adskil altid — bestemte elever må aldrig være i samme gruppe.'
+    [RULE_TYPES.AGGREGATE]: 'Hver gruppe får kun elever med samme værdi. Det er en streng opdeling efter en egenskab.',
+    [RULE_TYPES.STRICT_SEPARATE]: 'Adskil altid: bestemte elever må aldrig være i samme gruppe.'
 });
 
 /**
@@ -52,14 +52,14 @@ export const RULE_DESCRIPTIONS = Object.freeze({
  *   Målene og Saml viger for de tunge. Saml er det letteste.
  */
 export const RULE_WEIGHT_NOTES = Object.freeze({
-    [RULE_TYPES.AGGREGATE]: 'Ligger altid øverst og deler klassen op først — de øvrige regler arbejder inde i hver del.',
+    [RULE_TYPES.AGGREGATE]: 'Ligger altid øverst og deler klassen op først. De øvrige regler arbejder inde i hver del.',
     [RULE_TYPES.CLUSTER]: 'Vejer tungt: viger kun, hvis den ikke kan gå op.',
     [RULE_TYPES.SEPARATE]: 'Vejer tungt: viger kun, hvis den ikke kan gå op.',
-    [RULE_TYPES.STRICT_SEPARATE]: 'Vejer tungest af alt — brydes kun, hvis intet andet er muligt.',
+    [RULE_TYPES.STRICT_SEPARATE]: 'Vejer tungest af alt og brydes kun, hvis intet andet er muligt.',
     [RULE_TYPES.DISTRIBUTE]: 'Et mål: viger for Opdel, Klyng og Adskil.',
     [RULE_TYPES.BALANCE]: 'Et mål: viger for Opdel, Klyng og Adskil.',
     [RULE_TYPES.MINIMIZEDIFF]: 'Et mål: viger for Opdel, Klyng og Adskil.',
-    [RULE_TYPES.GROUP_SORT]: 'Et mål, og det letteste af dem — viger for alle de andre.'
+    [RULE_TYPES.GROUP_SORT]: 'Et mål, og det letteste af dem. Det viger for alle de andre.'
 });
 
 /**

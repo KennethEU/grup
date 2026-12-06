@@ -37,8 +37,8 @@ function confirmDelete() {
 
     if (res.displayMoved) {
         window.notifyInfo?.(
-            `"${colName}" blev vist i grupperne. Visningen er nu flyttet til "${res.displayMoved}" — ` +
-            `du kan vælge en anden under "Vis:" i elevlisten.`
+            `"${colName}" blev vist i grupperne. Visningen er nu flyttet til "${res.displayMoved}". ` +
+            `Du kan vælge en anden under "Vis:" i elevlisten.`
         );
     }
 

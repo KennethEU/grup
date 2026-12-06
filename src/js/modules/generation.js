@@ -88,6 +88,6 @@ export async function executeGeneration(isMatrix, overrideSettings = null, optio
         state.isGenerating = false;
         state.activeJobId = null;
         window.notifyError?.('Grupperne kunne ikke dannes: der skete en fejl. Dine nuværende grupper er urørte. '
-            + 'Prøv igen — og genindlæs siden, hvis det sker igen.');
+            + 'Prøv igen, og genindlæs siden, hvis det sker igen.');
     }
 }

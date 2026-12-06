@@ -11,7 +11,7 @@
 // bruger {elev} (den første i students, hovedpersonen) og {andre} (resten,
 // med "eller").
 
-import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners, sameSpreadSource } from './rules.js';
+import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners, sameSpreadSource, poolValueCounts } from './rules.js';
 
 const MAX_GROUPS_IN_TEXT = 5;
 
@@ -77,6 +77,8 @@ function message(task, finding, text) {
     text,
   };
   if (finding.code === 'rule-not-met') msg.unavoidable = Boolean(finding.unavoidable);
+  // Fordel, når grupperne er så lige, som klassen tillader: ikke et brud.
+  if (finding.evenAsPossible) msg.evenAsPossible = true;
   return msg;
 }
 
@@ -425,11 +427,15 @@ function ruleLimitMessages(task, layout, blocks, poolCount) {
       const k = poolCount(p);
       if (inside.length <= k || inside.length < 2) return;
       const best = evenSpreadPairs(inside.length, k);
+      // students er hele aftalen (appen genkender aftalen på den), men tallet
+      // tæller kun dem i puljen. Går aftalen på tværs af Opdel, står der
+      // derfor "3 af eleverne", ikke "3 elever" foran fire navne (193.).
+      const who = inside.length < list.length ? `${inside.length} af eleverne` : `${inside.length} elever`;
       out.push(
         message(
           task,
           { type: 'impossible', code: 'avoid-unavoidable', pool: p, students: list },
-          `Undgå hinanden${inPool(task, p)}: ${inside.length} elever ({elever}) skal i hver sin gruppe, men der er kun ${k} ${k === 1 ? 'gruppe' : 'grupper'}. ${best === 1 ? 'Mindst to ender i samme gruppe.' : `Det giver mindst ${best} par i samme gruppe.`}`,
+          `Undgå hinanden${inPool(task, p)}: ${who} ({elever}) skal i hver sin gruppe, men der er kun ${k} ${k === 1 ? 'gruppe' : 'grupper'}. ${best === 1 ? 'Mindst to ender i samme gruppe.' : `Det giver mindst ${best} par i samme gruppe.`}`,
         ),
       );
     });
@@ -508,6 +514,21 @@ function unevenValues(task, rule, p, k) {
   return k > 0 ? [...counts].filter(([, c]) => c % k !== 0) : [];
 }
 
+// "66 med "M" og 54 med "K"": hvor mange i puljerne har hver værdi, flest
+// først. Store og små bogstaver tæller ens, som i motoren. Højst fire
+// værdier; resten bliver til "og 3 andre værdier".
+const MAX_VALUES_IN_TEXT = 4;
+function valueCountText(task, rule, pools) {
+  const counts = new Map();
+  const all = poolValueCounts(task, rule);
+  for (const q of pools) for (const [v, c] of all[q]) counts.set(v, (counts.get(v) || 0) + c);
+  const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+  const parts = sorted.slice(0, MAX_VALUES_IN_TEXT).map(([v, c]) => `${c} med ${quote(spelling(rule, v))}`);
+  const rest = sorted.length - MAX_VALUES_IN_TEXT;
+  if (rest > 0) parts.push(rest === 1 ? '1 anden værdi' : `${rest} andre værdier`);
+  return joinAnd(parts);
+}
+
 function selectedSpellings(rule) {
   const out = [];
   rule.valueKeys.forEach((key, v) => {
@@ -563,16 +584,34 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
         let unavoidable;
         let values = [];
         if (rule.type === 'distribute') {
-          // Kun "uundgåeligt", når det retfærdige antal er nået i puljen, og
-          // der beviseligt ikke kan være færre grupper uden om dagens test
-          // end disse (bounds.js minMisses). values er de samme som i check
-          // (værdierne, der ikke går lige op).
-          unavoidable = value === 0 && p !== null && bad.length <= (bounds.get(rule.index)?.minMisses?.[p] ?? 0);
+          // values er de samme som i check (værdierne, der ikke går lige op).
+          // Er tallet 0, har hver gruppe sin retfærdige andel (fairDeviation i
+          // rules.js), og så er grupperne så lige, som klassen tillader. Det
+          // gælder også, når nogle grupper falder uden om dagens test
+          // (⌈størrelse / antal værdier⌉): med 66 "M" og 54 "K" i 6 grupper
+          // får hver gruppe 11 og 9, og dagens grænse er 10. Før stod der
+          // "går ikke helt op … Det kunne ikke undgås" (213. gennemsyn), nu
+          // tæller det ikke som et brud (250. gennemsyn, Kenneth 6/12).
+          // Er tallet over 0, kan en ny dannelse måske gøre det bedre.
           const pools = p === null ? task.pools.map((_, q) => q) : [p];
           values = [...new Set(pools.flatMap((q) => unevenValues(task, rule, q, poolCount(q)).map(([v]) => spelling(rule, v))))];
+          if (value === 0) {
+            // Svarets met er true her (ruleLine i engine.js), og noten er
+            // blå og "det bedst mulige" (unavoidable).
+            out.push(note({ rule: rule.index, pool: p, values, unavoidable: true, evenAsPossible: true, students: [] },
+              `Fordel på ${quote(rule.column)}${inPool(task, p)}: grupperne er så lige, som klassen tillader (${valueCountText(task, rule, pools)} i ${groupsIn(p).length === 1 ? '1 gruppe' : `${groupsIn(p).length} grupper`}).`));
+            continue;
+          }
+          unavoidable = false;
           text = `Fordel på ${quote(rule.column)}${inPool(task, p)} går ikke helt op i ${bad.length === 1 ? '1 gruppe' : `${bad.length} grupper`} (${groupList(bad)}).`;
         } else if (rule.type === 'cluster') {
-          const best = p === null ? r.best : clusterPoolBest(task, rule, p);
+          // Grænsen fra bounds.js tager gruppernes størrelser med (244 og
+          // 210. gennemsyn: grupper med et ulige antal pladser).
+          // Uden den (matrix "Fuld") gælder den gamle.
+          const bound = bounds.get(rule.index);
+          const best = p === null
+            ? Math.max(r.best, bound?.value ?? 0)
+            : Math.max(clusterPoolBest(task, rule, p), bound?.pools?.[p] ?? 0);
           unavoidable = value <= best;
           text = `Klyng på ${quote(rule.column)}${inPool(task, p)}: ${value === 1 ? '1 elev står' : `${value} elever står`} alene med sin værdi (${groupList(bad)}).`;
         } else {

@@ -545,7 +545,9 @@ describe('motorens besked med mange navne', () => {
             },
         });
         const { hints } = hintsWithCheck(setup);
-        expect(splitHint(hints)?.text).toContain('Elev 400');
+        // Alle 200 navne er slået op (de første 8 står, resten tælles; 187.
+        // gennemsyn), så "og 192 mere" viser, at hele listen er nået.
+        expect(splitHint(hints)?.text).toContain('Elev 16 og 192 mere');
         // Før: hvert af de 200 navne gennemløb listen (over 40000 læsninger).
         expect(reads).toBeLessThanOrEqual(20 * N);
     });

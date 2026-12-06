@@ -28,6 +28,12 @@
 //    (`homeGroup`), bliver dér, medmindre et af niveauerne ovenfor siger
 //    andet. Gruppestørrelsen og de bløde regler kan ikke flytte eleven, for
 //    grupperne på tavlen skal holde.
+// 7½. Gerne med én af: helst en gruppe, hvor aftalen bliver opfyldt (eleven
+//    er hovedperson og en makker sidder der, eller eleven er makker til en
+//    hovedperson, der ellers ingen makker har i gruppen). Blød som i motoren,
+//    hvor den er et trin lige under undgåelserne. Den står under elevens egen
+//    gruppe, så et ønske aldrig flytter en elev væk fra den gruppe, eleven
+//    sidder i på tavlen.
 // 8. Mindste gruppe: balance inden for emnet.
 // 9. Øvrige regler som svag tiebreaker: Fordel, Klyng, Saml, Balancér og
 //    Ensartede, kun når alt ovenfor står lige.
@@ -42,7 +48,8 @@
 //
 // GENNEMGÅENDE: alt, der måles på kolonner og pladser (niveau 2-6, 8 og 9),
 // tæller kun de elever, der FAKTISK sidder i gruppen. Se isPresentMember()
-// nedenfor. Elev↔elev-aftalerne (niveau 1 og undgåelserne i niveau 6) tæller
+// nedenfor. Elev↔elev-aftalerne (niveau 1, undgåelserne i niveau 6 og Gerne
+// med én af i niveau 7½) tæller
 // bevidst også de fraværende: de er beslutninger om gruppens sammensætning,
 // og stamgrupperne lever videre efter timen.
 
@@ -62,9 +69,10 @@ const L_STRICT    = 3;   // "Adskil altid"
 const L_SOURCE    = 4;   // matrix: én pr. stamgruppe
 const L_AVOID     = 5;   // undgåelser og almindelig "Adskil"
 const L_HOME      = 6;   // elevens egen gruppe (en fraværende, der kommer tilbage)
-const L_SIZE      = 7;
-const L_RULES     = 8;   // de bløde regler, 0-1
-const LEVELS      = 9;
+const L_PREFER    = 7;   // Gerne med én af
+const L_SIZE      = 8;
+const L_RULES     = 9;   // de bløde regler, 0-1
+const LEVELS      = 10;
 
 /**
  * Sammenlign to gruppers score niveau for niveau: det første niveau, hvor de
@@ -377,7 +385,7 @@ export function findBestGroup(student, groups, ctx) {
     // `random` kan sættes af testene, så lodtrækningen nedenfor bliver
     // forudsigelig. I appen er det altid Math.random.
     const { idCol, separations = [], togetherComponents = [], sourceById = null,
-            random = Math.random } = ctx;
+            preferGroups = [], random = Math.random } = ctx;
     // Rækker, regler og eleven selv, med rang-kolonner, hvis klassen har
     // rangeret en tekstkolonne, som en tal-regel bruger.
     const { rules, allStudents, student: stud } = rankForPlacement(
@@ -487,6 +495,10 @@ export function findBestGroup(student, groups, ctx) {
         ? partnersOutside(student, { members: [] }, { idCol, togetherComponents })
         : [];
 
+    // Elevens Gerne med én af-aftaler, hentet én gang. ids[0] er
+    // hovedpersonen, resten er makkerne (som i engineInput.js).
+    const preferWishes = preferWishesFor(student, idCol, preferGroups);
+
     // Elevens eget kilde-mærke i matrix-visningen. `null` betyder "ingen
     // matrix" eller "eleven står ikke i nogen stamgruppe", og så er der ingen
     // kilde at sprede.
@@ -571,6 +583,14 @@ export function findBestGroup(student, groups, ctx) {
         // advarer LatecomerModal i stedet for at blokere.
         score[L_AVOID] -= separationConflictIds(student, g, { idCol, separations }).length;
 
+        // Niveau 7½: Gerne med én af. Hver aftale, der bliver opfyldt af, at
+        // eleven sættes her, tæller én. Fraværende i gruppen tæller med, som
+        // ved Skal sammen: gruppen er deres, også i dag.
+        if (preferWishes.length) {
+            const here = new Set((g.members || []).map(memberIdStr));
+            score[L_PREFER] = preferWishes.filter(w => w.fulfilledBy(here)).length;
+        }
+
         // Niveau 8: helst den mindste gruppe (balance inden for emnet).
         score[L_SIZE] = -present;
 
@@ -654,4 +674,38 @@ export function findBestGroup(student, groups, ctx) {
     // altid går til Gruppe 1. Kun helt ens scorer tæller: er én gruppe bare
     // en smule bedre, vinder den stadig.
     return bestGroups[Math.floor(random() * bestGroups.length)] ?? null;
+}
+
+/**
+ * Elevens Gerne med én af-aftaler som små prøver: bliver aftalen opfyldt, hvis
+ * eleven sættes i en gruppe med disse medlemmer (`here`, et Set af id'er)?
+ *
+ * - Eleven er hovedperson: opfyldt, når mindst én makker sidder i gruppen.
+ * - Eleven er makker: opfyldt (af eleven), når hovedpersonen sidder i gruppen
+ *   og ingen af de andre makkere gør. Har hovedpersonen allerede en makker,
+ *   ændrer eleven intet.
+ *
+ * @param {object} student
+ * @param {string} idCol
+ * @param {Array<{ids: string[]}>} preferGroups  klassens aftaler
+ * @returns {Array<{fulfilledBy: (here: Set<string>) => boolean}>}
+ */
+export function preferWishesFor(student, idCol, preferGroups) {
+    const studId = String(student?.[idCol] ?? '').trim();
+    if (!studId || !Array.isArray(preferGroups)) return [];
+    const wishes = [];
+    for (const agreement of preferGroups) {
+        const ids = (Array.isArray(agreement?.ids) ? agreement.ids : []).map(id => String(id ?? '').trim());
+        const [main, ...rest] = ids;
+        const partners = rest.filter(id => id && id !== main);
+        if (!main || partners.length === 0) continue;
+        if (main === studId) {
+            const others = partners.filter(id => id !== studId);
+            if (others.length) wishes.push({ fulfilledBy: here => others.some(id => here.has(id)) });
+        } else if (partners.includes(studId)) {
+            const others = partners.filter(id => id !== studId);
+            wishes.push({ fulfilledBy: here => here.has(main) && !others.some(id => here.has(id)) });
+        }
+    }
+    return wishes;
 }

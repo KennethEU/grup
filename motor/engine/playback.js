@@ -4,7 +4,11 @@
 // trin, der fulgte: bytninger, der gjorde grupperne bedre ("better"), og
 // ryst-bytninger ("worse"). Afviste forsøg er ikke med. Uddelingen plus alle
 // trin giver præcis svarets grupper. Bliver sporet for langt, lægges de
-// sidste trin sammen til ét spring, så det stadig ender i grupperne.
+// sidste trin sammen til ét swaps-trin, så det stadig ender i grupperne.
+// Har en gruppe ikke sin endelige størrelse dér (efter en flytning), kommer
+// der en flytning pr. elev, der ikke kan byttes, efter swaps-trinnet. Den
+// samme elev kan stå i flere par i swaps-trinnet: parrene skal bruges ét ad
+// gangen (seatingAt i appens replay.js gør det; replay.test.js holder øje).
 
 export const MAX_STEPS = 20000;
 
@@ -64,7 +68,8 @@ function swap(groupOf, a, b) {
 }
 
 // Fra hvor eleverne står nu til de endelige grupper: så mange bytninger som
-// muligt i ét trin, og flytninger for resten.
+// muligt i ét trin, og flytninger for resten. Parrene gælder i rækkefølge:
+// den, der byttes væk, kan blive byttet igen senere i samme trin.
 function mergedSteps(groupOf, finalGroups) {
   const target = new Map();
   finalGroups.forEach((members, g) => members.forEach((s) => target.set(s, g)));

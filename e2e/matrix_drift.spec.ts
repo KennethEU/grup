@@ -288,7 +288,7 @@ test('en låst matrixgruppe i en forældet matrix siges højt og bliver stående
         const g = (window as any).appDebug.state.storedMatrixGroups.find((x: any) => x.name === 'Group 1');
         return { members: [...g.members].map(String), locked: !!g.locked };
     });
-    await page.getByRole('button', { name: 'Lås gruppe — Gruppe 1' }).click();
+    await page.getByRole('button', { name: 'Lås gruppe: Gruppe 1' }).click();
     const locked = await first();
     expect(locked.locked).toBe(true);
 

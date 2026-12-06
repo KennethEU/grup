@@ -122,7 +122,7 @@ function makeSessionResolver(groups, currentStudents) {
     };
 }
 
-const SESSION_STORAGE_FULL = 'Kunne ikke gemme sessionen — browserens lagerplads er fuld. '
+const SESSION_STORAGE_FULL = 'Kunne ikke gemme sessionen. Browserens lagerplads er fuld. '
     + 'Slet en gammel session eller klasse og prøv igen.';
 
 export function saveCurrentSession(baseName, includeMatrix) {
@@ -225,14 +225,30 @@ export function saveCurrentSession(baseName, includeMatrix) {
  * @returns {boolean} false hvis sletningen ikke kunne skrives
  */
 export function deleteSession(sessionId) {
+    return deleteSessions([sessionId]);
+}
+
+/**
+ * Slet flere gemte sessioner på én gang ("Slet de valgte" i Historik-fanen).
+ * Listen skrives ÉN gang. Først derefter slettes datafilerne. Afviser lageret
+ * skrivningen af listen, slettes intet, og så står alle sessionerne der
+ * stadig. Omvendt (datafilerne først) kunne en afvist skrivning efterlade
+ * sessioner i listen uden data.
+ *
+ * @param {Array} sessionIds
+ * @returns {boolean} false hvis listen ikke kunne skrives
+ */
+export function deleteSessions(sessionIds) {
+    const doomed = new Set(sessionIds);
     // 1. Fjern fra listen.
-    let history = storage.getHistory();
-    history = history.filter(s => s.id !== sessionId);
+    const history = storage.getHistory().filter(s => !doomed.has(s.id));
     if (storage.saveHistory(history) === false) return false;
 
-    // 2. Slet datafilen, men ikke, hvis en anden klasse (fx en kopi) har den
-    // samme session i sin liste.
-    if (!storage.sessionUsedElsewhere(sessionId)) storage.deleteSessionPayload(sessionId);
+    // 2. Slet datafilerne, men ikke dem, en anden klasse (fx en kopi) har i
+    // sin liste.
+    for (const id of doomed) {
+        if (!storage.sessionUsedElsewhere(id)) storage.deleteSessionPayload(id);
+    }
     return true;
 }
 
@@ -428,9 +444,9 @@ export function restoreSession(sessionId) {
     // Emnekortet får sin egen besked: falder KUN den skrivning, er grupperne
     // gemt og står rigtigt efter en genindlæsning, men uden emne eller med
     // de forrige emner (saveTopicsOrSettle har lagt det samme på grupperne).
-    if (storage.saveGroupsToStorage() === false) {
+    if (storage.saveGroupsToStorage({ quiet: true }) === false) {
         if (window.notifyError) window.notifyError(
-            'Sessionen er hentet frem, men kunne IKKE gemmes — browserens '
+            'Sessionen er hentet frem, men kunne IKKE gemmes. Browserens '
             + 'lagerplads er fuld. Grupperne står på skærmen nu, men er væk, '
             + 'når du genindlæser siden. Ryd op og hent sessionen igen.'
         );
@@ -438,15 +454,15 @@ export function restoreSession(sessionId) {
         // Grupperne ER gemt; kun emnerne kunne ikke skrives, og de forrige
         // står tilbage, nu også på grupperne, så alt viser det samme.
         window.notifyError?.(
-            'Sessionen er hentet frem, men dens emner kunne ikke gemmes — '
-            + 'browserens lagerplads er fuld. Grupperne står med emnerne fra før. '
+            'Sessionen er hentet frem, men dens emner kunne ikke gemmes. '
+            + 'Browserens lagerplads er fuld. Grupperne står med emnerne fra før. '
             + 'Slet en gammel session for at frigøre plads, og hent sessionen igen.'
         );
     } else if (topicResults.includes('cleared')
         && (sessionTopics.length > 0 || matrixSet.groups.some(g => g.topic))) {
         window.notifyError?.(
-            'Sessionen er hentet frem, men dens emner kunne ikke gemmes — '
-            + 'browserens lagerplads er fuld, så grupperne står uden emne. '
+            'Sessionen er hentet frem, men dens emner kunne ikke gemmes. '
+            + 'Browserens lagerplads er fuld, så grupperne står uden emne. '
             + 'Slet en gammel session for at frigøre plads, og hent sessionen igen.'
         );
     }

@@ -1,7 +1,7 @@
 // api.test.js
 // api.js kalder klasselageret direkte (siden 30/11 2026; før gik det gennem en
 // efterlignet server i api_adapter.js). Det, der skal holde:
-//  - skærmen og lageret deler aldrig et objekt (alt går gennem JSON);
+//  - skærmen og lageret deler aldrig et objekt (lageret kopierer gennem JSON);
 //  - en uventet fejl kaster ikke, men svarer { error: 'Intern fejl: …' };
 //  - lagerets eget svar videregives, som det er;
 //  - kun indlæsningen af klassen på skærmen flytter fanens "set" (track).
@@ -60,7 +60,7 @@ describe('api: ingen delte objekter', () => {
 
     it('at ændre det gemte bagefter ændrer ikke lageret', async () => {
         const data = [{ Navn: 'Bo', _rowId: 'r1' }];
-        const res = await api.saveClassData('2a.csv', data, [], 'Navn', [], {}, {}, [], [], {});
+        const res = await api.saveClassData('2a.csv', { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
         expect(res.success).toBe(true);
         data[0].Navn = 'Ændret bagefter';
         const again = await api.fetchClass('2a.csv');

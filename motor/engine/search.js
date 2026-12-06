@@ -293,6 +293,9 @@ export class Attempt {
       if (h === g) continue;
       const toH = [];
       for (const x of block) toH.push(x, h);
+      // Nås ikke i dag: splitEven (sizes.js) giver grupper, der højst er én
+      // forskellige, og enkelte flytninger holder det sådan, mens en blok har
+      // mindst to elever. Står her, hvis opdelingen en dag tillader mere.
       if (state.size[g] - state.size[h] === k) consider(toH.slice());
       const seenBlocks = new Set();
       const singles = [];
@@ -444,6 +447,8 @@ export class Attempt {
         sinceBetter++;
       }
     }
+    // Sikkerhedsnet: hver runde ender allerede på det bedste eller noget lige
+    // så godt, så linjen ændrer intet i dag (mutationstestet 201.).
     if (this.state.compare(this.state.totals, best) > 0) this.revertTo(bestLength);
     this.state.recompute();
     return { groups: this.state.groupsAsLists(), cancelled };

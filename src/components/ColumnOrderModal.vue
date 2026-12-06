@@ -174,7 +174,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <h2 id="dlg-ranger">Ranger værdier</h2>
       <p class="subtitle">
-        Fortæl programmet hvilken rækkefølge værdierne står i — fx Lav, Middel, Høj.
+        Fortæl programmet hvilken rækkefølge værdierne står i, fx Lav, Middel, Høj.
         Så kan reglerne <strong>Ensartede</strong>, <strong>Balancér</strong> og
         <strong>Saml</strong> bruge kolonnen. Uden en rækkefølge kan de ikke:
         de regner med tal.
@@ -190,7 +190,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <p v-if="tooMany" class="note">
         "{{ selectedColumn }}" har {{ valueCount }} forskellige værdier. Så mange kan
-        ikke sættes i en rækkefølge her — og en kolonne med så mange værdier er
+        ikke sættes i en rækkefølge her, og en kolonne med så mange værdier er
         sjældent en skala. Er det tal, virker reglerne allerede af sig selv.
       </p>
 
@@ -206,12 +206,12 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         <p v-if="columnHasNumbers && !hasSavedRanking" class="note">
           "{{ selectedColumn }}" indeholder allerede tal. <strong>Ensartede</strong>,
           <strong>Balancér</strong> og <strong>Saml</strong> kan bruge kolonnen som
-          den er — du behøver ikke rangere den. Gør du det alligevel, regner
+          den er. Du behøver ikke rangere den. Gør du det alligevel, regner
           programmet med rækkefølgen 1, 2, 3 … i stedet for de rigtige tal, så
           springet fra 02 til 4 kommer til at veje det samme som springet fra
           10 til 12.
         </p>
-        <p class="field-heading">Rækkefølge — øverst er lavest</p>
+        <p class="field-heading">Rækkefølge (øverst er lavest)</p>
         <!-- TransitionGroup: det er DEN, der får de øvrige rækker til at glide
              på plads, mens man trækker. -->
         <TransitionGroup tag="ul" name="reorder" class="order-list">
@@ -221,7 +221,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               @dragover="onDragOver(i, $event)"
               @drop="onDrop($event)">
             <button class="drag-handle" type="button" draggable="true"
-                    :title="`Flyt &quot;${v}&quot; — eller brug pil op/ned`"
+                    :title="`Flyt &quot;${v}&quot;, eller brug pil op/ned`"
                     :aria-label="`Flyt ${v}`"
                     @dragstart="onDragStart(i, $event)"
                     @dragend="onDragEnd"
@@ -240,7 +240,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             </button>
           </li>
         </TransitionGroup>
-        <p class="hint-line">Tallet er den værdi programmet regner med — 1 er lavest.
+        <p class="hint-line">Tallet er den værdi programmet regner med, og 1 er lavest.
           Elever med en værdi, der ikke står her, behandles som om feltet var tomt.</p>
       </div>
 

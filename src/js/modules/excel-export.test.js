@@ -4,9 +4,11 @@ import JSZip from 'jszip';
 import * as XLSX from '../../vendor/xlsx.mjs';
 import ExportSection from '../../components/views/ExportSection.vue';
 import * as api from './api.js';
+import { exportClasses } from './backup.js';
 import { saveAs } from 'file-saver';
 
-vi.mock('./api.js', () => ({ fetchClasses: vi.fn(), exportClasses: vi.fn() }));
+vi.mock('./api.js', () => ({ fetchClasses: vi.fn() }));
+vi.mock('./backup.js', () => ({ exportClasses: vi.fn() }));
 vi.mock('file-saver', () => ({ saveAs: vi.fn() }));
 
 let app;
@@ -37,13 +39,13 @@ function makeClass() {
 
 async function mountSelectedClass(cls) {
     api.fetchClasses.mockResolvedValue([{ filename: cls.filename, name: cls.name }]);
-    api.exportClasses.mockResolvedValue({ data: [cls] });
+    exportClasses.mockResolvedValue({ data: [cls] });
     host = document.createElement('div');
     document.body.append(host);
     app = createApp(ExportSection);
     app.mount(host);
-    await vi.waitFor(() => expect(host.querySelector('input[type="checkbox"]')).not.toBeNull());
-    host.querySelector('input[type="checkbox"]').click();
+    // Alle klasser er valgt fra start (249): klassen er allerede valgt.
+    await vi.waitFor(() => expect(host.querySelector('input[type="checkbox"]')?.checked).toBe(true));
     await nextTick();
 }
 
@@ -87,7 +89,7 @@ describe('Excel-eksporten følger gruppernes aktuelle tilstand', () => {
         const rows = await downloadWorkbook();
         expect(rows.map(row => row.Stamgruppe)).toEqual(['Gruppe 1 (Klima)', 'Gruppe 2']);
         expect(rows.every(row => !Object.hasOwn(row, 'Matrixgruppe'))).toBe(true);
-        expect(api.exportClasses).toHaveBeenCalledWith([cls.filename]);
+        expect(exportClasses).toHaveBeenCalledWith([cls.filename]);
     });
 
     it('bevarer lærerens egen matrix-kolonne, når den beregnede matrix er forældet', async () => {

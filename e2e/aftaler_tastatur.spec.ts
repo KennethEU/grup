@@ -38,6 +38,15 @@ test('Fjern den sidste undgåelse: fokus går til den forrige, og til fanen når
     const dialog = await openAvoidTab(page);
     const remove = dialog.getByRole('button', { name: 'Fjern undgåelse' });
     await expect(remove).toHaveCount(2);
+    // Hvert kryds siger, hvilken undgåelse det fjerner, og "×" læses som "og".
+    await expect(remove.nth(0)).toHaveAccessibleName('Fjern undgåelse: Anna og Bo');
+    await expect(remove.nth(1)).toHaveAccessibleName('Fjern undgåelse: Carl og Dorte');
+    const separator = dialog.locator('.avoid-row').first().locator('.separator');
+    // Mellemrummene skal stå i selve tegnet: Vue fjerner et mellemrum, der
+    // står alene først eller sidst i et element, og så stod der "Anna ×Bo".
+    expect(await separator.locator('[aria-hidden="true"]').textContent()).toBe(' × ');
+    await expect(separator.locator('.sr-text')).toHaveText('og');
+    await expect(separator.locator('.sr-text')).toHaveCSS('clip-path', 'inset(50%)');
 
     await remove.nth(1).focus();
     await page.keyboard.press('Enter');

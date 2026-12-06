@@ -210,7 +210,7 @@ function onColumnLayout() {
                 <div class="ribbon-group">
                     <!-- "Vis:"-vælgeren, der ligner regel-menuen -->
                     <div class="id-selector-wrapper">
-                        <label class="id-drawer-btn" for="id-column-select" title="Vælg hvilken kolonne der skal stå på gruppekortene — fx Navn. Den behøver hverken være unik eller udfyldt.">
+                        <label class="id-drawer-btn" for="id-column-select" title="Vælg hvilken kolonne der skal stå på gruppekortene, fx Navn. Den behøver hverken være unik eller udfyldt.">
                             <span class="id-label">Vis:</span>
                             <span class="id-value">{{ reactiveState.displayColumn }}</span>
                             <ChevronDown :size="14" class="id-chevron" />
@@ -228,7 +228,7 @@ function onColumnLayout() {
                             <Zap :size="13" />
                             <span>Kategoriser</span>
                         </button>
-                        <button class="pill-btn" id="rank-btn" @click="onRankValues" title="Giv en tekstkolonne en rækkefølge — fx Lav, Middel, Høj — så Ensartede og Balancér kan bruge den">
+                        <button class="pill-btn" id="rank-btn" @click="onRankValues" title="Giv en tekstkolonne en rækkefølge (fx Lav, Middel, Høj), så Ensartede og Balancér kan bruge den">
                             <ArrowDownWideNarrow :size="13" />
                             <span>Ranger</span>
                         </button>
@@ -317,7 +317,7 @@ function onColumnLayout() {
                             <ListPlus :size="13" />
                             <span>Kolonne</span>
                         </button>
-                        <button class="pill-btn" id="col-layout-btn" @click="onColumnLayout" title="Bestem hvilken rækkefølge kolonnerne står i — rækkefølgen følger med til Excel">
+                        <button class="pill-btn" id="col-layout-btn" @click="onColumnLayout" title="Bestem hvilken rækkefølge kolonnerne står i. Rækkefølgen følger med til Excel">
                             <Columns3 :size="13" />
                             <span>Flyt</span>
                         </button>
@@ -671,5 +671,102 @@ function onColumnLayout() {
     #create-agreement-btn {
         min-block-size: 44px;
     }
+}
+
+/* ---------- Den rolige værktøjslinje ----------
+   Ingen piller med baggrund og ramme: knapperne er stille tekst med ikon.
+   Reglerne stod før i elevliste.css under html.grup (0,n,1). Her står
+   `.students-header-sticky .settings-panel` foran, så de bliver (0,n+1,0)
+   og vinder både over komponentens egne regler ovenfor og over rolig-temaets
+   html[data-theme="rolig"]-regler (fx .pill-btn:not(.active):hover, 0,4,1),
+   uden !important. .students-header-sticky ligger i StudentsTab.vue, der
+   også sætter bjælkens luft til siderne. */
+.students-header-sticky .settings-panel { min-block-size: 48px; }
+/* Ingen største bredde: bjælken flugter med tabellen under den */
+.students-header-sticky .settings-panel .ribbon-content {
+    max-inline-size: none;
+    margin-inline: 0;
+    /* Bryd hellere end at skære af. Zonerne kan ikke skrumpe, og bjælken har
+       ingen rulning, så knapperne kunne ellers havne uden for vinduet. Højre
+       zone rykker ned på en række for sig, venstrestillet under "VIS:", når
+       den ikke kan være der. */
+    flex-wrap: wrap;
+    column-gap: 16px;
+}
+.students-header-sticky .settings-panel .ribbon-group { gap: 2px; }
+.students-header-sticky .settings-panel .pill-group {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    gap: 2px;
+    block-size: auto;
+}
+.students-header-sticky .settings-panel .pill-btn,
+.students-header-sticky .settings-panel .ribbon-btn,
+.students-header-sticky .settings-panel .id-drawer-btn {
+    /* 36 px / radius 8: samme højde som knapperne i bjælken og vinduerne */
+    block-size: 36px;
+    padding-inline: 10px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    /* Ingen glidende overgange: tekstknapper skal bare skifte farve */
+    transition: none;
+}
+.students-header-sticky .settings-panel .pill-btn:hover,
+.students-header-sticky .settings-panel .ribbon-btn:hover,
+.students-header-sticky .settings-panel .id-drawer-btn:hover {
+    background: var(--paper-3);
+    color: var(--ink);
+    border-color: transparent;
+}
+.students-header-sticky .settings-panel .id-label {
+    font: 500 10px var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+}
+.students-header-sticky .settings-panel .id-value {
+    color: var(--ink);
+    font-weight: 600;
+    /* Et langt kolonnenavn skubber ellers resten af bjælken ned på en ny
+       række. Hele navnet står i listen, når vælgeren åbnes. */
+    max-inline-size: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.students-header-sticky .settings-panel .id-chevron { color: var(--ink-4); opacity: 1; }
+.students-header-sticky .settings-panel .inline-sep { background: var(--rule-2); opacity: 1; margin-inline: 8px; }
+/* Under 1.200 px rykker knapperne tættere (10 → 6 px luft), så hele bjælken
+   kan være på én række ved 1.024 px med "Aftaler N" og "Vis skjult".
+   StudentsTab.vue flytter kanten med (22 → 26 px). */
+@media (max-width: 1199px) {
+    .students-header-sticky .settings-panel .pill-btn,
+    .students-header-sticky .settings-panel .ribbon-btn,
+    .students-header-sticky .settings-panel .id-drawer-btn { padding-inline: 6px; }
+}
+/* Slet: stille tekst, rød først når musen er over. Destruktivt står sidst */
+.students-header-sticky .settings-panel .ribbon-btn.danger {
+    background: transparent;
+    border: 0;
+    color: var(--ink-3);
+}
+.students-header-sticky .settings-panel .ribbon-btn.danger:hover {
+    background: oklch(var(--color-error-lch) / 8%);
+    color: var(--color-error);
+}
+/* Aftale-mærket: et tal, ikke en farveflade */
+.students-header-sticky .settings-panel .avoid-badge {
+    background: transparent;
+    color: var(--ink-3);
+    font: 500 11px var(--mono);
+    min-inline-size: 0;
+    padding-inline: 2px;
 }
 </style>

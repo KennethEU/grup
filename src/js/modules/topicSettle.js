@@ -12,6 +12,12 @@
 // emnerne fra lageret. Kalderen vælger beskeden ud fra svaret. Bruges af
 // landingen (engineRun.js), Hent session (history.js) og Gendan grupper
 // (restoreGroups.js).
+//
+// Skrivningerne her er tavse (quiet): alle tre kaldere siger selv, hvad der
+// er sket med emnerne ('cleared' eller 'stale'). Ellers stod den almene
+// "lagerplads er fuld" ved siden af, så Dan grupper med emner og fuldt lager
+// gav tre røde beskeder (målt 5/12 2026, 238). Svaret 'cleared' uden besked
+// betyder, at grupperne alligevel ikke skulle have emner, så intet er tabt.
 import { replaceTopicsForPrefix, hydrateGroupTopics } from './storage.js';
 
 /**
@@ -25,8 +31,8 @@ import { replaceTopicsForPrefix, hydrateGroupTopics } from './storage.js';
  */
 export function saveTopicsOrSettle(prefix, groups) {
     const list = Array.isArray(groups) ? groups : [];
-    if (replaceTopicsForPrefix(prefix, list) !== false) return 'saved';
-    if (replaceTopicsForPrefix(prefix, []) !== false) {
+    if (replaceTopicsForPrefix(prefix, list, { quiet: true }) !== false) return 'saved';
+    if (replaceTopicsForPrefix(prefix, [], { quiet: true }) !== false) {
         list.forEach(g => { if (g) g.topic = null; });
         return 'cleared';
     }

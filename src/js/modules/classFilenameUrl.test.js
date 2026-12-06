@@ -46,9 +46,7 @@ describe('et gammelt filnavn med tegn, der betyder noget i en adresse', () => {
     });
 
     it.each(OLD_FILENAMES)('"%s" kan gemmes', async (filename) => {
-        const res = await api.saveClassData(
-            filename, [{ Navn: 'Bo', _rowId: 'r1' }], [], 'Navn', [], {}, {}, [], [], {},
-        );
+        const res = await api.saveClassData(filename, { data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
         expect(res.error).toBeUndefined();
         expect(stored().find(c => c.filename === filename).content.data[0].Navn).toBe('Bo');
         // Ingen ny klasse ved siden af, og de andre er urørte.

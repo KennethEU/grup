@@ -252,6 +252,14 @@ export function clusterPoolBest(task, rule, p) {
   return best;
 }
 
+// Er reglen opfyldt, som læreren ser det (svarets rules og fremgangen)?
+// Som met, men Fordel er også opfyldt, når grupperne er så lige, som klassen
+// tillader (evenAsPossible, 250. gennemsyn).
+export function shownMet(rule, measure) {
+  if (rule.type === 'distribute' && measure.met === false && measure.evenAsPossible) return true;
+  return measure.met;
+}
+
 // Fordel (6.6): afstanden uden for det "retfærdige" spænd ⌊f⌋…⌈f⌉, hvor
 // f = (antal i puljen med værdien) · (gruppens størrelse) / (puljens størrelse).
 // "Opfyldt" er dagens test (svar.md 9, svar6 39); det nye "retfærdige antal"
@@ -309,9 +317,24 @@ export function measureDistribute(ctx, rule) {
     return { met, value: deviation };
   });
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
+  // Det, læreren ser som "opfyldt" i svaret (250. gennemsyn, Kenneth 6/12):
+  // en pulje er i orden, når alle dens grupper består dagens test, ELLER når
+  // hver gruppe har sin retfærdige andel af hver værdi (afvigelse 0). Så er
+  // grupperne så lige, som klassen tillader. met herunder er stadig dagens
+  // test: søgningen og atBestPossible bruger den til at vælge mellem lige
+  // retfærdige delinger, så rangordenen er uændret.
+  const poolMisses = new Map();
+  const poolDeviation = new Map();
+  perGroup.forEach((g, i) => {
+    const p = groupPool[i];
+    if (!g.met) poolMisses.set(p, (poolMisses.get(p) || 0) + 1);
+    poolDeviation.set(p, (poolDeviation.get(p) || 0) + g.value);
+  });
+  const evenAsPossible = [...poolMisses.keys()].every((p) => poolDeviation.get(p) === 0);
   return {
     value,
     best: 0,
+    evenAsPossible,
     misses: perGroup.filter((g) => !g.met).length, // grupper, der ikke består dagens test
     met: perGroup.every((g) => g.met),
     groups: perGroup,

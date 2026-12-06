@@ -26,9 +26,10 @@ import { clearDismissedHints } from './dismissedHints.js';
 /**
  * Ryd al hukommelses-tilstand, der hører til den klasse, der forlades.
  *
- * Kaldes fra `selectClass()` før den nye klasse hentes. Så er der ingen
- * mellemtilstand, hvor den gamle klasses optagelse står side om side med den
- * nye klasses grupper.
+ * Kaldes fra `selectClass()`, når den nye klasse er hentet, men før den
+ * sættes på skærmen. Så er der ingen mellemtilstand, hvor den gamle klasses
+ * optagelse står side om side med den nye klasses grupper, og kan den nye
+ * ikke åbnes, beholder den gamle sin hukommelse (184. gennemsyn, (228)).
  */
 export function clearClassMemory() {
     // Elevlistens fortryd-stak, så Ctrl+Z ikke skriver den forrige klasses

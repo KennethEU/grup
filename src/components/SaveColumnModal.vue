@@ -198,7 +198,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <p v-if="willOverwrite" class="overwrite-warning">
         Kolonnen "{{ colName.trim() }}" findes allerede. Dens nuværende indhold
-        bliver erstattet af gruppenavnene — elever uden gruppe får en tom celle.
+        bliver erstattet af gruppenavnene, og elever uden gruppe får en tom celle.
       </p>
 
       <div class="modal-single-action">

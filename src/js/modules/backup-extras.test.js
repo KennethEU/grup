@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { classStore } from './classStore.js';
 import * as api from './api.js';
+import { exportClasses, inspectBackup, restoreBackup } from './backup.js';
 
 // En session fra i går. Historikken luger sessioner over 90 dage ud
 // (storage.js, MAX_HISTORY_AGE_DAYS), så en fast dato i testen holder kun en
@@ -90,7 +91,7 @@ describe('exportClasses — backup-filens indhold', () => {
 
     it('grupper, emner og gemte sessioner ligger i filen', async () => {
         const file = classWithEverything();
-        const res = await api.exportClasses([file]);
+        const res = await exportClasses([file]);
 
         expect(res.error).toBeUndefined();
         const cls = res.data[0];
@@ -111,13 +112,13 @@ describe('restoreBackup — hele vejen rundt', () => {
 
     it('eksportér, ryd alt, gendan — grupperne og emnerne er der igen', async () => {
         const file = classWithEverything();
-        const backup = (await api.exportClasses([file])).data;
+        const backup = (await exportClasses([file])).data;
 
         localStorage.clear();
         classStore._invalidateClassesCache();
 
-        const res = await api.restoreBackup(
-            backup.map(c => ({ ...c, __inspected: true })), { collisionMode: 'overwrite' });
+        const res = await restoreBackup(
+            backup, { collisionMode: 'overwrite' });
 
         expect(res.written).toBe(1);
         expect(res.success).toBe(true);
@@ -132,7 +133,7 @@ describe('restoreBackup — hele vejen rundt', () => {
 
     it('gendannelse oven i en klasse erstatter grupperne — den arver ikke de gamle', async () => {
         const file = classWithEverything();
-        const backup = (await api.exportClasses([file])).data;
+        const backup = (await exportClasses([file])).data;
 
         // Klassen arbejdes videre på: nye grupper, nyt emne.
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({
@@ -140,8 +141,8 @@ describe('restoreBackup — hele vejen rundt', () => {
         }));
         localStorage.setItem(`grupdk_topics_${file}`, JSON.stringify({ 'S_Group 9': 'Nyt emne' }));
 
-        await api.restoreBackup(
-            backup.map(c => ({ ...c, __inspected: true })), { collisionMode: 'overwrite' });
+        await restoreBackup(
+            backup, { collisionMode: 'overwrite' });
 
         const again = readClassExtras(file);
         expect(again.groups.standard[0].name).toBe('Group 1');
@@ -150,8 +151,7 @@ describe('restoreBackup — hele vejen rundt', () => {
     });
 
     it('en gammel backup uden de nye felter gendannes stadig', async () => {
-        const res = await api.restoreBackup([{
-            __inspected: true,
+        const res = await restoreBackup([{
             filename: '2b.csv',
             name: '2.b',
             data: [{ Navn: 'Cecilie', _rowId: 'r1' }],
@@ -175,9 +175,7 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
         classStore.createClass('3a', 'Navn,Niveau\nAnna,Lav\nBo,Høj\n', true);
         const file = classStore.getClasses()[0].filename;
         const cls = await api.fetchClass(file);
-        await api.saveClassData(
-            file, cls.data, [], 'Navn', [], {}, {}, [], [],
-            { Niveau: ['Lav', 'Middel', 'Høj'] });
+        await api.saveClassData(file, { data: cls.data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: { Niveau: ['Lav', 'Middel', 'Høj'] } });
         return file;
     }
 
@@ -189,19 +187,19 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
 
     it('følger med i backup-filen', async () => {
         const file = await classWithRanking();
-        const res = await api.exportClasses([file]);
+        const res = await exportClasses([file]);
         expect(res.data[0].columnOrders).toEqual({ Niveau: ['Lav', 'Middel', 'Høj'] });
     });
 
     it('eksportér, ryd alt, gendan — rangeringen er der stadig', async () => {
         const file = await classWithRanking();
-        const backup = (await api.exportClasses([file])).data;
+        const backup = (await exportClasses([file])).data;
 
         localStorage.clear();
         classStore._invalidateClassesCache();
 
-        const res = await api.restoreBackup(
-            backup.map(c => ({ ...c, __inspected: true })), { collisionMode: 'overwrite' });
+        const res = await restoreBackup(
+            backup, { collisionMode: 'overwrite' });
         expect(res.written).toBe(1);
 
         const again = await api.fetchClass(file);
@@ -212,12 +210,12 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
         classStore.createClass('2b', 'Navn\nCecilie\n', true);
         const file = classStore.getClasses()[0].filename;
         const cls = await api.fetchClass(file);
-        await api.saveClassData(file, cls.data, [], 'Navn', [], {}, {}, [], []);
+        await api.saveClassData(file, { data: cls.data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [] });
         expect((await api.fetchClass(file)).columnOrders).toEqual({});
     });
 
     it('en backup med skrald i feltet afvises frem for at blive gemt', async () => {
-        const res = await api.inspectBackup([{
+        const res = await inspectBackup([{
             filename: '2b.csv', name: '2.b',
             data: [{ Navn: 'Cecilie' }], rules: [],
             columnOrders: ['Lav', 'Høj'],   // liste, ikke opslag
@@ -227,8 +225,8 @@ describe('columnOrders — rangeringen skal overleve hele vejen rundt', () => {
     });
 
     it('en gammel backup HELT uden feltet gendannes stadig', async () => {
-        const res = await api.restoreBackup([{
-            __inspected: true, filename: '2b.csv', name: '2.b',
+        const res = await restoreBackup([{
+            filename: '2b.csv', name: '2.b',
             data: [{ Navn: 'Cecilie', _rowId: 'r1' }], rules: [],
         }], { collisionMode: 'overwrite' });
         expect(res.written).toBe(1);
@@ -373,7 +371,7 @@ describe('backuppen og fanens udgave af klassen', () => {
         const file = classStore.getClasses()[0].filename;
         // Denne fane åbner klassen og gemmer én gang (som appen gør).
         const mine = await api.fetchClass(file, { track: true });
-        await api.saveClassData(file, mine.data, [], 'Navn', [], {}, {}, [], [], {});
+        await api.saveClassData(file, { data: mine.data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
         const onScreen = structuredClone(mine.data);
 
         // Den anden fane retter Anna til Annika — udenom denne fanes cache.
@@ -385,12 +383,12 @@ describe('backuppen og fanens udgave af klassen', () => {
 
         // Denne fane tager en backup (den får den nye udgave med) …
         const seenBefore = classStore._seenContent.get(file);
-        const res = await api.exportClasses([file]);
+        const res = await exportClasses([file]);
         expect(res.data[0].data[0].Navn).toBe('Annika');
         expect(classStore._seenContent.get(file)).toBe(seenBefore);
 
         // … og gemmer så sin skærm uden egne rettelser (fx når fanen lukkes).
-        await api.saveClassData(file, onScreen, [], 'Navn', [], {}, {}, [], [], {});
+        await api.saveClassData(file, { data: onScreen, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
         const stored = JSON.parse(localStorage.getItem('grupdk_classes'))[0];
         expect(stored.content.data[0].Navn).toBe('Annika');
     });

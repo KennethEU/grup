@@ -63,25 +63,25 @@ const STEPS = [
     },
     {
         title: 'Ordene er knapper',
-        text: 'Opskriften er sætninger. De understregede ord er knapper — klik for at vælge.',
+        text: 'Opskriften er sætninger. De understregede ord er knapper. Klik for at vælge.',
         dialog: true,
         find: () => ({ el: $('#recipe-dialog .recipe__lines > li:first-child') }),
     },
     {
         title: 'Regler',
-        text: 'Regler bestemmer, hvordan eleverne fordeles — fx lige mange drenge og piger i hver gruppe. Valg, der ikke kan bruges, er grå med en forklaring.',
+        text: 'Regler bestemmer, hvordan eleverne fordeles, fx lige mange drenge og piger i hver gruppe. Valg, der ikke kan bruges, er grå med en forklaring.',
         dialog: true,
         find: () => {
             const word = $('#recipe-dialog .recipe__line--rule .rtok__btn');
             if (word) return { el: word };
             const add = $('#recipe-dialog .recipe__add button');
             if (!add) return null;
-            return { el: add, text: 'Her tilføjer du regler. De bestemmer, hvordan eleverne fordeles — fx lige mange drenge og piger i hver gruppe. Valg, der ikke kan bruges, er grå med en forklaring.' };
+            return { el: add, text: 'Her tilføjer du regler. De bestemmer, hvordan eleverne fordeles, fx lige mange drenge og piger i hver gruppe. Valg, der ikke kan bruges, er grå med en forklaring.' };
         },
     },
     {
         title: 'Emner',
-        text: 'Hver gruppe får et emne, når de dannes. Klik på ordet for at tilføje eller fjerne — Enter tilføjer et emne.',
+        text: 'Hver gruppe får et emne, når de dannes. Klik på ordet for at tilføje eller fjerne. Enter tilføjer et emne.',
         dialog: true,
         find: () => {
             const lines = Array.from(document.querySelectorAll('#recipe-dialog .recipe__lines > li'));
@@ -91,7 +91,7 @@ const STEPS = [
     },
     {
         title: 'Dan grupper',
-        text: `Dan grupperne — også med ${shortcut}.`,
+        text: `Dan grupperne med knappen eller med ${shortcut}.`,
         dialog: true,
         find: () => ({ el: $('#recipe-dialog .recipe-dialog__foot .recipe__go') }),
     },
@@ -376,7 +376,7 @@ const cardStyle = computed(() => cardPos.value
     position: absolute;
     border-radius: 10px;
     box-shadow:
-        0 0 0 2px color-mix(in oklch, var(--paper) 85%, transparent),
+        0 0 0 2px oklch(var(--paper-lch) / 85%),
         0 0 0 100vmax oklch(0.20 0.012 250 / 52%);
     pointer-events: none;
 }

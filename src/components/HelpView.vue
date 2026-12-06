@@ -32,7 +32,7 @@ const lastUpdated = computed(() => {
       <h2 class="section-heading">Hvordan virker det?</h2>
       <p class="content-text">
           grup.dk danner grupperne med en <strong>gruppemotor i JavaScript</strong>, der kører direkte
-          i din browser — på flere af computerens kerner ad gangen. Det betyder, at selvom programmet
+          i din browser, på flere af computerens kerner ad gangen. Det betyder, at selvom programmet
           bruger avancerede algoritmer, sker al beregning lokalt hos dig.
       </p>
       <p class="content-text content-text--spaced"><strong>Dine data forlader aldrig din computer.</strong></p>
@@ -49,8 +49,7 @@ const lastUpdated = computed(() => {
           </p>
           <p class="content-text">
               Tidligere udgaver (indtil november 2026) byggede på open-source projektet <strong>GroupEng</strong> af
-              <a href="https://github.com/tdimiduk" target="_blank" rel="noopener noreferrer" class="content-link">Tom Dimiduk</a>
-              — med tak til forfatteren.
+              <a href="https://github.com/tdimiduk" target="_blank" rel="noopener noreferrer" class="content-link">Tom Dimiduk</a>, med tak til forfatteren.
           </p>
           <p class="ai-credit">
               Teknisk implementering er udført i samarbejde med AI-assistenten
@@ -72,8 +71,89 @@ const lastUpdated = computed(() => {
 </template>
 
 <style scoped>
-/* Afsnitsoverskrifter, Credits-boksen og farverne står i infosidernes ark
-   (app/screens/info-sider.css), som vinder over de scoped regler. */
+/* Reglerne med #view-help kom fra infosidernes ark (app/screens/info-sider.css,
+   væk 6/12 2026). Id'et giver dem (1,2,0), så de vinder over PageLayouts
+   :deep-regler (0,2,0) og de scoped regler herunder, som før. */
+
+/* Kortet forsvinder: ingen kasse, ingen skygge */
+#view-help .card {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding: 8px 0 0;
+    margin-block-end: 0;
+}
+
+/* Sidens titel */
+#view-help .view-title {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+}
+#view-help .title-icon { color: var(--ink-3); }
+#view-help .view-subtitle {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    margin-block-end: 8px;
+}
+
+/* Afsnittenes overskrifter: mono-etiket med en kort blå streg foran, og en
+   hårlinje over, så afsnittene skilles uden kasser */
+#view-help .section-heading,
+#view-help .credits-box__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-block: 32px 14px;
+    padding-block: 24px 0;
+    padding-inline: 0;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+    font: 500 10.5px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+}
+#view-help .section-heading::before,
+#view-help .credits-box__title::before {
+    content: "";
+    flex: none;
+    inline-size: 20px;
+    block-size: 1px;
+    background: var(--primary);
+}
+
+/* Brødtekst */
+#view-help .content-text { color: var(--ink-2); }
+#view-help .content-link { color: var(--primary); }
+
+/* "Credits & Licens" er et afsnit, ikke en kasse med blå kant */
+#view-help .credits-box {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    margin-block-end: 0;
+}
+#view-help .repo-info {
+    background: transparent;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 14px 0 0;
+}
+#view-help .version-footer {
+    text-align: start;
+    font: 500 11px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+    border-block-start: 1px solid var(--rule);
+}
+
 .content-text--spaced {
     margin-block-end: 30px;
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { Users, Lock, FlaskConical, ClipboardPaste } from 'lucide-vue-next';
-import * as api from '../../js/modules/api.js';
+import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import ConfirmModal from '../ConfirmModal.vue';
 
@@ -68,7 +68,7 @@ const TEST_DATA = [{
 // i den, tilbage til de 28 rækker herover. Import-vejen spørger i sådan et
 // tilfælde, og det skal den her også.
 async function loadTestData() {
-  const inspected = await api.inspectBackup(TEST_DATA);
+  const inspected = await inspectBackup(TEST_DATA);
   if (!inspected.error && inspected.collisions?.length > 0) {
     askOverwrite.value = true;
     return;
@@ -80,7 +80,7 @@ async function writeTestData() {
   askOverwrite.value = false;
   loading.value = true;
   try {
-    const res = await api.restoreBackup(TEST_DATA);
+    const res = await restoreBackup(TEST_DATA);
     // En klasse, der ikke kunne skrives (fx fuld lagerplads), står i
     // res.failed, ikke i res.error. Så skal der hverken stå "Testklasse
     // oprettet" eller åbnes en klasse uden filnavn.
@@ -114,7 +114,7 @@ async function writeTestData() {
       <ClipboardPaste :size="15" />
       Indsæt klasseliste fra Excel / Sheets
     </button>
-    <p class="import-hint">Kopiér cellerne i Excel eller Google Sheets og indsæt dem direkte — nemmeste måde at komme i gang.</p>
+    <p class="import-hint">Kopiér cellerne i Excel eller Google Sheets og indsæt dem direkte. Det er den nemmeste måde at komme i gang.</p>
     <button class="test-data-btn" @click="loadTestData" :disabled="loading">
       <FlaskConical :size="16" />
       {{ loading ? 'Opretter...' : 'Prøv med testdata' }}
@@ -124,7 +124,7 @@ async function writeTestData() {
     <ConfirmModal
       v-if="askOverwrite"
       title="Testklassen findes allerede"
-      message="Der ligger allerede en testklasse. Laver du en ny, erstattes den — også dens grupper, emner, historik og gemte sessioner."
+      message="Der ligger allerede en testklasse. Laver du en ny, erstattes den. Det gælder også dens grupper, emner, historik og gemte sessioner."
       confirm-text="Erstat testklassen"
       cancel-text="Behold den"
       variant="danger"

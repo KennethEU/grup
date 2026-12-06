@@ -8,7 +8,7 @@ import { safeStorageSet as safeSave } from './classStore.js';
 import { debounce } from './utils.js';
 import { newUuid } from './students.js';
 import { mergeClassTopics } from './topics.js';
-import { isRecord, isStoredGroups, isTopicMap, giveUsableGroupNames } from './classShape.js';
+import { isRecord, isStoredGroups, tidyTopicMap, giveUsableGroupNames } from './classShape.js';
 import {
     CLASSES_KEY, GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX, SESSION_PREFIX,
     LAST_CLASS_KEY, LAST_CLASS_INDEX_KEY, UNREADABLE_CLASSES_KEY,
@@ -102,7 +102,7 @@ function _noticeForeignGroups(e) {
     const filename = state.currentClass.filename;
     const displayName = state.currentClass.name || filename;
     const msg = `Grupperne i "${displayName}" er lige blevet ændret i en anden fane.\n\n`
-        + 'Det du ser her, er ikke det nyeste — og flytter du en elev nu, '
+        + 'Det du ser her, er ikke det nyeste, og flytter du en elev nu, '
         + 'skriver du den anden fanes grupper væk.';
     const action = { label: 'Hent de nye grupper', run: () => adoptForeignGroups(filename) };
     if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg, action);
@@ -271,8 +271,10 @@ function getTopicMap(forWrite = false) {
     if (!forWrite && _topicMapCache !== null && _topicMapCacheKey === key) return _topicMapCache;
     try {
         const raw = localStorage.getItem(key);
-        const map = raw === null ? {} : JSON.parse(raw);
-        if (!isTopicMap(map)) {
+        // Et emne, der er et tal, bliver til tekst (tidyTopicMap i
+        // classShape.js). Næste skrivning gemmer det som tekst.
+        const map = tidyTopicMap(raw === null ? {} : JSON.parse(raw));
+        if (!map) {
             throw new Error('Invalid topic map');
         }
         _topicMapCache = map;
@@ -312,12 +314,14 @@ export function readTopicMap() {
  * Cachen SKAL nulstilles. `getTopicMap()` husker kortet mellem kald, og ellers
  * ville næste getTopic() servere de gamle emner.
  *
+ * `quiet: true`: kalderen siger selv, hvad der er tabt (se saveGroupsToStorage).
+ *
  * @returns {boolean} false hvis skrivningen blev afvist (fuld lagerplads)
  */
-export function replaceTopicMap(map) {
+export function replaceTopicMap(map, { quiet = false } = {}) {
     const key = _topicStorageKey();
     if (!key) return false;
-    const ok = safeSave(key, JSON.stringify(map || {}));
+    const ok = safeSave(key, JSON.stringify(map || {}), { quiet });
     _invalidateTopicCache();
     return ok !== false;
 }
@@ -402,7 +406,16 @@ export function refreshTopicDatalistSoon() {
 
 // --- GROUPS ---
 
-export function saveGroupsToStorage() {
+/**
+ * Gem den åbne klasses grupper.
+ *
+ * `quiet: true`: kalderen giver selv beskeden, hvis lageret er fuldt, og
+ * siger, hvad der er tabt. Så kommer den almene besked ikke også (238).
+ *
+ * @param {{ quiet?: boolean }} [options]
+ * @returns {boolean} true, hvis grupperne blev gemt
+ */
+export function saveGroupsToStorage({ quiet = false } = {}) {
     if (!state.currentClass || !state.currentClass.filename) return false;
     const data = {
         standard: state.storedStandardGroups,
@@ -415,7 +428,7 @@ export function saveGroupsToStorage() {
     // Nu står DENNE fanes grupper i lageret. Gemmer den anden fane bagefter
     // den fordeling, der sidst blev sagt til om, skal beskeden kunne komme igen.
     _foreignGroupsWarned.delete(state.currentClass.filename);
-    return safeSave(`${GROUPS_PREFIX}${state.currentClass.filename}`, JSON.stringify(data)) !== false;
+    return safeSave(`${GROUPS_PREFIX}${state.currentClass.filename}`, JSON.stringify(data), { quiet }) !== false;
 }
 
 export function loadGroupsFromStorage() {
@@ -437,6 +450,13 @@ export function loadGroupsFromStorage() {
         if (saved) {
             giveUsableGroupNames(saved.standard);
             giveUsableGroupNames(saved.matrix);
+            // Kun et rigtigt `true` låser, som når en session hentes frem
+            // (restoreSession i history.js). Teksten "false" fra en håndrettet
+            // backup låste ellers gruppen, og "Dan grupper" lod den stå
+            // (227. gennemsyn). Appen selv gemmer altid true eller false.
+            [saved.standard, saved.matrix].forEach(list => {
+                if (Array.isArray(list)) list.forEach(g => { if ('locked' in g) g.locked = g.locked === true; });
+            });
         }
         return saved;
     } catch (e) { console.error("Group Storage Error", e); return null; }
@@ -553,7 +573,20 @@ export function sessionUsedElsewhere(sessionId) {
     const skip = state.currentClass && state.currentClass.filename
         ? `${HISTORY_PREFIX}${state.currentClass.filename}` : null;
     const { ids } = sessionIdsInHistories(skip);
-    return !ids || ids.has(sessionId);
+    return !ids || ids.has(sessionKeyId(sessionId));
+}
+
+/**
+ * En sessions id, som den står i nøglen `grupdk_session_<id>`: altid tekst.
+ *
+ * Appen giver altid tekst-id'er (newUuid), men en liste rettet i hånden kan
+ * have et tal. Nøglen bliver den samme ("grupdk_session_5"), men et Set
+ * skelner 5 fra "5". Uden denne funktion kaldte oprydningen ved opstart
+ * sessionen forældreløs, slettede dens indhold og fjernede linjen
+ * (227. gennemsyn). Alle sæt af session-id'er bruger den.
+ */
+function sessionKeyId(id) {
+    return String(id);
 }
 
 export function getHistory() {
@@ -612,7 +645,7 @@ export function cleanupClassStorage(filename) {
         if (Array.isArray(history)) {
             const elsewhere = sessionIdsInHistories(historyKey);
             history.forEach(entry => {
-                if (entry && entry.id && elsewhere.ids && !elsewhere.ids.has(entry.id)) {
+                if (entry && entry.id && elsewhere.ids && !elsewhere.ids.has(sessionKeyId(entry.id))) {
                     localStorage.removeItem(`${SESSION_PREFIX}${entry.id}`);
                 }
             });
@@ -635,7 +668,7 @@ function sessionIdsInHistories(skipKey) {
         if (!key || key === skipKey || !key.startsWith(HISTORY_PREFIX)) continue;
         try {
             const list = JSON.parse(localStorage.getItem(key));
-            if (Array.isArray(list)) list.forEach(e => e && e.id && ids.add(e.id));
+            if (Array.isArray(list)) list.forEach(e => e && e.id && ids.add(sessionKeyId(e.id)));
             else if (list != null) return { ids: null };
         } catch (e) {
             return { ids: null };
@@ -690,7 +723,7 @@ export function pruneStaleHistories() {
             continue;
         }
         const { kept, dropped } = pruneHistoryMeta(list);
-        kept.forEach(e => e.id && keptIds.add(e.id));
+        kept.forEach(e => e.id && keptIds.add(sessionKeyId(e.id)));
         if (dropped.length > 0) plans.push({ key, raw, kept, dropped });
     }
 
@@ -707,7 +740,7 @@ export function pruneStaleHistories() {
         // sessionen. Så bliver payloaden liggende (som i cleanupOrphanedPayloads).
         if (unreadable) return;
         dropped.forEach(e => {
-            if (e.id && !keptIds.has(e.id)) deleteSessionPayload(e.id);
+            if (e.id && !keptIds.has(sessionKeyId(e.id))) deleteSessionPayload(e.id);
         });
     });
     if (removed > 0) {
@@ -733,9 +766,11 @@ export function pruneStaleHistories() {
  * @param {string} prefix 'S_' (stamgrupper) eller 'M_' (matrix)
  * @param {Array<{name: string, topic?: string|null}>} groups grupperne som de
  *   ser ud NU. Emner for gruppenavne der ikke står på listen, fjernes.
+ * @param {{ quiet?: boolean }} [options] `quiet: true`, når kalderen selv
+ *   siger, hvad der er tabt (saveTopicsOrSettle i topicSettle.js).
  * @returns {boolean} false hvis skrivningen blev afvist
  */
-export function replaceTopicsForPrefix(prefix, groups) {
+export function replaceTopicsForPrefix(prefix, groups, { quiet = false } = {}) {
     const key = _topicStorageKey();
     if (!key) return false;
 
@@ -755,7 +790,7 @@ export function replaceTopicsForPrefix(prefix, groups) {
         if (topic) next[`${prefix}${g.name}`] = topic;
     });
 
-    const ok = safeSave(key, JSON.stringify(next));
+    const ok = safeSave(key, JSON.stringify(next), { quiet });
     _invalidateTopicCache();
     schedulePopulateDatalist();
     return ok !== false;
@@ -927,7 +962,7 @@ export function cleanupOrphanedPayloads() {
                 const history = JSON.parse(localStorage.getItem(key));
                 if (Array.isArray(history)) {
                     history.forEach(entry => {
-                        if (entry && entry.id) knownIds.add(entry.id);
+                        if (entry && entry.id) knownIds.add(sessionKeyId(entry.id));
                     });
                 } else if (history != null) {
                     // Læsbar JSON, men ikke en liste, så indholdet er ukendt.
@@ -971,7 +1006,7 @@ export function cleanupOrphanedPayloads() {
         if (!Array.isArray(history)) return;
         // Kun linjer, der HAR et id, men hvis payload er væk, fjernes. En linje
         // helt uden id kan heller ikke gendannes, men slettes ikke her.
-        const keptSet = history.filter(e => !e || !e.id || liveIds.has(e.id));
+        const keptSet = history.filter(e => !e || !e.id || liveIds.has(sessionKeyId(e.id)));
         if (keptSet.length === history.length) return;
         // Skrivningen kan afvises (fuld lagerplads). Så bliver de døde linjer
         // stående til næste gang. Oprydningen må ikke stoppe opstarten.
@@ -1044,7 +1079,7 @@ export function hydrateGroupTopics(groups, prefix) {
 // kopi. De to funktioner her læser og skriver netop de nøgler, med FILNAVN
 // som argument: en backup rører klasser, der ikke er åbne.
 //
-// isRecord, isStoredGroups og isTopicMap bor i classShape.js, så læsningen,
+// isRecord, isStoredGroups og tidyTopicMap bor i classShape.js, så læsningen,
 // gendannelsens skrivning og indlæsningen af en klasse kræver PRÆCIS samme form.
 
 /**
@@ -1067,7 +1102,10 @@ export function readClassExtras(filename) {
         return fallback;
     };
     const groups = read(`${GROUPS_PREFIX}${filename}`, null, 'grupper', isStoredGroups);
-    const groupTopics = read(`${TOPICS_PREFIX}${filename}`, {}, 'emner', isTopicMap);
+    // Samme rensning som når klassen åbnes (getTopicMap), så backuppen har
+    // de emner, appen viser. Et ulæseligt kort mangler og nævnes, som før.
+    const topicsRaw = read(`${TOPICS_PREFIX}${filename}`, {}, 'emner', v => tidyTopicMap(v) !== null);
+    const groupTopics = tidyTopicMap(topicsRaw);
     const historyRaw = read(`${HISTORY_PREFIX}${filename}`, [], 'historik', Array.isArray);
     const history = historyRaw.filter(entry => {
         if (isRecord(entry) && entry.id) return true;
@@ -1119,11 +1157,23 @@ export function writeClassExtras(filename, extras) {
     let sessionsRestored = 0;
     let sessionsMissing = 0;
     if (!filename || !extras || typeof extras !== 'object') {
-        return { written, failed, prunedSessions, sessionsRestored, sessionsMissing };
+        return { written, failed, prunedSessions, sessionsRestored, sessionsMissing, storageFull: false };
     }
 
+    // Skrivningerne her er stille (quiet): gendannelsens kvittering siger selv,
+    // hvad der mangler, og med `storageFull` også, at pladsen slap op. Ellers
+    // fik læreren den almene røde "lagerplads er fuld"-besked oven i
+    // kvitteringen om det samme (som i 238). Målt 6/12 kl. 17: en backup med
+    // 5 klasser à 150 elever og 50 sessioner i et lager, der allerede var
+    // halvt fyldt.
+    let storageFull = false;
+    const write = (key, text) => {
+        if (safeSave(key, text, { quiet: true }) !== false) return true;
+        storageFull = true;
+        return false;
+    };
     const put = (key, value, label) => {
-        if (safeSave(key, JSON.stringify(value)) === false) failed.push(label);
+        if (write(key, JSON.stringify(value)) === false) failed.push(label);
         else written.push(label);
     };
 
@@ -1137,8 +1187,11 @@ export function writeClassExtras(filename, extras) {
     }
 
     if (extras.groupTopics != null) {
-        if (isTopicMap(extras.groupTopics)) {
-            put(`${TOPICS_PREFIX}${filename}`, extras.groupTopics, 'emner');
+        // Samme rensning som ved læsningen (tidyTopicMap): et emne, der er et
+        // tal, bliver tekst, i stedet for at hele kortet lades ude.
+        const tidyTopics = tidyTopicMap(extras.groupTopics);
+        if (tidyTopics) {
+            put(`${TOPICS_PREFIX}${filename}`, tidyTopics, 'emner');
             // Cachen kan holde et emnekort fra den klasse, der lå her før.
             _invalidateTopicCache();
         } else {
@@ -1185,7 +1238,7 @@ export function writeClassExtras(filename, extras) {
 
             const newId = newUuid();
 
-            if (safeSave(`${SESSION_PREFIX}${newId}`,
+            if (write(`${SESSION_PREFIX}${newId}`,
                 JSON.stringify({ ...payload, id: newId })) === false) {
                 payloadFailures++;
                 return;
@@ -1205,7 +1258,7 @@ export function writeClassExtras(filename, extras) {
             const restoredMeta = historyToWrite
                 .filter(entry => kept.has(entry))
                 .map(entry => ({ ...entry, id: newIds.get(entry) }));
-            if (safeSave(`${HISTORY_PREFIX}${filename}`, JSON.stringify(restoredMeta)) !== false) {
+            if (write(`${HISTORY_PREFIX}${filename}`, JSON.stringify(restoredMeta)) !== false) {
                 listSaved = true;
                 break;
             }
@@ -1227,6 +1280,7 @@ export function writeClassExtras(filename, extras) {
         failed: failedParts,
         prunedSessions,
         sessionsRestored,
-        sessionsMissing
+        sessionsMissing,
+        storageFull
     };
 }

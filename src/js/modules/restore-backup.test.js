@@ -5,9 +5,9 @@
 import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
 import { classStore } from './classStore.js';
 import * as api from './api.js';
+import { exportClasses, inspectBackup, restoreBackup } from './backup.js';
 
 const BACKUP = (filename, className) => ([{
-    __inspected: true,
     filename,
     name: className,
     data: [{ Navn: className, _rowId: 'r1' }],
@@ -31,7 +31,7 @@ describe('restoreBackup', () => {
             throw e;
         });
 
-        const res = await api.restoreBackup(BACKUP('3a.csv', 'Anna'), { collisionMode: 'overwrite' });
+        const res = await restoreBackup(BACKUP('3a.csv', 'Anna'), { collisionMode: 'overwrite' });
 
         expect(res.written).toBe(0);
         expect(res.success).toBe(false);
@@ -46,13 +46,13 @@ describe('restoreBackup', () => {
         classStore.createClass('3b', 'Navn\nBo\n', true);
         const [first] = classStore.getClasses().map(c => c.filename);
 
-        const res = await api.restoreBackup(BACKUP(first, 'Cecilie'), { collisionMode: 'overwrite' });
+        const res = await restoreBackup(BACKUP(first, 'Cecilie'), { collisionMode: 'overwrite' });
 
         expect(res.writtenFilenames).toEqual([first]);
         expect(classStore.getClasses()[0].filename).toBe(first);
 
         // Ved "Importér som kopi" er det det NYE filnavn, der meldes.
-        const renamed = await api.restoreBackup(BACKUP(first, 'Dorte'), { collisionMode: 'rename' });
+        const renamed = await restoreBackup(BACKUP(first, 'Dorte'), { collisionMode: 'rename' });
         expect(renamed.writtenFilenames).toHaveLength(1);
         expect(renamed.writtenFilenames[0]).not.toBe(first);
         expect(classStore.getClass(renamed.writtenFilenames[0])).toBeTruthy();
@@ -65,7 +65,7 @@ describe('restoreBackup', () => {
         classStore.createClass('3b', 'Navn\nBo\n', true);
         const backup = [...BACKUP('3a.csv', 'Cecilie'), ...BACKUP('3b.csv', 'Dorte')];
 
-        const res = await api.restoreBackup(backup,
+        const res = await restoreBackup(backup,
             { collisionMode: 'overwrite', shownCollisions: ['3a.csv'] });
 
         expect(res.written).toBe(2);
@@ -79,7 +79,7 @@ describe('restoreBackup', () => {
         expect(classStore.getClass(copy).name).toBe('Dorte (gendannet)');
 
         // "Spring over" springer heller ikke en klasse over, læreren ikke så.
-        const skip = await api.restoreBackup([...BACKUP('3a.csv', 'Frida'), ...BACKUP('3b.csv', 'Gorm')],
+        const skip = await restoreBackup([...BACKUP('3a.csv', 'Frida'), ...BACKUP('3b.csv', 'Gorm')],
             { collisionMode: 'skip', shownCollisions: ['3a.csv'] });
         expect(skip.skipped).toBe(1);
         expect(skip.keptBoth).toEqual(['3b.csv']);
@@ -88,9 +88,50 @@ describe('restoreBackup', () => {
         expect(skip.writtenFilenames.map(f => classStore.getClass(f).content.data[0].Navn)).toEqual(['Gorm']);
 
         // Uden feltet overskrives alle sammenstød, som før.
-        const all = await api.restoreBackup(BACKUP('3b.csv', 'Erik'), { collisionMode: 'overwrite' });
+        const all = await restoreBackup(BACKUP('3b.csv', 'Erik'), { collisionMode: 'overwrite' });
         expect(all.keptBoth).toEqual([]);
         expect(classStore.getClass('3b.csv').content.data[0].Navn).toBe('Erik');
+    });
+
+    it('samme filnavn to gange i backuppen: ingen af dem skriver den anden væk', async () => {
+        // Fx to klasser med samme filnavn fra før 69c7449, eller "3a" og "3A".
+        const twice = () => [...BACKUP('3a.csv', 'Anna'), ...BACKUP('3A.csv', 'Bo')];
+        const names = (res) => res.writtenFilenames.map(f => classStore.getClass(f).content.data[0].Navn);
+
+        // Tom browser, "Overskriv mine": begge kommer ind.
+        const over = await restoreBackup(twice(), { collisionMode: 'overwrite', shownCollisions: ['3a.csv'] });
+        expect(over.written).toBe(2);
+        expect(new Set(over.writtenFilenames).size).toBe(2);
+        expect(names(over)).toEqual(['Anna', 'Bo']);
+        expect(over.repeatedInFile).toEqual(['3a.csv']);
+        expect(over.keptBoth).toEqual([]);
+        expect(classStore.getClass(over.writtenFilenames[1]).name).toBe('Bo (gendannet)');
+
+        // Lærerens 3a findes: den første overskriver den, den anden står ved siden af.
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        classStore.createClass('3a', 'Navn\nCecilie\n', true);
+        const mine = await restoreBackup(twice(), { collisionMode: 'overwrite', shownCollisions: ['3a.csv'] });
+        expect(mine.written).toBe(2);
+        expect(classStore.getClass('3a.csv').content.data[0].Navn).toBe('Anna');
+        expect(names(mine)).toEqual(['Anna', 'Bo']);
+        expect(classStore.getClasses()).toHaveLength(2);
+
+        // "Spring over" i en tom browser: den anden er ikke lærerens, så den springes ikke over.
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        const skip = await restoreBackup(twice(), { collisionMode: 'skip', shownCollisions: ['3a.csv'] });
+        expect(skip.skipped).toBe(0);
+        expect(names(skip)).toEqual(['Anna', 'Bo']);
+
+        // "Spring over" med lærerens 3a: begge springes over, hendes er urørt.
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        classStore.createClass('3a', 'Navn\nCecilie\n', true);
+        const skipMine = await restoreBackup(twice(), { collisionMode: 'skip', shownCollisions: ['3a.csv'] });
+        expect(skipMine.skipped).toBe(2);
+        expect(skipMine.written).toBe(0);
+        expect(classStore.getClass('3a.csv').content.data[0].Navn).toBe('Cecilie');
     });
 
     it('gendannelse oven i en klasse rydder den gamle klasses gemte grupper', async () => {
@@ -102,7 +143,7 @@ describe('restoreBackup', () => {
         }));
         localStorage.setItem(`grupdk_topics_${file}`, JSON.stringify({ 'S_Gruppe 1': 'Gammelt emne' }));
 
-        const res = await api.restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
+        const res = await restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
 
         expect(res.written).toBe(1);
         expect(res.success).toBe(true);
@@ -121,7 +162,7 @@ describe('restoreBackup', () => {
         }));
 
         // BACKUP har slet ikke felterne groups/history/sessions (gammelt format)
-        const res = await api.restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
+        const res = await restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
 
         expect(res.emptied).toEqual([{ filename: file, hadGroups: true, hadSessions: false }]);
     });
@@ -130,7 +171,7 @@ describe('restoreBackup', () => {
         classStore.createClass('3a', 'Navn\nAnna\n', true);
         const file = classStore.getClasses()[0].filename;
         // Klassen har intet: intet at sige
-        let res = await api.restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
+        let res = await restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
         expect(res.emptied).toEqual([]);
 
         // Nyt format: felterne findes (også tomme) — så er tomheden backuppens egen
@@ -138,7 +179,7 @@ describe('restoreBackup', () => {
             standard: [{ name: 'Gruppe 1', members: ['r1'] }], matrix: null,
         }));
         const [entry] = BACKUP(file, 'Cecilie');
-        res = await api.restoreBackup([{ ...entry, groups: null, groupTopics: {}, history: [], sessions: {} }],
+        res = await restoreBackup([{ ...entry, groups: null, groupTopics: {}, history: [], sessions: {} }],
             { collisionMode: 'overwrite' });
         expect(res.emptied).toEqual([]);
     });
@@ -148,7 +189,7 @@ describe('restoreBackup', () => {
         const file = classStore.getClasses()[0].filename;
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({ standard: [], matrix: null }));
 
-        const res = await api.restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'rename' });
+        const res = await restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'rename' });
 
         expect(res.written).toBe(1);
         // Den gamle klasse er urørt — backuppen landede under et nyt navn.
@@ -167,7 +208,7 @@ describe('inspectBackup — en ødelagt backup skal afvises, ikke gemmes', () =>
     });
 
     it('afviser en klasse hvis elevrækker ikke er objekter', async () => {
-        const res = await api.inspectBackup([{
+        const res = await inspectBackup([{
             filename: '3a.csv', name: '3.a', data: ['Anna', 'Bo'],
         }]);
 
@@ -177,14 +218,14 @@ describe('inspectBackup — en ødelagt backup skal afvises, ikke gemmes', () =>
 
     it('afviser en klasse med flere elever end importgrænsen', async () => {
         const data = Array.from({ length: 501 }, (_, i) => ({ Navn: `Elev ${i}` }));
-        const res = await api.inspectBackup([{ filename: '3a.csv', name: '3.a', data }]);
+        const res = await inspectBackup([{ filename: '3a.csv', name: '3.a', data }]);
 
         expect(res.valid).toHaveLength(0);
         expect(res.invalid[0].reason).toContain('501');
     });
 
     it('lader en almindelig klasse passere', async () => {
-        const res = await api.inspectBackup([{
+        const res = await inspectBackup([{
             filename: '3a.csv', name: '3.a', data: [{ Navn: 'Anna', _rowId: 'r1' }],
         }]);
 
@@ -206,8 +247,7 @@ describe('restoreBackup — klassens navn følger med tilbage', () => {
     });
 
     it('en gendannet klasse hedder det den hed, ikke sit filnavn', async () => {
-        const res = await api.restoreBackup([{
-            __inspected: true,
+        const res = await restoreBackup([{
             filename: '3_b_samfundsfag_a.csv',
             name: '3.b Samfundsfag A',
             data: [{ Navn: 'Anna', _rowId: 'r1' }],
@@ -223,8 +263,8 @@ describe('restoreBackup — klassens navn følger med tilbage', () => {
         classStore.createClass('3b', 'Navn\nAnna\n', true);
         const file = classStore.getClasses()[0].filename;
 
-        await api.restoreBackup([{
-            __inspected: true, filename: file, name: '3.b Samfundsfag A',
+        await restoreBackup([{
+            filename: file, name: '3.b Samfundsfag A',
             data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn',
         }], { collisionMode: 'overwrite' });
 
@@ -235,8 +275,8 @@ describe('restoreBackup — klassens navn følger med tilbage', () => {
         classStore.createClass('3b', 'Navn\nAnna\n', true);
         const file = classStore.getClasses()[0].filename;
 
-        await api.restoreBackup([{
-            __inspected: true, filename: file, name: '3.b Samfundsfag A',
+        await restoreBackup([{
+            filename: file, name: '3.b Samfundsfag A',
             data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn',
         }], { collisionMode: 'rename' });
 
@@ -250,9 +290,66 @@ describe('restoreBackup — klassens navn følger med tilbage', () => {
         const file = classStore.getClasses()[0].filename;
         classStore.renameClass(file, 'Mit eget navn');
 
-        await api.saveClassData(file, [{ Navn: 'Anna', _rowId: 'r1' }], [], 'Navn', [], {}, {}, [], [], {});
+        await api.saveClassData(file, { data: [{ Navn: 'Anna', _rowId: 'r1' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(classStore.getClasses()[0].name).toBe('Mit eget navn');
+    });
+});
+
+// Gerne med én af (ny 2/12 2026) ligger kun i lærerens browser. Backuppen er
+// eneste kopi, så aftalen skal hele vejen: gem, eksport, tjek og gendannelse,
+// både ved "Erstat" og ved "Behold begge" (182. gennemsyn).
+describe('restoreBackup — Gerne med én af kommer med tilbage', () => {
+    const PREFER = [{ ids: ['r1', 'r2', 'r3'], timestamp: 1 }];
+    let file;
+    beforeEach(async () => {
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        // Fanens "sidst sete udgave" er fælles for testene. Uden nulstilling
+        // ligner gemmet nedenfor "intet nyt" (_hasOwnChange) i test nr. 2.
+        classStore._seenModified.clear();
+        classStore._seenContent.clear();
+        window.notifyError = () => {};
+        classStore.createClass('3b', 'Navn\nAnna\nBo\nAli\n', true);
+        file = classStore.getClasses()[0].filename;
+        const data = classStore.getClass(file).content.data.map((row, i) => ({ ...row, _rowId: `r${i + 1}` }));
+        await api.saveClassData(file, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, preferGroups: PREFER });
+        expect(classStore.getClass(file).content.preferGroups).toEqual(PREFER);
+    });
+
+    async function backupEntries() {
+        const exported = await exportClasses([file]);
+        // Som filen: tekst og tilbage, og gennem samme tjek som "Import & backup".
+        const inspected = await inspectBackup(JSON.parse(JSON.stringify(exported.data)));
+        expect(inspected.invalid).toEqual([]);
+        return inspected.valid;
+    }
+
+    it('"Erstat" giver aftalen tilbage, også efter den er slettet i appen', async () => {
+        const entries = await backupEntries();
+        const cls = classStore.getClass(file).content;
+        await api.saveClassData(file, { data: cls.data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, preferGroups: [] });
+        expect(classStore.getClass(file).content.preferGroups).toEqual([]);
+
+        const res = await restoreBackup(entries, { collisionMode: 'overwrite' });
+        expect(res.written).toBe(1);
+        expect(classStore.getClass(file).content.preferGroups).toEqual(PREFER);
+    });
+
+    it('"Behold begge" giver kopien aftalen og lader originalen stå', async () => {
+        const entries = await backupEntries();
+        const res = await restoreBackup(entries, { collisionMode: 'rename' });
+        const copy = res.writtenFilenames.find(f => f !== file);
+        expect(classStore.getClass(copy).content.preferGroups).toEqual(PREFER);
+        expect(classStore.getClass(file).content.preferGroups).toEqual(PREFER);
+    });
+
+    it('i en tom browser kommer aftalen med', async () => {
+        const entries = await backupEntries();
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        await restoreBackup(entries, { collisionMode: 'overwrite' });
+        expect(classStore.getClass(file).content.preferGroups).toEqual(PREFER);
     });
 });
 
@@ -272,7 +369,7 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
 
     it('regler og "Undgå hinanden"-aftaler uden formen lades ude og nævnes', async () => {
         const good = { type: 'distribute', column: 'Navn' };
-        const res = await api.restoreBackup([ENTRY({
+        const res = await restoreBackup([ENTRY({
             rules: [null, good, 'abc', { type: 42 }],
             matrixRules: [{ column: { x: 1 } }],
             separations: [null, { ids: 'r1' }, { ids: ['r1', 'r2'] }, { ids: ['Anna', 7, null] }],
@@ -291,12 +388,47 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
         })]);
     });
 
+    // Før afviste tjekket HELE klassen (også eleverne), hvis én Skal sammen-
+    // eller Gerne med én af-aftale havde forkert form, eller et id var et tal.
+    // En ødelagt "Undgå hinanden" blev bare ladt ude (183. gennemsyn, (223)).
+    it('Skal sammen og Gerne med én af uden formen lades ude og nævnes, eleverne kommer ind', async () => {
+        const entry = ENTRY({
+            togetherGroups: [null, { ids: 'r1' }, { ids: ['r1', 'r2'] }, { ids: ['r1', 7] }],
+            preferGroups: [null, { ids: ['r1', 'r2'] }],
+        });
+        const inspected = await inspectBackup([entry]);
+        expect(inspected.invalid).toEqual([]);
+
+        const res = await restoreBackup([entry], { collisionMode: 'overwrite' });
+        expect(res.written).toBe(1);
+        const stored = classStore.getClass('form.csv').content;
+        expect(stored.data[0].Navn).toBe('Form');
+        // Et tal i listen er ikke en grund til at miste aftalen (String(id) overalt).
+        expect(stored.togetherGroups).toEqual([{ ids: ['r1', 'r2'] }, { ids: ['r1', 7] }]);
+        expect(stored.preferGroups).toEqual([{ ids: ['r1', 'r2'] }]);
+        expect(res.partial).toEqual([expect.objectContaining({
+            filename: 'form.csv',
+            parts: ['nogle "Skal sammen"-aftaler', 'nogle "Gerne med én af"-aftaler'],
+        })]);
+    });
+
+    // Modstykket: er feltet slet ikke en liste, ville keepShaped give en tom
+    // liste uden at tælle noget, og aftalerne forsvandt uden et ord. Den
+    // indgang afvises stadig, så læreren ser det før gendannelsen.
+    it('Skal sammen eller Gerne med én af, der ikke er en liste, afviser stadig indgangen', async () => {
+        for (const extra of [{ togetherGroups: { ids: ['r1'] } }, { preferGroups: 'r1,r2' }]) {
+            const inspected = await inspectBackup([ENTRY(extra)]);
+            expect(inspected.valid).toEqual([]);
+            expect(inspected.invalid).toHaveLength(1);
+        }
+    });
+
     it('grupper uden formen skrives ikke, og kvitteringen siger det', async () => {
         for (const groups of [{ standard: 'abc' }, { standard: [null] },
             { standard: [{ name: 'Gruppe 1', members: 'r1' }] }, { matrix: [{ name: 'M', members: [null] }] }]) {
             localStorage.clear();
             classStore._invalidateClassesCache();
-            const res = await api.restoreBackup([ENTRY({ groups })], { collisionMode: 'overwrite' });
+            const res = await restoreBackup([ENTRY({ groups })], { collisionMode: 'overwrite' });
             expect(res.written).toBe(1);
             expect(localStorage.getItem('grupdk_groups_form.csv')).toBeNull();
             expect(res.partial[0].parts).toEqual(['grupper']);
@@ -305,7 +437,7 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
 
     it('rigtige grupper og emner kommer stadig med', async () => {
         const groups = { standard: [{ name: 'Group 1', members: ['r1', { id: 'r2', name: 'Bo' }] }], matrix: null };
-        const res = await api.restoreBackup([ENTRY({ groups, groupTopics: { 'S_Group 1': 'Klima', 'S_Group 2': null } })],
+        const res = await restoreBackup([ENTRY({ groups, groupTopics: { 'S_Group 1': 'Klima', 'S_Group 2': null } })],
             { collisionMode: 'overwrite' });
         expect(res.partial).toEqual([]);
         expect(JSON.parse(localStorage.getItem('grupdk_groups_form.csv'))).toEqual(groups);
@@ -313,7 +445,7 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
     });
 
     it('emner, der ikke er tekst, skrives ikke', async () => {
-        const res = await api.restoreBackup([ENTRY({ groupTopics: { 'S_Group 1': { a: 1 } } })],
+        const res = await restoreBackup([ENTRY({ groupTopics: { 'S_Group 1': { a: 1 } } })],
             { collisionMode: 'overwrite' });
         expect(localStorage.getItem('grupdk_topics_form.csv')).toBeNull();
         expect(res.partial[0].parts).toEqual(['emner']);
@@ -326,13 +458,13 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
             standard: [{ name: 'Gruppe 1', members: ['r1'] }], matrix: null,
         }));
         const [entry] = BACKUP(file, 'Bo');
-        const res = await api.restoreBackup([{ ...entry, groups: { standard: [null] } }],
+        const res = await restoreBackup([{ ...entry, groups: { standard: [null] } }],
             { collisionMode: 'overwrite' });
         expect(res.partial).toEqual([expect.objectContaining({ filename: file, parts: ['grupper'], replacedGroups: true })]);
 
         // Havde klassen INGEN grupper, er der intet fjernet at melde om.
         localStorage.removeItem(`grupdk_groups_${file}`);
-        const none = await api.restoreBackup([{ ...entry, groups: { standard: [null] } }],
+        const none = await restoreBackup([{ ...entry, groups: { standard: [null] } }],
             { collisionMode: 'overwrite' });
         expect(none.partial[0].parts).toEqual(['grupper']);
         expect(none.partial[0].replacedGroups).toBeUndefined();
@@ -341,7 +473,7 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
         localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify({
             standard: [{ name: 'Gruppe 1', members: ['r1'] }], matrix: null,
         }));
-        const copy = await api.restoreBackup([{ ...entry, groups: { standard: [null] } }],
+        const copy = await restoreBackup([{ ...entry, groups: { standard: [null] } }],
             { collisionMode: 'rename' });
         expect(copy.partial[0].replacedGroups).toBeUndefined();
     });

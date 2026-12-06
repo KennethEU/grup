@@ -228,7 +228,7 @@ html.grup .group-card.locked {
 /* Når en elev trækkes hen over en gruppe: kun en svag tone og stregen
    foroven i accentfarven, ingen ramme rundt om. */
 html.grup .group-card.drag-over {
-    background: color-mix(in oklch, var(--primary) 5%, transparent);
+    background: oklch(var(--primary-lch) / 5%);
     border-block-start-color: var(--primary);
     box-shadow: none;
 }
@@ -356,7 +356,7 @@ html.grup .floating-action-bar .action-pill:hover:not(:disabled) {
     }
 }
 html.grup .floating-action-bar .action-pill.active {
-    background: color-mix(in oklch, var(--primary) 10%, transparent);
+    background: oklch(var(--primary-lch) / 10%);
     border-color: transparent;
     color: var(--primary);
 }
@@ -389,7 +389,7 @@ html.grup .gh-hint-action {
     color: var(--ink);
 }
 html.grup .gh-hint-action:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 12%, transparent);
+    background: oklch(var(--primary-lch) / 12%);
     color: var(--primary);
 }
 

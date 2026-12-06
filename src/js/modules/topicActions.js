@@ -118,8 +118,8 @@ function wipeGroupTopics() {
     if (clearTopics('S_') !== false) return;
     if (!(reactiveState.storedStandardGroups || []).some(g => g && g.topic)) return;
     window.notifyError?.(
-        'Emnerne er fjernet fra listen, men grupperne har stadig deres emne på — '
-        + 'browserens lagerplads er fuld. Emnerne forsvinder fra grupperne, næste '
+        'Emnerne er fjernet fra listen, men grupperne har stadig deres emne på. '
+        + 'Browserens lagerplads er fuld. Emnerne forsvinder fra grupperne, næste '
         + 'gang du danner grupper. Slet en gammel session eller klasse for at frigøre plads.'
     );
 }

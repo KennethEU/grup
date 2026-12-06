@@ -1,7 +1,7 @@
 // Fejlveje for backup: kontrollér indhold og lager, ikke kun kvitteringen.
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { classStore, safeStorageSet } from './classStore.js';
-import * as api from './api.js';
+import { exportClasses, inspectBackup, restoreBackup } from './backup.js';
 import { writeClassExtras } from './storage.js';
 
 vi.mock('./classStore.js', async (importOriginal) => {
@@ -27,9 +27,9 @@ const entry = (filename, name = 'Bo') => ({
 describe('backup-integritet', () => {
     it('Importér som kopi overskriver aldrig en tidligere gendannelse med samme tidsstempel', async () => {
         vi.spyOn(Date, 'now').mockReturnValue(1234);
-        await api.restoreBackup([entry('3a.csv', 'Anna'), entry('3a_restored_1234.csv', 'Cecilie'),
+        await restoreBackup([entry('3a.csv', 'Anna'), entry('3a_restored_1234.csv', 'Cecilie'),
             entry('3a_gendannet_1234.csv', 'David')]);
-        const res = await api.restoreBackup([entry('3a.csv', 'Bo'), entry('3a.csv', 'Emma')],
+        const res = await restoreBackup([entry('3a.csv', 'Bo'), entry('3a.csv', 'Emma')],
             { collisionMode: 'rename' });
         expect(res.written).toBe(2);
         const names = classStore.getClasses().map(c => c.content.data[0].Navn);
@@ -41,9 +41,9 @@ describe('backup-integritet', () => {
         ['grupdk_topics_3a.csv', '[1]'],
         ['grupdk_history_3a.csv', '{}'],
     ])('eksport varsler ulæselige data i %s og bevarer elevlisten', async (key, value) => {
-        await api.restoreBackup([entry('3a.csv')]);
+        await restoreBackup([entry('3a.csv')]);
         localStorage.setItem(key, value);
-        const res = await api.exportClasses(['3a.csv']);
+        const res = await exportClasses(['3a.csv']);
         expect(res.data[0].data[0].Navn).toBe('Bo');
         expect(res.warnings).toHaveLength(1);
         expect(res.warnings[0].filename).toBe('3a.csv');
@@ -51,15 +51,37 @@ describe('backup-integritet', () => {
         expect(localStorage.getItem(key)).toBe(value);
     });
 
+    // Siden nævner klassen ved navn ud fra filnavnet i svaret. Før kastede
+    // eksporten "Failed to fetch 3a.csv: …" på engelsk med filnøglen.
+    it('eksport af en klasse, der er væk, svarer med lagerets danske fejl og filnavnet', async () => {
+        await restoreBackup([entry('3a.csv')]);
+        const res = await exportClasses(['3a.csv', 'findes_ikke.csv']);
+        expect(res.data).toBeUndefined();
+        expect(res.filename).toBe('findes_ikke.csv');
+        expect(res.error).toMatch(/^Klassen findes ikke længere/);
+    });
+
+    // Gendannelsen tjekker altid selv. Før sprang den tjekket over, hvis
+    // kalderen havde sat mærket __inspected, og stolede så på kalderen.
+    it('gendannelsen tjekker og renser indgangene, også når kalderen allerede har tjekket', async () => {
+        const res = await restoreBackup([
+            { filename: 'mærket.csv', __inspected: true, data: [7] },
+            entry('3A Samf?.CSV'),
+            { filename: 'ødelagt.csv', data: 'ikke en liste' },
+        ]);
+        expect(res.written).toBe(1);
+        expect(classStore.getClasses().map(c => c.filename)).toEqual(['3a_samf_.csv']);
+    });
+
     it('eksport varsler en session som listen kender, men som ikke kan læses', async () => {
-        await api.restoreBackup([entry('3a.csv')]);
+        await restoreBackup([entry('3a.csv')]);
         localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([{ id: 'missing' }]));
-        const res = await api.exportClasses(['3a.csv']);
+        const res = await exportClasses(['3a.csv']);
         expect(res.warnings).toEqual([{ filename: '3a.csv', parts: ['historik'] }]);
     });
 
     it('gendannelse af manglende sessionsindhold kvitteres som delvis', async () => {
-        const res = await api.restoreBackup([{ ...entry('3a.csv'), history: [{ id: 'missing' }], sessions: {} }]);
+        const res = await restoreBackup([{ ...entry('3a.csv'), history: [{ id: 'missing' }], sessions: {} }]);
         expect(res.written).toBe(1);
         // Tallene følger med pr. klasse: 0 kom ind, 1 manglede (ikke i filen).
         expect(res.partial).toEqual([{
@@ -74,22 +96,22 @@ describe('backup-integritet', () => {
     });
 
     it('opdager navnesammenstød inde i en backup før der findes klasser lokalt', async () => {
-        const res = await api.inspectBackup([entry('3/a.csv', 'Anna'), entry('3:a.csv', 'Bo')]);
+        const res = await inspectBackup([entry('3/a.csv', 'Anna'), entry('3:a.csv', 'Bo')]);
         expect(res.valid).toHaveLength(2);
         expect(res.collisions).toEqual(['3_a.csv']);
         expect(classStore.getClasses()).toEqual([]);
     });
 
     it('en normal tom klasse får ingen eksportadvarsel', async () => {
-        await api.restoreBackup([entry('3a.csv')]);
-        expect((await api.exportClasses(['3a.csv'])).warnings).toEqual([]);
+        await restoreBackup([entry('3a.csv')]);
+        expect((await exportClasses(['3a.csv'])).warnings).toEqual([]);
     });
 
     it('eksport bevarer en ægte sessionsnøgle med navnet __proto__', async () => {
-        await api.restoreBackup([entry('3a.csv')]);
+        await restoreBackup([entry('3a.csv')]);
         localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([{ id: '__proto__' }]));
         localStorage.setItem('grupdk_session___proto__', '{"id":"__proto__","name":"Modul 1"}');
-        const res = await api.exportClasses(['3a.csv']);
+        const res = await exportClasses(['3a.csv']);
         const sessions = JSON.parse(JSON.stringify(res.data[0].sessions));
         expect(Object.hasOwn(sessions, '__proto__')).toBe(true);
         expect(sessions.__proto__.name).toBe('Modul 1');
@@ -98,8 +120,8 @@ describe('backup-integritet', () => {
 
     it('reserverer også originalnavne senere i samme backup', async () => {
         vi.spyOn(Date, 'now').mockReturnValue(1234);
-        await api.restoreBackup([entry('3a.csv', 'Anna')]);
-        await api.restoreBackup([entry('3a.csv', 'Bo'), entry('3a_restored_1234.csv', 'Cecilie')],
+        await restoreBackup([entry('3a.csv', 'Anna')]);
+        await restoreBackup([entry('3a.csv', 'Bo'), entry('3a_restored_1234.csv', 'Cecilie')],
             { collisionMode: 'rename' });
         expect(classStore.getClass('3a_restored_1234.csv').content.data[0].Navn).toBe('Cecilie');
         expect(classStore.getClass('3a_restored_1234_2.csv').content.data[0].Navn).toBe('Bo');
@@ -116,7 +138,7 @@ describe('backup-integritet', () => {
             history: [{ id: 'one' }, { id: 'two' }],
             sessions: { one: { id: 'one' }, two: { id: 'two' } },
         });
-        expect(safeStorageSet).toHaveBeenCalledWith('grupdk_history_3a.csv', expect.any(String));
+        expect(safeStorageSet).toHaveBeenCalledWith('grupdk_history_3a.csv', expect.any(String), { quiet: true });
         expect(res.failed).toEqual(['historik']);
         expect(res.sessionsRestored).toBe(0);
         expect(res.sessionsMissing).toBe(2);
@@ -235,18 +257,44 @@ describe('gendannelse i et næsten fuldt lager', () => {
         // Hvad klassen selv fylder (den skrives af classStore, uden om kvoten
         // her), måles først — så er budgettet det samme som ovenfor.
         quota(Infinity);
-        await api.restoreBackup([entry('3a.csv')]);
+        await restoreBackup([entry('3a.csv')]);
         const classSize = used();
         localStorage.clear();
         classStore._invalidateClassesCache();
 
         quota(classSize + 3 * ONE + 500);
-        const res = await api.restoreBackup([{ ...entry('3a.csv'), ...twelveSessions() }]);
+        const res = await restoreBackup([{ ...entry('3a.csv'), ...twelveSessions() }]);
         expect(res.written).toBe(1);
         expect(res.partial).toEqual([{
             filename: '3a.csv', parts: ['historik'], sessionsRestored: 3, sessionsMissing: 9,
+            storageFull: true,
         }]);
         const list = JSON.parse(localStorage.getItem('grupdk_history_3a.csv'));
         expect(list.map(e => e.name)).toEqual(['Modul 10', 'Modul 11', 'Modul 12']);
+    });
+
+    // Målt 6/12 kl. 17 i Chromium: 5 klasser à 150 elever og 50 sessioner
+    // gendannet i et halvt fyldt lager. Læreren fik to røde beskeder: den
+    // almene "lagerplads er fuld, så det seneste kunne ikke gemmes" og
+    // kvitteringen "for Stor 5 kom kun 8 af de 50 gemte sessioner med".
+    // Nu skriver gendannelsen stille, og kvitteringen siger selv, at pladsen
+    // slap op (storageFull).
+    it('skriver stille og melder storageFull, når pladsen slipper op', () => {
+        quota(3 * ONE + 500);
+        const res = writeClassExtras('3a.csv', {
+            groups: { standard: [], matrix: [] }, groupTopics: {}, ...twelveSessions(),
+        });
+        expect(res.storageFull).toBe(true);
+        expect(safeStorageSet.mock.calls.length).toBeGreaterThan(0);
+        safeStorageSet.mock.calls.forEach(call => expect(call[2]).toEqual({ quiet: true }));
+    });
+
+    it('melder ikke storageFull, når en session bare mangler i filen', () => {
+        quota(Infinity);
+        const { history, sessions } = twelveSessions();
+        delete sessions.s12;
+        const res = writeClassExtras('3a.csv', { history, sessions });
+        expect(res.sessionsMissing).toBe(1);
+        expect(res.storageFull).toBe(false);
     });
 });

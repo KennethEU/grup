@@ -50,7 +50,7 @@ test('motoren danner grupperne', async ({ page }) => {
     expect(Number.isInteger(stats.winner)).toBe(true);
     await page.getByTitle('Afspil kørslen').click();
     const attempts = page.locator('.replay-menu .attempts');
-    await expect(attempts).toHaveText(new RegExp(`^Forsøg ${stats.winner} af ${stats.attempts} – det bedste\\.`));
+    await expect(attempts).toHaveText(new RegExp(`^Forsøg ${stats.winner} af ${stats.attempts} var det bedste\\.`));
 });
 
 test('matrixgrupper', async ({ page }) => {
@@ -462,11 +462,11 @@ test('reglerne: trin, numre og pile inden for et trin — to tryk i træk', asyn
     await page.keyboard.press('Enter');
     expect(await ruleColumns(page)).toEqual(['balance:Karakter', 'separate:Karakter', 'distribute:Køn']);
     // Fokus fulgte reglen: den står nu nederst i trinnet, så "Flyt op" har fokus.
-    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Flyt op (vigtigere)');
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Flyt op (vigtigere): Fordel Køn');
     // Andet tryk flytter den samme regel tilbage, og øverst i trinnet har "Flyt ned" fokus.
     await page.keyboard.press('Enter');
     expect(await ruleColumns(page)).toEqual(['distribute:Køn', 'separate:Karakter', 'balance:Karakter']);
-    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Flyt ned');
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Flyt ned: Fordel Køn');
 
     // Hvorfor?: beskriver den nye motor.
     await dialog.getByRole('button', { name: /Hvorfor/ }).click();
@@ -575,7 +575,7 @@ test('Skal sammen med to ordstyrere: ingen stop, en blå note, og resultatet næ
     // Noten er afløst af resultatet: samme sag én gang.
     await expect(dialog.locator('.gh-hint').filter({ hasText: 'skal være sammen og har begge en værdi' })).toHaveCount(0);
     await expect(dialog.locator('.recipe__line--rule').filter({ hasText: 'Ordstyrer' }).locator('.rule-mark'))
-        .toHaveAttribute('aria-label', 'Ikke helt — det bedst mulige');
+        .toHaveAttribute('aria-label', 'Ikke helt (det bedst mulige)');
     await dialog.screenshot({ path: test.info().outputPath('par-efter.png') });
 });
 
@@ -619,12 +619,13 @@ test('hvad blev opfyldt: et mærke pr. regel og aftalerne — væk, når opskrif
     await expect(lines).toHaveCount(5);
     // Hver regel har sit mærke med en tekst til skærmlæseren.
     for (let i = 0; i < 5; i++) {
-        await expect(lines.nth(i).locator('.rule-mark')).toHaveAttribute('aria-label', /^(Opfyldt|Ikke helt — det bedst mulige|Ikke opfyldt)/);
+        await expect(lines.nth(i).locator('.rule-mark')).toHaveAttribute('aria-label', /^(Opfyldt|Ikke helt \(det bedst mulige\)|Ikke opfyldt)/);
     }
-    // Fordel på Køn kan ikke gå helt lige op (15 P, 14 D, 1 Andet i 7 grupper):
-    // det bedst mulige, og "Sidste dannelse" siger hvorfor.
-    await expect(lines.filter({ hasText: 'Køn' }).locator('.rule-mark')).toHaveAttribute('aria-label', 'Ikke helt — det bedst mulige');
-    await expect(dialog.locator('.gh-hint--last').filter({ hasText: 'Fordel på "Køn"' })).toHaveCount(1);
+    // Fordel på Køn kan ikke gå helt lige op (15 P, 14 D, 1 Andet i 7 grupper),
+    // men grupperne er så lige, som klassen tillader: opfyldt (250. gennemsyn),
+    // og "Sidste dannelse" siger hvorfor.
+    await expect(lines.filter({ hasText: 'Køn' }).locator('.rule-mark')).toHaveAttribute('aria-label', 'Opfyldt');
+    await expect(dialog.locator('.gh-hint--last').filter({ hasText: 'Fordel på "Køn": grupperne er så lige, som klassen tillader' })).toHaveCount(1);
     await expect(dialog.locator('.rule-mark[aria-label="Opfyldt"]').first()).toBeVisible();
     await expect(dialog.locator('.recipe__agreed')).toHaveText('alle holdt');
     await dialog.screenshot({ path: test.info().outputPath('hvad-blev-opfyldt.png') });
@@ -676,13 +677,13 @@ test('"kan ikke gå helt lige op" står som et i ved reglen — ikke over opskri
     await expect(note).toBeFocused();
     await expect(tip).toHaveClass(/visible/);
 
-    // Efter en kørsel siger mærket i margenen det samme ("det bedst mulige"),
-    // så i'et er væk.
+    // Efter en kørsel siger mærket i margenen, hvordan det gik (her "Opfyldt":
+    // grupperne er så lige, som klassen tillader, 250. gennemsyn), så i'et er væk.
     await clickGo(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 30000 }).toBe(false);
     const after = await openRecipe(page);
     await expect(after.locator('.recipe__rulenote')).toHaveCount(0);
-    await expect(after.locator('.recipe__line--rule').filter({ hasText: 'Køn' }).locator('.rule-mark')).toHaveAttribute('aria-label', 'Ikke helt — det bedst mulige');
+    await expect(after.locator('.recipe__line--rule').filter({ hasText: 'Køn' }).locator('.rule-mark')).toHaveAttribute('aria-label', 'Opfyldt');
 });
 
 // Kenneth 3/11: "når man trækker en regel i opskriften, så kan modal'en
@@ -724,4 +725,19 @@ test('opskriften står stille, mens en regel trækkes — og når pilene flytter
     await first.getByRole('button', { name: 'Flyt ned' }).click();
     await expect(dialog.locator('.gh-hint--last')).toHaveCount(0);
     expect(await top()).toBe(top0);
+});
+
+// 187. gennemsyn, (221): en besked med {elever} kan nævne hele holdet
+// ("Opdel på …: 150 elever har ikke udfyldt …"). Over 10 navne står de
+// første 8 og "og N mere" (fillMessageText i engineAnswer.js).
+test('en besked med mange navne viser de første 8 og "og N mere"', async ({ page }) => {
+    test.setTimeout(150000);
+    const rows = Array.from({ length: 14 }, (_, i) => `Elev ${i + 1}\t${i < 2 ? 'A' : ''}\t${i % 2 ? 'K' : 'M'}`);
+    await createClass(page, 'Mange navne E2E', ['Navn\tHold\tKøn', ...rows].join('\n'));
+    await goToGroups(page);
+    await setRules(page, [{ type: 'aggregate', column: 'Hold' }]);
+    const note = page.getByText(/12 elever har ikke udfyldt "Hold"/).first();
+    await expect(note).toBeVisible({ timeout: 30000 });
+    await expect(note).toContainText('(Elev 3, Elev 4, Elev 5, Elev 6, Elev 7, Elev 8, Elev 9, Elev 10 og 4 mere)');
+    await expect(note).not.toContainText('Elev 14');
 });

@@ -20,7 +20,7 @@
 // men stadig gyldig. Skal sammen og låste grupper ses der bort fra af samme
 // grund.
 
-import { poolMeans, poolValueCounts } from './rules.js';
+import { poolMeans, poolValueCounts, clusterPoolBest } from './rules.js';
 
 const EPSILON = 1e-9;
 // Højst så mange regneskridt pr. regel; ellers ingen grænse (null).
@@ -37,6 +37,9 @@ const WORK_LIMIT = 30000000;
 //                    i alle puljens grupper); groups[g] er det samme for
 //                    gruppe g's pulje, og groupPool[g] er gruppens pulje,
 //     todayImpossible – true, når det gælder mindst én pulje.
+//   Klyng: { value, pools }
+//     pools[p] – så mange elever i pulje p må MINDST stå alene med deres
+//                værdi (clusterMinAlone og clusterOddGroups), value er summen.
 export function computeBounds(task, layout) {
   const bounds = new Map();
   if (layout.wholeTask) return bounds;
@@ -50,11 +53,79 @@ export function computeBounds(task, layout) {
       bounds.set(rule.index, { todayImpossible: pools.some(Boolean), pools, groups, minMisses, groupPool });
       continue;
     }
+    if (rule.type === 'cluster') {
+      bounds.set(rule.index, clusterBound(task, layout, rule));
+      continue;
+    }
     if (rule.type !== 'balance') continue;
     const bound = balanceBound(task, layout, rule);
     if (bound) bounds.set(rule.index, bound);
   }
   return bounds;
+}
+
+// Klyng: hvor mange elever må MINDST stå alene med deres værdi? (244)
+// Målingen (rules.js clusterPoolBest) tæller kun værdier, som én elev har.
+// Den ser bort fra gruppernes størrelser, så "3 med samme værdi i grupper på
+// 2" fik grænsen 0, selv om én af de tre altid står alene. Motoren stoppede
+// så ikke ved det bedste, og beskeden sagde "Prøv at danne igen".
+// Her bruges puljens størrelser på to måder, og den højeste grænse gælder:
+// clusterMinAlone (par og grupper på 3) og clusterOddGroups (alle størrelser,
+// 210. gennemsyn).
+export function clusterBound(task, layout, rule) {
+  const counts = poolValueCounts(task, rule);
+  const pools = task.pools.map((_, p) => clusterPoolBest(task, rule, p));
+  for (const pool of layout.pools) {
+    const values = [...counts[pool.index].values()];
+    // Elever uden værdi i puljen (samme test som measureCluster: textId < 0).
+    const withoutValue = task.pools[pool.index].members.filter((s) => rule.textId[s] < 0).length;
+    const tighter = Math.max(clusterMinAlone(values, pool.sizes), clusterOddGroups(values, pool.sizes, withoutValue));
+    if (tighter > pools[pool.index]) pools[pool.index] = tighter;
+  }
+  return { value: pools.reduce((sum, v) => sum + v, 0), pools };
+}
+
+// Én pulje, alle gruppestørrelser (210. gennemsyn).
+// En gruppe med et ulige antal pladser (1, 3, 5 …) kan ikke fyldes alene med
+// par og andre klynger af lige størrelse. Skal ingen i gruppen stå alene, må
+// den have en klynge på 3 eller flere med et ulige antal (fx 3 eller 5 med
+// samme værdi) eller en elev uden værdi. En værdi med c elever kan højst give
+// ⌊c/3⌋ sådanne klynger, og hver elev uden værdi kan kun redde én gruppe.
+// Så: mindst (antal ulige grupper − klynger på 3 − elever uden værdi)
+// grupper har en elev, der står alene.
+// Eksempel: 24 elever i 8 grupper på 3 med værdierne 8, 4, 5, 6 og 1 giver
+// højst 2 + 1 + 1 + 2 = 6 grupper på 3 med samme værdi, så 2 står alene.
+// withoutValue SKAL være det rigtige antal: for få gør grænsen for høj, og
+// så siger beskeden "kunne ikke undgås" om noget, der kunne undgås.
+export function clusterOddGroups(valueCounts, sizes, withoutValue) {
+  const oddGroups = sizes.filter((size) => size % 2 === 1).length;
+  let trios = 0;
+  for (const count of valueCounts) trios += Math.floor(count / 3);
+  return Math.max(0, oddGroups - trios - withoutValue);
+}
+
+// Én pulje. valueCounts: hvor mange elever, der har hver værdi; sizes:
+// gruppernes størrelser.
+// En "klynge" er to eller flere med samme værdi i samme gruppe. To klynger
+// fylder mindst 4 pladser, så i en gruppe på højst 3 er der plads til én.
+// En værdi med et ulige antal (3, 5 …) kan kun stå uden nogen alene, hvis en
+// af dens klynger er på 3 (kun klynger på 2 giver et lige antal). Den klynge
+// fylder en hel gruppe på 3, og hver gruppe på 3 kan kun tage én. Så: de
+// værdier med ulige antal, der ikke kan få en gruppe på 3, har hver mindst én
+// elev alene. Værdier med kun én elev står altid alene.
+// Elever uden værdi tæller ikke og ændrer intet ved grænsen.
+// Grupper større end 3: 0 ud over enlige værdier (to klynger kan dele en
+// gruppe, og så holder argumentet ikke).
+export function clusterMinAlone(valueCounts, sizes) {
+  let single = 0;
+  let oddMany = 0;
+  for (const count of valueCounts) {
+    if (count === 1) single++;
+    else if (count % 2 === 1) oddMany++;
+  }
+  if (sizes.some((size) => size > 3)) return single;
+  const trios = sizes.filter((size) => size === 3).length;
+  return single + Math.max(0, oddMany - trios);
 }
 
 // Fordel: hvor mange grupper i hver pulje må MINDST falde uden om dagens
@@ -98,6 +169,27 @@ export function minMissesInPool(valueCounts, sizes) {
     return f;
   }
   return k;
+}
+
+// Fordel, når hver gruppe har det retfærdige antal (reglens tal er 0): hvor
+// mange grupper kan slet ikke bestå dagens test uden at blive mindre
+// retfærdige? (213. gennemsyn)
+// En gruppe på s pladser skal have mindst ⌊c · s / N⌋ af en værdi med c af
+// puljens N elever (fairDeviation i rules.js). Er det flere end dagens grænse
+// ⌈s / antal værdier⌉, falder gruppen uden om dagens test i enhver retfærdig
+// deling. Eksempel: 93 piger, 51 drenge og 6 "Andet" af 150 i grupper på 5:
+// mindst 3 piger i hver, og grænsen er 2 (⌈5/3⌉; med kun to værdier var den 3). Så kan ingen gruppe bestå, og en ny dannelse hjælper ikke.
+// Gælder KUN, når delingen er retfærdig. minMissesInPool kender ikke det
+// retfærdige antal og når derfor kun en lavere grænse (her 24 af 30).
+export function fairForcedMisses(valueCounts, poolSize, groupSizes) {
+  const V = valueCounts.length;
+  if (V === 0 || poolSize <= 0) return 0;
+  let forced = 0;
+  for (const size of groupSizes) {
+    const maxEach = Math.ceil(size / V);
+    if (valueCounts.some((c) => Math.floor((c * size) / poolSize) > maxEach)) forced++;
+  }
+  return forced;
 }
 
 function balanceBound(task, layout, rule) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ruleSentence, ruleIsIncomplete, sizeSentence, namesText, recipeSummary, ruleTypeLabel, findTwinRule, ruleValueExists, expectedNewGroups, typingOutsideRecipe, perGroupEstimate } from './recipe.js';
+import { ruleSentence, ruleIsIncomplete, sizeSentence, namesText, recipeSummary, ruleTypeLabel, findTwinRule, ruleValueExists, expectedNewGroups, typingOutsideRecipe, perGroupEstimate, ruleShortName } from './recipe.js';
 import { RULE_TYPES, RULE_OPTIONS } from './ruleTypes.js';
 
 const plain = (parts) => parts.map(p => p.text).join('');
@@ -11,6 +11,13 @@ describe('opskriften: regler som sætninger', () => {
             expect(s[0]).toMatchObject({ token: 'type', text: opt.label });
             expect(s.some(p => p.token === 'column' && p.text === 'Køn')).toBe(true);
         }
+    });
+
+    it('har et kort navn til knapperne på linjen (skærmlæseren)', () => {
+        expect(ruleShortName({ type: RULE_TYPES.DISTRIBUTE, column: 'Køn' })).toBe('Fordel Køn');
+        expect(ruleShortName({ type: RULE_TYPES.SEPARATE, column: 'Rolle', value: 'Leder' })).toBe('Adskil Leder i Rolle');
+        expect(ruleShortName({ type: RULE_TYPES.STRICT_SEPARATE, column: 'Rolle', value: '' })).toBe('Adskil altid vælg værdi i Rolle');
+        expect(ruleShortName({ type: RULE_TYPES.BALANCE, column: '' })).toBe(`${ruleTypeLabel(RULE_TYPES.BALANCE)} vælg kolonne`);
     });
 
     it('Fordel læses som en hel sætning', () => {
@@ -126,9 +133,9 @@ import { matrixSentence, matrixSummary } from './recipe.js';
 describe('runde 2: matrix som sætning', () => {
     it('fuld blanding på stamgrupper og på emner', () => {
         expect(plain(matrixSentence({ strategy: 'full_strict', repType: 'group' })))
-            .toBe('Bland stamgrupperne helt — én fra hver stamgruppe.');
+            .toBe('Bland stamgrupperne helt, én fra hver stamgruppe.');
         expect(plain(matrixSentence({ strategy: 'full_strict', repType: 'topic' })))
-            .toBe('Bland stamgrupperne helt — én fra hvert emne.');
+            .toBe('Bland stamgrupperne helt, én fra hvert emne.');
     });
     it('størrelse har afrunding, antal har ikke', () => {
         expect(plain(matrixSentence({ strategy: 'size', target: 4, mod: '-' })))
@@ -382,5 +389,17 @@ describe('den nye motor: rækkefølgen inden for et trin', () => {
         const pos = tierPositions(rules, 0);
         setTierOrder(rules, pos, [rules[2], rules[0]]);
         expect(rules.map(r => r.column)).toEqual(['Karakter', 'Niveau', 'Køn', 'Sprog', 'Hold']);
+    });
+});
+
+// 206. gennemsyn: bjælkens "1 advarsel" tæller ikke kørslens uundgåelige note.
+import { countsAsWarning } from './recipe.js';
+describe('countsAsWarning', () => {
+    it('tæller opskriftens beskeder, men ikke en uundgåelig note', () => {
+        expect(countsAsWarning({ id: 'engine:last:standard:1:0|Fordel …' })).toBe(true);
+        expect(countsAsWarning({ id: 'engine:last:standard:1:0|Fordel …', unavoidable: true })).toBe(false);
+        expect(countsAsWarning({ id: 'conflict:x', unavoidable: false })).toBe(true);
+        expect(countsAsWarning({ id: 'hint:broken-together:x' })).toBe(false);
+        expect(countsAsWarning(null)).toBe(false);
     });
 });

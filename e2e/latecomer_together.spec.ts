@@ -267,3 +267,34 @@ test('En tilbagevendende elev, der bliver i sin gruppe, står samme sted i korte
     }, before.group);
     expect(after).toEqual(before.ids);
 });
+
+// 182. gennemsyn (4/12 2026): "Tilføj efternøler" kendte ikke Gerne med én af
+// og satte eleven i den mindste gruppe. Claras gruppe gøres her større end en
+// anden, så kun aftalen kan trække Anna derhen.
+test('Gerne med én af trækker efternøleren hen til en makker', async ({ page }) => {
+    await createClass(page, 'Efternøler gerne med');
+    await page.evaluate(() => {
+        const state = (window as any).appDebug.state;
+        const idOf = (name: string) => state.currentClass.data.find((s: any) => s.Navn === name)._rowId;
+        state.currentClass.preferGroups = [{ ids: [idOf('Anna'), idOf('Clara')] }];
+    });
+    // Anna væk FØR grupperne dannes, så eleven ikke har en egen gruppe.
+    await setAbsent(page, ['Anna']);
+    await goToGroups(page);
+    await generateGroups(page);
+    await expect(page.locator('.group-members-list li').filter({ hasText: 'Anna' })).toHaveCount(0);
+    await page.evaluate(() => {
+        const state = (window as any).appDebug.state;
+        const clara = state.currentClass.data.find((s: any) => s.Navn === 'Clara')._rowId;
+        const groups = state.storedStandardGroups;
+        const home = groups.find((g: any) => g.members.some((m: any) => String(m?.id ?? m) === clara));
+        const smallest = groups.filter((g: any) => g !== home)
+            .sort((a: any, b: any) => a.members.length - b.members.length)[0];
+        home.members.push(smallest.members.pop());
+    });
+
+    await addLatecomers(page, ['Anna']);
+
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toHaveCount(1);
+    await expect(sameCard(page, 'Anna', 'Clara')).toHaveCount(1);
+});

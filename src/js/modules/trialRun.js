@@ -15,8 +15,9 @@
 //     rører hverken grupperne på skærmen, historikken eller lageret.
 //   - Den er et skøn. Den fulde kørsel leder længere og kan ende bedre (på
 //     300 klasser med 968 regler var tre forsøg og en fuld kørsel ikke uenige
-//     om én eneste regel). Derfor står den som "Prøvekørsel" med dæmpede
-//     mærker, ikke som et resultat.
+//     om én eneste regel; på de 56 hold over 100 elever én Saml-note, som
+//     den fulde kørsel nåede, docs/grupper.md). Derfor står den som
+//     "Prøvekørsel" med dæmpede mærker, ikke som et resultat.
 //
 // Hvor det står: advarslerne fra prøvekørslen står i den SAMME stak øverst i
 // opskriften som alle andre advarsler og ser ud som dem (hints.js,
@@ -44,7 +45,7 @@ import { reactiveState as state } from './reactiveState.js';
 import { checkInput, engineCheck } from './engineCheck.js';
 import { lastRunApplies, inputFingerprint, currentRecipeHintIds } from './engineRun.js';
 import { makeEngineWorker, ruleSources } from './engineInput.js';
-import { contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, fillMessageText, severityOf, issueKey, resultSlot, noteKeys } from './engineAnswer.js';
+import { contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, fillMessageText, severityOf, issueKey, resultSlot, noteKeys, ruleAnchorFor } from './engineAnswer.js';
 import { ruleMarks } from './ruleMarks.js';
 import { nameLookup } from './students.js';
 import { checkForNewBuild } from './newBuild.js';
@@ -134,12 +135,17 @@ export function readTrialAnswer(input, answer, { sources = [], checkMessages = [
         if (APP_OWNED_CODES.has(m.code)) continue;
         if (coveredByRecipeHint(m, input, hintIds)) continue;
         if (noteKeys(m).some(k => said.has(k))) continue;
-        notes.push({
+        const type = severityOf(m, answer.status);
+        const note = {
             key: issueKey(m),
             text: trialText(m.text),
             students: Array.isArray(m.students) ? m.students.slice() : [],
-            type: severityOf(m, answer.status),
-        });
+            type,
+        };
+        // Uundgåelig note om én regel: står ved reglen (ruleAnchorFor)
+        const anchor = type === 'error' ? undefined : ruleAnchorFor(m, sources);
+        if (anchor) note.anchor = anchor;
+        notes.push(note);
     }
     // "Umulig" uden grupper: ingen mærker, kun grunden.
     if (answer.status === 'impossible') return { rules: {}, agreements: null, notes };
@@ -174,7 +180,7 @@ export function trialNotes(isMatrix) {
     const data = state.currentClass?.data || [];
     // Ét opslagskort for alle noterne (nameLookup): en note kan nævne hele holdet.
     const studentName = nameLookup(data, state.displayColumn);
-    return got.notes.map(n => ({ key: n.key, type: n.type, text: trialNoteText(n, studentName) }));
+    return got.notes.map(n => ({ key: n.key, type: n.type, text: trialNoteText(n, studentName), anchor: n.anchor }));
 }
 
 /**

@@ -25,6 +25,12 @@ testene finder `testdata/` ud fra den). Sæt 1 og 2 måles kun igen, når
 søgningen eller rangordenen ændres. Appens egne tests (vitest og e2e i
 `grup.dk/`) skal også bestå.
 
+`tests/quality.test.mjs` er kvalitetsvagten: 114 svære klasser fra sæt 1 og to
+konstruerede i `testdata/blokke/` med frø 1 og tre forsøg må aldrig blive
+dårligere end `tests/quality-baseline.json`.
+Er en forværring med vilje, så skriv grundlinjen forfra med
+`node tools/quality-baseline.mjs` og forklar hvorfor i commit-beskeden.
+
 ## Historie
 
 Motoren blev skrevet i et rent rum: kun ud fra `spec/`, uden at se Grupper's

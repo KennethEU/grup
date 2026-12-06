@@ -142,7 +142,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <h2 id="dlg-restore">Gendan grupper</h2>
       <p class="subtitle">
-        Hent en gruppeopdeling du har brugt før — enten fra en liste du har
+        Hent en gruppeopdeling du har brugt før, enten fra en liste du har
         kopieret, eller fra en kolonne du har gemt i elevlisten.
       </p>
 
@@ -166,7 +166,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <label for="rg-col">Kolonne</label>
           <select v-if="candidates.length" id="rg-col" v-model="column" class="full-width">
             <option v-for="c in candidates" :key="c.column" :value="c.column">
-              {{ c.column }} — {{ c.groups }} {{ c.groups === 1 ? 'gruppe' : 'grupper' }}, {{ c.students }} {{ c.students === 1 ? 'elev' : 'elever' }} ({{ c.sample.join(', ') }} …)
+              {{ c.column }}: {{ c.groups }} {{ c.groups === 1 ? 'gruppe' : 'grupper' }}, {{ c.students }} {{ c.students === 1 ? 'elev' : 'elever' }} ({{ c.sample.join(', ') }} …)
             </option>
           </select>
           <p v-if="selectedCandidate && selectedCandidate.blank > 0" class="section-note">
@@ -190,8 +190,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             <template v-if="plan.replaces.count > 0">
               {{ plan.replaces.count }} nuværende
               {{ plan.replaces.count === 1 ? 'gruppe' : 'grupper' }} erstattes<template
-                v-if="plan.replaces.lockedNames.length">
-                — heraf {{ plan.replaces.lockedNames.length === 1 ? 'én låst' : 'låste' }}:
+                v-if="plan.replaces.lockedNames.length">, heraf {{ plan.replaces.lockedNames.length === 1 ? 'én låst' : 'låste' }}:
                 {{ plan.replaces.lockedNames.join(', ') }}</template>.
             </template>
           </div>
@@ -236,7 +235,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <section v-if="ambiguousItems.length" class="section">
             <p class="field-heading">Hvem er hvem?</p>
             <p class="section-note">
-              Navnet passer på flere elever. Vælg hvem det er — programmet må ikke gætte.
+              Navnet passer på flere elever. Vælg, hvem det er. Programmet må ikke gætte.
             </p>
             <div v-for="(row, i) in ambiguousItems" :key="'amb' + i" class="row">
               <div class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
@@ -261,8 +260,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <section v-if="unmatchedItems.length" class="section">
             <p class="field-heading">Se efter her</p>
             <p class="section-note">
-              De her navne står ikke i klassen. En ny elev får kun sit navn —
-              de øvrige kolonner er tomme, og reglerne kan ikke måle på eleven.
+              De her navne står ikke i klassen. En ny elev får kun sit navn.
+              De øvrige kolonner er tomme, og reglerne kan ikke måle på eleven.
             </p>
             <div v-for="(row, i) in unmatchedItems" :key="'unm' + i" class="row">
               <div class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
@@ -304,7 +303,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             <p v-if="markAbsent && stayAbsentNames.length" class="section-note">
               {{ stayAbsentNames.length }}
               {{ stayAbsentNames.length === 1 ? 'elev står' : 'elever står' }}
-              med "(fraværende)" på listen — placeres i gruppen og markeres
+              med "(fraværende)" på listen. {{ stayAbsentNames.length === 1 ? 'Eleven' : 'De' }} placeres i gruppen og markeres
               fraværende: {{ stayAbsentNames.join(', ') }}
             </p>
           </section>

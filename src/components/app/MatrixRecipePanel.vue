@@ -10,7 +10,7 @@ import { Users } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
 import { splitByLockedGroups } from '../../js/modules/groups.js';
-import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule, recipeHintText, clampTarget, namesText, isRecipeHint, expectedNewGroups } from '../../js/modules/recipe.js';
+import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule, recipeHintText, clampTarget, namesText, isRecipeHint, countsAsWarning, expectedNewGroups } from '../../js/modules/recipe.js';
 import { fullMatrixInfo } from '../../js/modules/matrixInfo.js';
 import { getTopic } from '../../js/modules/storage.js';
 import { registerPendingWrite } from '../../js/modules/classActions.js';
@@ -229,7 +229,7 @@ onUnmounted(unregisterPending);
 // Advarsler om opsætningen (regler, aftaler, hvad der kan gå op) står her i
 // opskriften, før man danner grupper, og tælles i bjælken.
 // Noterne fra sidste dannelse er med i stakken (lastRunHints i hints.js).
-const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).length);
+const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).length);
 </script>
 
 <template>
@@ -251,7 +251,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).len
         <template #side>
             <HintsStack :filter="isRecipeHint" />
             <p v-if="!hasHomeGroups" class="recipe__empty">
-                En matrix blander stamgrupperne. Dan stamgrupperne først — så kan de blandes her.
+                En matrix blander stamgrupperne. Dan stamgrupperne først. Så kan de blandes her.
             </p>
             <template v-else>
                 <ol class="recipe__lines">

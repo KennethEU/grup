@@ -338,7 +338,8 @@ test('en backup i den urørte anden fane skriver ikke en rettelse væk, når den
     await tabB.bringToFront();
     await tabB.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
     await tabB.getByRole('button', { name: 'Eksportér', exact: true }).click();
-    await tabB.getByRole('button', { name: /Vælg alle/i }).click();
+    // Alle klasser er valgt fra start (249).
+    await expect(tabB.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     const pending = tabB.waitForEvent('download');
     await tabB.getByRole('button', { name: /Download backup/i }).click();
     await pending;

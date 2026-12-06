@@ -1,11 +1,11 @@
 /* app.css: appens fælles stil under html.grup, dvs. beskederne, menuerne,
    bjælkerne og nyhederne. Indlæses i index.html efter rolig-tema.css, så
-   reglerne her vinder ved lige specificitet. De fire filer nedenfor dækker
-   Elevliste, Historik, Import & backup, vinduerne og infosiderne. */
+   reglerne her vinder ved lige specificitet. De to filer nedenfor dækker
+   Elevliste og vinduerne. Historiks, Import & backups og infosidernes regler
+   står i komponenterne selv (HistoryTab, ImportExportTab, ImportSection,
+   ExportSection, HelpView, EduGuideView, GdprView). */
 @import './screens/elevliste.css';
-@import './screens/historik-filer.css';
 @import './screens/vinduer.css';
-@import './screens/info-sider.css';
 
 /* ── Beskederne (NotificationManager.vue) ────────────────────────────
    Ikke scoped: de gælder hele appen. Beskederne er smalle og stille, og en
@@ -52,10 +52,10 @@ html.grup .toast .toast-message {
        skyggerne (`scroll`), når kanten er nået. Uden rulning dækker de altid.
        Baggrunden er beskedens egen. */
     background:
-        linear-gradient(var(--paper) 30%, color-mix(in oklch, var(--paper) 0%, transparent)) center top / 100% 28px no-repeat local,
-        linear-gradient(color-mix(in oklch, var(--paper) 0%, transparent), var(--paper) 70%) center bottom / 100% 28px no-repeat local,
-        radial-gradient(farthest-side at 50% 0, color-mix(in oklch, var(--ink) 22%, transparent), transparent) center top / 100% 10px no-repeat scroll,
-        radial-gradient(farthest-side at 50% 100%, color-mix(in oklch, var(--ink) 22%, transparent), transparent) center bottom / 100% 10px no-repeat scroll;
+        linear-gradient(var(--paper) 30%, oklch(var(--paper-lch) / 0%)) center top / 100% 28px no-repeat local,
+        linear-gradient(oklch(var(--paper-lch) / 0%), var(--paper) 70%) center bottom / 100% 28px no-repeat local,
+        radial-gradient(farthest-side at 50% 0, oklch(var(--ink-lch) / 22%), transparent) center top / 100% 10px no-repeat scroll,
+        radial-gradient(farthest-side at 50% 100%, oklch(var(--ink-lch) / 22%), transparent) center bottom / 100% 10px no-repeat scroll;
     background-color: var(--paper);
 }
 /* Kun en besked, der ruller, kan få fokus (tabindex i NotificationManager):
@@ -123,7 +123,7 @@ html.grup #matrix-display { padding-block-start: 12px; }
 
 /* ── Tom tilstand i Grupper ─────────────────────────────────────────────────
    Før der er grupper: tekst direkte på arket, ikke en stiplet grå kasse.
-   Som Historiks tomme tilstand (screens/historik-filer.css). */
+   Som Historiks tomme tilstand (HistoryTab.vue). */
 html.grup .group-grid .empty-state {
     background: transparent;
     border: 0;
@@ -236,7 +236,7 @@ html.grup .run-menu .chip.active {
     color: var(--ink);
     font-weight: 700;
 }
-html.grup .run-menu .chip.active .dot { background: color-mix(in oklch, var(--color-warning), var(--ink) 40%); }
+html.grup .run-menu .chip.active .dot { background: var(--color-warning-strong); }
 html.grup .run-menu .k-back,
 html.grup .run-menu .k-alt {
     border: 0;

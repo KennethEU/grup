@@ -33,7 +33,7 @@ import { dismissedIds, dismiss } from './dismissedHints.js';
 import { engineRowSplit, ruleSources } from './engineInput.js';
 import { engineTogetherStop, togetherStopApplies, provideRecipeHintIds, shownLastNotes, lastRunApplies } from './engineRun.js';
 import { engineCheck } from './engineCheck.js';
-import { coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop } from './engineAnswer.js';
+import { coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleAnchorFor, ANCHOR_RULE } from './engineAnswer.js';
 
 
 // Hvilke beskeder læreren selv har klikket væk i denne klasse. Listen bor i
@@ -162,7 +162,7 @@ const tooManyGroupsHint = computed(() => {
             + `${free === 1 ? 'elev' : 'elever'} til rådighed`
             + (locked.length === 1 ? ' ud over den gruppe, du har låst'
                 : locked.length > 1 ? ` ud over de ${locked.length} grupper, du har låst` : '')
-            + `. Der dannes højst ${groupList(free + locked.length)} — flere ville stå tomme.`,
+            + `. Der dannes højst ${groupList(free + locked.length)}. Flere ville stå tomme.`,
     };
 });
 
@@ -438,7 +438,7 @@ const matrixDriftHint = computed(() => {
         text: 'Stamgrupperne er ændret, siden matrixen blev dannet. Matrixen her '
             + 'passer derfor ikke længere til dem: nogle matrixgrupper kan have to '
             + 'elever fra samme stamgruppe og ingen fra en anden. Danner du den igen, '
-            + 'kan både sammensætningen OG antallet af matrixgrupper ændre sig — '
+            + 'kan både sammensætningen OG antallet af matrixgrupper ændre sig, '
             + 'og rettelser du har lavet i matrixen i hånden, forsvinder.'
             + lockedMatrixText(state.storedMatrixGroups),
         action: { label: 'Dan matrixen igen', run: () => generateMatrixGroups() },
@@ -459,9 +459,9 @@ export function lockedMatrixText(groups) {
             + 'i bunden først.';
     }
     return locked === 1
-        ? ' Den låste matrixgruppe bliver stående, som den er — tryk "Lås op" på kortet først, '
+        ? ' Den låste matrixgruppe bliver stående, som den er. Tryk "Lås op" på kortet først, '
             + 'hvis den også skal dannes igen.'
-        : ` De ${locked} låste matrixgrupper bliver stående, som de er — tryk "Lås op" på `
+        : ` De ${locked} låste matrixgrupper bliver stående, som de er. Tryk "Lås op" på `
             + 'kortene først, hvis de også skal dannes igen.';
 }
 
@@ -673,7 +673,7 @@ const numericRuleOnTextHint = computed(() => {
         // resten frit. Beskeden skal sige det, motoren gør (og den afløser
         // motorens egen note om det samme, se coveredByRecipeHint).
         const someNumbers = rows.some(s => cellNumber(s[col]) !== null);
-        const way = `Giv værdierne en rækkefølge — `
+        const way = `Giv værdierne en rækkefølge, `
             + `eller brug ${ruleTypeLabel('group_sort')} eller ${ruleTypeLabel('cluster')} i stedet.`;
         out.push({
             id: `hint:non-numeric:${isMatrix.value ? 'matrix' : 'stam'}:${type}:${col}`,
@@ -721,7 +721,7 @@ const brokenAvoidHint = computed(() => {
     const shown = brokenList.slice(0, 3).map(describe).join('; ');
     const rest = brokenList.length > 3 ? ` (og ${brokenList.length - 3} mere)` : '';
     const anyLocked = brokenList.some(b => b.locked)
-        ? ' Mindst én af grupperne er låst — en ny gruppedannelse retter den ikke.'
+        ? ' Mindst én af grupperne er låst, og en ny gruppedannelse retter den ikke.'
         : '';
 
     return {
@@ -731,9 +731,9 @@ const brokenAvoidHint = computed(() => {
         id: `hint:avoid-broken:${brokenList.map(b => b.groupName + ':' + b.ids.join(',')).join('|')}`,
         kind: 'conflict',
         text: brokenList.length === 1
-            ? `Undgåelse brudt: ${shown} står sammen — de er markeret med rødt på kortet.${anyLocked} `
+            ? `Undgåelse brudt: ${shown} står sammen. De er markeret med rødt på kortet.${anyLocked} `
                 + `Flyt den ene, eller fjern undgåelsen under Elevliste.`
-            : `${brokenList.length} undgåelser er brudt: ${shown}${rest} — eleverne er markeret med rødt på kortene.${anyLocked} `
+            : `${brokenList.length} undgåelser er brudt: ${shown}${rest}. Eleverne er markeret med rødt på kortene.${anyLocked} `
                 + `Flyt dem, eller fjern undgåelserne under Elevliste.`,
     };
 });
@@ -883,6 +883,8 @@ const trialHints = computed(() => trialNotes(isMatrix.value).map(n => ({
     id: `engine:trial:${n.key}|${n.text}`,
     kind: n.type === 'error' ? 'conflict' : 'info',
     text: n.text,
+    // En uundgåelig note om én regel står ved reglen (ruleAnchorFor)
+    anchor: n.type === 'error' ? undefined : n.anchor,
 })));
 
 // Noterne fra sidste dannelse: hvad motoren sagde om opsætningen og om de
@@ -912,23 +914,17 @@ const lastRunHints = computed(() => {
             kind: n.type === 'error' ? 'conflict' : 'info',
             text: n.text,
             source: 'last',
+            // "Kunne ikke undgås" om én regel: står i stakken (den nævner
+            // grupperne), men tælles ikke som en advarsel i bjælken
+            // (countsAsWarning i recipe.js). En note fra før 5/12 2026 (gemt
+            // session) har ikke flaget og tælles som før.
+            unavoidable: n.unavoidable === true && n.type !== 'error',
         };
     });
 });
 
-// "Fordel på X kan ikke gå helt lige op" står ved reglens linje som et lille
-// i i stedet for i stakken over opskriften. Mange af dem ville skubbe
-// opskriften ned, og de beder ikke læreren om noget: det er bare
-// regnestykket (3 elever på 4 grupper). Kun den slags: en blå
-// note, motoren selv kalder uundgåelig, om én bestemt regel. Kan reglens
-// linje ikke findes (sources mangler), bliver beskeden i stakken, så den
-// aldrig forsvinder helt.
-const ANCHOR_RULE = 'rule:';
-function ruleAnchorFor(m, sources) {
-    if (m.code !== 'rule-not-met' || m.unavoidable !== true || !Number.isInteger(m.rule)) return undefined;
-    const at = sources[m.rule];
-    return Number.isInteger(at) ? ANCHOR_RULE + at : undefined;
-}
+// ruleAnchorFor og ANCHOR_RULE står i engineAnswer.js (de bruges også af
+// engineRun.js og trialRun.js).
 
 // Aftaler begrænser hvilke elever motoren må flytte, men et par værdier
 // beviser ikke, at en regel er umulig. To ens værdier kan netop være den

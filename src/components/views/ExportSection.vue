@@ -1,6 +1,9 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import * as api from '../../js/modules/api.js';
+import { exportClasses } from '../../js/modules/backup.js';
+import { CLASS_GONE } from '../../js/modules/classStore.js';
+import { CLASSES_KEY } from '../../js/modules/storageKeys.js';
 import { isInternalField, migrateRefsToRowIds, columnsOfRows } from '../../js/modules/students.js';
 import { groupDisplayName } from '../../js/modules/groups.js';
 import { todayStamp, safeFileName } from '../../js/modules/utils.js';
@@ -15,19 +18,59 @@ const classes = ref([]);
 const classCollator = new Intl.Collator('da', { numeric: true });
 const sortedClasses = computed(() =>
     [...classes.value].sort((a, b) => classCollator.compare(a.name || '', b.name || '')));
+// Alle klasser er valgt fra start, så en backup af det hele er ét klik
+// (Kenneths ja til (249), 6/12 2026). Backuppen er den eneste kopi, så "alt"
+// er det sikre valg. Læreren fjerner selv flueben for at undlade en klasse.
 const selectedFilenames = ref(new Set());
+// Klasser, listen har vist før. En klasse, der kommer til senere (oprettet i
+// en anden fane), er også valgt. En klasse, læreren har fravalgt, bliver ved
+// med at være fravalgt, når listen hentes igen.
+let seenFilenames = new Set();
 const isLoading = ref(false);
+
+// Har læreren appen åben i en anden fane og sletter eller opretter en klasse
+// dér, følger listen her med. Før stod en slettet klasse tilbage med sit
+// flueben, og "Vælg alle" valgte den igen, så hver backup fejlede, til
+// læreren forlod siden. classStore's egen lytter har allerede ryddet sin
+// cache (den blev sat på først), så listen, der hentes her, er den friske.
+function onForeignClassesChange(e) {
+    // e.key er null, når den anden fane har kaldt localStorage.clear().
+    if (e.key && e.key !== CLASSES_KEY) return;
+    loadClassList();
+}
 
 onMounted(() => {
     loadClassList();
+    window.addEventListener('storage', onForeignClassesChange);
+});
+
+// Sektionen tages af og på ved hvert skift mellem Importér og Eksportér
+// (v-if), så lytteren skal af igen.
+onUnmounted(() => {
+    window.removeEventListener('storage', onForeignClassesChange);
 });
 
 async function loadClassList() {
     try {
         const result = await api.fetchClasses();
+        // { error } må ikke blive "listen": sortedClasses kan ikke sprede et objekt.
+        if (!Array.isArray(result)) {
+            window.notifyError?.('Klasserne kunne ikke læses. Prøv at genindlæse siden. ' + (result?.error || ''));
+            return false;
+        }
         classes.value = result;
+        // En valgt klasse, der ikke findes længere, må ikke blive stående i
+        // valget. Ellers tæller "Vælg klasser (N)" forkert, og den næste
+        // backup fejler på den igen.
+        const present = new Set(result.map(c => c.filename));
+        const kept = [...selectedFilenames.value].filter(f => present.has(f));
+        const added = result.map(c => c.filename).filter(f => !seenFilenames.has(f));
+        seenFilenames = present;
+        if (kept.length !== selectedFilenames.value.size || added.length) selectedFilenames.value = new Set([...kept, ...added]);
+        return true;
     } catch (e) {
         console.error('Failed to load class list', e);
+        return false;
     }
 }
 
@@ -125,16 +168,28 @@ async function exportSelected(format = 'json') {
     isLoading.value = true;
     
     // Hent de valgte klassers gemte data, også dem der ikke er åbne.
-    const res = await api.exportClasses(filenames);
+    const res = await exportClasses(filenames);
+    // Beskederne nævner klassen ved navn, ikke ved den interne filnøgle.
+    const nameOf = (filename) =>
+        classes.value.find(c => c.filename === filename)?.name || filename;
     if (res.error) {
-        if (window.notifyError) window.notifyError(res.error);
+        const which = res.filename ? ` Klassen "${nameOf(res.filename)}" kunne ikke læses.` : '';
+        let msg = `Backuppen blev ikke lavet.${which} ${res.error}`;
+        // Klassen er slettet, fx fra klassemenuen eller i en anden fane. Så
+        // hentes listen igen, og klassen forsvinder fra valget. Ellers gav hvert
+        // nyt forsøg samme fejl, også efter "Vælg alle". Samme vej for Excel.
+        if (res.error === CLASS_GONE && res.filename && await loadClassList()
+            && !classes.value.some(c => c.filename === res.filename)) {
+            msg += ' Den er taget ud af listen. Prøv igen for at få resten med.';
+        }
+        if (window.notifyError) window.notifyError(msg);
         isLoading.value = false;
         return;
     }
 
     // Bevar de læsbare data, men kald aldrig en ufuldstændig kopi komplet.
     const warningText = (res.warnings || []).map(warning =>
-        `${warning.filename}: ${warning.parts.join(', ')}`).join('; ');
+        `"${nameOf(warning.filename)}": ${warning.parts.join(', ')}`).join('; ');
     const reportExport = (message) => {
         if (warningText) {
             if (window.notifyError) window.notifyError(
@@ -237,7 +292,7 @@ async function exportSelected(format = 'json') {
             // backuppen er tom, den dag den skal bruges.
             if (takenNames.size === 0) {
                 if (window.notifyError) window.notifyError(
-                    'Ingen af de valgte klasser har elever — der er ikke noget at eksportere.'
+                    'Ingen af de valgte klasser har elever, så der er ikke noget at eksportere.'
                 );
                 return;
             }
@@ -286,9 +341,9 @@ async function exportSelected(format = 'json') {
         
         <div class="header-section">
             <p class="description">
-                Vælg de klasser du vil lave backup af. 
+                Alle klasser er valgt. Fjern fluebenet ved dem, du ikke vil have med.
                 <br>Du kan enten downloade en samlet backup-fil (til gendannelse her) eller eksportere dem som separate Excel-filer til videre bearbejdning.
-                <br>Backup-filen er den eneste kopi der findes — alt ligger i din browser, intet på en server.
+                <br>Backup-filen er den eneste kopi, der findes. Alt ligger i din browser, intet på en server.
             </p>
         </div>
 
@@ -324,7 +379,7 @@ async function exportSelected(format = 'json') {
 
             <div class="action-group">
                 <h4>Dataeksport</h4>
-                <p>Hver klasse som sin egen Excel-fil — med gruppe­kolonner, hvis du har dannet grupper.</p>
+                <p>Hver klasse som sin egen Excel-fil, med gruppe­kolonner, hvis du har dannet grupper.</p>
                 <button class="btn primary full-width" @click="exportSelected('zip')" :disabled="isLoading">
                     <FileSpreadsheet :size="16" class="btn-icon-lead" /> Download Excel-filer (.zip)
                 </button>
@@ -335,9 +390,8 @@ async function exportSelected(format = 'json') {
 </template>
 
 <style scoped>
-/* Farver, kanter og flader står i Import & backups ark
-   (app/screens/historik-filer.css), som vinder over de scoped regler. Her
-   står kun det, arket ikke sætter. */
+/* Opbygningen først. Farver, kanter og flader står nederst i denne stil
+   (Rolig). */
 
 /* Ikonet foran knapteksten */
 .btn-icon-lead { vertical-align: -3px; }
@@ -431,4 +485,109 @@ async function exportSelected(format = 'json') {
 }
 
 .btn.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ───────────── Farver, streger og skrift (Rolig) ─────────────
+   Stod til 6/12 2026 under html.grup i app/screens/historik-filer.css og er
+   flyttet hertil uændret. Reglerne begynder med .export-container og har derfor en
+   klasse mere end opbygningen ovenfor, så de vinder over den, ligesom før.
+   De skal stå sidst, så de også vinder, hvor der er lige mange klasser. */
+
+/* Én læsebredde (960 px, midtstillet) for Historik, Import & backup og
+   infosiderne */
+.export-container { max-inline-size: 960px; }
+
+.export-container .description { color: var(--ink-3); font-size: 13px; line-height: 1.6; }
+
+/* Knapperne: hovedhandlingen fyldt blå, den anden en blød grå flade */
+.export-container .btn.primary {
+    background: var(--primary);
+    color: var(--paper);
+    border: 0;
+    box-shadow: none;
+    border-radius: var(--radius-md);
+}
+/* Kantfarven: rolig-tema.css sætter den ved hover med en stærkere selektor.
+   Kanten er 0 her, så det ses ikke, men farven holdes som før flytningen */
+.export-container .btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: currentColor; }
+.export-container .btn.secondary {
+    background: var(--paper-3);
+    border: 0;
+    color: var(--ink-2);
+    box-shadow: none;
+    border-radius: var(--radius-md);
+}
+.export-container .btn.secondary:hover { background: var(--rule); color: var(--ink); }
+
+/* Klasselisten: etiket + hårlinjer, ingen ramme */
+.export-container .list-container {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+}
+.export-container .list-header {
+    padding-inline: 0;
+    border-block-end: 1px solid var(--rule-2);
+}
+.export-container .list-header h3 {
+    font: 500 10px var(--mono);
+    letter-spacing: 0.14em;
+    color: var(--ink-3);
+}
+.export-container .toggle-link { color: var(--primary); font-weight: 500; }
+.export-container .class-list { padding: 0; }
+.export-container .class-item {
+    padding: 12px 4px;
+    border-radius: 0;
+    border-block-end: 1px solid var(--rule);
+    box-shadow: none;
+}
+.export-container .class-item:hover { background: var(--paper-2); box-shadow: none; }
+.export-container .class-item input { accent-color: var(--ink-2); }
+.export-container .class-name { color: var(--ink); font-weight: 500; }
+.export-container .empty-list { color: var(--ink-3); }
+
+/* De to handlinger: to rækker adskilt af hårlinjer i stedet for to kort.
+   Teksten til venstre, knappen til højre. Markup'en er h4 → p → knap, så et
+   grid lader knappen spænde over begge tekstlinjer. */
+.export-container .actions-footer {
+    flex-direction: column;
+    gap: 0;
+    margin-block-start: 32px;
+    border-block-start: 1px solid var(--rule-2);
+}
+.export-container .action-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 32px;
+    align-items: center;
+    flex: none;
+    background: transparent;
+    border: 0;
+    border-block-end: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 20px 4px;
+    text-align: start;
+}
+.export-container .action-group:hover { background: transparent; border-color: var(--rule); }
+.export-container .action-group h4 { grid-column: 1; grid-row: 1; margin: 0 0 2px; color: var(--ink); font-size: 14px; }
+.export-container .action-group p { grid-column: 1; grid-row: 2; margin: 0; min-block-size: 0; color: var(--ink-3); font-size: 12px; }
+.export-container .action-group .btn {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    inline-size: 260px;
+    block-size: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.export-container .action-group .btn svg { margin: 0; /* knappen bruger gap */ }
+
+/* Knapperne i Import & backup: 36 px / radius 8 som resten af appen */
+.export-container .btn {
+    min-block-size: 36px;
+    border-radius: 8px;
+}
 </style>

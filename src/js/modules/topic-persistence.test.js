@@ -75,7 +75,9 @@ describe('emneændringer, før storage-hændelsen når frem', () => {
 });
 
 describe('emnedata, der ikke kan læses', () => {
-    it.each(['{broken', 'null', '[]', '"tekst"', '42', '', '{"S_Group 1":42}', '{"S_Group 1":{}}'])('bevarer ugyldige gemte data: %j', raw => {
+    // '{"S_Group 1":42}' er ikke længere med: et tal som emne er tabsfrit
+    // tekst og kan bruges (tidyTopicMap, 227. gennemsyn; storageShapes227.test.js).
+    it.each(['{broken', 'null', '[]', '"tekst"', '42', '', '{"S_Group 1":{}}', '{"S_Group 1":42,"S_Group 2":[]}'])('bevarer ugyldige gemte data: %j', raw => {
         localStorage.setItem(topicKey, raw);
         window.dispatchEvent(new StorageEvent('storage', { key: topicKey }));
         expect(storage.getTopic('Group 1', 'S_')).toBeNull();

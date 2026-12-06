@@ -69,7 +69,7 @@ const before = check(input); // beskederne før kørslen, uden grupper
 | `sizes.js` | Antal grupper og størrelser (spec. 4). `planGroupCounts` er ren (kun tal ind) og bruges også af appen til skønnet i opskriften, så app og motor ikke kan sige hvert sit antal |
 | `feasibility.js` | Skal sammen-tjekket og tom matrix-kilde (spec. 5.1) |
 | `rules.js` | Regelmodulerne: mål, bedst mulige, opfyldt, rangordenen (spec. 6, 7, 16) |
-| `bounds.js` | Hvor godt Balancér overhovedet kan blive, og hvor mange grupper der mindst må falde uden om Fordels dagens test |
+| `bounds.js` | Hvor godt Balancér overhovedet kan blive, hvor mange grupper der mindst må falde uden om Fordels dagens test, og hvor mange der mindst må stå alene med Klyng (par og grupper på 3, og grupper med et ulige antal pladser) |
 | `modules.js` | De samme regler som små tællere pr. gruppe (spec. 10.2) |
 | `state.js` | Hvem er hvor, og hvad det koster ("prøv" og "gør"). Et bytte af to elever prøves uden at flytte dem (`trySwap`, modulernes `after`) |
 | `search.js` | Ét forsøg: byg grådigt, forbedr, ryst (spec. 10) |

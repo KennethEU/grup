@@ -88,3 +88,13 @@ sikrer, at det bliver præcis det samme.
 
 Den nuværende motors svar kommer i `saet-2-nuvaerende/`. Den nye motor må først
 køres på sættet, når de svar ligger der, så sammenligningen er fair.
+
+## `blokke/` — klasser, hvor kun et bytte af to blokke hjælper
+
+To konstruerede klasser til kvalitetsvagten (`tests/quality.test.mjs`, 202.
+gennemsyn): 32 elever (`r1` … `r32`, ingen navne), alle i Skal sammen-par,
+grupper på 4. Der er ingen enkelte elever, så søgningen kun kan forbedre ved
+at bytte to par. `par-fordel-32` har Fordel på Snit, `par-fordel-klyng-32`
+også Klyng på Niveau. Ingen klasse i sæt 1 eller 2 prøver det træk: fjernes
+det fra `search.js`, er alle deres svar de samme. Lavet én gang med et fast
+frø og tjekket mod kontrakten (`judge/validate.mjs`); de skal ikke laves igen.

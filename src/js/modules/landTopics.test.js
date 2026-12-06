@@ -197,4 +197,105 @@ describe('en matrix-runde lander, og emnekortet har matrix-emner fra før', () =
         expect(matrixShown()).toEqual(['Migration', 'Klima']);
         expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/matrixgrupperne/));
     });
+
+    // (241): kun stamgruppernes besked slås sammen. Mister en låst
+    // matrixgruppe sit emne, og kan grupperne heller ikke gemmes, er
+    // stamgruppernes emner urørte, så de to beskeder siger hver sin ting.
+    it('låst matrixgruppe uden emne og grupperne ikke gemt: begge beskeder', async () => {
+        state.currentClass = makeClass(['Klima', 'Migration']);
+        await land([{ members: ['r1', 'r2'], topic: 'Klima' }, { members: ['r3', 'r4'], topic: 'Migration' }]);
+        state.storedMatrixGroups = [{ name: 'Group 1', members: ['r1', 'r3'], locked: true, topic: 'Klima' }];
+        const groupsKey = 'grupdk_groups_' + FILE;
+        const setItem = localStorage.setItem.bind(localStorage);
+        let topicRejected = false;
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key === groupsKey || (key === topicKey && !topicRejected)) {
+                if (key === topicKey) topicRejected = true;
+                throw Object.assign(new Error('Full'), { name: 'QuotaExceededError' });
+            }
+            setItem(key, value);
+        });
+        await landMatrix([{ members: ['r2', 'r4'] }]);
+
+        expect(window.notifyError).toHaveBeenCalledTimes(2);
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/låste matrixgrupper/));
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/står på skærmen, men kunne ikke gemmes/));
+        expect(window.notifyError).not.toHaveBeenCalledWith(expect.stringMatching(/uden emner/));
+        expect(storage.getTopic('Group 1', 'S_')).toBe('Klima');
+    });
+});
+
+// (236), 5/12 2026: gendannelsen (restoreGroups.js) og en hentet session
+// (history.js) siger det, når grupperne ikke kunne gemmes. Den almindelige
+// dannelse så bort fra svaret, og læreren fik kun den almene "lagerplads er
+// fuld" uden at vide, at grupperne på skærmen er væk efter en genindlæsning.
+describe('de nye grupper kan ikke gemmes', () => {
+    const groupsKey = 'grupdk_groups_' + FILE;
+    function rejectGroupWrites() {
+        const setItem = localStorage.setItem.bind(localStorage);
+        return vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key === groupsKey) throw Object.assign(new Error('Full'), { name: 'QuotaExceededError' });
+            setItem(key, value);
+        });
+    }
+
+    it('beskeden siger, at grupperne på skærmen ikke er gemt', async () => {
+        state.currentClass = makeClass([]);
+        await land([{ members: ['r1', 'r2'] }, { members: ['r3', 'r4'] }]);
+        const before = localStorage.getItem(groupsKey);
+        expect(before).toBeTruthy();
+
+        rejectGroupWrites();
+        await land([{ members: ['r1', 'r3'] }, { members: ['r2', 'r4'] }]);
+
+        // Skærmen har de nye, lageret de forrige.
+        expect(state.storedStandardGroups.map(g => g.members.map(String))).toEqual([['r1', 'r3'], ['r2', 'r4']]);
+        expect(localStorage.getItem(groupsKey)).toBe(before);
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/ikke gemmes.*genindlæser/is));
+    });
+
+    it('lykkes gemmet, kommer beskeden ikke', async () => {
+        state.currentClass = makeClass([]);
+        await land([{ members: ['r1', 'r2'] }, { members: ['r3', 'r4'] }]);
+        expect(window.notifyError).not.toHaveBeenCalled();
+    });
+
+    // (241): emnerne er ryddet, og grupperne kan heller ikke gemmes. Før kom
+    // to røde beskeder om det samme gem; nu én, der siger begge dele.
+    it('er emnerne også ryddet, kommer én besked, der siger begge dele', async () => {
+        state.currentClass = makeClass(['Klima', 'Migration']);
+        await land([{ members: ['r1', 'r2'], topic: 'Klima' }, { members: ['r3', 'r4'], topic: 'Migration' }]);
+        const setItem = localStorage.setItem.bind(localStorage);
+        let topicRejected = false;
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key === groupsKey || (key === topicKey && !topicRejected)) {
+                if (key === topicKey) topicRejected = true;
+                throw Object.assign(new Error('Full'), { name: 'QuotaExceededError' });
+            }
+            setItem(key, value);
+        });
+        await land([{ members: ['r1', 'r3'], topic: 'Migration' }, { members: ['r2', 'r4'], topic: 'Klima' }]);
+
+        expect(groupTopics()).toEqual([null, null]);
+        expect(JSON.parse(localStorage.getItem(topicKey))).toEqual({});
+        expect(window.notifyError).toHaveBeenCalledTimes(1);
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/uden emner.*ikke gemmes.*også uden emner/is));
+    });
+
+    // Står emnerne fra forrige dannelse tilbage, siger de to beskeder hver
+    // sin ting, og begge kommer.
+    it('står de gamle emner tilbage, kommer begge beskeder', async () => {
+        state.currentClass = makeClass(['Klima', 'Migration']);
+        await land([{ members: ['r1', 'r2'], topic: 'Klima' }, { members: ['r3', 'r4'], topic: 'Migration' }]);
+        const setItem = localStorage.setItem.bind(localStorage);
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key === groupsKey || key === topicKey) throw Object.assign(new Error('Full'), { name: 'QuotaExceededError' });
+            setItem(key, value);
+        });
+        await land([{ members: ['r1', 'r3'], topic: 'Migration' }, { members: ['r2', 'r4'], topic: 'Klima' }]);
+
+        expect(window.notifyError).toHaveBeenCalledTimes(2);
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/forrige dannelse/));
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/står på skærmen, men kunne ikke gemmes/));
+    });
 });

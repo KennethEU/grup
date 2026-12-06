@@ -148,26 +148,23 @@ export function autoSave() {
     // et gammelt valg her ville tage lærerens nye tilbage.
     state.currentClass.id_column = displayColValue;
 
-    api.saveClassData(
-        state.currentClass.filename,
-        state.currentClass.data,
-        state.currentClass.rules,
-        displayColValue,
-        state.currentClass.separations,
-        state.currentClass.settings,
-        state.currentClass.matrixSettings,
-        state.currentClass.matrixRules,
-        state.currentClass.topics || [],
-        state.currentClass.columnOrders || {},
-        {
-            togetherGroups: state.currentClass.togetherGroups || [],
-            preferGroups: state.currentClass.preferGroups || [],
-            hiddenColumns: state.currentClass.hiddenColumns || [],
-            // Kun brugt, når klassen ingen elever har: så er der ingen
-            // rækker at udlede kolonnerne af (se updateClass i classStore.js).
-            columns: state.currentClass.columns || []
-        }
-    ).then(() => {
+    const cls = state.currentClass;
+    api.saveClassData(cls.filename, {
+        data: cls.data,
+        rules: cls.rules,
+        id_column: displayColValue,
+        separations: cls.separations,
+        settings: cls.settings,
+        matrixSettings: cls.matrixSettings,
+        matrixRules: cls.matrixRules,
+        topics: cls.topics || [],
+        columnOrders: cls.columnOrders || {},
+        togetherGroups: cls.togetherGroups || [],
+        preferGroups: cls.preferGroups || [],
+        hiddenColumns: cls.hiddenColumns || [],
+        // Kun brugt, når klassen ingen elever har: så er der ingen
+        // rækker at udlede kolonnerne af (se updateClass i classStore.js).
+        columns: cls.columns || [],
     });
 }
 

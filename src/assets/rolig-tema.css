@@ -15,21 +15,25 @@
 [data-theme="rolig"] {
     color-scheme: light;
 
-    /* Rolig-skalaerne (samme værdier som public/rolig.css) */
-    --ink:     oklch(0.20 0.012 250);
-    --ink-2:   oklch(0.38 0.010 250);
+    /* Rolig-skalaerne (samme værdier som i public/privatliv.html) */
+    --ink-lch: 0.20 0.012 250;
+    --ink:     oklch(var(--ink-lch));
+    --ink-2-lch: 0.38 0.010 250;
+    --ink-2:   oklch(var(--ink-2-lch));
     --ink-3:   oklch(0.52 0.008 250);
     --ink-4:   oklch(0.64 0.006 250);
-    --paper:   oklch(0.990 0.004 85);
+    --paper-lch: 0.990 0.004 85;
+    --paper:   oklch(var(--paper-lch));
     --paper-2: oklch(0.970 0.005 85);
     --paper-3: oklch(0.940 0.006 85);
     --rule:    oklch(0.905 0.006 85);
     --rule-2:  oklch(0.855 0.007 85);
 
     /* grup.dk's blå, dæmpet til Rolig-registret */
-    --primary: oklch(0.50 0.19 264);
+    --primary-lch: 0.50 0.19 264;
+    --primary: oklch(var(--primary-lch));
     --primary-hover: oklch(0.44 0.19 264);
-    --primary-light: color-mix(in oklch, var(--primary) 10%, transparent);
+    --primary-light: oklch(var(--primary-lch) / 10%);
     --primary-glow: transparent;
 
     /* Flader */
@@ -56,15 +60,23 @@
     --text-heading: var(--ink);
 
     /* Semantiske farver (Rolig: dæmpede, ikke neon) */
-    --color-success: oklch(0.48 0.12 155);
-    --color-success-bg: color-mix(in oklch, var(--color-success) 8%, transparent);
-    --color-error: oklch(0.52 0.18 27);
-    --color-error-bg: color-mix(in oklch, var(--color-error) 8%, transparent);
-    --color-error-border: color-mix(in oklch, var(--color-error) 22%, transparent);
-    --color-warning: oklch(0.50 0.11 70);
-    --color-warning-bg: color-mix(in oklch, var(--color-warning) 9%, transparent);
-    --color-info-bg: color-mix(in oklch, var(--primary) 6%, transparent);
-    --color-info-border: color-mix(in oklch, var(--primary) 18%, transparent);
+    --color-success-lch: 0.48 0.12 155;
+    --color-success: oklch(var(--color-success-lch));
+    --color-success-bg: oklch(var(--color-success-lch) / 8%);
+    --color-error-lch: 0.52 0.18 27;
+    --color-error: oklch(var(--color-error-lch));
+    --color-error-bg: oklch(var(--color-error-lch) / 8%);
+    --color-error-border: oklch(var(--color-error-lch) / 22%);
+    --color-warning-lch: 0.50 0.11 70;
+    --color-warning: oklch(var(--color-warning-lch));
+    --color-warning-bg: oklch(var(--color-warning-lch) / 9%);
+    /* Advarselsfarven blandet med blækket, til tekst og mærker, der skal være
+       mørkere end --color-warning (5,8:1 på papiret). Det er præcis den farve,
+       en color-mix i oklch af --color-warning og 40 % --ink gav i alle tre
+       browsere (målt 6/12 2026). color-mix virker først fra Safari 16.2. */
+    --color-warning-strong: oklch(0.38 0.0708 142);
+    --color-info-bg: oklch(var(--primary-lch) / 6%);
+    --color-info-border: oklch(var(--primary-lch) / 18%);
 
     /* Streger */
     --border-light: var(--rule);
@@ -113,16 +125,16 @@
     --bg-gradient-1: transparent;
     --bg-gradient-2: transparent;
 
-    --focus-ring: color-mix(in oklch, var(--primary) 50%, transparent);
-    --selection-bg: color-mix(in oklch, var(--primary) 20%, transparent);
+    --focus-ring: oklch(var(--primary-lch) / 50%);
+    --selection-bg: oklch(var(--primary-lch) / 20%);
 
-    --color-warning-border: color-mix(in oklch, var(--color-warning) 25%, transparent);
-    --color-warning-light: color-mix(in oklch, var(--color-warning) 7%, transparent);
-    --color-error-hover: color-mix(in oklch, var(--color-error) 12%, transparent);
+    --color-warning-border: oklch(var(--color-warning-lch) / 25%);
+    --color-warning-light: oklch(var(--color-warning-lch) / 7%);
+    --color-error-hover: oklch(var(--color-error-lch) / 12%);
 
-    --primary-bg-subtle: color-mix(in oklch, var(--primary) 4%, transparent);
-    --primary-bg-light: color-mix(in oklch, var(--primary) 8%, transparent);
-    --primary-border: color-mix(in oklch, var(--primary) 22%, transparent);
+    --primary-bg-subtle: oklch(var(--primary-lch) / 4%);
+    --primary-bg-light: oklch(var(--primary-lch) / 8%);
+    --primary-border: oklch(var(--primary-lch) / 22%);
 
     --surface-tint: oklch(0 0 0 / 3%);
     --surface-tint-hover: oklch(0 0 0 / 6%);
@@ -247,16 +259,16 @@ html[data-theme="rolig"] .group-card {
    (Generér, Gem). Komponenterne tvinger selv hvid tekst med !important, så
    teksten skal overstyres på samme måde. */
 html[data-theme="rolig"] .slide-indicator {
-    background: color-mix(in oklch, var(--primary) 11%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 22%, transparent);
+    background: oklch(var(--primary-lch) / 11%);
+    box-shadow: inset 0 0 0 1px oklch(var(--primary-lch) / 22%);
 }
 html[data-theme="rolig"] .pill-btn.active {
     color: var(--primary) !important;
 }
 html[data-theme="rolig"] .seg-opt.checked {
-    background: color-mix(in oklch, var(--primary) 11%, transparent);
+    background: oklch(var(--primary-lch) / 11%);
     color: var(--primary);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 22%, transparent);
+    box-shadow: inset 0 0 0 1px oklch(var(--primary-lch) / 22%);
 }
 
 /* === Én ramme pr. niveau ===
@@ -290,7 +302,7 @@ html[data-theme="rolig"] textarea {
 html[data-theme="rolig"] input:focus,
 html[data-theme="rolig"] select:focus,
 html[data-theme="rolig"] textarea:focus {
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 15%, transparent);
+    box-shadow: 0 0 0 3px oklch(var(--primary-lch) / 15%);
 }
 html[data-theme="rolig"] .group-card.locked,
 html[data-theme="rolig"] .group-card.locked:hover {
@@ -313,9 +325,9 @@ html[data-theme="rolig"] .toggle-mode {
     background: transparent;
 }
 html[data-theme="rolig"] .toggle-mode button.active {
-    background: color-mix(in oklch, var(--primary) 11%, transparent);
+    background: oklch(var(--primary-lch) / 11%);
     color: var(--primary);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 22%, transparent);
+    box-shadow: inset 0 0 0 1px oklch(var(--primary-lch) / 22%);
 }
 
 /* Beskeder: Rolig-skyggen (lille og tæt på). Beholderen har kun 10 px luft og
@@ -410,8 +422,8 @@ html[data-theme="rolig"] .content-view .icon {
    knap som de øvrige vælgere i stedet for solid blå. */
 html[data-theme="rolig"] .tabs button.active,
 html[data-theme="rolig"] .filter-btn.active {
-    background: color-mix(in oklch, var(--primary) 11%, transparent);
-    border-color: color-mix(in oklch, var(--primary) 30%, transparent);
+    background: oklch(var(--primary-lch) / 11%);
+    border-color: oklch(var(--primary-lch) / 30%);
     color: var(--primary);
 }
 

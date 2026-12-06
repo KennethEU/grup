@@ -88,12 +88,16 @@ test('uden frø: mindst maxAttempts forsøg (medmindre alt er ved det bedst muli
   assert.equal(answer.status, 'ok');
   assert.ok(answer.stats.attempts >= 20, `kun ${answer.stats.attempts} forsøg`);
   assert.ok(!texts.some((t) => t.includes('af højst')), 'uden frø er der intet "højst"');
-  // Hver "ikke opfyldt"-besked siger enten "kunne ikke undgås", "nok det
-  // bedste" eller "Prøv at danne igen", og felterne passer til teksten.
+  // Hver "ikke opfyldt"-besked siger enten "så lige, som klassen tillader"
+  // (Fordel, 250. gennemsyn), "kunne ikke undgås", "nok det bedste" eller
+  // "Prøv at danne igen", og felterne passer til teksten.
   for (const m of answer.messages.filter((x) => x.code === 'rule-not-met')) {
     assert.equal(typeof m.likelyBest, 'boolean');
     assert.ok(!(m.unavoidable && m.likelyBest));
-    if (m.unavoidable) assert.match(m.text, /kunne ikke undgås/);
+    if (m.evenAsPossible) {
+      assert.equal(m.unavoidable, true);
+      assert.match(m.text, /så lige, som klassen tillader/);
+    } else if (m.unavoidable) assert.match(m.text, /kunne ikke undgås/);
     else if (m.likelyBest) assert.match(m.text, /nok det bedste/);
     else assert.match(m.text, /Prøv at danne igen/);
   }

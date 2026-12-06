@@ -40,7 +40,7 @@ test('Gruppekortets lås nævner gruppen', async ({ page }) => {
     await createClassAndGoToGroups(page, 'Lås navn');
     await generateGroups(page);
     const lock = page.locator('.group-card .lock-btn').first();
-    await expect(lock).toHaveAttribute('aria-label', /^Lås gruppe — .+/);
+    await expect(lock).toHaveAttribute('aria-label', /^Lås gruppe: .+/);
     await lock.click();
-    await expect(lock).toHaveAttribute('aria-label', /^Lås op — .+/);
+    await expect(lock).toHaveAttribute('aria-label', /^Lås op: .+/);
 });

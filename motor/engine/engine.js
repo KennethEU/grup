@@ -13,6 +13,7 @@ import { assignTopics } from './topics.js';
 import { solve, AGREEING, CONTRACT_VERSION } from './solve.js';
 import { stopMessages, preRunMessages, postRunMessages, sortMessages } from './messages.js';
 import { buildPlayback } from './playback.js';
+import { shownMet } from './rules.js';
 
 export const ENGINE_INFO = { name: 'grup-motor', version: '0.1.0', contractVersion: CONTRACT_VERSION };
 const VERSION = CONTRACT_VERSION;
@@ -197,9 +198,10 @@ export function check(input) {
 }
 
 // Én linje i svarets rules (kontrakt 3.5): met, og for Saml og Fordel dagens
-// andel ved siden af (share).
+// andel ved siden af (share). Fordel er også opfyldt, når grupperne er så
+// lige, som klassen tillader (evenAsPossible i rules.js, 250. gennemsyn).
 function ruleLine(rule, measure) {
-  const line = { rule: rule.index, met: measure.met };
+  const line = { rule: rule.index, met: shownMet(rule, measure) };
   if (measure.today && measure.today.share !== null) line.share = measure.today.share;
   return line;
 }

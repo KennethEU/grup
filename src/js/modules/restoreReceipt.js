@@ -1,5 +1,5 @@
 // Kvitteringens "Bemærk:"-del efter en gendannelse, når en klasse kom ind,
-// men noget af dens indhold ikke gjorde (api.restoreBackup → partial[]).
+// men noget af dens indhold ikke gjorde (restoreBackup i backup.js → partial[]).
 // Tallet nævnes pr. klasse, så læreren kan se, hvor meget der mangler.
 // Bruges af backup-gendannelsen (ImportSection.vue).
 

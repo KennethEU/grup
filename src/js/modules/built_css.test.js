@@ -28,4 +28,12 @@ describe('de byggede stylesheets', () => {
         const prefixed = css.match(/-webkit-backdrop-filter:/g) || [];
         expect(prefixed.length).toBe(plain.length);
     });
+
+    // color-mix() kom i Safari 16.2, og appen skal virke fra 15.4. En
+    // ugyldig farve i et token (fx --focus-ring) fjerner den alle steder,
+    // tokenet bruges. Brug oklch(var(--x-lch) / 10%) (rolig-tema.css og
+    // tjek 7 i tools/check-code.mjs).
+    it.each(sheets.map(s => [s.name, s.css]))('%s has no color-mix()', (_name, css) => {
+        expect(css).not.toMatch(/color-mix\(/);
+    });
 });

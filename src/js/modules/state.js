@@ -7,6 +7,23 @@
 import { reactive, markRaw, toRaw } from 'vue';
 import { ROW_ID } from './students.js';
 
+/**
+ * Klassens faner. ÉN liste, fordi en fane også kan komme UDEFRA: fra
+ * sessionStorage efter en genindlæsning (selectClass i useClasses.js) og fra
+ * browserens historik ved Tilbage/Frem (onPopState i useTopbarNav.js). Fjernes
+ * eller omdøbes en fane ved en deploy, peger de gamle skridt på en fane, der
+ * ikke findes, og klassevisningen ville stå tom (230. kandidat, 186. gennemsyn).
+ */
+export const CLASS_TABS = ['students', 'groups', 'history'];
+
+/**
+ * Appens visninger (App.vue `currentViewComponent`). Samme grund som
+ * CLASS_TABS: visningen kommer også fra sessionStorage og browserens
+ * historik. En ukendt visning viste Oversigt uden en markeret fane i
+ * topbjælken, også med en klasse åben (232, 186. gennemsyn).
+ */
+export const NAV_VIEWS = ['dashboard', 'class', 'import', 'help', 'edu', 'gdpr'];
+
 /** Så mange fortryd-trin gemmes højst */
 const MAX_UNDO_STEPS = 50;
 
@@ -37,7 +54,7 @@ const _rawState = {
     sortState: { col: null, dir: 'asc' },
     groupMode: 'size',
     activeView: 'standard',
-    navView: 'dashboard', // 'dashboard', 'class', 'backup', 'help', 'edu', 'gdpr'
+    navView: 'dashboard', // en af NAV_VIEWS ovenfor
     classViewTab: 'students', // 'students', 'groups', 'history'
     // Ét vindue til begge slags aftaler; fanen siger hvilken der vises.
     showAgreementsModal: false,

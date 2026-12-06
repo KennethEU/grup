@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule } from './placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor } from './placement.js';
 import { matrixSourceById } from './matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -7,7 +7,8 @@ import { matrixSourceById } from './matrix.js';
 //
 // Kernesemantik der låses fast her: niveauerne sammenlignes ét ad gangen
 // (aftaler > Opdel > emne > "Adskil altid" > stamgrupper > undgåelser og
-// Adskil > elevens egen gruppe > størrelse > de bløde regler — se toppen af
+// Adskil > elevens egen gruppe > Gerne med én af > størrelse > de bløde
+// regler — se toppen af
 // placement.js; ved helt lige score trækkes der lod); en
 // undgåelse brydes KUN når et højere hensyn tvinger det — og kun dér
 // advares læreren.
@@ -414,6 +415,69 @@ describe('findBestGroup — Skal sammen vejer tungest', () => {
         const found = findBestGroup(student('Anna'), groups, ctx());
         expect(found.name).toBe('G2');
         expect(partnersOutside(student('Anna'), found, ctx())).toEqual(['Bob']);
+    });
+});
+
+// Gerne med én af (ny aftale 2/12 2026): før kendte efternøler-vinduet den
+// ikke, så en elev med et ønske blev bare sat i den mindste gruppe.
+describe('findBestGroup — Gerne med én af', () => {
+    const ctx = (extra = {}) => baseCtx({
+        preferGroups: [{ ids: ['Anna', 'Bob', 'Carl'] }],
+        ...extra,
+    });
+
+    it('hovedpersonen går til en makkers gruppe, selv om den er større', () => {
+        const groups = [group('G1', ['Dina']), group('G2', ['Carl', 'Erik'])];
+        expect(findBestGroup(student('Anna'), groups, ctx()).name).toBe('G2');
+    });
+
+    it('en makker går til hovedpersonen, når hovedpersonen ingen makker har', () => {
+        const groups = [group('G1', ['Dina']), group('G2', ['Anna', 'Erik'])];
+        expect(findBestGroup(student('Bob'), groups, ctx()).name).toBe('G2');
+    });
+
+    it('har hovedpersonen allerede en makker, trækkes der ikke flere til', () => {
+        // Carl sidder hos Anna, så Bob ændrer intet dér: den mindste gruppe vinder.
+        const groups = [group('G1', ['Dina']), group('G2', ['Anna', 'Carl'])];
+        expect(findBestGroup(student('Bob'), groups, ctx()).name).toBe('G1');
+    });
+
+    it('vejer under en undgåelse', () => {
+        const groups = [group('G1', ['Dina']), group('G2', ['Carl', 'Erik'])];
+        const found = findBestGroup(student('Anna'), groups, ctx({
+            separations: [{ ids: ['Anna', 'Erik'] }],
+        }));
+        expect(found.name).toBe('G1');
+    });
+
+    it('vejer under elevens egen gruppe', () => {
+        const home = group('G1', ['Dina']);
+        const groups = [home, group('G2', ['Carl'])];
+        const found = findBestGroup(student('Anna'), groups, ctx({ homeGroup: home }));
+        expect(found.name).toBe('G1');
+    });
+
+    it('vejer over gruppestørrelsen og de bløde regler', () => {
+        const groups = [group('G1', []), group('G2', ['Carl', 'Erik', 'Dina'])];
+        const found = findBestGroup(student('Anna', { Køn: 'P' }), groups, ctx({
+            rules: [{ type: 'distribute', column: 'Køn' }],
+            allStudents: [student('Carl', { Køn: 'P' }), student('Erik', { Køn: 'P' }),
+                student('Dina', { Køn: 'P' }), student('Anna', { Køn: 'P' })],
+        }));
+        expect(found.name).toBe('G2');
+    });
+
+    it('uden aftaler er alt som før', () => {
+        const groups = [group('G1', ['Dina']), group('G2', ['Carl', 'Erik'])];
+        expect(findBestGroup(student('Anna'), groups, ctx({ preferGroups: [] })).name).toBe('G1');
+    });
+});
+
+describe('preferWishesFor', () => {
+    it('springer ødelagte og tomme aftaler over', () => {
+        const wishes = preferWishesFor(student('Anna'), 'Navn',
+            [null, { ids: [] }, { ids: ['Anna'] }, { ids: ['Anna', 'Anna'] }, { foo: 1 }]);
+        expect(wishes).toEqual([]);
     });
 });
 

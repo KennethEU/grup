@@ -359,7 +359,7 @@ function memberTitle(m) {
     const parts = [];
     if (isAvoidConflict(m)) {
         parts.push('Undgåelse brudt: eleven sidder sammen med en, der skulle undgås. '
-            + 'Flyt den ene — en ny gruppedannelse retter det ikke, hvis gruppen er låst.');
+            + 'Flyt den ene. En ny gruppedannelse retter det ikke, hvis gruppen er låst.');
     }
     if (isPicked(m)) {
         // Eleven er allerede markeret, og det står først: det er den tilstand,
@@ -370,13 +370,13 @@ function memberTitle(m) {
         // enhver `title` over i `aria-label` (og overskriver et, skabelonen
         // selv har sat), så denne sætning er rækkens navn for en skærmlæser.
         // Uden navnet ville man ikke kunne høre, hvem der er markeret.
-        parts.push(`${info(m).name} er markeret — vælg "Flyt hertil" på en `
+        parts.push(`${info(m).name} er markeret. Vælg "Flyt hertil" på en `
             + 'anden gruppe. Klik igen (eller tryk Esc) for at fortryde');
     } else if (isAbsent(m)) {
         // Nævn begge veje: papirkurven er en slip-zone, og på en iPad eller
         // fra tastaturet er der ikke noget at trække med. Markeringen giver
         // "Meld fraværende" i elevens egen række (se .pick-actions nedenfor).
-        parts.push('Markeret fraværende i elevlisten — træk eleven til papirkurven, '
+        parts.push('Markeret fraværende i elevlisten. Træk eleven til papirkurven, '
             + 'eller klik og vælg "Meld fraværende", for at tage eleven ud af gruppen');
     } else if (!props.group.locked && parts.length === 0) {
         parts.push('Klik for at flytte eleven til en anden gruppe');
@@ -395,7 +395,7 @@ function memberTitle(m) {
         <div class="group-header-row">
             <button class="lock-btn"
                     :title="group.locked ? 'Lås op' : 'Lås gruppe'"
-                    :aria-label="`${group.locked ? 'Lås op' : 'Lås gruppe'} — ${displayName}`"
+                    :aria-label="`${group.locked ? 'Lås op' : 'Lås gruppe'}: ${displayName}`"
                     @click="toggleLock">
                 <Lock v-if="group.locked" :size="14" />
                 <Unlock v-else :size="14" />
@@ -407,9 +407,9 @@ function memberTitle(m) {
                     class="group-topic-input topic-badge-input compact-input topic-select"
                     :style="topicStyle"
                     :value="topicDisplay || ''"
-                    :title="topicDisplay ? `${topicDisplay} — klik for at ændre emne` : 'Klik for at ændre emne'"
+                    :title="topicDisplay ? `${topicDisplay} (klik for at ændre emne)` : 'Klik for at ændre emne'"
                     @change="onClassTopicChange">
-                <option value="">— Intet emne —</option>
+                <option value="">(Intet emne)</option>
                 <option v-for="t in classTopicList" :key="t" :value="t">{{ t }}</option>
             </select>
             <!-- Uden emner på klassen: et frit felt pr. gruppe -->
@@ -424,7 +424,7 @@ function memberTitle(m) {
                    :placeholder="isMatrix ? 'MATRIX' : '+ Emne'"
                    :value="topicValue"
                    :style="topicStyle"
-                   :title="isMatrix ? 'Klik for at ændre emne' : 'Skriv emne (f.eks. Liberalisme)'"
+                   :title="isMatrix ? 'Klik for at ændre emne' : 'Skriv emne (fx Liberalisme)'"
                    @input="onTopicInput"
                    @focus="onTopicFocus"
                    @blur="onTopicBlur">
@@ -538,7 +538,7 @@ function memberTitle(m) {
         <button
             v-if="canReceivePicked && !isReplaying && !isPreviewing"
             class="receive-picked-btn"
-            :aria-label="`Flyt hertil — ${pickedMemberName} til ${displayName}`"
+            :aria-label="`Flyt hertil: ${pickedMemberName} til ${displayName}`"
             @click="onReceivePicked">
             <CornerDownRight :size="13" aria-hidden="true" />
             Flyt hertil

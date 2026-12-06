@@ -172,7 +172,7 @@ describe('en anden fane har ændret klassen under os', () => {
         // af det, fanen allerede kender, lader den anden fanes stå
         // (_hasOwnChange, se persistence.test.js).
         data[1].Navn = 'Bodil';
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(errors.length).toBe(1);
         expect(errors[0]).toContain('også åben i en anden fane');
@@ -188,9 +188,9 @@ describe('en anden fane har ændret klassen under os', () => {
         classStore.getClass(res.filename, { track: true });
         editFromOtherTab(res.filename, 'X');
 
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(errors.length).toBe(1);
     });
@@ -200,9 +200,9 @@ describe('en anden fane har ændret klassen under os', () => {
         const data = [{ Navn: 'Anna' }];
 
         // Gem, omdøb, gem igen — alle tre bumper last_modified selv.
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
         classStore.renameClass(res.filename, 'Nyt navn');
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(errors).toEqual([]);
     });
@@ -225,7 +225,7 @@ describe('en anden fane har ændret klassen under os', () => {
         expect(renamed.error).toBeTruthy();
 
         errors.length = 0;   // beskeden om fuldt lager hører til omdøbet
-        classStore.updateClass(res.filename, data, [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(res.filename, { data: data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(errors).toEqual([]);
     });
@@ -236,7 +236,7 @@ describe('en anden fane har ændret klassen under os', () => {
         const res = classStore.createClass('2fane_d', 'Navn\nAnna\n', true);
         classStore._seenModified.clear();
 
-        classStore.updateClass(res.filename, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(res.filename, { data: [{ Navn: 'Anna' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(errors).toEqual([]);
     });
@@ -282,4 +282,46 @@ describe('tegnform (NFC) — importen og motorens input', () => {
         expect(cls.content.data.map(r => r.By)).toEqual([NFC, NFC]);
     });
 
+});
+
+describe('createClass — samme navn flere gange i samme millisekund', () => {
+    beforeEach(() => localStorage.clear());
+    afterEach(() => vi.restoreAllMocks());
+
+    it('hver klasse får sit eget filnavn, også når uret står stille', () => {
+        // Træk tre små filer med samme navn ind ("3a.csv", "3a.xlsx" …), og de
+        // kan blive oprettet i samme millisekund. Før fik nr. 2 og nr. 3 begge
+        // filnavnet "3a_<tid>.csv", og så lå to klasser under samme nøgle.
+        vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
+        const names = [];
+        for (const elev of ['Anna', 'Bo', 'Clara']) {
+            const res = classStore.createClass('3a', `Navn\n${elev}\n`, true);
+            expect(res.error).toBeUndefined();
+            names.push(res.filename);
+        }
+        expect(new Set(names).size).toBe(3);
+        const stored = classStore.getClasses().map(c => c.filename);
+        expect(new Set(stored).size).toBe(stored.length);
+        // Hver klasse har sin egen elev.
+        const firstNames = names.map(f => classStore.getClasses().find(c => c.filename === f).content.data[0].Navn);
+        expect(firstNames).toEqual(['Anna', 'Bo', 'Clara']);
+    });
+});
+
+describe('getClass udleverer en kopi', () => {
+    it('at rette i den udleverede klasse retter ikke i cachen', () => {
+        const res = classStore.createClass('kopi', 'Navn\nAnna\n', true);
+        const cls = classStore.getClass(res.filename);
+        cls.content.data[0].Navn = 'Ændret';
+        cls.name = 'Andet navn';
+        // Både næste getClass og listen fra cachen har det gemte.
+        expect(classStore.getClass(res.filename).content.data[0].Navn).toBe('Anna');
+        const cached = classStore.getClasses().find(c => c.filename === res.filename);
+        expect(cached.content.data[0].Navn).toBe('Anna');
+        expect(cached.name).toBe('kopi');
+    });
+
+    it('en klasse, der ikke findes, giver undefined', () => {
+        expect(classStore.getClass('findes-ikke.csv')).toBeUndefined();
+    });
 });

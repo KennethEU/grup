@@ -120,12 +120,12 @@ function changeLabel(run) {
     const staleTail = activeSet.value === 'standard' && matrixTurnsStale(run);
     if (!inActive && !inHidden) {
         return staleTail ? `Grupperne er magen til dem, du står med nu. ${STALE_TAIL}`
-            : 'Ingen forskel — magen til det du står med nu.';
+            : 'Ingen forskel. Den er magen til det, du står med nu.';
     }
     let text;
     if (inActive && inHidden) text = `Henter du den, ændres både ${SET_LABELS.standard} og ${SET_LABELS.matrix}.`;
     else if (inActive) text = `Henter du den, ændres ${SET_LABELS[activeSet.value]}.`;
-    else text = `Ser ens ud her — forskellen ligger i ${SET_LABELS[hiddenSet.value]}.`;
+    else text = `Ser ens ud her. Forskellen ligger i ${SET_LABELS[hiddenSet.value]}.`;
     return staleTail ? `${text} ${STALE_TAIL}` : text;
 }
 
@@ -212,9 +212,9 @@ function restore(index, alsoSettings) {
             // Grupperne er gemt, kun emnekortet blev afvist. restoreRun har
             // lagt lagerets emner på grupperne, så skærmen viser det, der står.
             window.notifyError?.(
-                'Kørslen er hentet frem, men dens emner kunne ikke gemmes — ' +
-                'lagerpladsen er fuld. Grupperne står med de emner, der var gemt i forvejen. ' +
-                'Slet en gammel klasse eller ryd historikken, og hent kørslen igen.'
+                'Kørslen er hentet frem, men dens emner kunne ikke gemmes. ' +
+                'Lagerpladsen er fuld. Grupperne står med de emner, der var gemt i forvejen. ' +
+                'Slet en gammel klasse eller gamle sessioner i Historik-fanen, og hent kørslen igen.'
             );
         } else if (result.saved === false) {
             // Kørslen står på skærmen, men kunne ikke skrives til lageret.
@@ -222,13 +222,13 @@ function restore(index, alsoSettings) {
             // hele er på plads, og næste genindlæsning ville hente de gamle
             // grupper frem igen.
             window.notifyError?.(
-                'Kørslen er hentet frem på skærmen, men kunne IKKE gemmes — ' +
-                'lagerpladsen er fuld. Slet en gammel klasse eller ryd historikken, ' +
+                'Kørslen er hentet frem på skærmen, men kunne IKKE gemmes. ' +
+                'Lagerpladsen er fuld. Slet en gammel klasse eller gamle sessioner i Historik-fanen, ' +
                 'og hent kørslen igen.'
             );
         } else {
             window.notifySuccess?.(alsoSettings
-                ? `Kørslen er hentet frem — også ${restoredText || 'reglerne og indstillingerne'}.`
+                ? `Kørslen er hentet frem, også ${restoredText || 'reglerne og indstillingerne'}.`
                 : 'Kørslen er hentet frem.');
         }
     }
@@ -289,13 +289,13 @@ onUnmounted(() => {
     <div v-if="selectedIndex !== null" class="confirm-box">
       <p class="confirm-title">Hent kørsel {{ selectedIndex + 1 }}?</p>
       <p v-if="hiddenSetOnly" class="confirm-warning">
-        Kortene ser ens ud, fordi du står i den anden visning — forskellen
+        Kortene ser ens ud, fordi du står i den anden visning. Forskellen
         ligger i {{ SET_LABELS[hiddenSet] }}. Henter du kørslen, ændres {{ SET_LABELS[hiddenSet] }},
         uden at du kan se det herfra.
       </p>
       <p v-if="manualChanges" class="confirm-warning">
-        Du har rettet i grupperne i hånden siden — flyttet elever, låst
-        grupper eller ændret emner. Det forsvinder — men den fordeling du står
+        Du har rettet i grupperne i hånden siden: flyttet elever, låst
+        grupper eller ændret emner. Det forsvinder, men den fordeling du står
         med nu, bliver lagt øverst, så du kan hente den tilbage igen.
       </p>
       <!-- Spørgsmålet stilles kun, når reglerne eller indstillingerne
@@ -453,10 +453,9 @@ onUnmounted(() => {
     inline-size: 6px;
     block-size: 6px;
     border-radius: 50%;
-    /* Samme temafølgende ravfarve som linjen under chippene (.run-delta.hiddenOnly).
-       Et mærke uden tekst skal have 3:1. Blandingen giver 5,8:1 på lyst og
-       12:1 på mørkt tema. */
-    background: color-mix(in oklch, var(--color-warning), var(--text-main) 40%);
+    /* Samme mørke advarselsfarve som linjen under chippene (.run-delta.hiddenOnly).
+       Et mærke uden tekst skal have 3:1. Farven giver 5,8:1 (rolig-tema.css). */
+    background: var(--color-warning-strong);
 }
 .chip.active .dot { background: white; }
 
@@ -486,10 +485,10 @@ onUnmounted(() => {
     overflow-wrap: anywhere;
 }
 .run-delta.hiddenOnly {
-    /* Temaets advarselsfarve blandet med tekstfarven: mørkere ravfarve på lyst
-       tema, lysere på mørkt. Ren --color-warning ville give 2,9:1 i lyst tema,
-       under de 4,5:1, som 10 px tekst skal have. Blandingen: 5,8:1 / 12:1. */
-    color: color-mix(in oklch, var(--color-warning), var(--text-main) 40%);
+    /* Advarselsfarven blandet med blækket (--color-warning-strong i
+       rolig-tema.css). Ren --color-warning ville give 2,9:1, under de 4,5:1,
+       som 10 px tekst skal have. Blandingen giver 5,8:1. */
+    color: var(--color-warning-strong);
     font-weight: 600;
 }
 
@@ -524,8 +523,8 @@ onUnmounted(() => {
        Det giver 12,9:1 på mørkt og 12,7:1 på lyst tema.
        color-mix og ikke oklch(from …): den relative farvesyntaks kræver
        Safari 18. color-mix virker fra Safari 16.2 og giver det samme. */
-    background: color-mix(in oklch, var(--color-warning) 14%, transparent);
-    border: 1px solid color-mix(in oklch, var(--color-warning) 35%, transparent);
+    background: oklch(var(--color-warning-lch) / 14%);
+    border: 1px solid oklch(var(--color-warning-lch) / 35%);
     border-radius: 7px;
     padding: 7px 9px;
 }

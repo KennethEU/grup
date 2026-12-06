@@ -81,6 +81,35 @@ export function isTopicMap(value) {
         && Object.values(value).every(topic => topic === null || typeof topic === 'string');
 }
 
+/**
+ * Et emnekort i en form, appen kan bruge, eller null, hvis det ikke kan
+ * bruges uden at miste noget.
+ *
+ * Tekst og null bliver stående, og et tal bliver til tekst (5 → "5"). Det er
+ * tabsfrit: emnet er det samme, og næste gem skriver det som tekst. Før
+ * gjorde ét emne, der var et tal, HELE kortet ulæseligt: ingen emner på
+ * grupperne, intet emne kunne gemmes, og backuppen sprang emnerne over, så
+ * beskedens råd ("gendan fra en backup") ikke kunne hjælpe (227. gennemsyn).
+ *
+ * Alt andet (et objekt eller en liste som emne, et kort, der ikke er et
+ * objekt) giver null som før: kortet er ulæseligt, og ingen skrivning må
+ * røre det (topic-persistence.test.js, "bevarer ugyldige gemte data").
+ *
+ * @returns {Object|null}
+ */
+export function tidyTopicMap(value) {
+    if (!isRecord(value)) return null;
+    if (isTopicMap(value)) return value;
+    const map = {};
+    for (const key of Object.keys(value)) {
+        const topic = value[key];
+        if (topic === null || typeof topic === 'string') map[key] = topic;
+        else if (typeof topic === 'number' && Number.isFinite(topic)) map[key] = String(topic);
+        else return null;
+    }
+    return map;
+}
+
 // ─── Gruppenavne ─────────────────────────────────────────────────────────
 //
 // Gruppens navn ("Group 3") er dens identitet i appen, ikke bare en
@@ -158,4 +187,77 @@ export function isUsableTarget(value) {
     if (typeof value !== 'number' && typeof value !== 'string') return false;
     const n = Math.round(Number(value));
     return Number.isFinite(n) && n >= 1;
+}
+
+// ─── Klassens egne felter ────────────────────────────────────────────────
+//
+// Det samme som ovenfor, men ét niveau højere: selve felterne i en klasse,
+// som den ligger i lageret. Appen skriver dem altid i den rigtige form, men
+// lageret kan være rørt af andet end appen (en håndrettelse i browserens
+// udviklerværktøjer, en udvidelse, en gammel udgave). Før gjorde ét felt med
+// forkert form hele klassen ubrugelig (184. gennemsyn, (225)):
+//
+//   - `data` som objekt eller tekst, eller en elevrække, der er `null`:
+//     elevlisten væltede, og der var ingen elever at se
+//   - `separations` eller `togetherGroups` som objekt: klassen kunne slet
+//     ikke åbnes ("Fejl ved indlæsning af klasse")
+//   - `rules` som objekt: Grupper-fanen væltede
+//   - `preferGroups` som objekt eller tekst: hver gruppedannelse fejlede
+//   - `columns` som tekst: lærerens visningskolonne forsvandt uden et ord
+//
+// Og en backup af sådan en klasse blev afvist HELT ved gendannelsen
+// ("data skal være en liste" osv.), med eleverne. Derfor renses klassen,
+// når den læses (fetchClass i api.js), så både åbningen og backuppen får
+// den rensede udgave.
+
+// Felter, der skal være lister. Er feltet ikke en liste, kan intet i det
+// bruges, og det bliver en tom liste. De enkelte regler og aftaler i en
+// rigtig liste renses for sig (keepShaped ved åbningen og gendannelsen).
+const LIST_FIELDS = ['rules', 'matrixRules', 'separations', 'togetherGroups', 'preferGroups', 'hiddenColumns'];
+// Felter, der skal være et opslag (et objekt).
+const RECORD_FIELDS = ['settings', 'matrixSettings', 'columnOrders'];
+
+/**
+ * Ret de felter i en læst klasse, der ikke har den form, appen regner med.
+ * Rettes på stedet (klassen er en nylæst kopi).
+ *
+ * Elevrækkerne er det vigtigste: en række, der ikke er et objekt, bærer
+ * ingen elev og tages ud; de andre bliver. `columns` og `topics`, der ikke
+ * er lister, fjernes, så åbningen udleder dem igen (kolonnerne af rækkerne,
+ * emnerne af grupperne), frem for at gemme en tom liste.
+ *
+ * @returns {string[]} hvad der er rettet (til konsollen); tom, hvis intet
+ */
+export function tidyClassFields(cls) {
+    const fixed = [];
+    if (!isRecord(cls)) return fixed;
+    if (cls.data != null && !Array.isArray(cls.data)) {
+        cls.data = [];
+        fixed.push('data var ikke en liste');
+    } else if (Array.isArray(cls.data)) {
+        const { kept, dropped } = keepShaped(cls.data, isRecord);
+        if (dropped > 0) {
+            cls.data = kept;
+            fixed.push(`${dropped} elevrække(r) var ikke en række`);
+        }
+    }
+    for (const key of ['columns', 'topics']) {
+        if (cls[key] != null && !Array.isArray(cls[key])) {
+            delete cls[key];
+            fixed.push(`${key} var ikke en liste`);
+        }
+    }
+    for (const key of LIST_FIELDS) {
+        if (cls[key] != null && !Array.isArray(cls[key])) {
+            cls[key] = [];
+            fixed.push(`${key} var ikke en liste`);
+        }
+    }
+    for (const key of RECORD_FIELDS) {
+        if (cls[key] != null && !isRecord(cls[key])) {
+            cls[key] = {};
+            fixed.push(`${key} var ikke et opslag`);
+        }
+    }
+    return fixed;
 }

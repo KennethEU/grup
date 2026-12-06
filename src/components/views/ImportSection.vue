@@ -2,7 +2,8 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import * as api from '../../js/modules/api.js';
-import { planPaste, readClassText, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
+import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
+import { planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
 import { MAX_ROWS_PER_CLASS } from '../../js/modules/classStore.js';
@@ -210,7 +211,7 @@ async function processBackupFile(file) {
     }
 
     if (disposed) return [];
-    const inspected = await api.inspectBackup(data);
+    const inspected = await inspectBackup(data);
     if (disposed) return [];
     if (inspected.error) {
         if (window.notifyError) window.notifyError(`Backup "${file.name}": ${inspected.error}`);
@@ -236,18 +237,16 @@ async function processBackupFile(file) {
     if (disposed || mode === 'cancel') return [];
     // Valget gælder kun de klasser, læreren så på listen. En klasse med samme
     // filnavn, som en anden fane har oprettet, mens vinduet stod åbent,
-    // gendannes som kopi i stedet (se shownCollisions i api.restoreBackup).
+    // gendannes som kopi i stedet (se shownCollisions i restoreBackup).
     return await writeBackupEntries(inspected.valid, mode, file.name, inspected.invalid,
         inspected.collisions);
 }
 
 /** @returns {Promise<string[]>} filnavnene på de klasser, der blev skrevet */
 async function writeBackupEntries(entries, collisionMode, sourceName, invalid = [], shownCollisions = []) {
-    // Indgangene er allerede valideret af inspectBackup().
-    const tagged = entries.map(e => ({ ...e, __inspected: true }));
     // Beskeder nævner klassen ved navn, ikke ved den interne filnøgle.
     const nameOf = (filename) => entries.find(e => e.filename === filename)?.name || filename;
-    const res = await api.restoreBackup(tagged, { collisionMode, shownCollisions });
+    const res = await restoreBackup(entries, { collisionMode, shownCollisions });
     // Har backuppen skrevet oven i den klasse, der er åben, er det, fanen har
     // i hukommelsen, den gamle udgave, og lageret kalder nu den gendannede
     // for fanens egen (classStore._seenContent). Et gem herfra, fx når fanen
@@ -269,7 +268,14 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     const keptBoth = Array.isArray(res.keptBoth) ? res.keptBoth : [];
     if (keptBoth.length > 0) {
         msg += ` ${keptBoth.map(nameOf).join(', ')} fandtes allerede uden at stå på listen`
-            + ` (oprettet i en anden fane imens) og er gendannet som kopi — din egen er urørt.`;
+            + ` (oprettet i en anden fane imens) og er gendannet som kopi. Din egen er urørt.`;
+    }
+    // Samme klasse stod flere gange i filen. Den første er gendannet som
+    // valgt, de næste ved siden af, så ingen af dem skriver en anden væk.
+    const repeated = Array.isArray(res.repeatedInFile) ? [...new Set(res.repeatedInFile)] : [];
+    if (repeated.length > 0) {
+        msg += ` ${repeated.map(nameOf).join(', ')} stod flere gange i backup-filen.`
+            + ' Hver udgave er gendannet for sig, de næste med "(gendannet)" bag navnet.';
     }
     if (invalid.length > 0) msg += ` ${invalid.length} ugyldige indgange ignoreret.`;
 
@@ -286,11 +292,20 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     // Nævnes eksplicit, ellers står læreren med en klasse, der ser rigtig ud,
     // men hvor de gemte sessioner mangler uden varsel.
     const partial = Array.isArray(res.partial) ? res.partial : [];
+    // Slap pladsen op, er beskeden rød: noget mangler, lageret er fuldt, og
+    // backup-filen er den eneste kopi af resten (samme farve som `failed`).
+    const storageFull = partial.some(p => p.storageFull);
     // Pr. klasse, med tal når de kendes: "for 3.a kom kun 3 af de 12 gemte
     // sessioner med" (se restoreReceipt.js).
     if (partial.length > 0) {
-        msg += ` Bemærk: ${describePartialRestore(partial, nameOf).join('; ')}.` +
-            ' Behold backup-filen; der kan mangle indhold i filen eller plads i browseren.';
+        msg += ` Bemærk: ${describePartialRestore(partial, nameOf).join('; ')}.`;
+        // Slap pladsen op, siges det her og kun her: skrivningerne i
+        // gendannelsen er stille, så den almene "lagerplads er fuld"-besked
+        // ikke står ved siden af om det samme.
+        msg += storageFull
+            ? ' Browserens lagerplads er fuld. Behold backup-filen, frigør plads (slet en gammel klasse'
+                + ' eller gamle sessioner i Historik-fanen), og gendan igen med Overskriv mine for at få resten med.'
+            : ' Behold backup-filen; der kan mangle indhold i filen eller plads i browseren.';
     }
 
     // En backup uden grupper og gemte sessioner er skrevet oven i en klasse,
@@ -310,9 +325,12 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     if (failed.length > 0) {
         const names = failed.map(f => f.name || nameOf(f.filename)).join(', ');
         msg += ` ${plural(failed.length, 'klasse', 'klasser')} kunne IKKE gendannes: ${names}.` +
-            ' Frigør plads (slet en gammel klasse eller ryd historikken) og prøv igen.';
+            ' Frigør plads (slet en gammel klasse eller gamle sessioner i Historik-fanen) og prøv igen.';
         if (window.notifyError) window.notifyError(msg);
-    } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0) {
+    } else if (storageFull) {
+        if (window.notifyError) window.notifyError(msg);
+    } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0
+        || repeated.length > 0) {
         // Grøn kvittering ville skjule, at noget mangler, også når det
         // manglende er de sessioner, lofterne lugede væk. notifyInfo bliver
         // stående længe nok til at blive læst.
@@ -563,6 +581,8 @@ const preview = computed(() => {
         rows: read.data.slice(0, PREVIEW_ROWS).map(row => columns.map(c => String(row[c] ?? ''))),
         moreRows: Math.max(0, read.data.length - PREVIEW_ROWS),
         warnings: read.warnings,
+        // To elever med samme navn kan ikke skelnes bagefter ((248)).
+        sameNames: sameNameNote(read.data, read.headers[0]),
     };
 });
 
@@ -673,7 +693,7 @@ async function downloadTemplate() {
               @drop="onDrop">
             <div class="drop-icon"><FolderUp :size="48" style="opacity:0.8;" /></div>
             <h3>Klik eller træk filer her</h3>
-            <p class="drop-hint">Understøtter: Excel (.xlsx), CSV, eller Backup (.json) — maks 10 MB</p>
+            <p class="drop-hint">Understøtter: Excel (.xlsx), CSV, eller Backup (.json). Højst 10 MB</p>
             <button class="btn secondary">Vælg filer fra computer</button>
          </div>
 
@@ -692,7 +712,7 @@ async function downloadTemplate() {
 
             <!-- Backup (.json) bærer selv klassens navn. Feltet gælder kun Excel/CSV -->
             <div class="form-group" v-if="uploadFiles.length === 1 && !/\.json$/i.test(uploadFiles[0].name)">
-               <label for="import-class-name-file">Klassens navn (valgfrit — ellers bruges filnavnet)</label>
+               <label for="import-class-name-file">Klassens navn (valgfrit, ellers bruges filnavnet)</label>
                <input id="import-class-name-file" v-model="uploadClassName" :disabled="isLoading" type="text" class="input-full" placeholder="F.eks. 1.g Dansk">
             </div>
 
@@ -735,7 +755,7 @@ async function downloadTemplate() {
             <h3>Hvilket ark indeholder klassen?</h3>
             <p>
                 "{{ sheetDialog.filename }}" indeholder {{ sheetDialog.sheets.length }} ark med data.
-                Vælg det ark eleverne står på — de øvrige rører vi ikke.
+                Vælg det ark eleverne står på. De øvrige rører vi ikke.
             </p>
             <ul class="collision-list sheet-choices">
                 <li v-for="name in sheetDialog.sheets" :key="name">
@@ -790,7 +810,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
               <p v-if="!lectioRead" class="paste-preview__headers">
                 {{ preview.usedHeaders
                     ? 'Kolonnenavnene er taget fra teksten.'
-                    : 'Der er ingen kolonnenavne i teksten — første linje er en elev.' }}
+                    : 'Der er ingen kolonnenavne i teksten. Første linje er en elev.' }}
               </p>
               <div class="paste-preview__scroll">
                 <table class="paste-preview__table">
@@ -809,11 +829,12 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
                 <template v-if="preview.moreRows && preview.hiddenColumns"> · </template>
                 <template v-if="preview.hiddenColumns">{{ preview.hiddenColumns }} {{ preview.hiddenColumns === 1 ? 'kolonne' : 'kolonner' }} mere</template>
               </p>
+              <p v-if="preview.sameNames" class="paste-preview__headers paste-preview__same-names">{{ preview.sameNames }}</p>
               <ul v-if="preview.warnings.length" class="paste-preview__warnings">
                 <li v-for="(w, i) in preview.warnings" :key="i">{{ w }}</li>
               </ul>
               <p class="paste-preview__hint">
-                Ser det forkert ud? Ret teksten i feltet ovenfor, så ændres udsnittet med det samme — fx slet en linje, der ikke er en elev<template v-if="!lectioRead">. Er første linje kolonnenavne, så skriv "Navn" øverst i første kolonne; er den en elev, så skriv en ny første linje med "Navn"</template>. Navnene kan også rettes i elevlisten bagefter.
+                Ser det forkert ud? Ret teksten i feltet ovenfor, så ændres udsnittet med det samme. Slet fx en linje, der ikke er en elev<template v-if="!lectioRead">. Er første linje kolonnenavne, så skriv "Navn" øverst i første kolonne; er den en elev, så skriv en ny første linje med "Navn"</template>. Navnene kan også rettes i elevlisten bagefter.
               </p>
             </template>
           </section>
@@ -859,6 +880,10 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
     margin: -4px 0 8px;
     font-size: 12px;
     color: var(--ink-2);
+}
+/* Noten om ens navne står under tabellen, ikke lige under oversigten. */
+.paste-preview__same-names {
+    margin-block: 8px;
 }
 .paste-preview__scroll {
     overflow-x: auto;
@@ -914,10 +939,8 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
     text-wrap: pretty;
 }
 
-/* Formularens farver, kanter og flader står i Import & backups ark
-   (app/screens/historik-filer.css), som vinder over de scoped regler. Her
-   står kun det, arket ikke sætter. Vinduerne nederst (sammenstød, ark-valg)
-   styles derimod helt herfra. */
+/* Formularens opbygning. Farver, kanter og flader står nederst i denne
+   stil (Rolig). Vinduerne (sammenstød, ark-valg) styles helt herfra. */
 .import-container {
     margin: 0 auto;
 }
@@ -1162,5 +1185,160 @@ code {
     padding-block: 6px;
     font-size: 11px;
     line-height: 1.4;
+}
+
+/* ───────────── Farver, streger og skrift (Rolig) ─────────────
+   Stod til 6/12 2026 under html.grup i app/screens/historik-filer.css og er
+   flyttet hertil uændret. Reglerne begynder med .import-container og har derfor en
+   klasse mere end opbygningen ovenfor, så de vinder over den, ligesom før.
+   De skal stå sidst, så de også vinder, hvor der er lige mange klasser. */
+
+/* Én læsebredde (960 px, midtstillet) for Historik, Import & backup og
+   infosiderne */
+.import-container { max-inline-size: 960px; }
+
+.import-container .description { color: var(--ink-3); font-size: 13px; line-height: 1.6; }
+
+/* "Upload fil" / "Indsæt tekst": tredje niveau, så endnu stillere end
+   Importer/Eksporter: ingen hårlinje under rækken, kun en ink-streg under
+   den valgte, og ikonerne i ink-3 */
+.import-container .toggle-mode {
+    background: transparent;
+    padding: 0;
+    gap: 20px;
+    border-block-end: 0;
+    display: flex;
+}
+.import-container .toggle-mode button {
+    padding: 8px 2px 8px;
+    border-radius: 0;
+    border-block-end: 2px solid transparent;
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.import-container .toggle-mode button svg { color: var(--ink-3); }
+.import-container .toggle-mode button:hover:not(:disabled) { color: var(--ink); }
+.import-container .toggle-mode button.active {
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink);
+    font-weight: 600;
+    border-block-end-color: var(--ink);
+}
+.import-container .actions-header { margin-block-end: 28px; }
+
+/* Upload-feltet: tynd stiplet hårlinje, ingen flade */
+.import-container .drop-zone {
+    background: transparent;
+    border: 1px dashed var(--rule-2);
+    border-radius: 10px;
+    padding-block: 48px;
+}
+.import-container .drop-zone:hover,
+.import-container .drop-zone.drag-over {
+    background: oklch(var(--primary-lch) / 4%);
+    border-color: var(--primary);
+}
+.import-container .drop-zone.drag-over { border-style: solid; }
+.import-container .drop-zone h3 { color: var(--ink); font-weight: 600; }
+.import-container .drop-icon { color: var(--ink-4); }
+.import-container .drop-icon svg { opacity: 1 !important; /* inline opacity i ImportSection-markup */ stroke-width: 1.5; }
+.import-container .drop-hint { color: var(--ink-3); }
+
+/* Valgte filer: en liste med hårlinjer i stedet for kort i et kort */
+.import-container .file-list {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+}
+.import-container .file-header { color: var(--ink); }
+.import-container .files-preview { gap: 0; border-block-start: 1px solid var(--rule); }
+.import-container .file-item {
+    background: transparent;
+    border: 0;
+    border-block-end: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 12px 4px;
+    color: var(--ink-2);
+    font-weight: 500;
+}
+
+/* Formularfelter: bløde flader uden kasse-look; fokus er den blå ring */
+.import-container .form-group label {
+    font: 500 10px var(--mono);
+    letter-spacing: 0.14em;
+    color: var(--ink-3);
+}
+.import-container .input-full {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    color: var(--ink);
+    font-weight: 500;
+}
+.import-container .input-full:hover { background: var(--paper-2); border-color: var(--rule-2); }
+.import-container .input-full:focus {
+    background: var(--paper);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-light);
+}
+.import-container .data-hint { background: transparent; padding: 0; color: var(--ink-3); }
+.import-container .lectio-badge {
+    background: transparent;
+    border: 0;
+    border-inline-start: 2px solid var(--primary);
+    border-radius: 0;
+    color: var(--ink-2);
+    padding-inline: 10px;
+    font-weight: 500;
+}
+.import-container .error-msg {
+    background: transparent;
+    border-inline-start: 2px solid var(--color-error, oklch(0.55 0.2 27));
+    border-radius: 0;
+    text-align: start;
+    color: var(--ink-2);
+}
+
+/* Bunden: hårlinje over, skabelon som stille tekst til venstre, hovedhandlingen
+   fyldt blå til højre. Når den ikke kan bruges, er den en blød grå flade, ikke
+   en gennemsigtig blå, der ligner en tilstand halvvejs. */
+.import-container .bottom-actions { border-block-start: 1px solid var(--rule); }
+.import-container .template-section { color: var(--ink-3); }
+.import-container .template-section a { color: var(--primary); }
+.import-container .btn.primary {
+    background: var(--primary);
+    color: var(--paper);
+    border: 0;
+    box-shadow: none;
+    border-radius: var(--radius-md);
+}
+/* Kantfarven: rolig-tema.css sætter den ved hover med en stærkere selektor.
+   Kanten er 0 her, så det ses ikke, men farven holdes som før flytningen */
+.import-container .btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: currentColor; }
+.import-container .btn.primary:disabled {
+    background: var(--paper-3);
+    color: var(--ink-4);
+    opacity: 1;
+}
+.import-container .btn.secondary {
+    background: var(--paper-3);
+    border: 0;
+    color: var(--ink-2);
+    box-shadow: none;
+    border-radius: var(--radius-md);
+}
+.import-container .btn.secondary:hover { background: var(--rule); color: var(--ink); }
+
+/* Knapperne i Import & backup: 36 px / radius 8 som resten af appen */
+.import-container .btn {
+    min-block-size: 36px;
+    border-radius: 8px;
 }
 </style>

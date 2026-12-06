@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { utils, read as readWorkbook, write as writeWorkbook } from '../../vendor/xlsx.mjs';
-import { compactImportSheet, normalizeImportHeaders, sheetDataCells, readClassText, looksLikeHeaderRow, planPaste, sheetToImportCsv, XLSX_READ_OPTIONS, hiddenSheetParts, hiddenSheetNote, sheetsToOffer, fillMergedCells, mergedCellsNote, sheetToImport } from './importData.js';
+import { compactImportSheet, normalizeImportHeaders, sheetDataCells, readClassText, sameNameNote, looksLikeHeaderRow, planPaste, sheetToImportCsv, XLSX_READ_OPTIONS, hiddenSheetParts, hiddenSheetNote, sheetsToOffer, fillMergedCells, mergedCellsNote, sheetToImport } from './importData.js';
 import klasse from '../../../testdata/realistisk_klasse.json';
 
 describe('grænserne for indlæsning af regneark', () => {
@@ -410,7 +410,7 @@ describe('skjulte rækker, kolonner og ark i en Excel-fil', () => {
         const sheet = sheetVia(aoa, s => { s['!rows'] = []; for (let r = 29; r <= 600; r++) s['!rows'][r] = { hidden: true }; });
         expect(() => sheetToImportCsv(sheet, utils, 500)).toThrow('601 rækker med indhold (heraf 572 skjult eller filtreret fra i Excel');
         // Uden skjulte rækker er beskeden som før.
-        expect(() => sheetToImportCsv(sheetVia(aoa, () => {}), utils, 500)).toThrow(/601 rækker med indhold — flere/);
+        expect(() => sheetToImportCsv(sheetVia(aoa, () => {}), utils, 500)).toThrow(/601 rækker med indhold\. Det er flere/);
     });
 
     it('et skjult ark tilbydes ikke, medmindre kun skjulte ark har data', () => {
@@ -544,7 +544,7 @@ describe('flettede celler i en Excel-fil', () => {
         expect(mergedCellsNote(0)).toBeNull();
         expect(mergedCellsNote(1)).toContain('1 celle var flettet');
         expect(mergedCellsNote(9)).toBe('9 celler var flettet sammen med cellen ovenover i Excel. ' +
-            'Værdien fra den flettede celle er sat ind hos hver elev, den dækker — sådan som det ser ud i Excel.');
+            'Værdien fra den flettede celle er sat ind hos hver elev, den dækker, sådan som det ser ud i Excel.');
     });
 
     it('.xls læses på samme måde', () => {
@@ -554,5 +554,28 @@ describe('flettede celler i en Excel-fil', () => {
         utils.book_append_sheet(book, sheet, 'Ark1');
         const back = readWorkbook(writeWorkbook(book, { type: 'array', bookType: 'biff8' }), XLSX_READ_OPTIONS).Sheets.Ark1;
         expect(importOf(back).data.map(d => d.Klasse)).toEqual(['2a', '2a', '2a']);
+    });
+});
+
+// (248) Kenneth 6/12 2026: to elever med samme navn kan ikke skelnes bagefter.
+describe('sameNameNote: en stille note, når to elever har samme navn', () => {
+    it('intet, når alle navne er forskellige, og tomme navne tæller ikke', () => {
+        expect(sameNameNote([{ Navn: 'Anna Berg' }, { Navn: 'Bo Dahl' }, { Navn: '' }, { Navn: ' ' }], 'Navn')).toBe('');
+        expect(sameNameNote([], 'Navn')).toBe('');
+    });
+    it('ét navn to gange: nævner navnet og antallet', () => {
+        expect(sameNameNote([{ Navn: 'Emil Hansen' }, { Navn: 'Bo Dahl' }, { Navn: 'emil  hansen ' }], 'Navn'))
+            .toBe('2 elever hedder Emil Hansen. Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.');
+    });
+    it('samme tegnform: å som ét tegn og som a + ring er samme navn', () => {
+        expect(sameNameNote([{ Navn: 'Åse Lund' }, { Navn: 'Åse Lund' }], 'Navn')).toMatch(/^2 elever hedder Åse Lund\./);
+    });
+    it('flere navne: højst tre, resten tælles', () => {
+        const rows = ['A', 'A', 'B', 'B', 'B', 'C', 'C', 'D', 'D', 'E', 'E', 'F'].map(n => ({ Navn: n }));
+        expect(sameNameNote(rows, 'Navn')).toBe('Nogle elever har samme navn: A (2), B (3), C (2) og 2 navne mere. Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.');
+        expect(sameNameNote(['A', 'A', 'B', 'B'].map(n => ({ Navn: n })), 'Navn')).toMatch(/^Nogle elever har samme navn: A \(2\) og B \(2\)\./);
+    });
+    it('kun navnekolonnen: ens værdier i andre kolonner tæller ikke', () => {
+        expect(sameNameNote([{ Navn: 'Anna', Køn: 'K' }, { Navn: 'Bo', Køn: 'K' }], 'Navn')).toBe('');
     });
 });

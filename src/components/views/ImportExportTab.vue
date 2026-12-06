@@ -198,4 +198,79 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
     box-shadow: none;
     padding: 0;
 }
+
+/* ───────────── Farver, streger og skrift (Rolig) ─────────────
+   Stod til 6/12 2026 under html.grup i app/screens/historik-filer.css og er
+   flyttet hertil uændret. Reglerne begynder med .ie-header-sticky eller #view-import-export og har derfor en
+   klasse mere end opbygningen ovenfor, så de vinder over den, ligesom før.
+   De skal stå sidst, så de også vinder, hvor der er lige mange klasser. */
+
+/* Kun hovednavigationen er blå. Undervælgeren er ink-tekst med ink-streg og
+   har intet bånd i fuld bredde: båndet har sidens papirfarve, og hårlinjen
+   ligger kun under selve vælgeren, i samme læsebredde som indholdet (960 px). */
+.ie-header-sticky {
+    background: var(--paper-2);
+    backdrop-filter: none;
+    box-shadow: none;
+    border-block-end: 0;
+}
+/* border-box: 960 px indhold + 2 × 24 px polstring, så fanerne flugter med
+   indholdet under (tab-content-wrapper har samme 24 px) */
+.ie-header-sticky .header-inner {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: calc(960px + 48px);
+    justify-content: flex-start;
+}
+/* Båndets indre bokse er midtstillede i den almindelige udgave. Her fylder de
+   bredden og står til venstre, så fanerne flugter med indholdet nedenunder */
+.ie-header-sticky .settings-panel,
+.ie-header-sticky .ribbon-content,
+.ie-header-sticky .ribbon-zone,
+.ie-header-sticky .ribbon-group {
+    inline-size: 100%;
+    justify-content: flex-start;
+}
+.ie-header-sticky .settings-panel { min-block-size: 0; background: transparent; border: 0; box-shadow: none; }
+
+/* Piller bliver til tekst med en understregning under den valgte. Glideren
+   (.slide-indicator) sættes med JS i inline-styles og er en blå pille. Den
+   skjules, så den ikke ligger bag teksten. */
+.ie-header-sticky .pill-group {
+    background: transparent;
+    border: 0;
+    border-block-end: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 0;
+    block-size: auto;
+    gap: 4px;
+    inline-size: 100%;
+}
+.ie-header-sticky .slide-indicator { display: none; }
+.ie-header-sticky .pill-btn {
+    padding: 12px 14px 10px;
+    background: transparent;
+    border-radius: 0;
+    border-block-end: 2px solid transparent;
+    margin-block-end: -1px;
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 500;
+}
+/* Ikonerne i ink-3, også i den valgte fane */
+.ie-header-sticky .pill-btn svg { color: var(--ink-3); }
+.ie-header-sticky .pill-btn:hover:not(.active) { color: var(--ink); }
+/* `!important` fordi rolig-tema.css tvinger blå tekst på .pill-btn.active
+   med !important (til de segmenterede vælgere i Grupper) */
+.ie-header-sticky .pill-btn.active {
+    color: var(--ink) !important;
+    font-weight: 600;
+    border-block-end-color: var(--ink);
+}
+
+#view-import-export .tab-content-wrapper { padding-block-start: 32px; }
+
+/* Én læsebredde (960 px, midtstillet) for Historik, Import & backup og
+   infosiderne */
+#view-import-export .tab-content { max-inline-size: 960px; }
 </style>

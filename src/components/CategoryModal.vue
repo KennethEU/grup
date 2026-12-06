@@ -129,11 +129,11 @@ const apply = () => {
         const hasValues = m.values.length > 0;
         const label = m.label.trim();
         if (hasValues && !label) {
-            window.notifyInfo?.(`Regel ${i + 1} mangler et navn på kategorien — skriv det i feltet efter pilen.`);
+            window.notifyInfo?.(`Regel ${i + 1} mangler et navn på kategorien. Skriv det i feltet efter pilen.`);
             return;
         }
         if (label && !hasValues) {
-            window.notifyInfo?.(`Regel ${i + 1} har ingen værdier — klik de værdier, der skal hedde "${label}".`);
+            window.notifyInfo?.(`Regel ${i + 1} har ingen værdier. Klik de værdier, der skal hedde "${label}".`);
             return;
         }
     }
@@ -150,7 +150,7 @@ const apply = () => {
         .filter(m => m.label && m.vals.length > 0);
 
     if (activeMappings.length === 0) {
-        window.notifyInfo?.('Klik mindst én værdi og skriv et navn på kategorien — ellers bliver hele kolonnen "Andet".');
+        window.notifyInfo?.('Klik mindst én værdi og skriv et navn på kategorien. Ellers bliver hele kolonnen "Andet".');
         return;
     }
 
@@ -235,7 +235,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <!-- Overskrift, ikke etiket: en <label> uden en kontrol at pege på
                er tom luft for en skærmlæser. -->
           <p class="field-heading">Regler (værdier &rarr; ny kategori)</p>
-          <p class="field-hint">Klik de værdier, der skal samles under ét navn. Alt du ikke vælger, bliver til "Andet" — tomme celler forbliver tomme.</p>
+          <p class="field-hint">Klik de værdier, der skal samles under ét navn. Alt du ikke vælger, bliver til "Andet". Tomme celler forbliver tomme.</p>
           <div class="mapping-list">
               <div v-for="(map, index) in mappings" :key="map.id" class="mapping-row">
                   <div class="value-picker" role="group" :aria-label="`Regel ${index + 1}: værdier`">
@@ -283,7 +283,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <p v-if="willOverwrite" class="overwrite-warning">
         Kolonnen "{{ newColName.trim() }}" findes allerede. Dens nuværende
-        indhold bliver erstattet — værdier der ikke rammer en regel, bliver
+        indhold bliver erstattet, og værdier der ikke rammer en regel, bliver
         til "Andet".
       </p>
 
@@ -516,7 +516,7 @@ h2 {
     transition-duration: 0.2s;
 }
 .btn-icon.delete:hover {
-    background: color-mix(in oklch, var(--color-error) 10%, transparent);
+    background: oklch(var(--color-error-lch) / 10%);
     color: var(--color-error);
 }
 

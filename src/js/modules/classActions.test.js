@@ -355,7 +355,7 @@ describe('handleTogetherAction', () => {
         const before = state.storedStandardGroups;
         handleTogetherAction();
         expect(state.currentClass.togetherGroups[0].ids).toEqual(['r1', 'r2']);
-        expect(saveClassData.mock.calls[0][10].togetherGroups).toEqual(state.currentClass.togetherGroups);
+        expect(saveClassData.mock.calls[0][1].togetherGroups).toEqual(state.currentClass.togetherGroups);
         expect(state.selectedForAction.size).toBe(0);
         expect(state.storedStandardGroups).toBe(before);
         state.selectedForAction = new Set(['r2', 'r1']);
@@ -423,7 +423,7 @@ describe('syncDisplayColumn', () => {
         syncDisplayColumn();
         saveClassData.mockClear();
         autoSave();
-        expect(saveClassData.mock.calls[0][3]).toBe('Køn');
+        expect(saveClassData.mock.calls[0][1].id_column).toBe('Køn');
         // …og hukommelsen siger det samme, så elevlistens side ikke tager
         // det gamle valg frem, når den tegnes forfra (fx efter Hjælp).
         expect(state.currentClass.id_column).toBe('Køn');

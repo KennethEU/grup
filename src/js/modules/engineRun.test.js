@@ -261,6 +261,21 @@ describe('svaret → appens form', () => {
         expect(fillMessageText({ text: '{elev} med {andre}.', students: ['a', 'b'] }, fill)).toBe('Ida med Bo.');
     });
 
+    it('{elever} med mange navne: de første 8 og "og N mere" (187. gennemsyn)', () => {
+        const names = Array.from({ length: 20 }, (_, i) => `Elev${i + 1}`);
+        const fill = { studentName: (id) => names[id], groupName: () => null };
+        const ids = (n) => Array.from({ length: n }, (_, i) => i);
+        const msg = (n) => ({ text: 'Opdel: de har ikke udfyldt "Køn" ({elever}).', students: ids(n) });
+        // Op til 10 navne står alle.
+        expect(fillMessageText(msg(10), fill)).toBe(`Opdel: de har ikke udfyldt "Køn" (${names.slice(0, 10).join(', ')}).`);
+        // 11 giver aldrig "og 1 mere" eller "og 2 mere", men 8 navne og "og 3 mere".
+        expect(fillMessageText(msg(11), fill)).toBe(`Opdel: de har ikke udfyldt "Køn" (${names.slice(0, 8).join(', ')} og 3 mere).`);
+        expect(fillMessageText(msg(20), fill)).toBe(`Opdel: de har ikke udfyldt "Køn" (${names.slice(0, 8).join(', ')} og 12 mere).`);
+        // Et id uden navn (spøgelse) tælles ikke med i "mere".
+        const withGhosts = { text: '({elever})', students: [...ids(11), 'x', 'y'] };
+        expect(fillMessageText(withGhosts, fill)).toBe(`(${names.slice(0, 8).join(', ')} og 3 mere)`);
+    });
+
     it('en tekst uden {elever} slår ingen navne op (181. gennemsyn)', () => {
         const studentName = vi.fn(() => 'Ida');
         const msg = { text: '200 elever har en værdi i "Niveau", der ikke er et tal.', students: ['a', 'b'] };
@@ -702,9 +717,9 @@ describe('samme sag og farve (kontrakt v3)', () => {
 
 describe('attemptsText — hvilket forsøg grupperne kom fra', () => {
     it('vinderen, antallet og de lige så gode', () => {
-        expect(attemptsText({ attempts: 20, winner: 13, sameAsWinner: 9 })).toBe('Forsøg 13 af 20 – det bedste. 9 andre forsøg endte lige så godt.');
-        expect(attemptsText({ attempts: 20, winner: 13, sameAsWinner: 1 })).toBe('Forsøg 13 af 20 – det bedste. 1 andet forsøg endte lige så godt.');
-        expect(attemptsText({ attempts: 37, winner: 2, sameAsWinner: 0 })).toBe('Forsøg 2 af 37 – det bedste.');
+        expect(attemptsText({ attempts: 20, winner: 13, sameAsWinner: 9 })).toBe('Forsøg 13 af 20 var det bedste. 9 andre forsøg endte lige så godt.');
+        expect(attemptsText({ attempts: 20, winner: 13, sameAsWinner: 1 })).toBe('Forsøg 13 af 20 var det bedste. 1 andet forsøg endte lige så godt.');
+        expect(attemptsText({ attempts: 37, winner: 2, sameAsWinner: 0 })).toBe('Forsøg 2 af 37 var det bedste.');
     });
 
     it('ingenting uden tal: Stop før første forsøg, intet stats, eller v2-svar', () => {
@@ -778,7 +793,7 @@ describe('runStatusFor — mærkerne hører kun til sidste kørsel', () => {
 
         const marks = () => runStatusFor(false)?.rules || null;
         expect(marks()).toEqual({
-            2: { state: 'best', label: 'Ikke helt — det bedst mulige' },
+            2: { state: 'best', label: 'Ikke helt (det bedst mulige)' },
             3: { state: 'met', label: 'Opfyldt' },
             0: { state: 'met', label: 'Opfyldt' },
             1: { state: 'unmeasured', label: 'Ikke målt' },

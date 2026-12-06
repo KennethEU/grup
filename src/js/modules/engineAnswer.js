@@ -69,7 +69,7 @@ export function fillMessageText(msg, { studentName, groupName }) {
     // værdi i …, der ikke er et tal" og lignende bærer alle eleverne med i
     // `students` (til mærkerne og nøglen), men nævner dem ikke.
     const names = text.includes('{elever}')
-        ? (msg.students || []).map(studentName).filter(Boolean).join(', ')
+        ? shortNameList((msg.students || []).map(studentName).filter(Boolean))
         : '';
     // Gerne med én af: {elev} er hovedpersonen (den første i students) og
     // {andre} er makkerne, bundet sammen med "eller".
@@ -81,6 +81,18 @@ export function fillMessageText(msg, { studentName, groupName }) {
         .split('{andre}').join(others || 'de andre')
         .split('{elever}').join(names || 'eleverne')
         .replace(/\{gruppe:(\d+)\}/g, (_, n) => groupName(parseInt(n, 10)) || `gruppe ${parseInt(n, 10) + 1}`);
+}
+
+// En besked kan nævne hele holdet (fx "Opdel på …: 150 elever har ikke
+// udfyldt … ({elever})"), og 150 navne kan ingen læse i en besked. Op til
+// NAMES_ALL navne står alle; ellers de første NAMES_SHOWN og "og N mere"
+// (aldrig "og 1 mere"). Tallet står i forvejen i teksten, og cellerne ses i
+// elevlisten. Samme form som appens egne advarsler i hints.js.
+const NAMES_ALL = 10;
+const NAMES_SHOWN = 8;
+function shortNameList(names) {
+    if (names.length <= NAMES_ALL) return names.join(', ');
+    return `${names.slice(0, NAMES_SHOWN).join(', ')} og ${names.length - NAMES_SHOWN} mere`;
 }
 
 /** "Bo", "Bo eller Sara", "Bo, Sara eller Ali". */
@@ -212,7 +224,7 @@ export function attemptsText(stats) {
     const winner = stats?.winner;
     const attempts = stats?.attempts;
     if (!Number.isInteger(winner) || winner < 1 || !Number.isInteger(attempts) || attempts < winner) return '';
-    let text = `Forsøg ${winner} af ${attempts} – det bedste.`;
+    let text = `Forsøg ${winner} af ${attempts} var det bedste.`;
     const same = stats.sameAsWinner;
     if (Number.isInteger(same) && same > 0) {
         text += same === 1 ? ' 1 andet forsøg endte lige så godt.' : ` ${same} andre forsøg endte lige så godt.`;
@@ -227,4 +239,21 @@ export function attemptsText(stats) {
  *   topic-rounding          → emne-afrundingen med knapper til antallet
  *   fewer-groups-than-asked → "flere grupper end elever" ved måltallet
  */
+// "Fordel på X kan ikke gå helt lige op" står ved reglens linje som et lille
+// i i stedet for i stakken over opskriften. Mange af dem ville skubbe
+// opskriften ned, og de beder ikke læreren om noget: det er bare
+// regnestykket (3 elever på 4 grupper). Kun den slags: en blå
+// note, motoren selv kalder uundgåelig, om én bestemt regel. Kan reglens
+// linje ikke findes (sources mangler), bliver beskeden i stakken, så den
+// aldrig forsvinder helt. Før kørslen gælder det tjekket og prøvekørslen.
+// Efter kørslen står noten i stakken (den nævner grupperne, og mærket i
+// margenen siger "det bedst mulige"), men tæller ikke som en advarsel i
+// bjælken (countsAsWarning i recipe.js).
+export const ANCHOR_RULE = 'rule:';
+export function ruleAnchorFor(m, sources) {
+    if (!m || m.code !== 'rule-not-met' || m.unavoidable !== true || !Number.isInteger(m.rule)) return undefined;
+    const at = (sources || [])[m.rule];
+    return Number.isInteger(at) ? ANCHOR_RULE + at : undefined;
+}
+
 export const APP_OWNED_CODES = new Set(['text-only-column', 'topic-rounding', 'fewer-groups-than-asked']);

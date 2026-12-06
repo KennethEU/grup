@@ -42,7 +42,7 @@ export function validateColumnName(raw, columns, self = null) {
         const suggestion = name.replace(/^_+/, '').trim();
         return {
             ok: false,
-            error: `Et kolonnenavn må ikke begynde med "_" — det bruger programmet til sine egne felter.` +
+            error: `Et kolonnenavn må ikke begynde med "_". Det bruger programmet til sine egne felter.` +
                 (suggestion ? ` Prøv fx "${suggestion}".` : '')
         };
     }
@@ -251,8 +251,8 @@ export function deleteColumn(cls, ui, colName) {
     if (own.length <= 1 && own.includes(colName)) {
         return {
             ok: false,
-            error: `"${colName}" er klassens eneste kolonne, og den kan ikke slettes — `
-                + `så ville hver eneste elev stå som "(uden navn)" på gruppekortene, `
+            error: `"${colName}" er klassens eneste kolonne, og den kan ikke slettes. `
+                + `Så ville hver eneste elev stå som "(uden navn)" på gruppekortene, `
                 + `i udskriften og i eksporten. Lav en ny kolonne først, eller omdøb denne.`
         };
     }

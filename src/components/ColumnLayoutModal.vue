@@ -99,7 +99,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <p v-if="!hasStudents" class="note">
         Klassen har ingen elever endnu, så elevlisten står ikke fremme. Tilføj
-        en elev først — så kan du flytte kolonnerne og se, hvor de lander.
+        en elev først. Så kan du flytte kolonnerne og se, hvor de lander.
       </p>
 
       <p v-else-if="fullOrder.length < 2" class="note">
@@ -107,7 +107,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       </p>
 
       <div v-else class="order-section">
-        <p class="field-heading">Rækkefølge — øverst står længst til venstre</p>
+        <p class="field-heading">Rækkefølge (øverst står længst til venstre)</p>
         <!-- TransitionGroup: det er DEN der får de øvrige rækker til at glide
              på plads, når useReorderDrag flytter elementet undervejs. Uden
              den hopper de bare. -->
@@ -131,7 +131,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               @dragover="onDragOver(i, $event)"
               @drop="onDrop($event)">
             <button class="drag-handle" type="button" draggable="true"
-                    :title="`Flyt &quot;${col}&quot; — eller brug pil op/ned`"
+                    :title="`Flyt &quot;${col}&quot;, eller brug pil op/ned`"
                     :aria-label="`Flyt ${col}`"
                     @dragstart="onDragStart(i, $event)"
                     @dragend="onDragEnd"
@@ -160,7 +160,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         <p class="hint-line">
           Fortryder du, mens vinduet er åbent, så tryk <strong>Annuller</strong>.
           Har du gemt, tager Ctrl+Z flytningen tilbage. Reglerne, de skjulte
-          kolonner og rangeringerne følger med af sig selv — de peger på
+          kolonner og rangeringerne følger med af sig selv, for de peger på
           kolonnens navn, ikke på dens plads.
         </p>
       </div>

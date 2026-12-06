@@ -62,6 +62,29 @@ describe('readTrialAnswer', () => {
         expect(alone.notes[0].text).not.toMatch(/\{gruppe|Gruppe \d|gruppe \d/);
     });
 
+    // 206. gennemsyn: en uundgåelig note om én regel står ved reglen som et i,
+    // også når det er prøvekørslen og ikke tjekket, der fandt den.
+    it('en uundgåelig Fordel-note får reglens plads som anker; røde gør ikke', async () => {
+        const data = [...'PPPPPPPDDDDX'].map((k, i) => ({ _rowId: 'r' + i, Navn: 'Elev ' + i, Køn: k }));
+        const cls = {
+            data, rules: [{ type: 'distribute', column: 'Køn', value: '' }],
+            settings: { groupTarget: 3, groupMod: '+' }, togetherGroups: [], separations: [], topics: [],
+        };
+        const input = buildEngineInput({ cls, isMatrix: false, groupMode: 'size' });
+        const answer = await run({ ...input, budget: { ...TRIAL_BUDGET }, seed: TRIAL_SEED });
+        const got = readTrialAnswer(input, answer, { sources: ruleSources.get(input), checkMessages: [] });
+        const note = got.notes.find(n => /^Fordel på "Køn"/.test(n.text));
+        expect(note.anchor).toBe('rule:0');
+        // Uden reglens plads (sources mangler) intet anker: noten står i stakken.
+        const loose = readTrialAnswer(input, answer, { sources: [], checkMessages: [] });
+        expect(loose.notes.find(n => /^Fordel på "Køn"/.test(n.text)).anchor).toBeUndefined();
+        // En rød note får aldrig et anker (den skal ses i stakken).
+        const red = { ...answer, status: 'ok', messages: answer.messages.map(m => ({ ...m, type: 'impossible' })) };
+        const redGot = readTrialAnswer(input, red, { sources: ruleSources.get(input), checkMessages: [] });
+        expect(redGot.notes.length).toBeGreaterThan(0);
+        expect(redGot.notes.every(n => n.type === 'error' && n.anchor === undefined)).toBe(true);
+    });
+
     it('er den samme hver gang for samme opskrift (fast frø)', async () => {
         const input = buildEngineInput({ cls: makeClass(), isMatrix: false, groupMode: 'size' });
         const a = await run({ ...input, budget: { ...TRIAL_BUDGET }, seed: TRIAL_SEED });

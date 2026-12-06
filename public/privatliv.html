@@ -3,17 +3,64 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Privatlivspolitik — grup.dk</title>
+  <title>Privatlivspolitik · grup.dk</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <!-- Skrift og Rolig-tokens kommer fra sitet selv (ingen tredjeparter).
+  <!-- Skriften kommer fra sitet selv (ingen tredjeparter).
        Siden ligger i public/, så Vite kopierer den til dist/privatliv.html.
-       Nginx viser den på grup.dk/privatliv. -->
+       Nginx viser den på grup.dk/privatliv.
+       Al stil står her på siden. Før hentede den dida.dk's rolig.css
+       (2.631 linjer, hvoraf siden brugte otte regler). Den havde color-mix
+       og indlejrede regler, som Safari 15.4 ikke kan læse (214. gennemsyn). -->
   <link rel="stylesheet" href="/fonts/fonts.css">
-  <link rel="stylesheet" href="/rolig.css">
   <style>
+    /* Rolig-tokens: samme værdier som i appens src/assets/rolig-tema.css.
+       Kun dem, siden bruger. */
     :root {
-      /* grup.dk's blå — samme værdi som --primary i Grupper's Rolig-tema */
-      --accent: oklch(0.50 0.19 264);
+      color-scheme: light;
+      --ink:     oklch(0.20 0.012 250);
+      --ink-2:   oklch(0.38 0.010 250);
+      --ink-3:   oklch(0.52 0.008 250);
+      --paper:   oklch(0.990 0.004 85);
+      --paper-2: oklch(0.970 0.005 85);
+      --paper-3: oklch(0.940 0.006 85);
+      --rule:    oklch(0.905 0.006 85);
+      --rule-2:  oklch(0.855 0.007 85);
+      /* grup.dk's blå: samme værdi som --primary i appen. De tre tal står
+         for sig, så en gennemsigtig udgave kan skrives
+         oklch(var(--accent-lch) / 35%). Det virker fra Safari 15.4. */
+      --accent-lch: 0.50 0.19 264;
+      --accent: oklch(var(--accent-lch));
+      --sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+      --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+      --s-5: 24px; --s-6: 32px; --s-7: 48px;
+      --r-s: 5px; --r-l: 10px; --r-xl: 14px; --r-full: 9999px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--paper-2);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    ::-webkit-scrollbar { inline-size: 10px; block-size: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: var(--rule-2);
+      border-radius: var(--r-l);
+      border: 3px solid var(--paper-2);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
 
     body {
@@ -41,7 +88,12 @@
     .brand-link:hover { opacity: 0.75; }
     .brand-name { font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
     .brand-name span { color: var(--accent); }
-    .brand-sub { font: 500 12px var(--mono); color: var(--ink-3); }
+    .brand-sub {
+      font: 500 12px var(--mono);
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
 
     main {
       flex: 1;
@@ -69,7 +121,7 @@
     /* Det korte svar øverst */
     .summary {
       background: var(--paper);
-      border: 1px solid color-mix(in oklch, var(--accent) 35%, transparent);
+      border: 1px solid oklch(var(--accent-lch) / 35%);
       border-radius: var(--r-xl);
       padding: var(--s-5);
       margin-block-end: var(--s-6);
@@ -94,7 +146,7 @@
     .summary li strong { color: var(--ink); }
     .summary .hi { color: var(--accent); flex-shrink: 0; }
 
-    .hi { inline-size: 1em; block-size: 1em; vertical-align: -0.125em; }
+    .hi { inline-size: 1em; block-size: 1em; vertical-align: -0.125em; flex-shrink: 0; }
 
     section {
       background: var(--paper);
@@ -138,7 +190,7 @@
     }
 
     /* Tabellen over browserens lager */
-    .table-wrap { overflow-x: auto; margin-block-start: var(--s-3); }
+    .table-wrap { overflow: auto; margin-block-start: var(--s-3); }
     table {
       inline-size: 100%;
       border-collapse: collapse;
@@ -225,13 +277,13 @@
 
   <main>
     <h1>Privatlivspolitik for grup.dk</h1>
-    <p class="updated">Sidst opdateret: 30. november 2026</p>
+    <p class="updated">Sidst opdateret: 6. december 2026</p>
 
     <div class="summary">
       <ul>
         <li>
           <svg class="hi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-          <span><strong>Klasserne bliver i din browser.</strong> Elevnavne, kolonner, regler og grupper gemmes kun i browseren på din egen computer. De sendes ikke til grup.dk's server eller til andre (én undtagelse: flytningen fra dida.dk, se afsnit 2).</span>
+          <span><strong>Klasserne bliver i din browser.</strong> Elevnavne, kolonner, regler og grupper gemmes kun i browseren på din egen computer. De sendes ikke til grup.dk's server eller til andre.</span>
         </li>
         <li>
           <svg class="hi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -396,7 +448,7 @@
   </main>
 
   <footer>
-    <p>grup.dk — gratis gruppedannelse til undervisningen. Søsterværktøjerne bor på <a href="https://dida.dk/">dida.dk</a>, med <a href="https://dida.dk/privatliv.html">deres egen privatlivspolitik</a>.</p>
+    <p>grup.dk: gratis gruppedannelse til undervisningen. Søsterværktøjerne bor på <a href="https://dida.dk/">dida.dk</a>, med <a href="https://dida.dk/privatliv.html">deres egen privatlivspolitik</a>.</p>
   </footer>
 
   <script>

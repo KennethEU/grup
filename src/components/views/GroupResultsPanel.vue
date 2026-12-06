@@ -489,7 +489,7 @@ function onTrashDrop(e) {
                  på skærmen. -->
             <div class="pick-status" role="status" aria-live="polite">
                 <template v-if="pickedMemberId">
-                    {{ pickedMemberName }} er markeret — vælg "Flyt hertil"
+                    {{ pickedMemberName }} er markeret. Vælg "Flyt hertil"
                     nederst på et andet gruppekort, eller brug "Meld fraværende"
                     og "Fortryd" i elevens egen række. Esc fortryder.
                 </template>

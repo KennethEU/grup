@@ -73,4 +73,17 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
     padding-inline: 24px;
 }
 
+/* Den rolige stil (før html.grup i elevliste.css): ingen største bredde, og
+   22 px + knappernes 10 px = teksten starter og slutter 32 px fra kanten,
+   som tabellens første og sidste celle. Under 1.200 px har knapperne 6 px
+   luft (StudentToolbar.vue), så kanten bliver 26 px. Forfaderen foran giver
+   (0,3,0), som vinder over reglen ovenfor. */
+.students-header-sticky .header-inner {
+    max-inline-size: none;
+    padding-inline: 22px;
+}
+@media (max-width: 1199px) {
+    .students-header-sticky .header-inner { padding-inline: 26px; }
+}
+
 </style>

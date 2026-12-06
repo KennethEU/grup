@@ -13,7 +13,7 @@ import { Users, Shuffle } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
 import { splitByLockedGroups, poolSizesFor } from '../../js/modules/groups.js';
-import { sizeSentence, recipeSummary, addRule, revealRule, recipeHintText, expectedNewGroups, clampTarget, isRecipeHint, perGroupEstimate } from '../../js/modules/recipe.js';
+import { sizeSentence, recipeSummary, addRule, revealRule, recipeHintText, expectedNewGroups, clampTarget, isRecipeHint, countsAsWarning, perGroupEstimate } from '../../js/modules/recipe.js';
 import { registerPendingWrite } from '../../js/modules/classActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import { hintsFor, ANCHOR_TARGET, bannerHints } from '../../js/modules/hints.js';
@@ -218,7 +218,7 @@ onUnmounted(unregisterPending);
 // Advarsler om opsætningen (regler, aftaler, hvad der kan gå op) står her i
 // opskriften, før man danner grupper, og tælles i bjælken.
 // Noterne fra sidste dannelse er med i stakken (lastRunHints i hints.js).
-const recipeWarnings = computed(() => bannerHints.value.filter(isRecipeHint).length);
+const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).length);
 </script>
 
 <template>

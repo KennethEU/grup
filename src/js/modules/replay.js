@@ -184,6 +184,9 @@ function moveTo(after, where, a, to) {
  * Et blok-bytte (en Skal sammen-aftale der flytter samlet) har de øvrige par
  * som ottende felt. De anvendes i samme billede, ellers ville aftalens elever
  * stå i hver sin gruppe imellem dem, hvad motoren aldrig gør.
+ * Det samme gælder motorens samlede slutning efter en afskæring (cut). Dér kan
+ * den samme elev stå i flere par, så parrene SKAL bruges ét ad gangen, som
+ * seatingAt gør (192. gennemsyn, replay.test.js).
  */
 function pairsOf(event) {
     const extra = Array.isArray(event[7]) ? event[7] : [];

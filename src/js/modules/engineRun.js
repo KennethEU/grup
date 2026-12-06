@@ -25,7 +25,7 @@ import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
 import { ROW_ID, memberIdStr, migrateRefsToRowIds, nameLookup } from './students.js';
 import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates } from './matrix.js';
-import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES } from './engineAnswer.js';
+import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
 import { groupNumberOf, ruleSources, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
 
 /** Så længe må motoren tie (ingen fremgang, intet svar), før den regnes for gået i stå. */
@@ -461,7 +461,7 @@ function nothingToSendText(isMatrix, overrideSettings, viewGroups) {
     if (!free.length) {
         return locked.length
             ? 'Alle elever er i låste grupper. Der er ingen nye grupper at danne.'
-            : 'Ingen elever er til stede — alle er markeret fraværende eller fjernet. Tilføj eller gendan elever for at danne grupper.';
+            : 'Ingen elever er til stede. Alle er markeret fraværende eller fjernet. Tilføj eller gendan elever for at danne grupper.';
     }
     const settings = (isMatrix ? state.currentClass.matrixSettings : state.currentClass.settings) || {};
     const asked = parseInt((overrideSettings ? overrideSettings.target : settings.groupTarget) || 0, 10) || 0;
@@ -651,7 +651,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
         const sentence = reason.charAt(0).toUpperCase() + reason.slice(1).replace(/\.$/, '');
         if (setup) return nothingLanded(`Grupperne blev ikke dannet. ${sentence}. Dine nuværende grupper er urørte.`);
         return nothingLanded(`Grupperne kunne ikke dannes: ${sentence}. Dine nuværende grupper er urørte. `
-            + 'Prøv igen — og genindlæs siden, hvis det sker igen.', { error: true });
+            + 'Prøv igen, og genindlæs siden, hvis det sker igen.', { error: true });
     }
 
     state.isGenerating = false;
@@ -709,7 +709,7 @@ function showImpossible(answer, input, isMatrix, skipTogether = []) {
             input: inputFingerprint(input),
             skipTogether: [...skipTogether],
         };
-        window.notifyInfo?.('Grupperne blev ikke dannet — se den røde advarsel over grupperne.');
+        window.notifyInfo?.('Grupperne blev ikke dannet. Se den røde advarsel over grupperne.');
     }
     if (others.length || !together.length) {
         const text = (others.length ? others : messages).map(m => fillMessageText(m, fill)).join('\n')
@@ -743,10 +743,13 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     // Samme sag kun én gang (resultatet frem for varslet), appens egne
     // knap-beskeder ikke to gange, og rød kun for det, der skal rettes.
     const notes = [];
+    const sources = ruleSources.get(input) || [];
     for (const m of dedupeAnswerMessages(answer.messages)) {
         if (APP_OWNED_CODES.has(m.code)) continue;
         if (coveredByRecipeHint(m, input, hintIds)) continue;
-        notes.push([fillMessageText(m, fill), severityOf(m, answer.status), noteKeys(m), isResultNote(m)]);
+        const type = severityOf(m, answer.status);
+        notes.push([fillMessageText(m, fill), type, noteKeys(m), isResultNote(m),
+            type !== 'error' && ruleAnchorFor(m, sources) !== undefined]);
     }
 
     // En afspilning, der ikke kan læses, må ikke koste læreren grupperne:
@@ -770,7 +773,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     }
 
     pushRun();
-    for (const [text, type, keys, result] of notes) announce(text, type, keys, result);
+    for (const [text, type, keys, result, unavoidable] of notes) announce(text, type, keys, result, unavoidable);
     commitRun();
 
     const finalGroups = [...lockedGroups, ...newGroups];
@@ -793,6 +796,13 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     // gruppenavne ("Group 1" …). Reglen bor i saveTopicsOrSettle(): grupperne
     // får det emne, der faktisk står i lageret, og beskeden siger, hvad det
     // er (se landTopics.test.js).
+    // Emnernes besked sendes først efter gruppernes gem nedenfor. Kan
+    // grupperne heller ikke gemmes, og er stamgruppernes emner væk (også i
+    // lageret), bliver de to beskeder til én (241): to røde beskeder om det samme gem
+    // er svære at læse, og hver for sig siger de ikke, at de forrige
+    // grupper også kommer frem uden emner efter en genindlæsning.
+    let topicNote = null;
+    let topicsGone = false;
     if (!isMatrix) {
         const hasTopics = (input.topics || []).length > 0;
         if (hasTopics) {
@@ -806,18 +816,17 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
         }
         const topicResult = saveTopicsOrSettle('S_', finalGroups);
         if (topicResult === 'cleared' && hasTopics) {
-            window.notifyError?.(
-                'Lagerplads fuld — emnerne kunne ikke gemmes, så grupperne '
-                + 'står uden emne. Slet en gammel session for at frigøre plads.'
-            );
+            topicsGone = true;
+            topicNote = 'Lagerpladsen er fuld, så emnerne kunne ikke gemmes, og grupperne '
+                + 'står uden emne. Slet en gammel session for at frigøre plads.';
         } else if (topicResult === 'stale') {
-            window.notifyError?.(hasTopics
-                ? 'Lagerplads fuld — de nye emner kunne ikke gemmes, så grupperne '
+            topicNote = hasTopics
+                ? 'Lagerpladsen er fuld, så de nye emner kunne ikke gemmes, og grupperne '
                     + 'står med emnerne fra forrige dannelse. Slet en gammel session '
                     + 'for at frigøre plads, og dan grupperne igen.'
-                : 'Lagerplads fuld — de gamle gruppeemner kunne ikke fjernes, så de '
+                : 'Lagerpladsen er fuld, så de gamle gruppeemner kunne ikke fjernes, og de '
                     + 'står stadig på grupperne. Slet en gammel session for at frigøre '
-                    + 'plads, og dan grupperne igen.');
+                    + 'plads, og dan grupperne igen.';
         }
     } else {
         // Matrixgrupperne får ikke emner fra motoren, men emnekortet kan have
@@ -829,16 +838,15 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
         const lockedHadTopic = lockedGroups.some(g => g.topic);
         const topicResult = saveTopicsOrSettle('M_', finalGroups);
         if (topicResult === 'stale') {
-            window.notifyError?.(
-                'Lagerplads fuld — de gamle emner på matrixgrupperne kunne ikke '
-                + 'fjernes, så de står stadig på grupperne. Slet en gammel session '
-                + 'for at frigøre plads, og dan matrixgrupperne igen.'
-            );
+            topicNote = 'Lagerpladsen er fuld, så de gamle emner på matrixgrupperne kunne ikke '
+                + 'fjernes, og de står stadig på grupperne. Slet en gammel session '
+                + 'for at frigøre plads, og dan matrixgrupperne igen.';
         } else if (topicResult === 'cleared' && lockedHadTopic) {
-            window.notifyError?.(
-                'Lagerplads fuld — emnerne på de låste matrixgrupper kunne ikke '
-                + 'gemmes, så de står uden emne. Slet en gammel session for at frigøre plads.'
-            );
+            // Ikke topicsGone: kun de låste matrixgrupper har mistet deres
+            // emne, og stamgruppernes emner er urørte. Så siger de to
+            // beskeder hver sin ting og kommer begge.
+            topicNote = 'Lagerpladsen er fuld, så emnerne på de låste matrixgrupper kunne ikke '
+                + 'gemmes, og de står uden emne. Slet en gammel session for at frigøre plads.';
         }
     }
 
@@ -854,7 +862,27 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     // hvilke stamgrupper de blev dannet ud fra.
     state.matrixGroupsStale = !isMatrix;
     state.matrixSourceFingerprint = isMatrix ? matrixOrigins(state.storedStandardGroups, finalGroups) : null;
-    storage.saveGroupsToStorage();
+    // Afviser browseren skrivningen (fuldt lager), står de nye grupper kun på
+    // skærmen, og en genindlæsning henter de forrige frem. Det skal læreren
+    // vide; den almene besked fra safeStorageSet siger ikke, hvad der er tabt,
+    // og tier derfor her (quiet), så der ikke står to røde beskeder (238).
+    // Samme besked-form som gendannelsen (restoreGroups.js) og en hentet
+    // session (history.js), der allerede ser på svaret (236).
+    if (storage.saveGroupsToStorage({ quiet: true }) === false) {
+        window.notifyError?.(topicsGone
+            ? 'De nye grupper står på skærmen uden emner, men kunne ikke gemmes, fordi '
+                + 'browserens lagerplads er fuld. Genindlæser du siden, kommer de forrige '
+                + 'grupper frem igen, også uden emner. Slet en gammel session eller klasse '
+                + 'for at frigøre plads, og dan grupperne igen.'
+            : 'De nye grupper står på skærmen, men kunne ikke gemmes, fordi browserens '
+                + 'lagerplads er fuld. Genindlæser du siden, kommer de forrige grupper '
+                + 'frem igen. Slet en gammel session eller klasse for at frigøre plads, '
+                + 'og dan grupperne igen.'
+        );
+        if (topicNote && !topicsGone) window.notifyError?.(topicNote);
+    } else if (topicNote) {
+        window.notifyError?.(topicNote);
+    }
     // Kun denne runde er dannet om. Det andet sæt beholder sit input.
     markClean(viewKey);
 
@@ -883,8 +911,8 @@ export function lockedMatrixNote(input) {
     const which = names.length === 1
         ? `Den låste matrixgruppe ${names[0]} har`
         : `De låste matrixgrupper ${names.slice(0, -1).join(', ')} og ${names[names.length - 1]} har`;
-    return `${which} to eller flere elever fra ${what}. En låst gruppe dannes ikke om — `
-        + 'lås den op, og dan matrixen igen, hvis den også skal have én fra hver.';
+    return `${which} to eller flere elever fra ${what}. En låst gruppe dannes ikke om. `
+        + 'Lås den op, og dan matrixen igen, hvis den også skal have én fra hver.';
 }
 
 /** Gem mærkerne for kørslen, der lige er landet (se runStatusFor). */

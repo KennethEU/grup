@@ -81,6 +81,10 @@ test('en klasse, der allerede ligger med forkerte former i lageret, kan åbnes o
                 cls.rules = [null, { type: 42 }];
                 cls.separations = [null, { ids: 'r1' }];
                 cls.matrixRules = [null];
+                // 183. gennemsyn: Skal sammen blev ikke renset ved åbningen,
+                // og Aftaler-fanen væltede på en aftale, der er null.
+                cls.togetherGroups = [null, { ids: 'r1' }];
+                cls.preferGroups = [null];
             }
         }
         localStorage.setItem('grupdk_classes', JSON.stringify(classes));
@@ -92,18 +96,30 @@ test('en klasse, der allerede ligger med forkerte former i lageret, kan åbnes o
     // Ingen "Fejl ved indlæsning af klasse" — klassen står der med sine elever.
     await expect(page.locator('th').filter({ hasText: 'Navn' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Fejl ved indlæsning af klasse/)).toHaveCount(0);
+
+    // Aftaler-fanerne kan åbnes og er tomme.
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('#together-list-btn').click();
+    for (const tab of [/Gerne med én af/, /Skal sammen/, /Undgå hinanden/]) {
+        await page.getByRole('tab', { name: tab }).click();
+        await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
+    }
+    await page.locator('.avoid-modal-close').click();
+
     await goToGroups(page);
     await generateGroups(page);
 
     // Det forkerte er taget ud og gemt sådan (næste åbning skal ikke igen).
     await expect.poll(async () => await page.evaluate((filename) => {
         const cls = (window as any).appDebug.classStore.getClass(filename).content;
-        return { rules: cls.rules, separations: cls.separations, matrixRules: cls.matrixRules };
-    }, file)).toEqual({ rules: [], separations: [], matrixRules: [] });
+        return { rules: cls.rules, separations: cls.separations, matrixRules: cls.matrixRules,
+            togetherGroups: cls.togetherGroups, preferGroups: cls.preferGroups };
+    }, file)).toEqual({ rules: [], separations: [], matrixRules: [], togetherGroups: [], preferGroups: [] });
     // Filteret i selectClass har faktisk set de forkerte former (ellers
     // beviste testen intet om det).
     expect(cleaned.join(' ')).toMatch(/rules/);
     expect(cleaned.join(' ')).toMatch(/separations/);
+    expect(cleaned.join(' ')).toMatch(/togetherGroups/);
     expect(errors).toEqual([]);
 });
 

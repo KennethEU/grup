@@ -50,6 +50,8 @@ async function prepareExport(page: Page, fixture: ExportFixture) {
     }, fixture);
 
     await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
+    // Alle klasser er valgt fra start (249): fravælg dem, og vælg kun klassen her.
+    await page.getByRole('button', { name: 'Fravælg alle' }).click();
     await page.getByRole('checkbox', { name: fixture.name, exact: true }).check();
     await expect(page.getByRole('button', { name: /Download Excel-filer/i })).toBeEnabled();
 }

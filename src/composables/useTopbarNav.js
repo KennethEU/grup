@@ -5,6 +5,7 @@
 import { computed, watch } from 'vue';
 import { NAV_VIEW_KEY, CLASS_TAB_KEY } from '../js/modules/storageKeys.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
+import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
 import { modalActions } from '../js/modules/modalState.js';
 import { storageWrite } from '../js/modules/safeStorage.js';
 
@@ -78,9 +79,15 @@ export function useTopbarNav() {
             // Historikken husker visninger, ikke klasser. Er klassen slettet
             // siden, lander Tilbage på Oversigt, som efter selve sletningen,
             // og ikke i en klassevisning uden klasse.
-            const wantsClass = e.state.navView === 'class';
-            const navView = wantsClass && !state.currentClass ? 'dashboard' : e.state.navView;
-            const classTab = e.state.classTab || state.classViewTab;
+            // En visning, appen ikke kender (et skridt fra en ældre udgave),
+            // efterlader læreren, hvor hun står, som en ukendt fane nedenfor.
+            const asked = NAV_VIEWS.includes(e.state.navView) ? e.state.navView : state.navView;
+            const wantsClass = asked === 'class';
+            const navView = wantsClass && !state.currentClass ? 'dashboard' : asked;
+            // Fanen kommer fra browserens historik og kan være skrevet af en
+            // ældre udgave af appen. Kender vi den ikke, bliver læreren på
+            // den fane, der står (samme liste som genindlæsningen bruger).
+            const classTab = CLASS_TABS.includes(e.state.classTab) ? e.state.classTab : state.classViewTab;
             // Skifter Tilbage/Frem visningen, lukkes vinduerne med (se closeAll).
             // Kun ved et rigtigt skifte: "Vis for klassen" fjerner sit eget skridt
             // med history.back(), når det lukkes, og den popstate lander på samme

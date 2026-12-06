@@ -63,7 +63,7 @@ export function commitRun() {
  * gang, direkte i "sidste dannelse"). Samme tekst står der kun én gang.
  * `type` er 'info' (blå) eller 'error' (rød: reglerne kan ikke opfyldes).
  */
-export function announce(text, type = 'info', keys = null, result = false) {
+export function announce(text, type = 'info', keys = null, result = false, unavoidable = false) {
     const list = pending || setupNotices.last[pendingView];
     const same = list.find(n => n.text === text && n.type === type);
     if (same) {
@@ -82,6 +82,10 @@ export function announce(text, type = 'info', keys = null, result = false) {
     // `result`: noten handler om netop de grupper, kørslen gav ("2 par ender i
     // samme gruppe (Gruppe 3)"), ikke om opsætningen. Se forgetRunResults().
     if (result) note.result = true;
+    // `unavoidable`: motoren siger selv, at det ikke kunne undgås, og noten
+    // handler om én regel (ruleAnchorFor i engineAnswer.js). Står i stakken,
+    // men tæller ikke i bjælkens "1 advarsel" (countsAsWarning i recipe.js).
+    if (unavoidable) note.unavoidable = true;
     list.push(note);
 }
 

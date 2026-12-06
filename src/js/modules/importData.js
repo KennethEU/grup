@@ -88,7 +88,7 @@ export function fillMergedCells(sheet, utils) {
 export function mergedCellsNote(filled) {
     if (!(filled > 0)) return null;
     return `${filled} ${filled === 1 ? 'celle var' : 'celler var'} flettet sammen med cellen ovenover i Excel. ` +
-        'Værdien fra den flettede celle er sat ind hos hver elev, den dækker — sådan som det ser ud i Excel.';
+        'Værdien fra den flettede celle er sat ind hos hver elev, den dækker, sådan som det ser ud i Excel.';
 }
 
 // !ref er kun Excels brugte område. Byg et kompakt ark af de faktiske celler,
@@ -104,8 +104,8 @@ export function compactImportSheet(sheet, utils, maxRows) {
         // Et ark med hele årgangen, filtreret til én klasse, ser kort ud i
         // Excel, så siges det, hvor mange af rækkerne læreren ikke kan se.
         const hidden = hiddenSheetParts(sheet, utils).rows;
-        const hiddenPart = hidden > 0 ? ` (heraf ${hidden} skjult eller filtreret fra i Excel — de tæller med)` : '';
-        throw new Error(`Arket har ${rows.length} rækker med indhold${hiddenPart} — flere, end en klasse kan have. Del filen op i én fil pr. klasse.`);
+        const hiddenPart = hidden > 0 ? ` (heraf ${hidden} skjult eller filtreret fra i Excel, og de tæller med)` : '';
+        throw new Error(`Arket har ${rows.length} rækker med indhold${hiddenPart}. Det er flere, end en klasse kan have. Del filen op i én fil pr. klasse.`);
     }
     if (!rows.length) throw new Error('Arket indeholder ingen data.');
     const rowIndex = new Map(rows.map((value, index) => [value, index]));
@@ -214,6 +214,41 @@ export function sheetToImport(sheet, utils, maxStudents) {
     const merged = fillMergedCells(sheet, utils);
     const compact = compactImportSheet(merged.sheet, utils, maxStudents + SHEET_ROWS_ABOVE_STUDENTS);
     return { csv: utils.sheet_to_csv(compact, { blankrows: false }), mergedFilled: merged.filled };
+}
+
+/**
+ * En stille note til udsnittet "Sådan bliver klassen", når to eller flere
+ * elever har samme navn i navnekolonnen (første kolonne), ellers ''.
+ * Motoren og aftalerne holder dem adskilt, men læreren ser bare samme navn to
+ * gange: i Aftaler, på gruppekortene og i udskriften. Noten beder om et
+ * mellemnavn eller et forbogstav, før klassen oprettes ((248), Kenneth 6/12
+ * 2026). Navnene sammenlignes som i restoreGroups.normalizeName: samme
+ * tegnform, mellemrum foldet og uden forskel på store og små bogstaver.
+ * Noten viser stavemåden fra den første elev med navnet.
+ *
+ * @param {object[]} rows    elevrækkerne fra readClassText
+ * @param {string}   column  navnekolonnen
+ */
+const MAX_SAME_NAMES_IN_NOTE = 3;
+export function sameNameNote(rows, column) {
+    const byKey = new Map();
+    for (const row of rows || []) {
+        const shown = nfc(row?.[column]).replace(/\s+/g, ' ').trim();
+        if (!shown) continue;
+        const key = shown.toLocaleLowerCase('da-DK');
+        const entry = byKey.get(key);
+        if (entry) entry.count++;
+        else byKey.set(key, { shown, count: 1 });
+    }
+    const same = [...byKey.values()].filter(e => e.count > 1);
+    if (!same.length) return '';
+    const advice = 'Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.';
+    if (same.length === 1) return `${same[0].count} elever hedder ${same[0].shown}. ${advice}`;
+    const parts = same.slice(0, MAX_SAME_NAMES_IN_NOTE).map(e => `${e.shown} (${e.count})`);
+    const rest = same.length - parts.length;
+    if (rest > 0) parts.push(rest === 1 ? '1 navn mere' : `${rest} navne mere`);
+    const list = `${parts.slice(0, -1).join(', ')} og ${parts[parts.length - 1]}`;
+    return `Nogle elever har samme navn: ${list}. ${advice}`;
 }
 
 /**
@@ -369,8 +404,8 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         // den linje, hun lige er blevet bedt om at skrive.
         if (filled(rows[0]) === 1 && bodyWithSeveral >= 2 && !HEADER_WORDS.has(title.toLowerCase())) {
             warnings.push(`Bemærk: første linje ("${title}") har kun én udfyldt celle, mens ` +
-                `resten af arket har flere kolonner. Er det en overskrift over regnearket — ` +
-                `og ikke kolonnenavne — så er kolonnerne læst forkert. Slet linjen i filen ` +
+                `resten af arket har flere kolonner. Er det en overskrift over regnearket ` +
+                `og ikke kolonnenavne, så er kolonnerne læst forkert. Slet linjen i filen ` +
                 `og importér igen.`);
         }
     }
@@ -409,7 +444,7 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
             warnings.push(`Bemærk: ${ragged} ${ragged === 1 ? 'række har' : 'rækker har'} flere ` +
                 `kolonner end overskrifterne. Det sker ofte når komma bruges både som ` +
                 `skilletegn OG i decimaltal (fx "7,5"). Prøv at gemme filen med semikolon (;) ` +
-                `som skilletegn — så bevares decimaltallene.`);
+                `som skilletegn. Så bevares decimaltallene.`);
         }
     }
 

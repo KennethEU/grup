@@ -195,3 +195,31 @@ test('Emneforslagene følger klassen — også til en klasse uden grupper og eft
     await expect(page.locator('.class-trigger')).not.toContainText('Emner A', { timeout: 30000 });
     await expect.poll(() => topicSuggestions(page)).toEqual([]);
 });
+
+// (228, 184. gennemsyn) En klasse i menuen, der er væk i lageret, når den
+// vælges (fx slettet i en anden fane lige før, og menuen endnu ikke
+// opdateret): valget fejler, og den klasse, læreren står i, bliver stående.
+// Før blev dens fortryd-stak og optagelse ryddet, inden hentningen fejlede.
+test('valg af en klasse, der lige er slettet: den åbne beholder sin hukommelse', async ({ page }) => {
+    await createClassAndGoToGroups(page, '2a Beholdes');
+    await createSecondClass(page, '3b Forsvinder');
+    await switchToClass(page, '2a Beholdes');
+    await buildUpMemory(page);
+
+    // 3b fjernes i lageret uden storage-hændelse (samme fane), og cachen
+    // glemmes, så næste læsning ser lageret, mens menuen stadig viser 3b.
+    await page.evaluate(() => {
+        const list = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        localStorage.setItem('grupdk_classes', JSON.stringify(list.filter((c: any) => c.name !== '3b Forsvinder')));
+        (window as any).appDebug.classStore._invalidateClassesCache();
+    });
+    await closeRecipe(page);
+    await page.locator('.class-trigger').click();
+    await page.locator('.class-list .class-item button.name')
+        .filter({ hasText: '3b Forsvinder' }).first().click();
+    await letMenuActionSettle(page);
+
+    expect(await state(page, 'currentClass.name')).toBe('2a Beholdes');
+    expect(await state(page, '_undoStack.length')).toBeGreaterThan(0);
+    expect(await state(page, 'lastRecording.standard')).not.toBeNull();
+});

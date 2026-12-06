@@ -58,7 +58,7 @@ vi.mock('./storage.js', () => {
     };
 });
 
-import { saveCurrentSession, deleteSession, restoreSession, renameSession, loadSessionForPreview } from './history.js';
+import { saveCurrentSession, deleteSession, deleteSessions, restoreSession, renameSession, loadSessionForPreview } from './history.js';
 // Det mockede storage-modul — flere tests måler HVOR MANGE skrivninger en
 // handling koster, ikke kun hvad der står i lageret bagefter.
 import * as storageMock from './storage.js';
@@ -203,6 +203,52 @@ describe('deleteSession', () => {
 
         deleteSession(meta.id);
         expect(localStorage.getItem(key)).toBeNull();
+    });
+});
+
+describe('deleteSessions (Slet de valgte)', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        storageRejects = false;
+        state.currentClass = { filename: 'test-class', data: [], columns: [], rules: [] };
+        state.storedStandardGroups = [{ name: 'G1', members: [] }];
+        vi.mocked(storageMock.sessionUsedElsewhere).mockImplementation(() => false);
+    });
+    afterEach(() => {
+        storageRejects = false;
+        vi.mocked(storageMock.sessionUsedElsewhere).mockImplementation(() => false);
+    });
+    const listIds = () => JSON.parse(localStorage.getItem('grupdk_history_test-class') || '[]').map(s => s.id);
+
+    it('sletter de valgte og lader resten stå, med ÉN skrivning af listen', () => {
+        const [a, b, c] = ['A', 'B', 'C'].map(n => saveCurrentSession(n, false));
+        const spy = vi.spyOn(storageMock, 'saveHistory');
+        expect(deleteSessions([a.id, c.id])).toBe(true);
+        expect(spy).toHaveBeenCalledTimes(1);
+        spy.mockRestore();
+        expect(listIds()).toEqual([b.id]);
+        expect(localStorage.getItem(`grupdk_session_${a.id}`)).toBeNull();
+        expect(localStorage.getItem(`grupdk_session_${c.id}`)).toBeNull();
+        expect(localStorage.getItem(`grupdk_session_${b.id}`)).not.toBeNull();
+    });
+
+    it('afviser lageret listen, slettes ingenting (heller ikke datafilerne)', () => {
+        const [a, b] = ['A', 'B'].map(n => saveCurrentSession(n, false));
+        storageRejects = true;
+        expect(deleteSessions([a.id, b.id])).toBe(false);
+        storageRejects = false;
+        expect(listIds().sort()).toEqual([a.id, b.id].sort());
+        expect(localStorage.getItem(`grupdk_session_${a.id}`)).not.toBeNull();
+        expect(localStorage.getItem(`grupdk_session_${b.id}`)).not.toBeNull();
+    });
+
+    it('en session, en anden klasse også har, mister ikke sine data', () => {
+        const [a, b] = ['A', 'B'].map(n => saveCurrentSession(n, false));
+        vi.mocked(storageMock.sessionUsedElsewhere).mockImplementation(id => id === a.id);
+        deleteSessions([a.id, b.id]);
+        expect(listIds()).toEqual([]);
+        expect(localStorage.getItem(`grupdk_session_${a.id}`)).not.toBeNull();
+        expect(localStorage.getItem(`grupdk_session_${b.id}`)).toBeNull();
     });
 });
 

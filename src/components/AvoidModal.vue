@@ -29,9 +29,11 @@ const separationCount = computed(() => reactiveState.currentClass?.separations?.
 
 // Piletaster mellem fanerne, som en fanerække skal kunne. Uden dem er
 // role="tablist" et løfte, tastaturet ikke kan indfri. Venstre og højre går
-// rundt mellem de tre faner.
+// rundt mellem de tre faner. Home og End går til den første og den sidste.
 function moveTab(step) {
-    const next = TABS[(TABS.indexOf(activeTab.value) + step + TABS.length) % TABS.length];
+    selectTab(TABS[(TABS.indexOf(activeTab.value) + step + TABS.length) % TABS.length]);
+}
+function selectTab(next) {
     activeTab.value = next;
     const refs = { together: togetherTabRef, prefer: preferTabRef, separate: separateTabRef };
     nextTick(() => refs[next].value?.focus());
@@ -49,7 +51,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 <button class="avoid-modal-close" aria-label="Luk" @click="$emit('close')">&times;</button>
             </div>
             <div class="agreement-tabs" role="tablist" aria-label="Aftaletyper"
-                 @keydown.left.prevent="moveTab(-1)" @keydown.right.prevent="moveTab(1)">
+                 @keydown.left.prevent="moveTab(-1)" @keydown.right.prevent="moveTab(1)"
+                 @keydown.home.prevent="selectTab(TABS[0])" @keydown.end.prevent="selectTab(TABS[TABS.length - 1])">
                 <button
                     ref="preferTabRef"
                     id="tab-prefer"
@@ -107,14 +110,64 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 </template>
 
 <style scoped>
+/* Lodret midt på skærmen som de andre vinduer */
 .avoid-modal-backdrop {
     position: fixed;
     inset: 0;
     z-index: 2000;
     display: flex;
     justify-content: center;
+    align-items: center;
+    padding-block: 24px;
     box-sizing: border-box;
     overflow-y: auto;
+}
+
+/* Vinduets eget skelet. Skallen (mørklægningen, papiret, titlens mono-etiket
+   og krydset) deler det med de andre vinduer i screens/vinduer.css, under
+   html.grup (0,2,1). `.avoid-modal-backdrop` foran gør reglerne her til
+   (0,3,0), så de vinder over skallen, hvor de skal (fx padding 0 på
+   vinduet og margin 0 på titlen). */
+.avoid-modal-backdrop .avoid-modal {
+    padding: 0;
+    inline-size: 90%;
+    max-inline-size: 640px;
+}
+.avoid-modal-backdrop .avoid-modal-header {
+    padding: 20px 24px 4px 28px;
+    border-block-end: none;
+}
+.avoid-modal-backdrop .avoid-modal-title { margin: 0; }
+.avoid-modal-backdrop .avoid-modal-close {
+    position: static;
+    inset-block-start: auto;
+    inset-inline-end: auto;
+}
+.avoid-modal-backdrop .agreement-tabs {
+    padding-inline: 28px;
+    border-block-end: 1px solid var(--rule);
+}
+.avoid-modal-backdrop .agreement-tab {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+}
+.avoid-modal-backdrop .agreement-tab:first-child { padding-inline-start: 0; }
+.avoid-modal-backdrop .agreement-tab:hover { color: var(--ink); }
+/* Én aktiv stil for alle tre faner: ink-tekst og ink-streg, som Gendans faner. */
+.avoid-modal-backdrop .agreement-tab--active {
+    color: var(--ink);
+    border-block-end-color: var(--ink);
+}
+.avoid-modal-backdrop .agreement-count {
+    background: transparent;
+    padding-inline: 0;
+    font: 500 11px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    color: var(--ink-3);
+}
+.avoid-modal-backdrop .avoid-modal-body {
+    padding: 16px 28px 24px;
+    color: var(--ink-2);
 }
 
 .avoid-modal {

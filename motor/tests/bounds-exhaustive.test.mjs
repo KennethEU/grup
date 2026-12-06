@@ -1,0 +1,283 @@
+// Grænserne prøvet mod ALLE delinger af små klasser (192. gennemsyn).
+//
+// Tre steder regner motoren et bevis ud, før eller mens den søger:
+//   - Balancér (bounds.js): en nedre grænse. Er den for høj, siger beskeden
+//     "Det kunne ikke undgås" om noget, der kunne, og motoren stopper for
+//     tidligt.
+//   - Adskil i en Skal sammen-blok (separateBlocksHurt i feasibility.js):
+//     svarer den "ja", dannes der ingen grupper. Det må kun ske, når blokkene
+//     beviseligt koster et par.
+//   - Pakningen af blokkene (packBlocks): "umuligt" stopper dannelsen.
+// Fordels grænse prøves udtømmende i fordel-misses.test.mjs.
+//
+// NB: opgaven og opdelingen bygges i hånden med kun de felter, de tre
+// funktioner læser (rule.num/span/marked, task.pools[].members, layout.pools).
+// Ændres motorens interne form, skal de rettes her.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { computeBounds, clusterMinAlone, clusterOddGroups } from '../engine/bounds.js';
+import { separateBlocksHurt, packBlocks } from '../engine/feasibility.js';
+import { makeRandom, randomInt } from '../engine/random.js';
+
+// Alle måder at lægge n elever i grupper med størrelserne sizes: groupOf[s].
+function* assignments(n, sizes) {
+  const groupOf = new Array(n).fill(-1);
+  const left = sizes.slice();
+  function* place(s) {
+    if (s === n) {
+      yield groupOf;
+      return;
+    }
+    for (let g = 0; g < sizes.length; g++) {
+      if (!left[g]) continue;
+      left[g]--;
+      groupOf[s] = g;
+      yield* place(s + 1);
+      left[g]++;
+    }
+  }
+  yield* place(0);
+}
+
+const pairsOf = (c) => (c > 1 ? (c * (c - 1)) / 2 : 0);
+
+test('Balancér: grænsen er aldrig over det bedst mulige (små klasser, alle delinger)', () => {
+  const random = makeRandom(1921);
+  let checked = 0;
+  for (let trial = 0; trial < 600; trial++) {
+    const k = 2 + randomInt(random, 2);
+    const sizes = Array.from({ length: k }, () => 1 + randomInt(random, 3));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 8) continue;
+    // Hele tal, én decimal eller to (integerScale), og elever uden tal.
+    const scale = [1, 10, 100][randomInt(random, 3)];
+    const num = Array.from({ length: n }, () => (random() < 0.2 ? NaN : (1 + randomInt(random, 5 * scale)) / scale));
+    const values = num.filter((v) => !Number.isNaN(v));
+    if (!values.length) continue;
+    const span = Math.max(...values) - Math.min(...values) || 1;
+    const task = { n, rules: [{ type: 'balance', index: 0, num, span }], pools: [{ index: 0, members: [...Array(n).keys()] }] };
+    const layout = { wholeTask: false, pools: [{ index: 0, sizes }], groups: sizes.map((size) => ({ pool: 0, size })) };
+    const bound = computeBounds(task, layout).get(0);
+    if (!bound) continue;
+    // Som measureBalance: |gruppens snit − puljens snit|, grupper uden tal tæller ikke.
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    let bestValue = Infinity;
+    let bestBad = Infinity;
+    for (const groupOf of assignments(n, sizes)) {
+      let value = 0;
+      let bad = 0;
+      for (let g = 0; g < k; g++) {
+        const here = num.filter((x, s) => groupOf[s] === g && !Number.isNaN(x));
+        if (!here.length) continue;
+        const distance = Math.abs(here.reduce((a, b) => a + b, 0) / here.length - mean);
+        value += distance;
+        if (distance > 0.05 * span + 1e-9) bad++;
+      }
+      bestValue = Math.min(bestValue, value);
+      bestBad = Math.min(bestBad, bad);
+    }
+    const where = JSON.stringify({ sizes, num });
+    assert.ok(bound.value <= bestValue + 1e-7, `value ${bound.value} > ${bestValue}: ${where}`);
+    assert.ok(bound.minBad <= bestBad, `minBad ${bound.minBad} > ${bestBad}: ${where}`);
+    checked++;
+  }
+  assert.ok(checked > 200, `kun ${checked} tjekket`);
+});
+
+test('Adskil i en blok: "koster et par" kun når alle delinger med blokkene har flere par end den bedste uden', () => {
+  const random = makeRandom(1922);
+  let checked = 0;
+  let hurt = 0;
+  for (let trial = 0; trial < 900; trial++) {
+    const k = 2 + randomInt(random, 3);
+    const sizes = Array.from({ length: k }, () => 1 + randomInt(random, 3));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 9) continue;
+    // Mange markerede (op til 90 %), så pladsen i grupperne også binder.
+    const share = 0.3 + 0.6 * random();
+    const marked = Array.from({ length: n }, () => (random() < share ? 1 : 0));
+    // Blokke med mindst to markerede og nogle gange en umarkeret, der fylder
+    // en plads uden at tælle (sådan ser checkFeasibility' blokke ud).
+    const markedIds = [...marked.keys()].filter((s) => marked[s]);
+    const unmarked = [...marked.keys()].filter((s) => !marked[s]);
+    const blocks = [];
+    while (markedIds.length >= 2 && random() < 0.7) {
+      const block = markedIds.splice(0, 2 + randomInt(random, Math.min(2, markedIds.length - 1)));
+      if (unmarked.length && random() < 0.4) block.push(unmarked.shift());
+      blocks.push(block);
+    }
+    if (!blocks.length || Math.max(...blocks.map((b) => b.length)) > Math.max(...sizes)) continue;
+    const task = { pools: [{ members: [...Array(n).keys()] }] };
+    const blockMarked = blocks.map((b) => b.filter((s) => marked[s]).length);
+    const says = separateBlocksHurt(task, { marked }, 0, sizes, blockMarked);
+    let withBlocks = Infinity;
+    let without = Infinity;
+    for (const groupOf of assignments(n, sizes)) {
+      const counts = new Array(k).fill(0);
+      for (let s = 0; s < n; s++) counts[groupOf[s]] += marked[s];
+      const pairs = counts.reduce((sum, c) => sum + pairsOf(c), 0);
+      without = Math.min(without, pairs);
+      if (blocks.every((b) => b.every((s) => groupOf[s] === groupOf[b[0]]))) withBlocks = Math.min(withBlocks, pairs);
+    }
+    if (says) {
+      hurt++;
+      assert.ok(withBlocks > without, JSON.stringify({ sizes, marked, blocks, withBlocks, without }));
+    }
+    checked++;
+  }
+  // Testen prøver begge svar.
+  assert.ok(checked > 200 && hurt > 50 && hurt < checked, `${checked} tjekket, ${hurt} "koster"`);
+});
+
+test('pakningen af blokkene: samme svar som en udtømmende søgning, og aldrig en overfyldt gruppe', () => {
+  const random = makeRandom(1923);
+  let impossible = 0;
+  for (let trial = 0; trial < 3000; trial++) {
+    const k = 1 + randomInt(random, 4);
+    const capacities = Array.from({ length: k }, () => 1 + randomInt(random, 5));
+    const blocks = Array.from({ length: 1 + randomInt(random, 5) }, () => 1 + randomInt(random, 4));
+    const where = packBlocks(blocks, capacities);
+    let possible = false;
+    (function place(i, free) {
+      if (possible) return;
+      if (i === blocks.length) {
+        possible = true;
+        return;
+      }
+      for (let g = 0; g < k; g++) {
+        if (free[g] < blocks[i]) continue;
+        free[g] -= blocks[i];
+        place(i + 1, free);
+        free[g] += blocks[i];
+      }
+    })(0, capacities.slice());
+    const text = JSON.stringify({ blocks, capacities, where });
+    assert.equal(where !== false, possible, text);
+    if (!possible) impossible++;
+    if (Array.isArray(where)) {
+      const used = new Array(k).fill(0);
+      where.forEach((g, i) => (used[g] += blocks[i]));
+      assert.ok(used.every((u, g) => u <= capacities[g]), text);
+    }
+  }
+  assert.ok(impossible > 300, `kun ${impossible} umulige`);
+});
+
+// Klyng (244): grænsen med gruppernes størrelser er aldrig over det bedst
+// mulige. Par, grupper på 3 og blandinger (par med én gruppe på 3, når
+// antallet er ulige), enlige værdier og elever uden værdi.
+test('Klyng: grænsen med gruppernes størrelser er aldrig over det bedst mulige (alle delinger)', () => {
+  const random = makeRandom(2441);
+  let checked = 0;
+  let tight = 0;
+  for (let trial = 0; trial < 800; trial++) {
+    const k = 2 + randomInt(random, 3);
+    const sizes = Array.from({ length: k }, () => 1 + randomInt(random, 3 + (random() < 0.2 ? 1 : 0)));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 9) continue;
+    const letters = 1 + randomInt(random, 3);
+    const textId = Array.from({ length: n }, () => (random() < 0.15 ? -1 : randomInt(random, letters)));
+    const counts = new Map();
+    for (const v of textId) if (v >= 0) counts.set(v, (counts.get(v) || 0) + 1);
+    const bound = clusterMinAlone([...counts.values()], sizes);
+    let best = Infinity;
+    for (const groupOf of assignments(n, sizes)) {
+      const cells = new Map();
+      for (let s = 0; s < n; s++) {
+        if (textId[s] < 0) continue;
+        const key = groupOf[s] * 16 + textId[s];
+        cells.set(key, (cells.get(key) || 0) + 1);
+      }
+      let alone = 0;
+      for (const c of cells.values()) if (c === 1) alone++;
+      if (alone < best) best = alone;
+      if (best <= bound) break;
+    }
+    assert.ok(bound <= best, `størrelser ${sizes}, værdier ${textId}: grænse ${bound}, bedst ${best}`);
+    if (bound === best && bound > [...counts.values()].filter((c) => c === 1).length) tight++;
+    checked++;
+  }
+  assert.ok(checked > 300, `kun ${checked} prøvet`);
+  // Grænsen skal også være strammere end den gamle et godt stykke af gangene.
+  assert.ok(tight > 20, `kun ${tight} gange strammere og nået`);
+});
+
+// Klyng (210. gennemsyn): grupper med et ulige antal pladser. Grænsen er aldrig
+// over det bedst mulige, med grupper på 1 til 5, enlige værdier og elever
+// uden værdi (som gør grænsen lavere, så de skal tælles rigtigt).
+test('Klyng: grænsen fra grupperne med et ulige antal pladser er aldrig over det bedst mulige (alle delinger)', () => {
+  const random = makeRandom(2102);
+  let checked = 0;
+  let tight = 0;
+  for (let trial = 0; trial < 1500; trial++) {
+    const k = 2 + randomInt(random, 3);
+    const sizes = Array.from({ length: k }, () => 1 + randomInt(random, 5));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 10) continue;
+    const letters = 1 + randomInt(random, 3);
+    const textId = Array.from({ length: n }, () => (random() < 0.15 ? -1 : randomInt(random, letters)));
+    const counts = new Map();
+    let withoutValue = 0;
+    for (const v of textId) {
+      if (v < 0) withoutValue++;
+      else counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    const bound = clusterOddGroups([...counts.values()], sizes, withoutValue);
+    let best = Infinity;
+    for (const groupOf of assignments(n, sizes)) {
+      const cells = new Map();
+      for (let s = 0; s < n; s++) {
+        if (textId[s] < 0) continue;
+        const key = groupOf[s] * 16 + textId[s];
+        cells.set(key, (cells.get(key) || 0) + 1);
+      }
+      let alone = 0;
+      for (const c of cells.values()) if (c === 1) alone++;
+      if (alone < best) best = alone;
+      if (best <= bound) break;
+    }
+    assert.ok(bound <= best, `størrelser ${sizes}, værdier ${textId}: grænse ${bound}, bedst ${best}`);
+    const before = Math.max(clusterMinAlone([...counts.values()], sizes), [...counts.values()].filter((c) => c === 1).length);
+    if (bound === best && bound > before) tight++;
+    checked++;
+  }
+  assert.ok(checked > 600, `kun ${checked} prøvet`);
+  // Den nye grænse skal nå det bedste og være strammere end de gamle et godt stykke af gangene.
+  assert.ok(tight > 20, `kun ${tight} gange strammere og nået`);
+});
+
+// Eksemplet fra kommentaren i bounds.js: 8 grupper på 3, værdierne 8, 4, 5, 6 og 1.
+test('Klyng: 8 grupper på 3 med 6 mulige klynger på 3 giver mindst 2 alene', () => {
+  assert.equal(clusterOddGroups([8, 4, 5, 6, 1], [3, 3, 3, 3, 3, 3, 3, 3], 0), 2);
+  assert.equal(clusterOddGroups([8, 4, 5, 6, 1], [3, 3, 3, 3, 3, 3, 3, 3], 1), 1);
+  assert.equal(clusterOddGroups([8, 4, 5, 6, 1], [4, 4, 4, 4, 4, 4], 0), 0);
+});
+
+// computeBounds bruger den nye grænse og tæller elever uden værdi i puljen.
+test('Klyng: computeBounds tager grupperne med et ulige antal pladser og elever uden værdi med', () => {
+  // 8 grupper på 3: værdierne 8, 4, 5, 6 og 1 (24 elever), som i eksemplet.
+  const counts = [8, 4, 5, 6, 1];
+  const textId = counts.flatMap((c, v) => Array(c).fill(v));
+  const make = (ids) => {
+    const n = ids.length;
+    const task = { n, rules: [{ type: 'cluster', index: 0, textId: ids }], pools: [{ index: 0, members: [...Array(n).keys()] }] };
+    const sizes = Array(n / 3).fill(3);
+    const layout = { wholeTask: false, pools: [{ index: 0, sizes }], groups: sizes.map((size) => ({ pool: 0, size })) };
+    return computeBounds(task, layout).get(0);
+  };
+  assert.equal(make(textId).value, 2);
+  // To af værdien med 8 elever står uden værdi: 6 elever giver stadig 2
+  // klynger på 3, og de 2 uden værdi kan redde to grupper. Kun den enlige
+  // værdi står så med sikkerhed alene.
+  const twoWithout = textId.slice();
+  twoWithout[0] = -1;
+  twoWithout[1] = -1;
+  assert.equal(make(twoWithout).value, 1);
+  // Den gamle grænse (244) gælder stadig: 3 med samme værdi i 2 par og en
+  // gruppe på 2 giver én alene, selv om ingen gruppe har et ulige antal.
+  const pairs = { n: 6, rules: [{ type: 'cluster', index: 0, textId: [0, 0, 0, 1, 1, 1] }], pools: [{ index: 0, members: [0, 1, 2, 3, 4, 5] }] };
+  const pairLayout = { wholeTask: false, pools: [{ index: 0, sizes: [2, 2, 2] }], groups: [0, 1, 2].map(() => ({ pool: 0, size: 2 })) };
+  assert.equal(computeBounds(pairs, pairLayout).get(0).value, 2);
+});

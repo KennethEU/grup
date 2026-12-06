@@ -128,6 +128,8 @@ function placementCtx() {
         togetherComponents: isMatrixMode.value
             ? []
             : mergeTogether(cls.togetherGroups || []),
+        // Gerne med én af gælder i begge visninger, som i motoren (engineInput.js).
+        preferGroups: cls.preferGroups || [],
         sourceById: isMatrixMode.value
             ? matrixSourceById(state.storedStandardGroups, repType,
                                name => storage.getTopic(name, 'S_'))
@@ -196,7 +198,7 @@ function confirmAdd() {
         }
 
         if (!groups.some(g => !g.locked)) {
-            errors.push(`Kunne ikke placere ${getLabel(student)} — alle grupper er låst.`);
+            errors.push(`Kunne ikke placere ${getLabel(student)}. Alle grupper er låst.`);
             return;
         }
 
@@ -242,8 +244,8 @@ function confirmAdd() {
             if (conflictNames.length > 0) {
                 warnings.push(
                     `${getLabel(student)} er sat sammen med ${namesText(conflictNames)} i ` +
-                    `${groupDisplayName(target.name)}, selvom de helst skal undgå hinanden — ` +
-                    `der var ingen bedre plads. Byt manuelt, hvis det er et problem.`
+                    `${groupDisplayName(target.name)}, selvom de helst skal undgå hinanden. ` +
+                    `Der var ingen bedre plads. Byt manuelt, hvis det er et problem.`
                 );
             }
             // Opdel, der må brydes: eleven sidder nu med nogen fra et andet
@@ -262,10 +264,10 @@ function confirmAdd() {
                 warnings.push(
                     `${getLabel(student)} er sat sammen med ${namesText(names)} i ` +
                     `${groupDisplayName(target.name)}, selvom "Opdel" på "${brokenSplit.column}" ` +
-                    `skal holde dem i hver sin gruppe — ` +
+                    `skal holde dem i hver sin gruppe. ` +
                     (byAgreement
-                        ? `en "Skal sammen"-aftale vejer tungere og har trukket eleven derhen. `
-                        : `der var ingen bedre plads. `) +
+                        ? `En "Skal sammen"-aftale vejer tungere og har trukket eleven derhen. `
+                        : `Der var ingen bedre plads. `) +
                     `Byt manuelt, hvis det er et problem.`
                 );
             }
@@ -279,7 +281,7 @@ function confirmAdd() {
                 warnings.push(
                     `${getLabel(student)} er sat sammen med ${namesText(names)} i ` +
                     `${groupDisplayName(target.name)}, selvom "${strict ? 'Adskil altid' : 'Adskil'}" på ` +
-                    `"${column}" skal holde dem fra hinanden — der var ingen bedre plads. ` +
+                    `"${column}" skal holde dem fra hinanden. Der var ingen bedre plads. ` +
                     `Byt manuelt, hvis det er et problem.`
                 );
             });
@@ -350,7 +352,7 @@ function confirmAdd() {
             if (missingPartners.length > 0) {
                 warnings.push(
                     `${getLabel(student)} skulle sammen med ${namesText(missingPartners)}, ` +
-                    `men er sat i ${groupDisplayName(target.name)} — de sidder i en anden ` +
+                    `men er sat i ${groupDisplayName(target.name)}. De sidder i en anden ` +
                     `(eller låst) gruppe. Flyt manuelt, eller dan stamgrupper igen.`
                 );
             }
@@ -360,11 +362,25 @@ function confirmAdd() {
     if (results.length > 0) {
         if (isMatrixMode.value) state.storedMatrixGroups = [...groups];
         else                    state.storedStandardGroups = [...groups];
-        storage.saveGroupsToStorage();
+        const saved = storage.saveGroupsToStorage({ quiet: true });
         autoSave();
-        window.notifySuccess?.(`Tilføjet:\n${results.join('\n')}`);
+        // En elev mere gør gruppenøglen længere, så netop her kan et fuldt
+        // lager afvise gemmet (236). Så må kvitteringen ikke være grøn:
+        // eleverne står kun i grupperne på skærmen. Efter en genindlæsning
+        // står de uden gruppe og kan tilføjes igen herfra (eligibleStudents).
+        if (saved === false) {
+            window.notifyError?.(
+                `Tilføjet på skærmen, men grupperne kunne ikke gemmes. Browserens `
+                + `lagerplads er fuld:\n${results.join('\n')}\n\nGenindlæser du siden, `
+                + `står ${results.length === 1 ? 'eleven' : 'eleverne'} uden gruppe igen. `
+                + `Slet en gammel session eller klasse for at frigøre plads, og tilføj `
+                + `${results.length === 1 ? 'eleven' : 'dem'} igen.`
+            );
+        } else {
+            window.notifySuccess?.(`Tilføjet:\n${results.join('\n')}`);
+        }
     }
-    if (warnings.length > 0) window.notifyInfo?.(`OBS — noget kunne ikke overholdes:\n${warnings.join('\n')}`);
+    if (warnings.length > 0) window.notifyInfo?.(`Noget kunne ikke overholdes:\n${warnings.join('\n')}`);
     if (notes.length > 0) window.notifyInfo?.(notes.join('\n'));
     // "Kunne ikke placere X" er en fejl, ikke en oplysning: eleven står
     // stadig uden gruppe. Den skal ikke stå i samme grå toast som kvitteringen

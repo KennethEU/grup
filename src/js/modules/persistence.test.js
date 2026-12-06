@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { classStore } from './classStore.js';
 import { state } from './state.js';
 import * as storage from './storage.js';
+import { exportClasses } from './backup.js';
 
 /** Lad localStorage.setItem fejle som en fyldt kvote. */
 function blockWrites() {
@@ -65,6 +66,39 @@ describe('klasselisten — fejlede skrivninger', () => {
     });
 });
 
+// Én post i klasselisten, der ikke er et objekt (fx `null`), fik hvert
+// `c.filename` til at kaste: menuen var tom, og gem, backup og gendannelse
+// svarede alle "Intern fejl" (183. gennemsyn, (224)). Klasserne var der,
+// men kunne ikke nås.
+describe('klasselisten — en post, der ikke er en klasse', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        window.notifyError = () => {};
+    });
+
+    it('de rigtige klasser kan stadig vises, åbnes, gemmes og tages backup af', async () => {
+        const api = await import('./api.js');
+        localStorage.setItem('grupdk_classes', JSON.stringify([null, 7,
+            { filename: 'a.csv', name: 'A', content: { data: [{ Navn: 'x', _rowId: 'r1' }] } },
+            { name: 'uden filnavn', content: {} }]));
+        classStore._invalidateClassesCache();
+
+        expect(await api.fetchClasses()).toEqual([expect.objectContaining({ filename: 'a.csv', name: 'A' })]);
+        expect((await api.fetchClass('a.csv')).data[0].Navn).toBe('x');
+        const exported = await exportClasses(['a.csv']);
+        expect(exported.error).toBeUndefined();
+        expect(exported.data).toHaveLength(1);
+
+        const saved = await api.saveClassData('a.csv', { data: [{ Navn: 'y', _rowId: 'r1' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        expect(saved.error).toBeUndefined();
+        // Posterne uden klasse er væk; klassen og posten med et objekt står.
+        const raw = JSON.parse(localStorage.getItem('grupdk_classes'));
+        expect(raw.map(c => c.filename ?? c.name)).toEqual(['a.csv', 'uden filnavn']);
+        expect(raw[0].content.data[0].Navn).toBe('y');
+    });
+});
+
 describe('klasselisten — to faner', () => {
     beforeEach(() => {
         localStorage.clear();
@@ -100,7 +134,7 @@ describe('klasselisten — to faner', () => {
             classStore.createClass('3a', csv, true);
             const file = classStore.getClasses()[0].filename;
             const first = classStore.getClass(file, { track: true });
-            classStore.updateClass(file, first.content.data, [], 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, { data: first.content.data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
             return file;
         }
 
@@ -111,7 +145,7 @@ describe('klasselisten — to faner', () => {
             otherTabRenames(file, 'Annika');
             const stamp = stored(file).last_modified;
 
-            const res = classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            const res = classStore.updateClass(file, { data: data, rules: mine.content.rules, id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
             expect(res.success).toBe(true);
             expect(stored(file).content.data[0].Navn).toBe('Annika');
@@ -127,7 +161,7 @@ describe('klasselisten — to faner', () => {
             otherTabRenames(file, 'Annika');
 
             data[1].Navn = 'Bodil';
-            classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, { data: data, rules: mine.content.rules, id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
             expect(stored(file).content.data[1].Navn).toBe('Bodil');
             expect(warnings.join(' ')).toContain('også åben i en anden fane');
@@ -139,12 +173,12 @@ describe('klasselisten — to faner', () => {
             const data = structuredClone(mine.content.data);
 
             data[0].Navn = 'Anne';
-            classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, { data: data, rules: mine.content.rules, id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
             expect(stored(file).content.data[0].Navn).toBe('Anne');
 
             // Ctrl+Z: tilbage til den udgave, fanen åbnede med. Det ER en ændring.
             data[0].Navn = 'Anna';
-            classStore.updateClass(file, data, mine.content.rules, 'Navn', [], {}, {}, [], [], {});
+            classStore.updateClass(file, { data: data, rules: mine.content.rules, id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
             expect(stored(file).content.data[0].Navn).toBe('Anna');
         });
     });
@@ -167,7 +201,7 @@ describe('klasselisten — to faner', () => {
 
         // Denne fane gemmer sin egen klasse — hele listen skrives ud på én
         // gang. Læses udgangspunktet fra den forældede cache, forsvinder 3b.
-        classStore.updateClass(file3a, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], []);
+        classStore.updateClass(file3a, { data: [{ Navn: 'Anna' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [] });
 
         const after = JSON.parse(localStorage.getItem('grupdk_classes')).map(c => c.filename);
         expect(after).toContain('3b.csv');
@@ -187,7 +221,7 @@ describe('klasselisten — to faner', () => {
 
         // …og denne fane gemmer sin ugemte udgave (et tastetryk, eller
         // flushPendingWrites() når fanen lukkes).
-        const res = classStore.updateClass(file, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
+        const res = classStore.updateClass(file, { data: [{ Navn: 'Anna' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(res.error).toBeTruthy();
         expect(JSON.parse(localStorage.getItem('grupdk_classes'))).toHaveLength(0);
@@ -203,9 +237,9 @@ describe('klasselisten — to faner', () => {
         localStorage.setItem('grupdk_classes', JSON.stringify([]));
         classStore._invalidateClassesCache();
 
-        classStore.updateClass(file, [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {});
-        classStore.updateClass(file, [{ Navn: 'Anna B' }], [], 'Navn', [], {}, {}, [], [], {});
-        classStore.updateClass(file, [{ Navn: 'Anna C' }], [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(file, { data: [{ Navn: 'Anna' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        classStore.updateClass(file, { data: [{ Navn: 'Anna B' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        classStore.updateClass(file, { data: [{ Navn: 'Anna C' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(warnings).toHaveLength(1);
         expect(warnings[0]).toContain('slettet i en anden fane');
@@ -214,9 +248,7 @@ describe('klasselisten — to faner', () => {
     // Værnet må ikke ramme den ene vej, hvor en klasse der ikke findes,
     // SKAL kunne skrives: backuppen er lærerens sidste udvej.
     it('en gendannelse fra backup opretter stadig klassen', () => {
-        const res = classStore.updateClass(
-            '3a.csv', [{ Navn: 'Anna' }], [], 'Navn', [], {}, {}, [], [], {},
-            { allowCreate: true });
+        const res = classStore.updateClass('3a.csv', { data: [{ Navn: 'Anna' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} }, { allowCreate: true });
 
         expect(res.success).toBe(true);
         expect(JSON.parse(localStorage.getItem('grupdk_classes'))).toHaveLength(1);
@@ -352,13 +384,41 @@ describe('advarsel om fyldt lagerplads', () => {
         expect(getStoragePressureWarning()).toBeNull();
     });
 
+    // Browserne tæller grænsen i tegn, ikke bytes (målt 5/12 2026: ca.
+    // 5.242.000 tegn i Chromium, Firefox og WebKit). 2,15 mio. tegn er 41 %.
+    // Før advarede appen her med "82 % fuld".
+    it('tier ved 41 % af de 5 Mi tegn, browserne rummer', async () => {
+        const { getStoragePressureWarning } = await import('./classStore.js');
+        localStorage.setItem('meget', 'x'.repeat(2_150_000));
+        expect(getStoragePressureWarning()).toBeNull();
+    });
+
     it('advarer med procent og en konkret handling over 80 %', async () => {
         const { getStoragePressureWarning } = await import('./classStore.js');
-        // ~4,2 MB i UTF-16 = to bytes pr. tegn.
-        localStorage.setItem('meget', 'x'.repeat(2_150_000));
+        // 4,3 mio. tegn er 82 % af 5 Mi tegn.
+        localStorage.setItem('meget', 'x'.repeat(4_300_000));
         const warning = getStoragePressureWarning();
-        expect(warning).toMatch(/% fuld/);
+        expect(warning).toMatch(/82 % fuld \(4,1 af 5 MB\)/);
         expect(warning).toMatch(/backup/i);
+        // Handlingen skal hedde noget, læreren kan finde (240): der er ingen
+        // knap, der hedder "ryd historikken"; Historik-fanen sletter pr. session.
+        expect(warning).toMatch(/gamle sessioner i Historik-fanen/);
+        expect(warning).not.toMatch(/ryd historikken/i);
+    });
+
+    it('ingen besked om fuld lagerplads peger på "ryd historikken" (240)', async () => {
+        // Teksterne står i .vue-filer, så de læses som tekst. Nyhederne må
+        // gerne nævne den gamle formulering (de beskriver fortiden).
+        const { readFileSync } = await import('node:fs');
+        const files = [
+            'src/js/modules/classStore.js',
+            'src/components/views/RunHistoryMenu.vue',
+            'src/components/views/ImportSection.vue',
+            'src/components/views/HistoryTab.vue',
+        ];
+        for (const f of files) {
+            expect(readFileSync(f, 'utf8'), f).not.toMatch(/ryd historikken/i);
+        }
     });
 });
 
@@ -868,6 +928,46 @@ describe('gendan session — en gendannelse der ikke blev gemt', () => {
         // ikke nok: den fortæller ikke læreren, at grupperne på skærmen er
         // væk ved næste genindlæsning.
         expect(messages.join(' ')).toMatch(/genindlæser siden/i);
+        // … og kun den. Den almene besked stod før ved siden af (238).
+        expect(messages).toHaveLength(1);
+    });
+});
+
+// (238): de kaldere, der selv siger, hvad der er tabt, beder safeStorageSet
+// om at tie. Alle andre får stadig den almene besked.
+describe('safeStorageSet med quiet', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('uden quiet: den almene besked; med quiet: ingen besked, men stadig false', async () => {
+        const { safeStorageSet } = await import('./classStore.js');
+        const messages = [];
+        window.notifyError = (m) => messages.push(m);
+        blockWrites();
+
+        expect(safeStorageSet('grupdk_x', 'v')).toBe(false);
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toMatch(/lagerplads er fuld, så det seneste kunne ikke gemmes/);
+
+        expect(safeStorageSet('grupdk_x', 'v', { quiet: true })).toBe(false);
+        expect(messages).toHaveLength(1);
+    });
+
+    it('saveGroupsToStorage sender quiet videre', () => {
+        const messages = [];
+        window.notifyError = (m) => messages.push(m);
+        state.currentClass = { filename: 'q.csv' };
+        state.storedStandardGroups = [{ name: 'Gruppe 1', members: [] }];
+        blockWrites();
+
+        expect(storage.saveGroupsToStorage({ quiet: true })).toBe(false);
+        expect(messages).toHaveLength(0);
+        expect(storage.saveGroupsToStorage()).toBe(false);
+        expect(messages).toHaveLength(1);
+        state.currentClass = null;
     });
 });
 
@@ -884,9 +984,7 @@ describe('skjulte kolonner overlever et gem', () => {
     });
 
     it('en skjult kolonne står der stadig, når klassen læses ind igen', () => {
-        classStore.updateClass(
-            '3a.csv', [{ Navn: 'Anna', Klasse: '3a' }], [], 'Navn', [], {}, {}, [], [], {},
-            { allowCreate: true, hiddenColumns: ['Klasse'] });
+        classStore.updateClass('3a.csv', { data: [{ Navn: 'Anna', Klasse: '3a' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, hiddenColumns: ['Klasse'] }, { allowCreate: true });
 
         expect(classStore.getClass('3a.csv').content.hiddenColumns).toEqual(['Klasse']);
     });
@@ -894,11 +992,8 @@ describe('skjulte kolonner overlever et gem', () => {
     // Et gem fra en vej der ikke kender feltet, må ikke tørre det af —
     // samme værn som togetherGroups har.
     it('et gem uden feltet lader den skjulte kolonne stå', () => {
-        classStore.updateClass(
-            '3a.csv', [{ Navn: 'Anna', Klasse: '3a' }], [], 'Navn', [], {}, {}, [], [], {},
-            { allowCreate: true, hiddenColumns: ['Klasse'] });
-        classStore.updateClass(
-            '3a.csv', [{ Navn: 'Anna B', Klasse: '3a' }], [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass('3a.csv', { data: [{ Navn: 'Anna', Klasse: '3a' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, hiddenColumns: ['Klasse'] }, { allowCreate: true });
+        classStore.updateClass('3a.csv', { data: [{ Navn: 'Anna B', Klasse: '3a' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(classStore.getClass('3a.csv').content.hiddenColumns).toEqual(['Klasse']);
     });
@@ -922,8 +1017,7 @@ describe('kolonnelisten læses af alle rækker', () => {
         const file = classStore.getClasses()[0].filename;
         classStore.getClass(file);
 
-        classStore.updateClass(file, [{ Navn: 'Anna' }, { Navn: 'Bo', Karakter: '7' }],
-            [], 'Navn', [], {}, {}, [], [], {});
+        classStore.updateClass(file, { data: [{ Navn: 'Anna' }, { Navn: 'Bo', Karakter: '7' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
 
         expect(classStore.getClass(file).content.columns).toEqual(['Navn', 'Karakter']);
     });
@@ -952,8 +1046,7 @@ describe('en ulæselig klasseliste skrives ikke væk', () => {
     });
 
     it('en gendannelse fra backup gør det samme (allowCreate)', () => {
-        const res = classStore.updateClass('4c.csv', [{ Navn: 'Bo', _rowId: 'r1' }], [], 'Navn',
-            [], {}, {}, [], [], {}, { allowCreate: true, name: '4c' });
+        const res = classStore.updateClass('4c.csv', { data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} }, { allowCreate: true, name: '4c' });
         expect(res.success).toBe(true);
         expect(localStorage.getItem('grupdk_unreadable_classes')).toBe(BROKEN);
     });

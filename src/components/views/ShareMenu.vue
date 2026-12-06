@@ -282,8 +282,8 @@ async function onExcel(layout) {
        boksen ville se tom ud.
        color-mix og ikke oklch(from …): den relative farvesyntaks kræver
        Safari 18. color-mix virker fra Safari 16.2 og giver det samme. */
-    background: color-mix(in oklch, var(--color-warning) 14%, transparent);
-    border: 1px solid color-mix(in oklch, var(--color-warning) 35%, transparent);
+    background: oklch(var(--color-warning-lch) / 14%);
+    border: 1px solid oklch(var(--color-warning-lch) / 35%);
     border-radius: 7px;
 }
 

@@ -1,0 +1,224 @@
+{
+ "contractVersion": 2,
+ "view": "home",
+ "students": [
+  {
+   "_rowId": "r1",
+   "Snit": "9,2"
+  },
+  {
+   "_rowId": "r2",
+   "Snit": "10,1"
+  },
+  {
+   "_rowId": "r3",
+   "Snit": "3,0"
+  },
+  {
+   "_rowId": "r4",
+   "Snit": "9,4"
+  },
+  {
+   "_rowId": "r5",
+   "Snit": "2,3"
+  },
+  {
+   "_rowId": "r6",
+   "Snit": "4,3"
+  },
+  {
+   "_rowId": "r7",
+   "Snit": "6,1"
+  },
+  {
+   "_rowId": "r8",
+   "Snit": "10,3"
+  },
+  {
+   "_rowId": "r9",
+   "Snit": "6,8"
+  },
+  {
+   "_rowId": "r10",
+   "Snit": "3,9"
+  },
+  {
+   "_rowId": "r11",
+   "Snit": "9,8"
+  },
+  {
+   "_rowId": "r12",
+   "Snit": "4,2"
+  },
+  {
+   "_rowId": "r13",
+   "Snit": "4,9"
+  },
+  {
+   "_rowId": "r14",
+   "Snit": "6,6"
+  },
+  {
+   "_rowId": "r15",
+   "Snit": "5,8"
+  },
+  {
+   "_rowId": "r16",
+   "Snit": "6,1"
+  },
+  {
+   "_rowId": "r17",
+   "Snit": "3,0"
+  },
+  {
+   "_rowId": "r18",
+   "Snit": "4,9"
+  },
+  {
+   "_rowId": "r19",
+   "Snit": "8,1"
+  },
+  {
+   "_rowId": "r20",
+   "Snit": "4,7"
+  },
+  {
+   "_rowId": "r21",
+   "Snit": "7,9"
+  },
+  {
+   "_rowId": "r22",
+   "Snit": "4,7"
+  },
+  {
+   "_rowId": "r23",
+   "Snit": "11,7"
+  },
+  {
+   "_rowId": "r24",
+   "Snit": "11,4"
+  },
+  {
+   "_rowId": "r25",
+   "Snit": "9,1"
+  },
+  {
+   "_rowId": "r26",
+   "Snit": "5,3"
+  },
+  {
+   "_rowId": "r27",
+   "Snit": "11,3"
+  },
+  {
+   "_rowId": "r28",
+   "Snit": "7,2"
+  },
+  {
+   "_rowId": "r29",
+   "Snit": "5,1"
+  },
+  {
+   "_rowId": "r30",
+   "Snit": "8,8"
+  },
+  {
+   "_rowId": "r31",
+   "Snit": "10,9"
+  },
+  {
+   "_rowId": "r32",
+   "Snit": "8,1"
+  }
+ ],
+ "rules": [
+  {
+   "type": "balance",
+   "column": "Snit"
+  }
+ ],
+ "columnOrders": {},
+ "agreements": {
+  "together": [
+   [
+    "r1",
+    "r2"
+   ],
+   [
+    "r3",
+    "r4"
+   ],
+   [
+    "r5",
+    "r6"
+   ],
+   [
+    "r7",
+    "r8"
+   ],
+   [
+    "r9",
+    "r10"
+   ],
+   [
+    "r11",
+    "r12"
+   ],
+   [
+    "r13",
+    "r14"
+   ],
+   [
+    "r15",
+    "r16"
+   ],
+   [
+    "r17",
+    "r18"
+   ],
+   [
+    "r19",
+    "r20"
+   ],
+   [
+    "r21",
+    "r22"
+   ],
+   [
+    "r23",
+    "r24"
+   ],
+   [
+    "r25",
+    "r26"
+   ],
+   [
+    "r27",
+    "r28"
+   ],
+   [
+    "r29",
+    "r30"
+   ],
+   [
+    "r31",
+    "r32"
+   ]
+  ],
+  "avoid": []
+ },
+ "lockedGroups": [],
+ "size": {
+  "mode": "perGroup",
+  "target": 4,
+  "adjust": "plus"
+ },
+ "topics": [],
+ "matrix": null,
+ "budget": {
+  "maxSeconds": 120,
+  "maxAttempts": 3,
+  "minAttempts": 3
+ },
+ "seed": 1
+}

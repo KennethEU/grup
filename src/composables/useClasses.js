@@ -6,6 +6,7 @@
 import { ref } from 'vue';
 import { CLASSES_KEY, NAV_VIEW_KEY, CLASS_TAB_KEY } from '../js/modules/storageKeys.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
+import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
 import * as api from '../js/modules/api.js';
 import * as storage from '../js/modules/storage.js';
 import { classStore } from '../js/modules/classStore.js';
@@ -35,6 +36,13 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
     const loadClasses = async (goToStudents = false, createdFilename = null) => {
         try {
             const classList = await api.fetchClasses();
+            // Svaret kan være { error } (api.js). Så står menuen, som den
+            // stod, og læreren får beskeden i stedet for en tom forside.
+            if (!Array.isArray(classList)) {
+                window.notifyError?.('Klasserne kunne ikke læses. Prøv at genindlæse siden. '
+                    + (classList?.error || ''));
+                return;
+            }
             classes.value = classList;
 
             if (classList.length > 0) {
@@ -87,7 +95,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
      */
     const refreshClassList = async () => {
         try {
-            classes.value = await api.fetchClasses();
+            const classList = await api.fetchClasses();
+            // { error }: listen kunne ikke læses, så menuen står, som den stod.
+            if (!Array.isArray(classList)) return null;
+            classes.value = classList;
             return classes.value;
         } catch (e) {
             console.error('Kunne ikke genlæse klasselisten', e);
@@ -175,14 +186,24 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         flushPendingEdits();
         storage.saveLastClassFilename(filename);
         storage.saveLastClassIndex(index);
-        // Ryd alt om den forrige klasse, der kun lå i hukommelsen: fortryd-stak,
-        // kørselshistorik, optagelse, afspilning, markeringer. Listen står i
-        // classMemory.js, så en ny funktion kun skal melde sig ét sted.
-        clearClassMemory();
         isClassMenuOpen.value = false;
 
         try {
             const data = await api.fetchClass(filename, { track: true });
+            // Svaret kan være { error }, fx når klassen er slettet i en anden
+            // fane lige før. Så må fejlsvaret ikke blive "klassen på skærmen":
+            // den har intet filnavn, og hvert gem ville gå til ingenting.
+            if (!data || data.error) {
+                window.notifyError?.('Klassen kunne ikke åbnes. ' + (data?.error || ''));
+                return;
+            }
+            // Ryd alt om den forrige klasse, der kun lå i hukommelsen: fortryd-stak,
+            // kørselshistorik, optagelse, afspilning, markeringer. Listen står i
+            // classMemory.js, så en ny funktion kun skal melde sig ét sted.
+            // Først når den nye klasse er hentet: kan den ikke åbnes, står den
+            // forrige stadig på skærmen, og så skal dens fortryd og historik
+            // også stå (184. gennemsyn, (228)).
+            clearClassMemory();
             state.currentClass = data;
 
             if (state.currentClass.columns) {
@@ -211,12 +232,13 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             _migrateRules(state.currentClass.rules);
             _migrateRules(state.currentClass.matrixRules);
 
-            // Regler og "Undgå hinanden"-aftaler uden den form, appen kan regne
-            // på, tages ud, fx `null` i listen fra en håndrettet backup. De ville
-            // vælte beskederne i Grupper-fanen og hver gruppedannelse
+            // Regler og aftaler uden den form, appen kan regne på, tages ud, fx
+            // `null` i listen fra en håndrettet backup. De ville vælte beskederne
+            // i Grupper-fanen, hver gruppedannelse eller Aftaler-fanen
             // (classShape.js). Gemmes med autoSave nedenfor.
             for (const [key, isShaped] of [['rules', isRuleShape], ['matrixRules', isRuleShape],
-                ['separations', isSeparationShape], ['preferGroups', isSeparationShape]]) {
+                ['separations', isSeparationShape], ['togetherGroups', isSeparationShape],
+                ['preferGroups', isSeparationShape]]) {
                 const list = state.currentClass[key];
                 if (!Array.isArray(list)) continue;
                 const { kept, dropped } = keepShaped(list, isShaped);
@@ -308,8 +330,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             const savedNav = storageRead('sessionStorage', NAV_VIEW_KEY);
             const savedTab = storageRead('sessionStorage', CLASS_TAB_KEY);
             // Ved en ny klasse (goToStudents=true): altid til elevlisten.
-            state.navView = goToStudents ? 'class' : (savedNav || 'class');
-            state.classViewTab = goToStudents ? 'students' : ((savedTab && ['students', 'groups', 'history'].includes(savedTab)) ? savedTab : 'students');
+            // En visning, appen ikke kender (gemt af en ældre udgave), giver
+            // klassen, som når intet er gemt.
+            state.navView = goToStudents ? 'class' : (NAV_VIEWS.includes(savedNav) ? savedNav : 'class');
+            state.classViewTab = goToStudents ? 'students' : (CLASS_TABS.includes(savedTab) ? savedTab : 'students');
 
             // Vis-kolonnen sættes her og ikke kun i ClassView, som ikke findes,
             // når fanen er genindlæst i Hjælp eller Import & backup. Se

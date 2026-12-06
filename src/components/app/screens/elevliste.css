@@ -1,105 +1,8 @@
 /* Elevlisten i den rolige stil.
    Kun regler under html.grup (klassen sættes i index.html). */
 
-/* ---------- Værktøjslinjen ----------
-   Ingen piller med baggrund og ramme: knapperne er stille tekst med ikon.
-   Venstre-vælgerne er scoped `.x[data-v-…]` (0,2,0); html.grup + to klasser
-   vinder, uden !important. */
-html.grup .students-header-sticky .settings-panel { min-block-size: 48px; }
-/* Værktøjslinjen flugter med tabellen under den: ingen største bredde, og
-   22 px + knappernes 10 px = teksten starter og slutter 32 px fra kanten,
-   som tabellens første og sidste celle. */
-html.grup .students-header-sticky .header-inner {
-    max-inline-size: none;
-    padding-inline: 22px;
-}
-html.grup .students-header-sticky .ribbon-content {
-    max-inline-size: none;
-    margin-inline: 0;
-    /* Bryd hellere end at skære af. Zonerne kan ikke skrumpe, og bjælken har
-       ingen rulning, så knapperne kunne ellers havne uden for vinduet. Højre
-       zone rykker ned på en række for sig, venstrestillet under "VIS:", når
-       den ikke kan være der. */
-    flex-wrap: wrap;
-    column-gap: 16px;
-}
-html.grup .students-header-sticky .ribbon-group { gap: 2px; }
-html.grup .students-header-sticky .pill-group {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-    gap: 2px;
-    block-size: auto;
-}
-html.grup .students-header-sticky .pill-btn,
-html.grup .students-header-sticky .ribbon-btn,
-html.grup .students-header-sticky .id-drawer-btn {
-    /* 36 px / radius 8: samme højde som knapperne i bjælken og vinduerne */
-    block-size: 36px;
-    padding-inline: 10px;
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-md);
-    color: var(--ink-2);
-    font-size: 12px;
-    font-weight: 500;
-    letter-spacing: 0;
-    /* Ingen glidende overgange: tekstknapper skal bare skifte farve */
-    transition: none;
-}
-html.grup .students-header-sticky .pill-btn:hover,
-html.grup .students-header-sticky .ribbon-btn:hover,
-html.grup .students-header-sticky .id-drawer-btn:hover {
-    background: var(--paper-3);
-    color: var(--ink);
-    border-color: transparent;
-}
-html.grup .students-header-sticky .id-label {
-    font: 500 10px var(--mono);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--ink-3);
-}
-html.grup .students-header-sticky .id-value {
-    color: var(--ink);
-    font-weight: 600;
-    /* Et langt kolonnenavn skubber ellers resten af bjælken ned på en ny
-       række. Hele navnet står i listen, når vælgeren åbnes. */
-    max-inline-size: 140px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-html.grup .students-header-sticky .id-chevron { color: var(--ink-4); opacity: 1; }
-html.grup .students-header-sticky .inline-sep { background: var(--rule-2); opacity: 1; margin-inline: 8px; }
-/* Under 1.200 px rykker knapperne tættere (10 → 6 px luft), så hele bjælken
-   kan være på én række ved 1.024 px med "Aftaler N" og "Vis skjult". Kanten
-   følger med (22 → 26 px), så teksten stadig starter 32 px inde. */
-@media (max-width: 1199px) {
-    html.grup .students-header-sticky .header-inner { padding-inline: 26px; }
-    html.grup .students-header-sticky .pill-btn,
-    html.grup .students-header-sticky .ribbon-btn,
-    html.grup .students-header-sticky .id-drawer-btn { padding-inline: 6px; }
-}
-/* Slet: stille tekst, rød først når musen er over. Destruktivt står sidst */
-html.grup .students-header-sticky .ribbon-btn.danger {
-    background: transparent;
-    border: 0;
-    color: var(--ink-3);
-}
-html.grup .students-header-sticky .ribbon-btn.danger:hover {
-    background: color-mix(in oklch, var(--color-error) 8%, transparent);
-    color: var(--color-error);
-}
-/* Aftale-mærket: et tal, ikke en farveflade */
-html.grup .students-header-sticky .avoid-badge {
-    background: transparent;
-    color: var(--ink-3);
-    font: 500 11px var(--mono);
-    min-inline-size: 0;
-    padding-inline: 2px;
-}
+/* Værktøjslinjens regler står i StudentToolbar.vue og StudentsTab.vue
+   (225. gennemsyn). */
 
 /* ---------- Tabellen som et ark ----------
    Ingen ydre ramme, afrunding eller skygge; kun vandrette hårlinjer.
@@ -171,7 +74,7 @@ html.grup .table-container td.cell-delete {
 /* "tbody tr" for at vinde over fraværs-rækkens gennemsigtige baggrund */
 html.grup .table-container tbody tr td.cell-delete { background: var(--paper-2); }
 /* Valgt række: samme gennemsigtige blå som de andre celler, lagt oven på
-   papirfarven. Ikke color-mix(…, var(--paper-2)): i oklch går blandingen af
+   papirfarven. Ikke en color-mix med --paper-2: i oklch går blandingen af
    blå og det varme papir over gulgrøn, så de faste celler bliver olivenfarvede. */
 html.grup .table-container tbody tr.selected td.cell-delete,
 html.grup .table-container tbody tr.selected:hover td.cell-delete {
@@ -213,7 +116,7 @@ html.grup .table-container tbody tr:hover td { background: var(--paper-2); }
    Valgt skal kunne skelnes tydeligt fra hover: en blå tone og en 2 px blå
    streg i venstre kant, mens hover kun er en tak mørkere papir. Står efter
    hover-reglen, så en valgt række bliver blå også under musen. */
-html.grup .table-container { --selected-row: color-mix(in oklch, var(--primary) 9%, transparent); }
+html.grup .table-container { --selected-row: oklch(var(--primary-lch) / 9%); }
 html.grup .table-container tbody tr.selected td,
 html.grup .table-container tbody tr.selected:hover td {
     background: var(--selected-row);
@@ -251,7 +154,7 @@ html.grup .table-container .delete-row-btn {
 }
 html.grup .table-container .delete-row-btn:hover {
     color: var(--color-error);
-    background: color-mix(in oklch, var(--color-error) 8%, transparent);
+    background: oklch(var(--color-error-lch) / 8%);
 }
 /* Aftale-kolonnen har feltet midt i cellen, så overskriften skal stå over
    feltet, ikke i venstre kant. */

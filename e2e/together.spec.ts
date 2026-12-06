@@ -43,10 +43,10 @@ test('Skal sammen: opret, genåbn, genindlæs, dan grupper, backup, fjern', asyn
 
     // Brug de samme eksport- og gendannelsesindgange som Import & backup.
     const restored = await page.evaluate(async () => {
-        const api = await import('/src/js/modules/api.js');
+        const backup = await import('/src/js/modules/backup.js');
         const state = (window as any).appDebug.state;
-        const data = await api.exportClasses([state.currentClass.filename]);
-        const result = await api.restoreBackup(data.data, { collisionMode: 'rename' });
+        const data = await backup.exportClasses([state.currentClass.filename]);
+        const result = await backup.restoreBackup(data.data, { collisionMode: 'rename' });
         return { result, classes: (window as any).appDebug.classStore.getClasses().map(c => c.content.togetherGroups) };
     });
     expect(restored.result.failed).toHaveLength(0);
@@ -55,7 +55,8 @@ test('Skal sammen: opret, genåbn, genindlæs, dan grupper, backup, fjern', asyn
 
     await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
     await page.locator('#together-list-btn').click();
-    await dialog.getByRole('button', { name: 'Fjern aftale', exact: true }).click();
+    // Krydset siger, hvilken aftale det fjerner (ikke bare "Fjern aftale").
+    await dialog.getByRole('button', { name: 'Fjern aftale: Anna og Bob', exact: true }).click();
     await expect(dialog.locator('.avoid-row')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.reload();
@@ -311,6 +312,13 @@ test('Begge menupunkter fører til det SAMME vindue, på hver sin fane', async (
     await dialog.getByRole('tab', { name: /Undgå hinanden/ }).press('ArrowLeft');
     await expect(dialog.getByRole('tab', { name: /Skal sammen/ })).toHaveAttribute('aria-selected', 'true');
     await expect(dialog).toContainText('Anna');
+    // Home og End går til den første og den sidste fane, med fokus.
+    await page.keyboard.press('Home');
+    await expect(dialog.getByRole('tab', { name: /Gerne med én af/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('tab', { name: /Gerne med én af/ })).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(dialog.getByRole('tab', { name: /Undgå hinanden/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('tab', { name: /Undgå hinanden/ })).toBeFocused();
 
     // Den mindre undgåelse bliver stående, når en større oprettes — men den
     // skal kunne ses som virkningsløs.

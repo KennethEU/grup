@@ -451,9 +451,10 @@ export function markClean(view = null) {
     // stadig dannet med sit gamle input, og det er det, kørselsmenuen skal
     // vise ("Fordel Køn · 4 pr. gruppe") og "tag alt med" hente frem.
     //
-    // Aftalerne (`separations`) gælder i begge runder og tages altid fra den
-    // nyeste dannelse: en "Undgå hinanden" er et forhold mellem to elever,
-    // ikke en indstilling til én runde, og den nyeste runde har brugt den.
+    // Aftalerne `separations` og `preferGroups` gælder i begge runder og tages
+    // altid fra den nyeste dannelse: en "Undgå hinanden" eller "Gerne med én
+    // af" er et forhold mellem elever, ikke en indstilling til én runde, og
+    // den nyeste runde har brugt den.
     const keep = view === 'matrix' ? OWN_FIELDS.standard : OWN_FIELDS.matrix;
     const next = { ...now };
     for (const k of keep) next[k] = before[k];
@@ -461,12 +462,13 @@ export function markClean(view = null) {
 }
 
 /**
- * De felter i inputtet, kun den ene runde bruger. `togetherGroups`,
- * `preferGroups` og emnelisten sendes ikke til motoren i matrixrunden (se buildEngineInput i
- * engineInput.js), så de hører til stamrunden.
+ * De felter i inputtet, kun den ene runde bruger. `togetherGroups` og
+ * emnelisten sendes ikke til motoren i matrixrunden (se buildEngineInput i
+ * engineInput.js), så de hører til stamrunden. `preferGroups` sendes i begge
+ * runder (siden 2/12 2026) og er derfor ikke med her, ligesom `separations`.
  */
 const OWN_FIELDS = Object.freeze({
-    standard: ['rules', 'settings', 'groupMode', 'togetherGroups', 'preferGroups', 'classTopics'],
+    standard: ['rules', 'settings', 'groupMode', 'togetherGroups', 'classTopics'],
     matrix: ['matrixRules', 'matrixSettings'],
 });
 
@@ -665,7 +667,9 @@ export function restoreRun(index, alsoSettings = false) {
     Object.entries(fresh.topicMap || {}).forEach(([key, topic]) => {
         topicMap[key] = classTopicSpelling(classTopics, topic);
     });
-    const topicsSaved = storage.replaceTopicMap(topicMap);
+    // Tavs: RunHistoryMenu.vue siger selv, hvis emnerne eller grupperne ikke
+    // kunne gemmes (238).
+    const topicsSaved = storage.replaceTopicMap(topicMap, { quiet: true });
     if (state.storedStandardGroups) storage.hydrateGroupTopics(state.storedStandardGroups, 'S_');
     if (state.storedMatrixGroups) storage.hydrateGroupTopics(state.storedMatrixGroups, 'M_');
 
@@ -703,7 +707,7 @@ export function restoreRun(index, alsoSettings = false) {
     // (forgetRunResults i setupNotices.js).
     if (!lastRunState.restore(fresh.lastRun)) forgetRunResults(['standard', 'matrix']);
 
-    const groupsSaved = storage.saveGroupsToStorage() !== false;
+    const groupsSaved = storage.saveGroupsToStorage({ quiet: true }) !== false;
     markClean();
     // Grupperne på skærmen kommer nu fra kørslen, så det er også kørslens
     // input, de er dannet med. markClean() lige ovenfor gemte de nuværende

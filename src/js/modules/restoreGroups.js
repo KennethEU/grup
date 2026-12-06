@@ -203,7 +203,7 @@ export function parseGroupsText(text) {
         return {
             groups: [], orphans: [],
             error: `Teksten er for lang (${nonEmptyLines.length} linjer, maks ${MAX_PASTE_LINES}). `
-                 + 'Det ligner ikke en gruppeliste — indsæt kun selve listen, '
+                 + 'Det ligner ikke en gruppeliste. Indsæt kun selve listen, '
                  + 'ikke hele dokumentet.'
         };
     }
@@ -756,14 +756,14 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
     if (afterAdding > MAX_ROWS_PER_CLASS) {
         blocking.push(
             `Klassen ville få ${afterAdding} elever (maks ${MAX_ROWS_PER_CLASS}). `
-            + `${newStudents.length} navne står til at blive tilføjet — sæt dem til `
+            + `${newStudents.length} navne står til at blive tilføjet. Sæt dem til `
             + '"spring over", eller ret navnene så de passer med klassen.'
         );
     }
     if (unresolved > 0) {
         blocking.push(unresolved === 1
-            ? 'Ét navn passer på flere elever — vælg hvem det er.'
-            : `${unresolved} navne passer på flere elever — vælg hvem de er.`);
+            ? 'Ét navn passer på flere elever. Vælg, hvem det er.'
+            : `${unresolved} navne passer på flere elever. Vælg, hvem de er.`);
     }
     // To gange i samme gruppe (typisk: listen er limet ind to gange) er en
     // anden sætning end to forskellige grupper, så der ikke står "Anna står i
@@ -941,7 +941,7 @@ export function applyPlan(plan) {
     state.matrixGroupsStale = true;
     state.matrixSourceFingerprint = null;
 
-    const saved = storage.saveGroupsToStorage();
+    const saved = storage.saveGroupsToStorage({ quiet: true });
     autoSave();
     markClean();
 
@@ -950,18 +950,18 @@ export function applyPlan(plan) {
 
     if (saved === false) {
         window.notifyError?.(
-            'Grupperne står på skærmen, men lagerpladsen er fuld — de er ikke gemt. '
+            'Grupperne står på skærmen, men lagerpladsen er fuld, så de er ikke gemt. '
             + 'Slet en gammel session for at frigøre plads.'
         );
     } else if (topicResult === 'stale') {
         window.notifyError?.(
-            'Grupperne er gendannet, men deres emner kunne ikke gemmes — lagerpladsen '
+            'Grupperne er gendannet, men deres emner kunne ikke gemmes, for lagerpladsen '
             + 'er fuld. Grupperne står med emnerne fra før. Slet en gammel session '
             + 'for at frigøre plads, og gendan grupperne igen.'
         );
     } else if (topicResult === 'cleared' && plan.groups.some(g => g.topic)) {
         window.notifyError?.(
-            'Grupperne er gendannet, men deres emner kunne ikke gemmes — lagerpladsen '
+            'Grupperne er gendannet, men deres emner kunne ikke gemmes. Lagerpladsen '
             + 'er fuld, så grupperne står uden emne. Slet en gammel session for at '
             + 'frigøre plads, og gendan grupperne igen.'
         );

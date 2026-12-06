@@ -8,7 +8,10 @@
 <style scoped>
 .page-container {
   padding: 24px;
-  max-inline-size: 900px; /* Samme bredde på alle infosider */
+  /* Samme bredde på alle infosider, og den samme 960 px som Historik og
+     Import & backup. Polstringen ligger uden for (content-box), så det er
+     selve tekstbredden. */
+  max-inline-size: 960px;
   margin-inline: auto;
   line-height: 1.6;
 }

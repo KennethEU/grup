@@ -55,9 +55,25 @@ function place() {
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled)';
 
+// Fokus ind i menuen, så tastaturet kan gå direkte videre. Det valgte (klassen
+// `on`, som opskriftens menuer bruger til det, der står nu) får fokus før det
+// første, så pilene starter dér, hvor læreren er. Har menuen intet at vælge
+// (fx "Hvorfor?" eller "Vælg først en kolonne."), får menuen selv fokus.
+// Ellers blev fokus på ordet, og en skærmlæser læste aldrig teksten op: Tab
+// sprang forbi den og lukkede menuen.
 function focusFirst() {
-    // Første valgmulighed får fokus, så tastaturet kan gå direkte videre.
-    pop.value?.querySelector(FOCUSABLE)?.focus({ preventScroll: true });
+    const el = pop.value;
+    if (!el) return;
+    const target = el.querySelector('.on:not(:disabled)') || el.querySelector(FOCUSABLE) || el;
+    target.focus({ preventScroll: true });
+    // Det valgte kan stå langt nede i en lang liste (fx den 25. kolonne).
+    // Så rulles KUN menuen, til det kan ses. preventScroll ovenfor og ingen
+    // scrollIntoView: ruller opskriftens krop bagved, lukker menuen (onScroll).
+    if (target === el) return;
+    const t = target.getBoundingClientRect();
+    const p = el.getBoundingClientRect();
+    if (t.bottom > p.bottom) el.scrollTop += t.bottom - p.bottom + GAP;
+    else if (t.top < p.top) el.scrollTop -= p.top - t.top + GAP;
 }
 
 // `viaHover`: musen åbnede menuen. Så må den ikke tage tastaturfokus fra det,
@@ -102,6 +118,7 @@ function follow() {
 // Kun på knapper: i et tekstfelt eller en liste har pilene deres egen
 // betydning.
 function onPopKey(e) {
+    if (props.wide && onGridKey(e)) return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     if (e.target.tagName !== 'BUTTON') return;
     const items = [...pop.value.querySelectorAll(FOCUSABLE)];
@@ -113,6 +130,45 @@ function onPopKey(e) {
     else next = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
     e.preventDefault();
     items[next].focus({ preventScroll: false });
+}
+// Den brede menu (regeltyperne) står i to spalter, og knapperne fylder dem
+// række for række: 1 og 2 står ved siden af hinanden, 3 under 1. Pil ned
+// skal gå til den næste i SAMME spalte (ikke til højre), og venstre/højre
+// går til naboen i rækken. En grå knap springes over. Pil op og ned går rundt
+// i spalten, som de gør i en almindelig menu. Svarer true, når tasten er
+// klaret her.
+function onGridKey(e) {
+    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return false;
+    if (e.target.tagName !== 'BUTTON') return false;
+    const all = [...pop.value.children].filter(el => el.tagName === 'BUTTON');
+    const at = all.indexOf(e.target);
+    if (at < 0) return false;
+    // Antal spalter læses fra stilen, så koden følger CSS'en
+    const cols = getComputedStyle(pop.value).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    const usable = i => i >= 0 && i < all.length && !all[i].disabled;
+    let next = -1;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const rowStart = at - (at % cols);
+        const step = e.key === 'ArrowRight' ? 1 : -1;
+        for (let i = at + step; i >= rowStart && i < rowStart + cols; i += step) {
+            if (usable(i)) { next = i; break; }
+        }
+    } else {
+        // Spaltens pladser i rækkefølge, og så rundt fra den, man står på
+        const column = [];
+        for (let i = at % cols; i < all.length; i += cols) column.push(i);
+        const pos = column.indexOf(at);
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        for (let k = 1; k < column.length; k++) {
+            const i = column[(pos + step * k + column.length * k) % column.length];
+            if (usable(i)) { next = i; break; }
+        }
+    }
+    // Tasten er brugt, også når der ikke er nogen at gå til: siden bagved
+    // må ikke rulle.
+    e.preventDefault();
+    if (next >= 0) all[next].focus({ preventScroll: false });
+    return true;
 }
 // Den stille forklaring åbner allerede, når musen holdes over ordet, og
 // lukker igen, når musen går væk, men kun hvis det var musen, der åbnede den.
@@ -227,7 +283,7 @@ onUnmounted(() => {
                 aria-haspopup="dialog" :aria-expanded="open ? 'true' : 'false'"
                 :aria-label="label ? `${label}: ${text}` : undefined"
                 @click.stop="onClick"><span v-if="quiet" class="rtok__q" aria-hidden="true">?</span>{{ text }}</button>
-        <span v-if="open" ref="pop" class="rtok__pop" :class="{ 'is-wide': wide }" :style="popStyle" role="dialog" :aria-label="label || text" @click.stop @keydown="onPopKey">
+        <span v-if="open" ref="pop" class="rtok__pop" :class="{ 'is-wide': wide }" :style="popStyle" role="dialog" :aria-label="label || text" tabindex="-1" @click.stop @keydown="onPopKey">
             <slot :close="close" />
         </span>
     </span>
@@ -242,7 +298,7 @@ onUnmounted(() => {
     font: inherit;
     font-weight: 600;
     color: var(--ink);
-    background: color-mix(in oklch, var(--primary) 8%, transparent);
+    background: oklch(var(--primary-lch) / 8%);
     border: none;
     border-block-end: 2px solid var(--primary);
     border-radius: 5px 5px 0 0;
@@ -253,7 +309,7 @@ onUnmounted(() => {
 }
 .rtok__btn:hover,
 .rtok__btn.is-open {
-    background: color-mix(in oklch, var(--primary) 15%, transparent);
+    background: oklch(var(--primary-lch) / 15%);
 }
 .rtok__btn:focus-visible {
     outline: 2px solid var(--primary);
@@ -287,7 +343,7 @@ onUnmounted(() => {
 /* En pladsholder: reglen mangler noget og gør ingenting endnu */
 .rtok__btn.is-missing {
     color: var(--color-warning);
-    background: color-mix(in oklch, var(--color-warning) 9%, transparent);
+    background: oklch(var(--color-warning-lch) / 9%);
     border-block-end-style: dashed;
     border-block-end-color: var(--color-warning);
     font-weight: 500;
@@ -316,6 +372,11 @@ onUnmounted(() => {
     color: var(--ink);
     text-align: start;
     white-space: normal;
+}
+/* Menuen selv har fokus (den har intet at vælge, se focusFirst) */
+.rtok__pop:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
 }
 .rtok__pop.is-wide {
     display: grid;

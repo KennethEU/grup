@@ -1073,6 +1073,20 @@ describe('stam- og matrixrunden deler ikke én værdi (142. gennemsyn)', () => {
         expect(unsavedRecipeChanges()).toEqual([]);
     });
 
+    // Gerne med én af gælder også i matrix (siden 2/12 2026). Før stod den
+    // som et stamrunde-felt: efter en matrixrunde hed det "aftalerne er ændret",
+    // og "Ja, tag alt med" på kørslen skrev aftalen væk igen.
+    it('Gerne med én af følger også den nyeste runde, også en matrixrunde', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1', 'r2'] }];
+        markClean('standard');
+        state.currentClass.preferGroups = [{ ids: ['r1', 'r2'] }];
+        pushRun();
+        state.storedMatrixGroups = [{ name: 'Group 1', members: ['r1'] }];
+        markClean('matrix');
+        expect(state._lastRunInputs.preferGroups).toEqual([{ ids: ['r1', 'r2'] }]);
+        expect(unsavedRecipeChanges()).toEqual([]);
+    });
+
     // Efter en genindlæsning er der intet gemt input (storage.js nulstiller
     // det). Så er det nuværende det bedste, vi ved — også for den anden runde.
     it('uden tidligere input tages det nuværende for begge runder', () => {

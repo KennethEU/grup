@@ -196,7 +196,12 @@ test('opskriften siger en skæv Fordel én gang, ikke også under "Sidste dannel
     const recipe = page.locator('dialog.recipe-dialog[open]');
     // Samme sag én gang: advarslen før kørslen er afløst af resultatet.
     await expect(recipe.locator('.gh-hint').filter({ hasText: 'Fordel på "Køn"' })).toHaveCount(1);
-    await expect(page.locator('.recipe-bar__warn')).toHaveText('1 advarsel');
+    // 206. gennemsyn: noten tæller ikke som en advarsel i bjælken. Før stod
+    // der "1 advarsel" med en prik i advarselsfarve, efter hver Dan grupper
+    // med Fordel på Køn. Siden 250. gennemsyn siger den "så lige, som
+    // klassen tillader".
+    await expect(page.locator('.recipe-bar__warn')).toHaveCount(0);
+    await expect(recipe.locator('.gh-hint--last').filter({ hasText: 'grupperne er så lige, som klassen tillader' })).toHaveCount(1);
     if (process.env.DUBLET_SHOT) await page.screenshot({ path: process.env.DUBLET_SHOT });
 });
 
@@ -368,6 +373,14 @@ test('importen viser klassen, før den oprettes, og afgør selv kolonnenavnene',
     await page.locator('textarea:visible').first().fill('Anna Holm\nBo Lund\nCarla Dam');
     await expect(box).toContainText('3 elever · kolonnen Navn');
     await expect(box).toContainText('ingen kolonnenavne i teksten');
+    await expect(box.locator('.paste-preview__same-names')).toHaveCount(0);
+
+    // (248) To elever med samme navn: en stille note under tabellen. Den
+    // realistiske klasse har to, der hedder Emil Hansen.
+    await page.locator('textarea:visible').first().fill(asExcelPaste(CLASS_DATA.rows));
+    await expect(box.locator('.paste-preview__same-names')).toHaveText(
+        '2 elever hedder Emil Hansen. Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.');
+    if (process.env.SAME_NAMES_SHOT) await box.screenshot({ path: process.env.SAME_NAMES_SHOT });
 
     // En titel over en liste med kolonnenavne: titlen springes over.
     await page.locator('textarea:visible').first().fill(

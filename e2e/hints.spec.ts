@@ -211,6 +211,8 @@ test('Undgåelses-listen skelner mellem en elev uden navn og en slettet elev', a
     // "Gør ingenting LIGE NU" er fraværs-sproget. Bo er slettet, ikke fraværende,
     // og undgåelsen kommer aldrig i brug igen — se AvoidTab.vue.
     await expect(row.locator('.avoid-note')).toContainText('Gælder ikke længere');
+    // Krydset læses op som en sætning, ikke "Anna og Ikke længere i klassen".
+    await expect(row.getByRole('button', { name: 'Fjern undgåelse: Anna og en elev, der ikke længere er i klassen', exact: true })).toHaveCount(1);
 });
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

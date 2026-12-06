@@ -17,8 +17,14 @@
 // Summen af value(g) · weight over grupperne er trinnets tal. For de tunge
 // regler er det præcis dommerens tal; for målene er det samme tal på nær en
 // fast størrelse (som ikke ændrer sig ved bytning). Saml med tal og grupper
-// uden tal er den eneste undtagelse: der bruges værditællingen uden den
+// uden tal er den eneste undtagelse: der bruges værditællingen uden det
 // faste fradrag, og den præcise måling (rules.js) afgør til sidst.
+//
+// Fordel har desuden settle(g, committed, v): state.js kalder den, når et
+// forsøg er sat tilbage eller et bytte er gjort, så Fordel kan gemme gruppens
+// bidrag og kun regne de rørte værdier om næste gang. after() regner selv
+// hele gruppen, hvis gruppen ikke er gjort op siden sidst (det prøver
+// tests/modules-fresh.test.mjs).
 //
 // Fordi modulerne kun ser på én gruppe ad gangen, kan de også bedømme "én
 // elev i én bestemt gruppe" uden at måle alt forfra (spec. 13): læg eleven

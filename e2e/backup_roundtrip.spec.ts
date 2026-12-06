@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createClass, goToGroups, generateGroups } from './helpers';
+import { createClass, goToGroups, generateGroups, gotoAppReady } from './helpers';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // BACKUP-FILEN ER DEN ENESTE KOPI.
@@ -59,7 +59,8 @@ test('Backup, ryd alt, gendan — grupperne, emnerne og sessionen er der stadig'
 
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
     await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
-    await page.getByRole('button', { name: /Vælg alle/i }).click();
+    // Alle klasser er valgt fra start (249).
+    await expect(page.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     await page.getByRole('button', { name: /Download backup/i }).click();
 
     await expect.poll(
@@ -145,7 +146,8 @@ test('En slettet klasse kommer tilbage under sit eget navn, ikke sit filnavn', a
 
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
     await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
-    await page.getByRole('button', { name: /Vælg alle/i }).click();
+    // Alle klasser er valgt fra start (249).
+    await expect(page.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     await page.getByRole('button', { name: /Download backup/i }).click();
 
     await expect.poll(
@@ -177,4 +179,42 @@ test('En slettet klasse kommer tilbage under sit eget navn, ikke sit filnavn', a
 
     // …og navnet skal også stå i klassevælgeren, ikke kun i lageret.
     await expect(page.locator('.class-trigger')).toContainText(CLASS_NAME);
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SAMME KLASSE TO GANGE I FILEN (226. gennemsyn, 6/12 2026).
+//
+// En backup kan have to indgange med samme filnavn: to klasser, der fik
+// samme filnavn før 69c7449, eller "3a" og "3A", der renses til det samme.
+// "Overskriv mine" lod den anden skrive den første væk, og kvitteringen
+// sagde alligevel "2 klasser gendannet". Nu kommer begge ind, og
+// kvitteringen siger, hvad der skete.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+test('Samme klasse to gange i backuppen: "Overskriv mine" beholder begge', async ({ page }) => {
+    await gotoAppReady(page);
+    const entry = (name: string, student: string) => ({
+        filename: '3a.csv', name, columns: ['Navn'], rules: [], id_column: 'Navn',
+        data: [{ Navn: student, _rowId: 'r1' }],
+    });
+    const backup = JSON.stringify([entry('3.a', 'Anna Holm'), entry('3.a', 'Bo Lund')]);
+
+    await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
+    await page.setInputFiles('input[type=file]', {
+        name: 'grupdk_backup.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(backup, 'utf-8'),
+    });
+    await page.getByRole('button', { name: /Importér Filer/i }).click();
+    await page.getByRole('button', { name: /Overskriv mine/i }).click();
+
+    await expect(page.locator('.toast, .notification').filter({ hasText: 'stod flere gange i backup-filen' }))
+        .toBeVisible({ timeout: 15000 });
+
+    const students = await page.evaluate(() => {
+        const store: any = (window as any).appDebug.classStore;
+        return store.getClasses().map((c: any) => [c.name, store.getClass(c.filename).content.data[0].Navn]);
+    });
+    expect(students).toEqual(expect.arrayContaining([['3.a', 'Anna Holm'], ['3.a (gendannet)', 'Bo Lund']]));
+    expect(students).toHaveLength(2);
 });

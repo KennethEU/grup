@@ -254,7 +254,7 @@ html.grup .modal-content .map-input:focus,
 html.grup .modal-content .paste-area:focus,
 html.grup .modal-content .input-field:focus {
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 14%, transparent);
+    box-shadow: 0 0 0 3px oklch(var(--primary-lch) / 14%);
     outline: none;
 }
 
@@ -366,7 +366,7 @@ html.grup .modal-content .value-chip:hover:not(:disabled) {
     color: var(--ink);
 }
 html.grup .modal-content .value-chip.picked {
-    background: color-mix(in oklch, var(--primary) 10%, transparent);
+    background: oklch(var(--primary-lch) / 10%);
     border-color: transparent;
     color: var(--primary);
 }
@@ -422,52 +422,10 @@ html.grup .modal-content .badge-new {
 html.grup .modal-content .badge-returning { color: var(--color-warning); }
 html.grup .modal-content .badge-new { color: var(--primary); }
 
-/* ---------- Aftaler (eget skelet) ---------- */
-
-/* Lodret midt på skærmen som de andre vinduer */
-html.grup .avoid-modal-backdrop {
-    align-items: center;
-    padding-block: 24px;
-}
-html.grup .avoid-modal {
-    padding: 0;
-    inline-size: 90%;
-    max-inline-size: 640px;
-}
-html.grup .avoid-modal-header {
-    padding: 20px 24px 4px 28px;
-    border-block-end: none;
-}
-html.grup .avoid-modal-title { margin: 0; }
-html.grup .avoid-modal-close { inset-block-start: auto; inset-inline-end: auto; position: static; }
-html.grup .agreement-tabs {
-    padding-inline: 28px;
-    border-block-end: 1px solid var(--rule);
-}
-html.grup .agreement-tab {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink-3);
-}
-html.grup .agreement-tab:first-child { padding-inline-start: 0; }
-html.grup .agreement-tab:hover { color: var(--ink); }
-/* Én aktiv stil for begge faner: ink-tekst og ink-streg, som Gendans faner. */
-html.grup .agreement-tab--active,
-html.grup .agreement-tab--conflict.agreement-tab--active {
-    color: var(--ink);
-    border-block-end-color: var(--ink);
-}
-html.grup .agreement-count {
-    background: transparent;
-    padding-inline: 0;
-    font: 500 11px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
-    color: var(--ink-3);
-}
-html.grup .avoid-modal-body { padding: 16px 28px 24px; color: var(--ink-2); }
-/* Aftale-fanens egen tekst og oprydningslinje har 12 px indrykning i
-   komponentens stil. Her ligger brødteksten i flugt med hovedet. */
-html.grup .avoid-modal-body .avoid-hint,
-html.grup .avoid-modal-body .avoid-cleanup { padding-inline: 0; }
+/* ---------- Aftaler ----------
+   Aftalers eget skelet (hovedet, fanerne, brødteksten) står i AvoidModal.vue
+   og AvoidTab.vue. Her deler vinduet kun skallen med de andre: mørklægningen,
+   papiret, titlen og krydset. */
 
 /* Valgmulighederne (fx "Stamgrupper (Runde 1)" i Gem session) er tekst, ikke
    etiketter, så de skal ikke arve versaler og mono fra feltets etiket-regel. */

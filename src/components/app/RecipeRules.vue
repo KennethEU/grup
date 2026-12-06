@@ -10,7 +10,7 @@ import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { RULE_OPTIONS, RULE_TYPES, RULE_DESCRIPTIONS, RULE_WEIGHT_NOTES, MATRIX_EXCLUDED_RULES } from '../../js/modules/ruleTypes.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { canonicalSpellings, valueKey } from '../../js/modules/cells.js';
-import { ruleSentence, ruleIsIncomplete, updateRuleField, deleteRule, columnFitness, findTwinRule, ruleDisplayOrder,
+import { ruleSentence, ruleShortName, ruleIsIncomplete, updateRuleField, deleteRule, columnFitness, findTwinRule, ruleDisplayOrder,
     tierIsOrdered, tierPositions, moveRuleInTier, setTierOrder } from '../../js/modules/recipe.js';
 import { runStatusFor } from '../../js/modules/engineRun.js';
 import { trialFor } from '../../js/modules/trialRun.js';
@@ -157,11 +157,13 @@ function rank(column, close) {
 // linjen (Fjern reglen på den sidste) eller flytter Vue den i DOM'en, falder
 // fokus ud af vinduet. Derfor findes knappen igen på reglens nye plads.
 // `list` er linjernes <ol>, læst FØR ændringen (knappen kan være væk bagefter).
-async function refocus(list, index, names) {
+// Knapperne findes på `data-tool` (grip, up, down, remove), ikke på navnet:
+// navnet nævner reglen ("Flyt ned: Fordel Køn") og er forskelligt på hver linje.
+async function refocus(list, index, tools) {
     await nextTick();
     const line = list?.querySelector(`.recipe__line--rule[data-rule-index="${index}"]`);
-    for (const name of names) {
-        const b = line?.querySelector(`button[aria-label="${name}"]:not(:disabled)`);
+    for (const tool of tools) {
+        const b = line?.querySelector(`button[data-tool="${tool}"]:not(:disabled)`);
         if (b) { b.focus(); return; }
     }
     // Ingen regler tilbage: "+ Tilføj regel" i vinduets bund
@@ -193,15 +195,15 @@ function onMove(index, delta, e) {
     // Samme pil først. Står reglen nu øverst/nederst, er den grå, og så den anden.
     // Fra trækhåndtaget (pil op/ned på tastaturet) bliver fokus på håndtaget.
     const fromHandle = e?.currentTarget?.classList?.contains('recipe__grip');
-    const names = fromHandle ? ['Træk for at flytte'] : (delta < 0 ? ['Flyt op (vigtigere)', 'Flyt ned'] : ['Flyt ned', 'Flyt op (vigtigere)']);
-    refocus(list, target, names);
+    const tools = fromHandle ? ['grip'] : (delta < 0 ? ['up', 'down'] : ['down', 'up']);
+    refocus(list, target, tools);
 }
 function onDelete(index, e) {
     const list = listOf(e);
     if (!deleteRule(props.rules, index)) return;
     emit('changed');
     // Næste regels kryds, eller det forrige, hvis det var den sidste
-    refocus(list, Math.min(index, props.rules.length - 1), ['Fjern reglen']);
+    refocus(list, Math.min(index, props.rules.length - 1), ['remove']);
 }
 const tierAt = (i) => { const p = tierPositions(props.rules, i); return { p, at: p.indexOf(i) }; };
 const canMoveUp = (i) => tierAt(i).at > 0;
@@ -253,16 +255,19 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
     </li>
     <li class="recipe__line recipe__line--rule" :data-rule-index="index"
         :class="{ 'is-incomplete': ruleIsIncomplete(rule), 'is-ignored': isIgnored(rule), 'is-dragging': isDragged(index) }"
-        :title="isIgnored(rule) ? 'Virker ikke i matrix-runden — se advarslen øverst' : undefined"
+        :title="isIgnored(rule) ? 'Virker ikke i matrix-runden. Se advarslen øverst' : undefined"
         @dragover="dragOver(index, $event)" @drop="dragDrop($event)">
         <span class="recipe__no"><RuleMark v-if="marks && marks[index]" :mark="marks[index]" /><RuleMark v-else-if="trialMarks && trialMarks[index]" :mark="trialMarks[index]" trial />{{ lineNo.get(index) }}</span>
         <span class="recipe__text">
+            <!-- Det valgte i hver menu har klassen `on` (fokus starter dér, se
+                 focusFirst i RecipeToken) og aria-current, så en skærmlæser
+                 også siger, hvad der står nu. -->
             <template v-for="(p, i) in ruleSentence(rule, sentenceContext)" :key="'p' + i">
                 <RecipeToken v-if="p.token === 'type'" :text="p.text" label="Regel" wide v-slot="{ close }">
                     <button v-for="o in typeOptions(rule, index)" :key="o.value" type="button" class="recipe-opt"
-                            :class="{ on: o.value === rule.type }" :disabled="o.disabled"
+                            :class="{ on: o.value === rule.type }" :aria-current="o.value === rule.type ? 'true' : undefined" :disabled="o.disabled"
                             @click="setField(index, 'type', o.value, close, $event)">
-                        <strong>{{ o.label }}<template v-if="o.onlyOne"> — kun én</template></strong>
+                        <strong>{{ o.label }}<template v-if="o.onlyOne"> (kun én)</template></strong>
                         <small>{{ o.desc }}</small>
                         <small v-if="o.weight" class="recipe-opt__weight">{{ o.weight }}</small>
                     </button>
@@ -271,7 +276,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                     <span class="recipe-pop-kicker">Kolonne</span>
                     <span v-for="c in columnChoices(rule, index)" :key="c.name" class="recipe-opt-row">
                         <button type="button" class="recipe-opt recipe-opt--plain"
-                                :class="{ on: c.name === rule.column }" :disabled="!c.ok"
+                                :class="{ on: c.name === rule.column }" :aria-current="c.name === rule.column ? 'true' : undefined" :disabled="!c.ok"
                                 @click="setField(index, 'column', c.name, close, $event)">
                             {{ c.name }}<small v-if="!c.ok" class="recipe-opt__why">{{ c.note }}</small>
                         </button>
@@ -282,7 +287,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                 <RecipeToken v-else-if="p.token === 'value'" :text="p.text" :missing="p.missing" label="Værdi" v-slot="{ close }">
                     <span class="recipe-pop-kicker">Værdi i {{ rule.column || 'kolonnen' }}</span>
                     <button v-for="v in valueOptions(rule)" :key="v" type="button" class="recipe-opt recipe-opt--plain"
-                            :class="{ on: isCurrentValue(rule, v) }" :disabled="valueTaken(rule, v, index)"
+                            :class="{ on: isCurrentValue(rule, v) }" :aria-current="isCurrentValue(rule, v) ? 'true' : undefined" :disabled="valueTaken(rule, v, index)"
                             @click="setField(index, 'value', v, close, $event)">{{ v }}<small v-if="valueTaken(rule, v, index)" class="recipe-opt__why">står i en anden linje</small></button>
                     <span v-if="!valueOptions(rule).length" class="recipe-pop-note">{{ rule.column ? 'Ingen elever har en værdi i kolonnen endnu.' : 'Vælg først en kolonne.' }}</span>
                 </RecipeToken>
@@ -298,15 +303,17 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
         <span class="recipe__tools">
             <!-- Pile og trækhåndtag i et trin med mindst to regler (pil op/ned
                  virker også på håndtaget). På tværs af trin flyttes intet. -->
-            <button v-if="tierMovable(tier)" type="button" class="recipe__grip" draggable="true"
-                    aria-label="Træk for at flytte" title="Træk for at flytte inden for trinnet — eller brug pilene"
+            <!-- Navnet nævner reglen, for knapperne står ens på hver linje
+                 ("Fjern reglen: Fordel Køn"). Tippet er det korte navn. -->
+            <button v-if="tierMovable(tier)" type="button" class="recipe__grip" draggable="true" data-tool="grip"
+                    :aria-label="`Træk for at flytte: ${ruleShortName(rule)}`" title="Træk for at flytte inden for trinnet, eller brug pilene"
                     @dragstart="dragStart(index, $event)" @dragend="dragEnd"
                     @keydown.up.prevent="onMove(index, -1, $event)" @keydown.down.prevent="onMove(index, 1, $event)"><GripVertical :size="15" /></button>
             <template v-if="tierMovable(tier)">
-                <button type="button" :disabled="!canMoveUp(index)" aria-label="Flyt op (vigtigere)" title="Flyt op (vigtigere)" @click="onMove(index, -1, $event)"><ChevronUp :size="15" /></button>
-                <button type="button" :disabled="!canMoveDown(index)" aria-label="Flyt ned" title="Flyt ned" @click="onMove(index, 1, $event)"><ChevronDown :size="15" /></button>
+                <button type="button" data-tool="up" :disabled="!canMoveUp(index)" :aria-label="`Flyt op (vigtigere): ${ruleShortName(rule)}`" title="Flyt op (vigtigere)" @click="onMove(index, -1, $event)"><ChevronUp :size="15" /></button>
+                <button type="button" data-tool="down" :disabled="!canMoveDown(index)" :aria-label="`Flyt ned: ${ruleShortName(rule)}`" title="Flyt ned" @click="onMove(index, 1, $event)"><ChevronDown :size="15" /></button>
             </template>
-            <button type="button" aria-label="Fjern reglen" title="Fjern reglen" @click="onDelete(index, $event)"><X :size="15" /></button>
+            <button type="button" data-tool="remove" :aria-label="`Fjern reglen: ${ruleShortName(rule)}`" title="Fjern reglen" @click="onDelete(index, $event)"><X :size="15" /></button>
         </span>
     </li>
     </template>
@@ -323,14 +330,14 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                 <div class="recipe-why">
                     <p>Grupperne dannes, så alle regler holdes, hvis det kan lade sig gøre. Kan de ikke det, giver de lette efter for de tunge:</p>
                     <ul>
-                        <li><strong>Deles op først</strong> — Opdel deler klassen, før noget andet sker.</li>
-                        <li><strong>Brydes kun, hvis intet andet er muligt</strong> — Adskil altid står altid først.</li>
-                        <li><strong>Vejer tungt</strong> — Klyng og Adskil. Kan to af dem ikke holdes samtidig, vinder den øverste altid.</li>
-                        <li><strong>Mål</strong> — Fordel, Balancér og Ensartede kommer så tæt på, som de kan. Alle trækker, men den øverste vejer mest, den næste lidt mindre, og så videre.</li>
-                        <li><strong>Hvis det kan lade sig gøre</strong> — Saml står altid sidst.</li>
+                        <li><strong>Deles op først:</strong> Opdel deler klassen, før noget andet sker.</li>
+                        <li><strong>Brydes kun, hvis intet andet er muligt:</strong> Adskil altid står altid først.</li>
+                        <li><strong>Vejer tungt:</strong> Klyng og Adskil. Kan to af dem ikke holdes samtidig, vinder den øverste altid.</li>
+                        <li><strong>Mål:</strong> Fordel, Balancér og Ensartede kommer så tæt på, som de kan. Alle trækker, men den øverste vejer mest, den næste lidt mindre, og så videre.</li>
+                        <li><strong>Hvis det kan lade sig gøre:</strong> Saml står altid sidst.</li>
                     </ul>
                     <p>Typen bestemmer trinnet. Inden for trinnet bestemmer du rækkefølgen: træk i en regel, eller brug pilene. En regel kan ikke flyttes til et andet trin.</p>
-                    <p v-if="hasAgreements">Aftalerne om bestemte elever går forud for reglerne: <strong>Skal sammen</strong> brydes aldrig — kan den ikke holdes, dannes grupperne ikke, og du får besked. <strong>Undgå hinanden</strong> vejer lige efter Adskil altid, altså tungere end Klyng og Adskil, og brydes kun, hvis det slet ikke kan gå op. <strong>Gerne med én af</strong> kommer lige efter Undgå hinanden: den holder næsten altid, men giver efter, hvis Adskil altid eller en undgåelse står i vejen.</p>
+                    <p v-if="hasAgreements">Aftalerne om bestemte elever går forud for reglerne: <strong>Skal sammen</strong> brydes aldrig. Kan den ikke holdes, dannes grupperne ikke, og du får besked. <strong>Undgå hinanden</strong> vejer lige efter Adskil altid, altså tungere end Klyng og Adskil, og brydes kun, hvis det slet ikke kan gå op. <strong>Gerne med én af</strong> kommer lige efter Undgå hinanden: den holder næsten altid, men giver efter, hvis Adskil altid eller en undgåelse står i vejen.</p>
                 </div>
             </RecipeToken>
         </span>

@@ -26,7 +26,7 @@ describe('ruleMarks — fra svaret til mærker pr. regel', () => {
             messages: [rnm(0, { unavoidable: true }), rnm(3, { unavoidable: false, likelyBest: false })],
         };
         const { rules } = ruleMarks(input(), answer, sources, severityOf);
-        expect(rules[2]).toEqual({ state: 'best', label: 'Ikke helt — det bedst mulige' });
+        expect(rules[2]).toEqual({ state: 'best', label: 'Ikke helt (det bedst mulige)' });
         expect(rules[0]).toEqual({ state: 'met', label: 'Opfyldt' });
         expect(rules[3]).toEqual({ state: 'unmeasured', label: 'Ikke målt' });
         expect(rules[1]).toEqual({ state: 'open', label: 'Ikke opfyldt' });
@@ -40,7 +40,7 @@ describe('ruleMarks — fra svaret til mærker pr. regel', () => {
         };
         const { rules } = ruleMarks(input(), answer, sources, severityOf);
         expect(rules[2].state).toBe('best');
-        expect(rules[0]).toEqual({ state: 'fix', label: 'Ikke opfyldt — skal rettes' });
+        expect(rules[0]).toEqual({ state: 'fix', label: 'Ikke opfyldt (skal rettes)' });
     });
 
     it('en regel, motoren ikke fik (fx uden kolonne), får intet mærke', () => {
@@ -69,7 +69,7 @@ describe('ruleMarks — Opdel: pr. pulje', () => {
             messages: [rnm(1, { pool: '2.b', unavoidable: true })],
         };
         const { rules } = ruleMarks(opdel(), answer, [0, 1, 2], severityOf);
-        expect(rules[1]).toEqual({ state: 'best', label: 'Opfyldt i 2 af 3 puljer — det bedst mulige', pools: { met: 2, total: 3 } });
+        expect(rules[1]).toEqual({ state: 'best', label: 'Opfyldt i 2 af 3 puljer (det bedst mulige)', pools: { met: 2, total: 3 } });
         expect(rules[2].state).toBe('met');
     });
 
@@ -81,6 +81,23 @@ describe('ruleMarks — Opdel: pr. pulje', () => {
         };
         const { rules } = ruleMarks(opdel(), answer, [0, 1, 2], severityOf);
         expect(rules[1]).toEqual({ state: 'open', label: 'Opfyldt i 1 af 3 puljer', pools: { met: 1, total: 3 } });
+    });
+
+    it('Fordel: en pulje, hvor grupperne er så lige, som klassen tillader, tæller som opfyldt (250. gennemsyn)', () => {
+        const fordel = () => input({
+            rules: [{ type: 'aggregate', column: 'Hold' }, { type: 'distribute', column: 'Køn' }],
+            students: [{ Hold: '2.a' }, { Hold: '2.b' }, { Hold: '2.c' }],
+        });
+        const answer = {
+            status: 'ok',
+            rules: [{ rule: 1, met: false }],
+            messages: [rnm(1, { pool: '2.a', unavoidable: true, evenAsPossible: true }), rnm(1, { pool: '2.c', unavoidable: false })],
+        };
+        const { rules } = ruleMarks(fordel(), answer, [0, 1], severityOf);
+        expect(rules[1]).toEqual({ state: 'open', label: 'Opfyldt i 2 af 3 puljer', pools: { met: 2, total: 3 } });
+        // Er alle puljer så lige, som klassen tillader, er reglen opfyldt.
+        const even = { status: 'ok', rules: [{ rule: 1, met: true }], messages: [rnm(1, { pool: '2.a', unavoidable: true, evenAsPossible: true })] };
+        expect(ruleMarks(fordel(), even, [0, 1], severityOf).rules[1]).toEqual({ state: 'met', label: 'Opfyldt' });
     });
 });
 
@@ -99,7 +116,7 @@ describe('ruleMarks — aftalerne', () => {
         };
         const { agreements } = ruleMarks(withAgreements(), answer, sources, severityOf);
         expect(agreements).toEqual({ total: 3, broken: 1, brokenPrefer: 0, brokenIds: ['e', 'f', 'g'],
-            mark: { state: 'best', label: '1 aftale brudt — det bedst mulige' } });
+            mark: { state: 'best', label: '1 aftale brudt (det bedst mulige)' } });
     });
 
     it('Gerne med én af: tælles med i alt, og en brudt tælles som brudt (og som brudt Gerne)', () => {

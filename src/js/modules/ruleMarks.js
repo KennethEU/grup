@@ -38,7 +38,7 @@ function failureState(messages, severityOf, status) {
 }
 
 /** Halen på teksten, der siger det samme som mærkets farve. */
-const STATE_TAIL = { best: ' — det bedst mulige', fix: ' — skal rettes', open: '' };
+const STATE_TAIL = { best: ' (det bedst mulige)', fix: ' (skal rettes)', open: '' };
 
 /**
  * Mærket for én regel.
@@ -57,8 +57,8 @@ function markFor(rule, met, messages, pools, severityOf, status) {
     if (pools > 1 && failedPools > 0 && PER_POOL_TYPES.has(rule?.type)) {
         return { state, label: `Opfyldt i ${Math.max(0, pools - failedPools)} af ${pools} puljer${STATE_TAIL[state]}`, pools: { met: pools - failedPools, total: pools } };
     }
-    if (state === 'best') return { state, label: 'Ikke helt — det bedst mulige' };
-    if (state === 'fix') return { state, label: 'Ikke opfyldt — skal rettes' };
+    if (state === 'best') return { state, label: 'Ikke helt (det bedst mulige)' };
+    if (state === 'fix') return { state, label: 'Ikke opfyldt (skal rettes)' };
     return { state, label: 'Ikke opfyldt' };
 }
 
@@ -79,7 +79,9 @@ export function ruleMarks(input, answer, sources, severityOf) {
     for (const line of answer?.rules || []) {
         const at = sources?.[line.rule];
         if (!Number.isInteger(at)) continue;
-        const own = messages.filter(m => m.code === 'rule-not-met' && m.rule === line.rule);
+        // Fordel i en pulje, hvor grupperne er så lige, som klassen tillader
+        // (evenAsPossible, 250. gennemsyn), er ikke et brud i den pulje.
+        const own = messages.filter(m => m.code === 'rule-not-met' && m.rule === line.rule && m.evenAsPossible !== true);
         rules[at] = markFor(input.rules[line.rule], line.met, own, pools, severityOf, answer.status);
     }
     // Aftalerne: Skal sammen brydes aldrig i et svar med grupper (så er det

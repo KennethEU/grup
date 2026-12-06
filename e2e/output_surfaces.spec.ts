@@ -140,7 +140,8 @@ test('Excel-eksporten holder interne felter ude og sladrer om tomme klasser', as
     // når knappen har sin egen tekst.
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
     await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
-    await page.getByRole('button', { name: /Vælg alle/i }).click();
+    // Alle klasser er valgt fra start (249).
+    await expect(page.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     await page.getByRole('button', { name: /Download Excel-filer/i }).click();
 
     // Den tomme klasse skal nævnes ved navn — ikke springes over i stilhed.
@@ -229,7 +230,8 @@ test('Excel-eksporten viser hvem der endte i hvilken gruppe', async ({ page }) =
 
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
     await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
-    await page.getByRole('button', { name: /Vælg alle/i }).click();
+    // Alle klasser er valgt fra start (249).
+    await expect(page.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     await page.getByRole('button', { name: /Download Excel-filer/i }).click();
 
     await expect.poll(

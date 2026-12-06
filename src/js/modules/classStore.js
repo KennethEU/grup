@@ -4,6 +4,17 @@
 import { readClassText } from './importData.js';
 import { ensureRowIds, isInternalField, columnsOfRows } from './students.js';
 import { CLASSES_KEY, UNREADABLE_CLASSES_KEY } from './storageKeys.js';
+import { isRecord } from './classShape.js';
+
+/**
+ * En kopi gennem JSON: ingen delte objekter, intet `undefined` eller NaN.
+ * Lageret udleverer og modtager kun kopier (getClass og updateClass), så
+ * skærmen og lageret aldrig deler et objekt. En ændring på skærmen kan ikke
+ * snige sig ind i lageret uden et gem, og omvendt.
+ */
+function viaJson(value) {
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
 
 /** Er fejlen "lageret er fuldt"? Navnet og koden er forskellige fra browser til browser. */
 function isQuotaError(e) {
@@ -24,22 +35,34 @@ export const CLASS_GONE = 'Klassen findes ikke længere. Den er måske slettet i
 /**
  * localStorage.setItem, der tåler fuld lagerplads.
  * Viser læreren en besked, når lageret er fuldt.
+ *
+ * `quiet: true` er for de kaldere, der selv siger, hvad der er tabt (fx Dan
+ * grupper: "De nye grupper står på skærmen, men kunne ikke gemmes …"). Uden
+ * den fik læreren to røde beskeder om det samme, fordi teksterne er
+ * forskellige og derfor ikke slås sammen (238). Fejlen skrives stadig i
+ * konsollen.
+ *
  * @param {string} key - nøglen
  * @param {string} value - værdien
+ * @param {{ quiet?: boolean }} [options]
  * @returns {boolean} true, hvis det blev gemt
  */
-function safeStorageSet(key, value) {
+function safeStorageSet(key, value, { quiet = false } = {}) {
     try {
         localStorage.setItem(key, value);
         return true;
     } catch (e) {
         if (isQuotaError(e)) {
             console.error('[Storage] Quota exceeded for key:', key);
-            const msg = 'Browserens lagerplads er fuld!\n\n' +
+            if (quiet) return false;
+            // "Det seneste" og ikke "din seneste ændring": opstartens
+            // oprydning og åbningen af en klasse skriver også herigennem,
+            // uden at læreren har ændret noget.
+            const msg = 'Browserens lagerplads er fuld, så det seneste kunne ikke gemmes.\n\n' +
                 'Forslag:\n' +
-                '- Slet gamle klasser eller sessioner\n' +
-                '- Eksportér en backup og ryd data\n' +
-                '- Ryd historik i Historik-fanen';
+                '- Slet gamle sessioner i Historik-fanen\n' +
+                '- Slet klasser, du ikke bruger længere\n' +
+                '- Eksportér en backup først, hvis du vil beholde dem';
             if (window.notifyError) window.notifyError(msg); else console.error(msg);
             return false;
         }
@@ -52,9 +75,13 @@ function safeStorageSet(key, value) {
  * Hvor meget af browserens lagerplads er brugt.
  *
  * Tælles med `length` + `key(i)` frem for `for…in`: Storage-objektet lover
- * kun den indekserede adgang, og både nøglen og værdien fylder. Tallet er
- * et estimat, fordi browserne ikke måler helt ens, men det er præcist nok
- * til at advare i tide.
+ * kun den indekserede adgang, og både nøglen og værdien fylder.
+ *
+ * Tallet er TEGN (UTF-16-enheder), ikke bytes. Det er sådan, browserne selv
+ * tæller grænsen: målt 5/12 2026 i Playwrights Chromium, Firefox og WebKit
+ * tog én værdi højst ca. 5.242.000 tegn, og lige mange med "a" og "æ". Før
+ * gangede appen med 2 (bytes i UTF-16) og sammenlignede med 5 MB, så
+ * advarslen kom ved 40 % af den reelle plads og viste det dobbelte tal.
  *
  * Tallet dækker alt, grup.dk har i browserens lager, ikke kun klasserne.
  * Det er også det rigtige at måle på: det er den grænse, en skrivning
@@ -66,17 +93,17 @@ function getStorageUsage() {
         const key = localStorage.key(i);
         if (key === null) continue;
         const value = localStorage.getItem(key) || '';
-        total += (key.length + value.length) * 2; // UTF-16
+        total += key.length + value.length;
     }
-    return { usedBytes: total, usedMB: (total / (1024 * 1024)).toFixed(2) };
+    return { usedChars: total, usedMB: (total / (1024 * 1024)).toFixed(1) };
 }
 
 /**
- * Browserens localStorage er i praksis 5 MB pr. domæne. Advarslen skal
- * komme, mens der stadig er plads til at gøre noget ved det. Er kvoten
- * først fuld, er den skrivning, der opdagede det, allerede tabt.
+ * Browserens localStorage rummer 5 Mi tegn (kaldt "5 MB") pr. domæne.
+ * Advarslen skal komme, mens der stadig er plads til at gøre noget ved det.
+ * Er kvoten først fuld, er den skrivning, der opdagede det, allerede tabt.
  */
-const STORAGE_LIMIT_BYTES = 5 * 1024 * 1024;
+const STORAGE_LIMIT_CHARS = 5 * 1024 * 1024;
 const STORAGE_WARN_RATIO = 0.8;
 
 /**
@@ -84,13 +111,15 @@ const STORAGE_WARN_RATIO = 0.8;
  * mindre end 20 % tilbage, ellers `null`.
  */
 function getStoragePressureWarning() {
-    const { usedBytes, usedMB } = getStorageUsage();
-    if (usedBytes < STORAGE_LIMIT_BYTES * STORAGE_WARN_RATIO) return null;
-    const pct = Math.min(99, Math.round((usedBytes / STORAGE_LIMIT_BYTES) * 100));
-    return `Browserens lagerplads er ${pct} % fuld (${usedMB} MB). ` +
-        'Alt om dine klasser ligger i browseren — der er ingen kopi andre steder. ' +
+    const { usedChars, usedMB } = getStorageUsage();
+    if (usedChars < STORAGE_LIMIT_CHARS * STORAGE_WARN_RATIO) return null;
+    const pct = Math.min(99, Math.round((usedChars / STORAGE_LIMIT_CHARS) * 100));
+    // Decimalkomma, som læreren skriver det (4,3 af 5 MB).
+    const mb = String(usedMB).replace('.', ',');
+    return `Browserens lagerplads er ${pct} % fuld (${mb} af 5 MB). ` +
+        'Alt om dine klasser ligger i browseren. Der er ingen kopi andre steder. ' +
         'Gem en backup under Import & backup, og slet så en gammel klasse eller ' +
-        'ryd historikken, mens der stadig er plads.';
+        'gamle sessioner i Historik-fanen, mens der stadig er plads.';
 }
 
 /** Klasserne i localStorage (singletonen `classStore` nederst). */
@@ -158,7 +187,17 @@ class ClassStore {
             const parsed = data ? JSON.parse(data) : [];
             // En læsbar, men forkert form (fx et objekt) må ikke ende som
             // klasselisten. `.findIndex` ville kaste midt i et gem.
-            this._classesCache = Array.isArray(parsed) ? parsed : [];
+            // En post, der ikke er et objekt (fx `null` i listen), bærer ingen
+            // klasse og tages ud. Ellers kastede hvert `c.filename` nedenfor:
+            // ALLE klasser forsvandt af menuen, og hverken gem, backup eller
+            // gendannelse virkede, uden en besked (183. gennemsyn, (224)).
+            // Næste gem skriver listen uden posten; de rigtige klasser står.
+            const entries = Array.isArray(parsed)
+                ? parsed.filter(c => c !== null && typeof c === 'object' && !Array.isArray(c)) : [];
+            if (Array.isArray(parsed) && entries.length < parsed.length) {
+                console.error(`[ClassStore] ${parsed.length - entries.length} post(er) i klasselisten var ikke en klasse og er sprunget over`);
+            }
+            this._classesCache = entries;
             this._unreadableRaw = Array.isArray(parsed) ? null : data;
             if (!Array.isArray(parsed)) this._warnClassesUnreadable();
             return this._classesCache;
@@ -236,16 +275,20 @@ class ClassStore {
      * Derfor er standarden ikke at huske noget. Glemmer en ny indlæsning
      * flaget, får fanen i værste fald en advarsel for meget eller skriver
      * en rigtig ændring, aldrig en stille overskrivning.
+     *
+     * Svaret er en kopi (viaJson). Klassen i listen er cachens eget objekt,
+     * og en kalder, der retter i den, ville ellers rette i cachen uden at gemme.
      */
     getClass(filename, { track = false } = {}) {
         const classes = this.getClasses();
         const cls = classes.find(c => c.filename === filename);
+        if (!cls) return undefined;
         // Hold styr på, hvilken udgave af klassen fanen kender. Se _checkForeignEdit().
-        if (cls && track) {
+        if (track) {
             this._seenModified.set(filename, cls.last_modified || null);
             this._seenContent.set(filename, JSON.stringify(cls.content ?? null));
         }
-        return cls;
+        return viaJson(cls);
     }
 
     /**
@@ -305,7 +348,7 @@ class ClassStore {
 
         const name = existing.name || filename;
         const msg = `"${name}" er også åben i en anden fane, og den blev ændret dér.\n\n`
-            + 'Det du har på skærmen her, bliver gemt nu — men den anden fane '
+            + 'Det du har på skærmen her, bliver gemt nu, men den anden fane '
             + 'viser en gammel udgave. Genindlæs den, før du retter mere dér, '
             + 'ellers skriver den det her væk igen.';
         if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg);
@@ -326,7 +369,7 @@ class ClassStore {
         this._deletedElsewhereWarned.add(filename);
         const displayName = name || filename;
         const msg = `"${displayName}" er slettet i en anden fane, og findes ikke længere.\n\n`
-            + 'Det du havde på skærmen her, kan ikke gemmes — klassen blev slettet, '
+            + 'Det du havde på skærmen her, kan ikke gemmes. Klassen blev slettet, '
             + 'mens den lå åben. Er sletningen en fejl, kan klassen hentes tilbage '
             + 'fra en backup under "Import & backup".';
         if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg);
@@ -345,22 +388,47 @@ class ClassStore {
      * ligger uden for `content`, så et almindeligt gem skal lade det stå, men
      * en gendannelse bærer lærerens eget navn med i backup-filen, og det skal
      * følge med tilbage.
+     *
+     * `content` har de samme feltnavne, som klassen har i lageret: data, rules,
+     * id_column, separations, togetherGroups, preferGroups, settings,
+     * matrixSettings, matrixRules, topics, columnOrders, hiddenColumns og
+     * columns. Kun de felter læses (listen i `newContent` herunder). Alt
+     * andet i objektet ses der bort fra, så fx en backups `groups` eller
+     * `filename` aldrig havner inde i klassens indhold.
+     *
+     * Et felt, der mangler i `content`, giver for togetherGroups,
+     * preferGroups og hiddenColumns det gemte (en vej, der ikke kender
+     * feltet, må ikke tørre lærerens valg af). De øvrige felter skrives,
+     * som de er sendt, så de skal altid med.
      */
-    updateClass(filename, data, rules, idColumn, separations, settings, matrixSettings, matrixRules, topics, columnOrders, options = {}) {
+    updateClass(filename, content = {}, options = {}) {
+        // En kopi af det, der gemmes (viaJson), så lageret ikke holder fast i
+        // skærmens objekter.
+        const {
+            data, rules, id_column: idColumn, separations, settings, matrixSettings,
+            matrixRules, topics, columnOrders, togetherGroups, preferGroups, hiddenColumns, columns,
+        } = isRecord(content) ? viaJson(content) : {};
         let classes = this._readClassesForWrite();
         let idx = classes.findIndex(c => c.filename === filename);
+        // Det gemte indhold, men kun hvis det er et objekt. Et `content` som
+        // tekst ville blive spredt ud som nøglerne "0", "1" … (184. gennemsyn).
+        const stored = isRecord(classes[idx]?.content) ? classes[idx].content : {};
+        // Et felt, kalderen ikke sender, falder tilbage på det gemte, men kun
+        // hvis det gemte er en liste. Ellers bliver fx `togetherGroups: "x"`
+        // stående i lageret for altid.
+        const storedList = (key) => (Array.isArray(stored[key]) ? stored[key] : []);
 
         const newContent = {
             data: data,
             rules: rules,
             id_column: idColumn,
             separations: separations,
-            togetherGroups: Array.isArray(options.togetherGroups) ? options.togetherGroups
-                : (classes[idx]?.content?.togetherGroups || []),
+            togetherGroups: Array.isArray(togetherGroups) ? togetherGroups
+                : storedList('togetherGroups'),
             // Gerne med én af: { ids: [hovedperson, makker, makker …] }. Falder
             // tilbage på det gemte som togetherGroups.
-            preferGroups: Array.isArray(options.preferGroups) ? options.preferGroups
-                : (classes[idx]?.content?.preferGroups || []),
+            preferGroups: Array.isArray(preferGroups) ? preferGroups
+                : storedList('preferGroups'),
             settings: settings || {},
             matrixSettings: matrixSettings || {},
             matrixRules: matrixRules || [],
@@ -373,9 +441,9 @@ class ClassStore {
             // Ligesom togetherGroups falder feltet tilbage på det gemte, når
             // kalderen ikke sender det med. Ellers ville et gem fra en vej,
             // der ikke kender feltet, tørre lærerens valg af.
-            hiddenColumns: Array.isArray(options.hiddenColumns)
-                ? options.hiddenColumns.filter(c => typeof c === 'string')
-                : (classes[idx]?.content?.hiddenColumns || [])
+            hiddenColumns: Array.isArray(hiddenColumns)
+                ? hiddenColumns.filter(c => typeof c === 'string')
+                : storedList('hiddenColumns')
         };
 
         if (data && data.length > 0) {
@@ -384,14 +452,14 @@ class ClassStore {
             // "Vis:"-menuen og i elevtabellen.
             // __MatrixSource__ (dobbelt underscore) er et ægte input og bliver.
             newContent.columns = columnsOfRows(data).filter(h => !isInternalField(h));
-        } else if (Array.isArray(options.columns)) {
+        } else if (Array.isArray(columns)) {
             // Ingen elever = ingen nøgler at udlede kolonnerne af. Så er den
             // liste, fanen har i hukommelsen, den eneste kilde. Uden den bliver
             // "+ Kolonne", et omdøb og en sletning i en klasse uden elever
             // aldrig gemt, og en backup af en tom klasse kommer tilbage uden
             // kolonner.
             const seen = new Set();
-            newContent.columns = options.columns.filter(c => {
+            newContent.columns = columns.filter(c => {
                 if (typeof c !== 'string' || !c || isInternalField(c) || seen.has(c)) return false;
                 seen.add(c);
                 return true;
@@ -442,7 +510,7 @@ class ClassStore {
             this._checkForeignEdit(filename, classes[idx]);
             // Opdatér den eksisterende.
             classes[idx].content = {
-                ...classes[idx].content,
+                ...stored,
                 ...newContent
             };
             // Kun gendannelsen sender et navn med. "Erstat" betyder, at
@@ -478,7 +546,7 @@ class ClassStore {
         // alle skrivninger), skal oprydningen ikke køre.
         if (!this._saveClasses(classes)) {
             this._invalidateClassesCache();
-            return { error: 'Klassen kunne ikke slettes — browseren afviste at gemme ændringen.' };
+            return { error: 'Klassen kunne ikke slettes. Browseren afviste at gemme ændringen.' };
         }
         // Klassen findes ikke længere. Bær ikke dens tidsstempel med rundt.
         this._seenModified.delete(filename);
@@ -546,8 +614,16 @@ class ClassStore {
             const safeName = this._safeFilename(name);
             let classes = this._readClassesForWrite();
             let finalName = safeName;
-            if (classes.find(c => c.filename === finalName)) {
-                finalName = safeName.replace(/\.csv$/, '') + '_' + Date.now() + '.csv';
+            const taken = new Set(classes.map(c => c.filename));
+            if (taken.has(finalName)) {
+                // Et tidsstempel er ikke et unikt navn: trækker læreren flere
+                // små filer med samme navn ind, kan de blive oprettet i samme
+                // millisekund. Så tælles der op, ligesom i restoreBackup().
+                const stampedBase = safeName.replace(/\.csv$/, '') + '_' + Date.now();
+                finalName = stampedBase + '.csv';
+                for (let suffix = 2; taken.has(finalName); suffix++) {
+                    finalName = `${stampedBase}_${suffix}.csv`;
+                }
             }
 
             const createStamp = new Date().toISOString();

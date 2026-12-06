@@ -14,6 +14,8 @@ import { state } from './state.js';
 import { buildEngineInput } from './engineInput.js';
 import { playbackToRecording } from './engineRun.js';
 import { run as runEngine } from '../../../motor/engine/engine.js';
+import { buildPlayback } from '../../../motor/engine/playback.js';
+import { makeRandom, randomInt } from '../../../motor/engine/random.js';
 
 describe('seatingAt — rækkefølgen inde i gruppen', () => {
     it('uden motorens grupper: den tilflyttede bagest', () => {
@@ -172,5 +174,73 @@ describe('withCardOrder — kortenes rækkefølge er facit (136. gennemsyn)', ()
         expect(withCardOrder(null, names, [])).toBeNull();
         const noFinal = { best_run_index: 0, runs: [{ seed: [], deal: [], events: [] }] };
         expect(withCardOrder(noFinal, names, [])).toBe(noFinal);
+    });
+});
+
+describe('en afskåret afspilning (cut) ender i motorens grupper (192. gennemsyn)', () => {
+    // Over 20.000 trin lægger motoren slutningen sammen (mergedSteps i
+    // motor/engine/playback.js): ét swaps-trin og en flytning for hver elev,
+    // der ikke kan byttes. I det samlede trin kan den samme elev stå i flere
+    // par. Det går kun godt, fordi seatingAt bytter parrene ét ad gangen.
+    // Motorens egen test ser aldrig en afskæring på de små hold, så her
+    // laves et tilfældigt spor med flytninger, bytninger og blokke, og det
+    // skæres af efter få trin. Hele vejen gennem appen: playbackToRecording
+    // og seatingAt.
+    function randomAttempt(random) {
+        const n = 4 + randomInt(random, 20);
+        const k = 2 + randomInt(random, 4);
+        const group = Array.from({ length: n }, (_, s) => s % k);
+        const deal = group.map((g, s) => [s, g]);
+        const log = [];
+        for (let i = randomInt(random, 60); i > 0; i--) {
+            const a = randomInt(random, n);
+            const kind = ['move', 'swap', 'block'][randomInt(random, 3)];
+            const to = randomInt(random, k);
+            if (to === group[a]) continue;
+            if (kind === 'move') {
+                log.push({ kind, prims: [a, group[a], to], effect: 'better' });
+                group[a] = to;
+                continue;
+            }
+            const from = group[a];
+            const here = [...group.keys()].filter((s) => group[s] === from);
+            const there = [...group.keys()].filter((s) => group[s] === to);
+            const out = kind === 'swap' ? [a] : here.slice(0, 1 + randomInt(random, 2));
+            const back = kind === 'swap' ? there.slice(0, 1) : there.slice(0, randomInt(random, 3));
+            if (kind === 'swap' && !back.length) continue;
+            const prims = [];
+            for (const s of out) prims.push(s, from, to);
+            for (const s of back) prims.push(s, to, from);
+            for (const s of out) group[s] = to;
+            for (const s of back) group[s] = from;
+            log.push({ kind, prims, effect: kind === 'swap' ? 'worse' : 'better' });
+        }
+        const groups = Array.from({ length: k }, () => []);
+        group.forEach((g, s) => groups[g].push(s));
+        return { task: { ids: Array.from({ length: n }, (_, s) => `r${s}`) }, best: { attempt: { deal, log }, groups } };
+    }
+
+    it('300 tilfældige spor, skåret af efter 1–30 trin', () => {
+        const random = makeRandom(192);
+        let cut = 0;
+        let repeated = 0;
+        for (let trial = 0; trial < 300; trial++) {
+            const { task, best } = randomAttempt(random);
+            const playback = buildPlayback(task, best, 1 + randomInt(random, 30));
+            const attempt = playback.attempts[0];
+            if (attempt.cut) cut++;
+            for (const step of attempt.moves) {
+                const ids = (step.swaps || []).flat();
+                if (new Set(ids).size < ids.length) repeated++;
+            }
+            const input = { rules: [] };
+            const run = playbackToRecording(playback, input).runs[0];
+            const end = seatingAt(run, frameCount(run)).map((g) => g.slice().sort());
+            const want = best.groups.map((g) => g.map((s) => task.ids[s]).sort());
+            expect(end).toEqual(want);
+        }
+        // Testen prøver faktisk det, den skal: afskæringer og elever i flere par.
+        expect(cut).toBeGreaterThan(100);
+        expect(repeated).toBeGreaterThan(10);
     });
 });

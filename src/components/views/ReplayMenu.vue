@@ -50,7 +50,7 @@ const currentRun = computed(() => {
 const status = computed(() => {
     const r = rp.value;
     if (!r) return '';
-    if (!r.total) return 'Motoren ramte rigtigt i første forsøg — der er intet at afspille.';
+    if (!r.total) return 'Motoren ramte rigtigt i første forsøg. Der er intet at afspille.';
     if (!r.last) return 'Før første elev er lagt. Motoren har sorteret klassen og skal til at dele ud.';
 
     const e = r.last;
@@ -77,8 +77,8 @@ const status = computed(() => {
 
 const KIND_TEXT = {
     [replay.KIND_IMPROVE]: 'Gør grupperne bedre',
-    [replay.KIND_UPHILL]: 'Gør det værre med vilje — for at komme videre',
-    [replay.KIND_DEAL]: 'Deler ud — den første fordeling',
+    [replay.KIND_UPHILL]: 'Gør det værre med vilje for at komme videre',
+    [replay.KIND_DEAL]: 'Deler ud: den første fordeling',
 };
 const kindLabel = computed(() => {
     const r = rp.value;
@@ -166,7 +166,7 @@ watch(() => !!rp.value, (running) => {
       <p v-if="blockedReason" id="replay-menu-intro" class="warning">{{ blockedReason }}</p>
       <p v-else-if="!canReplay" id="replay-menu-intro" class="help">
         Der er ingen kørsel at vise endnu. Tryk {{ reactiveState.activeView === 'matrix' ? UI_NAMES.generateMatrix : UI_NAMES.generate }}, så optages den
-        automatisk — og her kan du bagefter se, hvordan grupperne blev til.
+        automatisk, og her kan du bagefter se, hvordan grupperne blev til.
       </p>
       <p v-else id="replay-menu-intro" class="help">
         Se den gemte vej fra uddelingen til resultatet. Dine grupper røres ikke.
@@ -177,7 +177,7 @@ watch(() => !!rp.value, (running) => {
     <div class="row">
       <button class="btn" @click="replay.restart()"
               :disabled="!rp.frameIndex"
-              title="Forfra — se uddelingen igen" aria-label="Start forfra">
+              title="Forfra: se uddelingen igen" aria-label="Start forfra">
         <RotateCcw :size="14" />
       </button>
 
@@ -220,7 +220,7 @@ watch(() => !!rp.value, (running) => {
     <!-- For mange trin til at vise alle, så slutningen er lagt
          sammen til ét spring. Grupperne til sidst er stadig de rigtige. -->
     <p v-if="currentRun && currentRun.merged" class="warning">
-      Der var for mange bytter til at vise dem alle — slutningen er samlet i ét spring.
+      Der var for mange bytter til at vise dem alle, så slutningen er samlet i ét spring.
     </p>
     </template>
   </div>

@@ -5,6 +5,7 @@ import { studentById } from '../../js/modules/lookups.js';
 import { UNNAMED_STUDENT } from '../../js/modules/students.js';
 import { mergeTogether, deadTogetherIndexes } from '../../js/modules/together.js';
 import { autoSave, coveredSeparationIndexes } from '../../js/modules/classActions.js';
+import { namesText } from '../../js/modules/recipe.js';
 
 const props = defineProps({
     together: { type: Boolean, default: false },
@@ -79,6 +80,19 @@ const separations = computed(() => {
         // slettet. Så rækken må ikke kaldes død, og oprydningen må ikke
         // fjerne en binding, motoren bruger.
         const stillHere = members.filter(m => m.status !== 'gone').length;
+        // Krydsets navn for skærmlæseren: "Fjern aftale: Anna, Bo og Carl".
+        // Kun "Fjern aftale" på hver række siger ikke, hvilken aftale krydset
+        // fjerner, når man går fra knap til knap med tastaturet.
+        // En slettet elev hedder "Ikke længere i klassen" i rækken. Læst op
+        // efter et "og" bliver det til "Anna og Ikke længere i klassen", så
+        // krydset siger "Anna og en elev, der ikke længere er i klassen".
+        const goneCount = members.filter(m => m.status === 'gone').length;
+        const goneText = goneCount === 1 ? 'en elev, der ikke længere er i klassen'
+            : `${goneCount} elever, der ikke længere er i klassen`;
+        const labelNames = members.filter(m => m.status !== 'gone').map(m => m.name);
+        if (goneCount) labelNames.push(goneText);
+        const removeLabel = (isAgreement.value ? 'Fjern aftale: ' : 'Fjern undgåelse: ')
+            + namesText(labelNames);
         if (props.prefer) {
             // Hovedpersonen er den første. Aftalen virker kun, når hovedpersonen
             // og mindst én makker er til stede, og den er død, når
@@ -87,13 +101,13 @@ const separations = computed(() => {
             const dead = !main || main.status === 'gone' || !partners.some(m => m.status !== 'gone');
             const ids = (sep.ids || []).map(id => String(id ?? '').trim());
             const highlighted = highlight.size > 0 && ids.every(id => highlight.has(id));
-            return { index, members, dead, highlighted,
+            return { index, members, dead, highlighted, removeLabel,
                 inactive: dead || main.status !== 'ok' || !partners.some(m => m.status === 'ok'),
                 linked: false, covered: false };
         }
         const dead = props.together ? deadTogether.has(index) : stillHere < 2;
         const highlighted = (sep.ids || []).some(id => highlight.has(String(id ?? '').trim()));
-        return { index, members, dead, highlighted,
+        return { index, members, dead, highlighted, removeLabel,
             // En død række er grå, også når dens ene elev er med i en
             // anden aftale. Det er den anden aftale, der virker.
             inactive: dead || effectiveCount < 2,
@@ -217,7 +231,10 @@ function removeSeparation(index) {
                     </div>
                     <div v-else class="student-names">
                         <template v-for="(m, ni) in sep.members" :key="ni">
-                            <span v-if="ni > 0" class="separator"> {{ together ? '+' : '×' }} </span><span class="member-name"
+                            <!-- Tegnet læses op som "plus" og "gange". Skærmlæseren får "og".
+                                 Mellemrummene står i tegnet: Vue fjerner et mellemrum, der står alene
+                                 først eller sidst i et element. -->
+                            <span v-if="ni > 0" class="separator"><span aria-hidden="true">{{ together ? ' + ' : ' × ' }}</span><span class="sr-text">og</span></span><span class="member-name"
                                 :class="{ 'name--gone': m.status === 'gone', 'name--absent': m.status === 'absent' }"
                             >{{ m.name }}</span><span v-if="m.status === 'absent'" class="name-note"> (fraværende)</span>
                         </template>
@@ -226,7 +243,7 @@ function removeSeparation(index) {
                         Det er denne aftale, advarslen over grupperne handler om.
                     </p>
                     <p v-if="sep.covered" class="avoid-note">
-                        Gør ingen forskel lige nu — de samme elever indgår allerede i en større undgåelse.
+                        Gør ingen forskel lige nu. De samme elever indgår allerede i en større undgåelse.
                     </p>
                     <p v-if="sep.linked" class="avoid-note">
                         Gælder stadig gennem andre Skal sammen-aftaler med fælles elever.
@@ -235,17 +252,17 @@ function removeSeparation(index) {
                         Gælder ikke længere. Den første elev eller alle de andre står ikke længere i klassen.
                     </p>
                     <p v-else-if="sep.dead" class="avoid-note">
-                        Gælder ikke længere — under to af eleverne står i klassen.
+                        Gælder ikke længere. Under to af eleverne står i klassen.
                     </p>
                     <p v-else-if="sep.inactive && prefer" class="avoid-note">
                         Gør ingenting lige nu. Den første elev eller alle de andre er fraværende.
                     </p>
                     <p v-else-if="sep.inactive" class="avoid-note">
-                        Gør ingenting lige nu — der er under to af eleverne i klassen og til stede.
+                        Gør ingenting lige nu. Der er under to af eleverne i klassen og til stede.
                     </p>
                 </div>
                 <div class="col-action">
-                    <button class="btn-remove" :title="isAgreement ? 'Fjern aftale' : 'Fjern undgåelse'" :aria-label="isAgreement ? 'Fjern aftale' : 'Fjern undgåelse'" :disabled="reactiveState.isGenerating" @click="removeSeparation(sep.index)">&times;</button>
+                    <button class="btn-remove" :title="isAgreement ? 'Fjern aftale' : 'Fjern undgåelse'" :aria-label="sep.removeLabel" :disabled="reactiveState.isGenerating" @click="removeSeparation(sep.index)">&times;</button>
                 </div>
             </div>
         </div>
@@ -262,7 +279,8 @@ function removeSeparation(index) {
     font-size: var(--font-sm);
     line-height: 1.5;
     margin: 0;
-    padding: 8px 12px;
+    /* I flugt med vinduets hoved (AvoidModal.vue): ingen indrykning */
+    padding: 8px 0;
 }
 
 .avoid-table-container {
@@ -273,7 +291,7 @@ function removeSeparation(index) {
 .avoid-cleanup {
     margin: 0;
     padding-block: 0 8px;
-    padding-inline: 12px;
+    padding-inline: 0;
 }
 
 /* Diskret: oprydningen er et tilbud, ikke sidens ærinde. */
@@ -353,6 +371,19 @@ function removeSeparation(index) {
 .separator {
     color: var(--text-muted);
     margin: 0 2px;
+}
+
+/* Læses op, ses ikke (samme som .visually-hidden i App.vue, der er scoped). */
+.sr-text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 /* Kommaet sidder op ad navnet foran: "Anna, Bo eller Ali". */

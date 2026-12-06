@@ -22,7 +22,7 @@ function close() {
         <div class="recipe-dialog__panel">
             <div class="recipe-dialog__body small-screen__body">
                 <h2 id="small-screen-title" class="small-screen__title">grup.dk er lavet til computer</h2>
-                <p>Du kan godt kigge og klikke rundt her, men nogle ting — fx at trække elever mellem grupperne — kræver en mus og en større skærm.</p>
+                <p>Du kan godt kigge og klikke rundt her, men nogle ting kræver en mus og en større skærm, fx at trække elever mellem grupperne.</p>
             </div>
             <footer class="recipe-dialog__foot small-screen__foot">
                 <button type="button" class="recipe__go" autofocus @click="close">OK</button>

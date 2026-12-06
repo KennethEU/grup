@@ -27,15 +27,16 @@ vi.mock('./engineCheck.js', async (importOriginal) => {
     return { ...original, engineCheck: ref(null) };
 });
 
-import { buildEngineInput } from './engineInput.js';
+import { buildEngineInput, ruleSources } from './engineInput.js';
 import { engineCheck } from './engineCheck.js';
-import { APP_OWNED_CODES, fillMessageText, severityOf, noteKeys, dedupeAnswerMessages, replacedByResult, issueKey, isResultNote } from './engineAnswer.js';
+import { APP_OWNED_CODES, fillMessageText, severityOf, noteKeys, dedupeAnswerMessages, replacedByResult, issueKey, isResultNote, ruleAnchorFor } from './engineAnswer.js';
 import { freeNumbers, lastRunStatus, inputFingerprint, shownLastNotes, lastRunApplies } from './engineRun.js';
 import { state } from './state.js';
 import { brokenSeparations, groupDisplayName } from './groups.js';
 import { valueKey } from './cells.js';
 import { beginRun, announce, commitRun, clearSetupNotices, setupNotices, forgetRunResults } from './setupNotices.js';
-import { allHints, hints as shownHints, dismiss } from './hints.js';
+import { allHints, hints as shownHints, dismiss, bannerHints, ruleHints } from './hints.js';
+import { countsAsWarning } from './recipe.js';
 import { check, run } from '../../../motor/engine/engine.js';
 
 function rng(seed) {
@@ -126,11 +127,13 @@ function land(setup, input, answer, { isMatrix = false, locked = setup.locked } 
     const fill = { studentName: nameOf, groupName: (i) => (groupNames[i] ? groupDisplayName(groupNames[i]) : null) };
     beginRun(view);
     const texts = [];
+    const sources = ruleSources.get(input) || [];
     for (const m of dedupeAnswerMessages(answer.messages)) {
         if (APP_OWNED_CODES.has(m.code)) continue;
         const text = fillMessageText(m, fill);
         texts.push({ m, text });
-        announce(text, severityOf(m, answer.status), noteKeys(m), isResultNote(m));
+        const type = severityOf(m, answer.status);
+        announce(text, type, noteKeys(m), isResultNote(m), type !== 'error' && ruleAnchorFor(m, sources) !== undefined);
     }
     commitRun();
     const finalGroups = [...locked, ...newGroups];
@@ -363,6 +366,51 @@ describe('et gammelt resultat skjuler ikke en ny advarsel', () => {
         expect(shownLastNotes(false).length).toBeGreaterThan(0);
         state.currentClass.data[0].Køn = 'Pige';
         expect(shownLastNotes(false)).toEqual([]);
+    });
+});
+
+// 206. gennemsyn: "Fordel på Køn går ikke helt op … Det kunne ikke undgås"
+// var før kørslen et stille i ved reglen, men efter kørslen "1 advarsel" med
+// en prik i advarselsfarve i bjælken. Noten bliver i stakken (den nævner
+// grupperne, Kenneths ja 13/11), men tæller ikke som en advarsel.
+// Siden 250. gennemsyn (Kenneth 6/12) siger noten i stedet "grupperne er så
+// lige, som klassen tillader", og reglen er opfyldt.
+describe('en uundgåelig Fordel-note efter kørslen tæller ikke som en advarsel (206. gennemsyn)', () => {
+    const makeSetup = () => {
+        const data = [...'PPPPPPPDDDDX'].map((k, i) => ({ _rowId: 'r' + (i + 1), Navn: 'Elev ' + (i + 1), Køn: k }));
+        const cls = {
+            filename: 'uundgaaelig', columns: ['Navn', 'Køn'], data,
+            rules: [{ type: 'distribute', column: 'Køn', value: '' }],
+            togetherGroups: [], separations: [], topics: [], columnOrders: {},
+            settings: { groupTarget: '3', groupMod: '+', groupMode: 'size' },
+        };
+        return { cls, groupMode: 'size', locked: [] };
+    };
+
+    it('står i stakken, men ikke i bjælkens tal; en gemt note uden flaget tæller som før', async () => {
+        const setup = makeSetup();
+        setClass(setup, []);
+        refreshCheck(setup);
+        const input = inputNow(setup);
+        const answer = await run({ ...input, seed: 7, budget: BUDGET }, {});
+        const msg = answer.messages.find(m => m.code === 'rule-not-met');
+        expect(msg?.unavoidable).toBe(true);
+        land(setup, input, answer);
+
+        const note = bannerHints.value.find(h => h.source === 'last' && /Fordel på "Køn"/.test(h.text));
+        expect(note).toBeTruthy();
+        expect(note.text).toBe('Fordel på "Køn": grupperne er så lige, som klassen tillader (7 med "P", 4 med "D" og 1 med "X" i 4 grupper).');
+        expect(answer.rules[0].met).toBe(true);
+        expect(note.unavoidable).toBe(true);
+        expect(countsAsWarning(note)).toBe(false);
+        expect(bannerHints.value.filter(countsAsWarning)).toEqual([]);
+        // Ikke også et i ved reglen efter kørslen: mærket i margenen siger det.
+        expect(Object.keys(ruleHints.value)).toEqual([]);
+
+        // En note fra en session gemt før 5/12 2026 (uden flaget) tæller som før.
+        setupNotices.last.standard = setupNotices.last.standard.map(({ unavoidable, ...n }) => n);
+        const old = bannerHints.value.find(h => h.source === 'last' && /Fordel på "Køn"/.test(h.text));
+        expect(countsAsWarning(old)).toBe(true);
     });
 });
 

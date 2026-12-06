@@ -100,10 +100,10 @@ test('Fordel: "kunne ikke undgås" kun, når dagens test beviseligt ikke kan bes
   assert.equal(note.unavoidable, true);
 });
 
-test('Fordel: "kunne ikke undgås" i sæt 1 hviler altid på beviset fra bounds.js', async () => {
+test('Fordel: "så lige, som klassen tillader" i sæt 1 står kun, når hver gruppe har sin retfærdige andel', async () => {
   const { buildTask } = await import('../engine/task.js');
   const { computeLayout } = await import('../engine/sizes.js');
-  const { computeBounds } = await import('../engine/bounds.js');
+  const { measureDistribute, makeContext } = await import('../engine/rules.js');
   const { readdirSync } = await import('node:fs');
   let checked = 0;
   for (const file of readdirSync('testdata/saet-1').filter((f) => f.endsWith('.json') && !f.startsWith('_')).filter((_, i) => i % 5 === 0)) {
@@ -112,13 +112,21 @@ test('Fordel: "kunne ikke undgås" i sæt 1 hviler altid på beviset fra bounds.
     const answer = await run({ ...input, seed: 1, budget: { maxSeconds: 1, maxAttempts: 2, minAttempts: 1 } }, {});
     if (answer.status !== 'ok') continue;
     const task = buildTask(input);
-    const bounds = computeBounds(task, computeLayout(task));
+    const layout = computeLayout(task);
+    const members = answer.groups.map((g) => g.members.map((id) => task.indexOf.get(id)));
+    const groupPool = layout.groups.map((g) => g.pool);
     for (const m of answer.messages) {
-      if (m.code !== 'rule-not-met' || m.rule === null || input.rules[m.rule].type !== 'distribute' || !m.unavoidable) continue;
-      // Beviset gælder beskedens egen pulje (spørgsmål 47).
-      const p = m.pool === null ? 0 : task.pools.findIndex((pool) => pool.name === m.pool);
-      assert.ok(bounds.get(m.rule)?.pools?.[p], `${file} regel ${m.rule} pulje ${m.pool}`);
-      checked++;
+      if (m.code !== 'rule-not-met' || m.rule === null || input.rules[m.rule].type !== 'distribute') continue;
+      const rule = task.rules.find((r) => r.index === m.rule);
+      const measure = measureDistribute(makeContext(task, members, groupPool), rule);
+      // Tallet i beskedens egen pulje (matrix "Fuld": hele opgaven).
+      const p = m.pool === null ? null : task.pools.findIndex((pool) => pool.name === m.pool);
+      const value = measure.groups.reduce((sum, g, i) => sum + (p === null || layout.wholeTask || groupPool[i] === p ? g.value : 0), 0);
+      // Fordel er kun "det bedst mulige", når grupperne er så lige, som
+      // klassen tillader (250. gennemsyn), og det er de kun med tallet 0.
+      assert.equal(Boolean(m.unavoidable), Boolean(m.evenAsPossible), `${file} regel ${m.rule}`);
+      assert.equal(Boolean(m.evenAsPossible), value === 0, `${file} regel ${m.rule} pulje ${m.pool}`);
+      if (m.evenAsPossible) checked++;
     }
   }
   assert.ok(checked > 5, `kun ${checked} tjekket`);
@@ -194,4 +202,51 @@ test('ingen matrix-besked siger "kilde"', async () => {
   }
   const spread = check(inputs[1]).messages.find((x) => x.code === 'matrix-sources-spread');
   assert.match(spread.text, /skal der være mindst 7 matrixgrupper\.$/);
+});
+
+// 213. og 250. gennemsyn: 9 A, 5 B og 1 C i tre grupper på 5. Det retfærdige
+// antal er 3 A i hver gruppe, og dagens grænse er 2 (⌈5/3⌉). Har alle grupper
+// det retfærdige antal, kan ingen af dem bestå dagens test, men grupperne er
+// så lige, som klassen tillader. Det er opfyldt, som læreren ser det
+// (Kenneth 6/12). Samme mønster: 150 elever med 93 piger i grupper på 5 og en
+// matrix med 66 "M" af 120 i grupper på 24.
+test('Fordel: "så lige, som klassen tillader", når det retfærdige antal selv er over dagens grænse', async () => {
+  const students = 'AAAAAAAAABBBBBC'.split('').map((v, i) => ({ _rowId: `r${i}`, Køn: v }));
+  for (let seed = 1; seed <= 5; seed++) {
+    const answer = await run(
+      {
+        contractVersion: 3,
+        view: 'home',
+        students,
+        rules: [{ type: 'distribute', column: 'Køn' }],
+        columnOrders: {},
+        agreements: { together: [], avoid: [] },
+        lockedGroups: [],
+        size: { mode: 'perGroup', target: 5, adjust: 'plus' },
+        topics: [],
+        budget: { maxSeconds: 1, maxAttempts: 3 },
+        seed,
+      },
+      {},
+    );
+    const note = answer.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+    assert.equal(note.text, 'Fordel på "Køn": grupperne er så lige, som klassen tillader (9 med "A", 5 med "B" og 1 med "C" i 3 grupper).', `frø ${seed}`);
+    assert.equal(note.unavoidable, true, `frø ${seed}`);
+    assert.equal(note.evenAsPossible, true, `frø ${seed}`);
+    assert.equal(answer.rules[0].met, true, `frø ${seed}`);
+  }
+});
+
+test('fairForcedMisses: tæller kun grupper, hvor det retfærdige antal er over dagens grænse', async () => {
+  const { fairForcedMisses } = await import('../engine/bounds.js');
+  // 9 A af 15 i grupper på 5: mindst 3 A (⌊9·5/15⌋), grænsen er 2.
+  assert.equal(fairForcedMisses([9, 5, 1], 15, [5, 5, 5]), 3);
+  // 8 A af 15: mindst 2 A (⌊8·5/15⌋), og 2 er tilladt.
+  assert.equal(fairForcedMisses([8, 6, 1], 15, [5, 5, 5]), 0);
+  // Blandede størrelser: 6 A af 10 i en gruppe på 6 og en på 4 (to værdier).
+  // Gruppen på 6 skal have mindst 3 A (grænse 3), gruppen på 4 mindst 2 (grænse 2).
+  assert.equal(fairForcedMisses([6, 4], 10, [6, 4]), 0);
+  // 66 "M" af 120 i fem grupper på 24: mindst 13, grænsen er 12 (250).
+  assert.equal(fairForcedMisses([66, 54], 120, [24, 24, 24, 24, 24]), 5);
+  assert.equal(fairForcedMisses([], 10, [5, 5]), 0);
 });
