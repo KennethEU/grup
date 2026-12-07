@@ -222,28 +222,15 @@ html.grup .news-content .close-btn {
     color: var(--ink-3);
 }
 html.grup .news-content .close-btn:hover { background: var(--paper-3); color: var(--ink); }
+/* Luft og en hårlinje under introen, så listen ikke ser ud til at glide ind
+   under teksten, når man ruller. */
 html.grup .news-content .news-intro {
-    padding: 8px 28px 0;
+    padding: 8px 28px 12px;
+    border-block-end: 1px solid var(--rule);
     font-size: 14px;
     line-height: 1.55;
     color: var(--ink-2);
 }
-/* Luft og en hårlinje under filteret, så listen ikke ser ud til at glide ind
-   under knapperne, når man ruller. */
-html.grup .news-content .news-filter { padding: 12px 28px; gap: 4px; border-block-end: 1px solid var(--rule); }
-/* Filteret: stille bløde knapper. Den valgte er en let flade med ink-tekst. */
-html.grup .news-content .filter-btn {
-    border: 0;
-    border-radius: 8px;
-    padding: 6px 10px;
-    background: transparent;
-    color: var(--ink-3);
-    font-size: 13px;
-    font-weight: 500;
-}
-html.grup .news-content .filter-btn:hover:not(.active) { background: var(--paper-3); color: var(--ink); }
-html.grup .news-content .filter-btn.active { background: var(--paper-3); color: var(--ink); font-weight: 600; }
-html.grup .news-content .filter-note { color: var(--ink-3); }
 html.grup .news-content .news-list { padding: 12px 28px 24px; }
 html.grup .news-content .news-entry { border-block-end: 1px solid var(--rule); }
 html.grup .news-content .news-entry:last-child { border-block-end: 0; }
@@ -252,25 +239,6 @@ html.grup .news-content .news-date {
     letter-spacing: 0.02em;
     color: var(--ink-3);
 }
-html.grup .news-content .news-entry .news-tag,
-html.grup .news-content .news-entry.is-fix .news-tag {
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    gap: 6px;
-    font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
-    letter-spacing: 0.12em;
-    color: var(--ink-3);
-}
-html.grup .news-content .news-tag svg { display: none; }
-html.grup .news-content .news-tag::before {
-    content: "";
-    inline-size: 6px;
-    block-size: 6px;
-    border-radius: 50%;
-    background: var(--primary);
-}
-html.grup .news-content .news-entry.is-fix .news-tag::before { background: var(--color-warning); }
 html.grup .news-content .news-entry h3 { font-size: 14px; font-weight: 600; color: var(--ink); }
 html.grup .news-content .news-entry p,
 html.grup .news-content .news-items { font-size: 13px; color: var(--ink-2); }

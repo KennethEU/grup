@@ -173,14 +173,13 @@ html[data-theme="rolig"] .btn.primary:hover {
 
 /* Runde former: Rolig bruger piller til små mærker, kontakter og den flydende
    bund-bjælke, ikke til knapper og værktøjslinjer (de får det lille radius).
-   Mærkerne (.chip, .value-chip, .news-tag,
+   Mærkerne (.chip, .value-chip,
    .avoid-badge, .priority-number m.fl.) og bjælken (.floating-action-bar,
    .action-pill, .trash-zone-floating) er derfor ikke rørt.
    Segmenterede vælgere får det samme lille radius ude og et mindre inde, så
    den valgte knap sidder pænt i rammen. */
 html[data-theme="rolig"] .class-trigger,
 html[data-theme="rolig"] .cancel-generation,
-html[data-theme="rolig"] .filter-btn,
 html[data-theme="rolig"] .id-drawer-btn,
 html[data-theme="rolig"] .ribbon-btn,
 html[data-theme="rolig"] .group-topic-input,
@@ -399,10 +398,9 @@ html[data-theme="rolig"] .content-view .icon {
     filter: none;
 }
 
-/* Faner/filtre inde i vinduer (Gendan grupper, Nyheder): samme dæmpede aktive
+/* Faner inde i vinduer (Gendan grupper): samme dæmpede aktive
    knap som de øvrige vælgere i stedet for solid blå. */
-html[data-theme="rolig"] .tabs button.active,
-html[data-theme="rolig"] .filter-btn.active {
+html[data-theme="rolig"] .tabs button.active {
     background: oklch(var(--primary-lch) / 11%);
     border-color: oklch(var(--primary-lch) / 30%);
     color: var(--primary);

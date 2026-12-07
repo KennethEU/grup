@@ -131,7 +131,7 @@ onUnmounted(() => {
     <div class="nav-right">
         <!-- Ikon-knapperne har et aria-label fra start: tooltip.js sætter først navnet
              ved hover/fokus, og en skærmlæser kunne nå at møde dem navnløse. -->
-        <button class="topbar-icon news-btn" @click="showNewsDialog = true" title="Nyheder & opdateringer" aria-label="Nyheder &amp; opdateringer"><Sparkles :size="18" /></button>
+        <button class="topbar-icon news-btn" @click="showNewsDialog = true" title="Nyheder" aria-label="Nyheder"><Sparkles :size="18" /></button>
         <!-- Samme som fanerne: de tre ikoner åbner hver sin side.
              aria-current gør den, man står på, hørbar. -->
         <button class="topbar-icon" :class="{active: state.navView === 'edu'}" :aria-current="state.navView === 'edu' ? 'page' : null" @click="navigateTo('edu')" title="Pædagogisk guide" aria-label="Pædagogisk guide"><BookOpen :size="18" /></button>

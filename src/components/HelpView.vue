@@ -6,10 +6,9 @@ import { HelpCircle } from 'lucide-vue-next';
 import { NEWS } from '../js/modules/news.js';
 
 // Grupper har ingen versionsnumre. I stedet vises datoen på den nyeste
-// nyhed. Den kan ikke blive gammel: hver eneste synlig
-// ændring SKAL have en entry (se news.js), så listens top følger altid med
-// af sig selv. Kan datoen mod forventning ikke læses, viser vi ingenting
-// frem for at gætte.
+// nyhed. Nyhederne er kun nye funktioner (rettelser får ingen entry), så
+// linjen siger "Seneste nye funktion" og ikke "Sidst opdateret". Kan datoen
+// mod forventning ikke læses, viser vi ingenting frem for at gætte.
 const lastUpdated = computed(() => {
     const newest = NEWS[0] && NEWS[0].date;
     if (!newest) return '';
@@ -64,7 +63,7 @@ const lastUpdated = computed(() => {
       </div>
 
       <div v-if="lastUpdated" class="version-footer">
-          Sidst opdateret {{ lastUpdated }}
+          Seneste nye funktion: {{ lastUpdated }}
       </div>
     </div>
   </PageLayout>

@@ -9,7 +9,6 @@
 //   grupdk_history_<filnavn>     listen over gemte sessioner
 //   grupdk_session_<id>          den enkelte sessions indhold
 //   grupdk_last_class(_index)    hvilken klasse der sidst var åben
-//   grupdk_news_filter           filteret i Nyheder
 //   grupdk_unreadable_classes    en klasseliste, der ikke kunne læses, lagt
 //                                til side før en ny blev skrevet ovenpå
 //                                (classStore._keepUnreadableCopy). Mens den
@@ -29,7 +28,9 @@ export const SESSION_PREFIX = 'grupdk_session_';
 
 export const LAST_CLASS_KEY = 'grupdk_last_class';
 export const LAST_CLASS_INDEX_KEY = 'grupdk_last_class_index';
-export const NEWS_FILTER_KEY = 'grupdk_news_filter';
+// Filteret i Nyheder (fjernet 7/12 2026). NewsDialog.vue sletter den
+// gamle nøgle, så privatlivssiden passer med det, der ligger i lageret.
+export const OLD_NEWS_FILTER_KEY = 'grupdk_news_filter';
 
 export const NAV_VIEW_KEY = 'grupdk_nav_view';
 export const CLASS_TAB_KEY = 'grupdk_class_tab';

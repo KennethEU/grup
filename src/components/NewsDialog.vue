@@ -1,10 +1,10 @@
 <script setup>
-// Nyheder: ændringsloggen til læreren.
+// Nyheder: de nye funktioner i grup.dk, skrevet til læreren.
 // Vises i en native <dialog>, der åbnes med Sparkles-knappen i AppTopbar.
 //
-// OBLIGATORISK: Tilføj en entry øverst i NEWS ved HVER ændring, lærerne kan
-// se (nye funktioner og rettelser). Skriv pædagogisk, uden tekniske udtryk
-// ("modal", "view", "regenerering", komponentnavne).
+// Kun nye funktioner står her (Kenneth 7/12 2026); rettelser får ingen
+// entry. Skriv pædagogisk, uden tekniske udtryk ("modal", "view",
+// "regenerering", komponentnavne).
 //
 // SELVE LISTEN bor i js/modules/news.js, ikke her. "Om Grupper" læser den
 // samme liste for at vise, hvornår programmet sidst blev opdateret.
@@ -13,10 +13,10 @@
 // forbudte ord, tilladte alternativer, og hvornår der IKKE skal laves entry
 // (refactors, build-fixes, tests).
 
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { X, Sparkles, Wrench } from 'lucide-vue-next';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { X, Sparkles } from 'lucide-vue-next';
 import { NEWS } from '../js/modules/news.js';
-import { NEWS_FILTER_KEY as FILTER_KEY } from '../js/modules/storageKeys.js';
+import { OLD_NEWS_FILTER_KEY } from '../js/modules/storageKeys.js';
 
 const props = defineProps({
     open: { type: Boolean, default: false }
@@ -24,36 +24,6 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 
 const dialogRef = ref(null);
-
-// Filteret: "Alt" eller "Kun nye funktioner".
-//
-// Rettelser fylder langt de fleste nyheder, så de nye funktioner drukner i
-// dem. Filteret gemmer ikke noget væk permanent. "Alt" er udgangspunktet, og
-// knappen siger, hvor mange rettelser der er.
-const ONLY_NEW = 'features';
-
-// Lageret kan være slået helt fra (nogle skoleprofiler blokerer alt, hvad en
-// side gemmer lokalt). Et filtervalg er ikke vigtigt nok til at
-// vælte noget, så begge veje er pakket ind.
-function readChoice() {
-    try {
-        // 'nye' er samme valg, gemt under det danske navn.
-        const saved = localStorage.getItem(FILTER_KEY);
-        return saved === ONLY_NEW || saved === 'nye' ? ONLY_NEW : 'all';
-    } catch { return 'all'; }
-}
-
-const filter = ref(readChoice());
-
-function setFilter(v) {
-    filter.value = v;
-    try { localStorage.setItem(FILTER_KEY, v); } catch { /* ligegyldigt */ }
-}
-
-// NEWS ændrer sig ikke, mens siden er åben, så tallet regnes én gang.
-const fixCount = NEWS.filter(n => n.type === 'fix').length;
-const visibleNews = computed(() =>
-    filter.value === ONLY_NEW ? NEWS.filter(n => n.type === 'feature') : NEWS);
 
 // Teksten delt i ændringer: én pr. linje, uden tomme linjer og uden en
 // tankestreg foran (nogle nyheder skriver den selv).
@@ -103,7 +73,12 @@ function onKeydown(e) {
     if (e.key === 'Escape' && props.open) close();
 }
 
-onMounted(() => document.addEventListener('keydown', onKeydown));
+onMounted(() => {
+    document.addEventListener('keydown', onKeydown);
+    // Filteret "Alt / Kun nye funktioner" er væk (7/12 2026). Slet det gamle
+    // valg, så der ikke ligger noget i lageret, som privatlivssiden ikke nævner.
+    try { localStorage.removeItem(OLD_NEWS_FILTER_KEY); } catch { /* lageret er slået fra */ }
+});
 onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 </script>
 
@@ -116,37 +91,17 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
                 <button class="close-btn" @click="close" aria-label="Luk"><X :size="18" /></button>
             </header>
             <p class="news-intro">
-                Her kan du se hvad der er kommet til af nye funktioner og forbedringer
-                i grup.dk. Nyeste øverst.
+                Her kan du se, hvad du kan i grup.dk, som du ikke kunne før.
+                Nyeste øverst.
             </p>
-            <div class="news-filter" role="group" aria-label="Vis">
-                <button type="button" class="filter-btn" :class="{ active: filter !== ONLY_NEW }"
-                        :aria-pressed="filter !== ONLY_NEW" @click="setFilter('all')">
-                    Alt
-                </button>
-                <button type="button" class="filter-btn" :class="{ active: filter === ONLY_NEW }"
-                        :aria-pressed="filter === ONLY_NEW" @click="setFilter(ONLY_NEW)">
-                    Kun nye funktioner
-                </button>
-                <span v-if="filter === ONLY_NEW" class="filter-note">
-                    {{ fixCount }} rettelser er skjult
-                </span>
-            </div>
             <ol class="news-list">
-                <li v-for="entry in visibleNews" :key="entry.date + entry.title" class="news-entry"
-                    :class="{ 'is-fix': entry.type === 'fix', 'is-feature': entry.type === 'feature' }">
+                <li v-for="entry in NEWS" :key="entry.date + entry.title" class="news-entry">
                     <div class="news-meta">
                         <span class="news-date">{{ formatDate(entry.date) }}</span>
-                        <span class="news-tag">
-                            <Sparkles v-if="entry.type === 'feature'" :size="11" />
-                            <Wrench v-else :size="11" />
-                            {{ entry.type === 'feature' ? 'Ny funktion' : 'Bugfix' }}
-                        </span>
                     </div>
                     <h3>{{ entry.title }}</h3>
-                    <!-- En samlet rettelse har én linje pr. ændring (\n i teksten):
-                         som punkter med luft imellem, så man kan se, hvor den ene
-                         ændring slutter og den næste begynder. -->
+                    <!-- En nyhed med flere afsnit (\n i teksten) vises som punkter
+                         med luft imellem. -->
                     <ul v-if="bodyLines(entry).length > 1" class="news-items">
                         <li v-for="(line, i) in bodyLines(entry)" :key="i">{{ line }}</li>
                     </ul>
@@ -195,29 +150,6 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     margin: 0;
 }
 
-.news-filter {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-}
-.filter-btn {
-    font: inherit;
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-/* Fingerstørrelse på telefon. Knapperne er under det anbefalede 44 px for et
-   tryk, og nyhederne læses ofte på telefonen. Kun under 640px, så knapperne
-   ikke bliver klodsede på skærmen ved siden af den øvrige tætte brugerflade. */
-@media (max-width: 640px) {
-    .filter-btn {
-        min-block-size: 44px;
-    }
-}
-
-.filter-note {
-    font-size: 11px;
-}
-
 .news-list {
     list-style: none;
     margin: 0;
@@ -234,12 +166,6 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     gap: 8px;
     margin-block-end: 6px;
 }
-.news-tag {
-    display: inline-flex;
-    align-items: center;
-    text-transform: uppercase;
-}
-
 .news-entry h3 {
     margin: 0 0 4px;
 }
@@ -247,7 +173,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     margin: 0;
     line-height: 1.55;
 }
-/* Samlede rettelser: én ændring pr. punkt (bodyLines). */
+/* En nyhed med flere afsnit: ét afsnit pr. punkt (bodyLines). */
 .news-items {
     margin: 0;
     padding-inline-start: 18px;

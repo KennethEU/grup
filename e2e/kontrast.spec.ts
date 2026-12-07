@@ -123,7 +123,7 @@ test('grupperne og nyhederne kan læses i begge temaer', async ({ page }) => {
     await generateGroups(page);
     await expectReadable(page, 'Grupper');
 
-    await page.getByRole('button', { name: 'Nyheder & opdateringer' }).click();
+    await page.getByRole('button', { name: 'Nyheder' }).click();
     await expect(page.locator('dialog[open]')).toBeVisible();
     await expectReadable(page, 'Nyheder');
 });
