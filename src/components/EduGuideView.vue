@@ -202,7 +202,7 @@ import RuleMark from './app/RuleMark.vue';
                         <li><strong>Stamgrupper:</strong> Skriv emnerne i linjen <strong>"Grupperne får …"</strong> i gruppeopskriften. Så fordeles de automatisk til grupperne, når du trykker <strong>"{{ UI_NAMES.generate }}"</strong>.</li>
                         <li><strong>Matrixgrupper:</strong> Tryk <strong>"{{ UI_NAMES.matrix }}"</strong> og derefter <strong>"{{ UI_NAMES.generateMatrix }}"</strong>. Systemet splitter eksperterne ad, så hver matrixgruppe får én fra hvert emne.</li>
                     </ul>
-                    <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
+                    <p class="muted-text" style="font-size: 0.82em; margin-block-start: 10px; opacity: 0.8;">
                         <em>Har dine elever selv valgt et emne? Lav en kolonne med deres ønsker (fx "Emneønske") i Elevliste, og brug reglen <strong>Opdel (Emneønske)</strong> i stedet. Så dannes grupperne inden for hvert ønske.</em>
                     </p>
                 </div>
@@ -234,7 +234,7 @@ import RuleMark from './app/RuleMark.vue';
                         <li>Ender de alligevel sammen, står de <strong>med rødt på gruppekortet</strong>, og der kommer en besked over grupperne med navnene. Det sker, hvis du selv har flyttet den ene, hvis gruppen er <strong>låst</strong> (så springer gruppedannelsen undgåelsen over, for der er ingen at flytte), eller hvis du har hentet en gemt session frem fra dengang undgåelsen ikke fandtes. Flyt den ene, så forsvinder markeringen.</li>
                         <li>Bruger du <strong>Opdel</strong>, dannes grupperne inde i hvert emne for sig. Har de to valgt <em>samme</em> emne, og er der kun én gruppe dér, kan de ikke skilles ad. Det siger programmet før kørslen, men det kan ikke løses uden at give dem hvert sit emne eller flere grupper.</li>
                     </ul>
-                    <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
+                    <p class="muted-text" style="font-size: 0.82em; margin-block-start: 10px; opacity: 0.8;">
                         <em>Brug reglen <strong>Adskil</strong> i stedet, når det er en hel kategori der skal spredes, fx "aldrig to fra samme folkeskole".</em>
                     </p>
                 </div>
@@ -286,7 +286,7 @@ import RuleMark from './app/RuleMark.vue';
                         <li><strong>Næste gang:</strong> læg reglen <strong>Fordel ... (Uge 34)</strong> på. Den spreder hver gammel gruppe ud over de nye, så makkerne bliver skiftet ud.</li>
                         <li>Har du flere uger, kan du lægge en regel på hver, men husk at de så konkurrerer indbyrdes, og de nederste ofres først.</li>
                     </ul>
-                    <p class="muted-text" style="font-size: 0.82em; margin-top: 10px; opacity: 0.8;">
+                    <p class="muted-text" style="font-size: 0.82em; margin-block-start: 10px; opacity: 0.8;">
                         <em>Elever der var fraværende, får en tom celle i kolonnen. En tom celle er "ikke udfyldt" og ikke en gruppe, så de bliver hverken spredt eller samlet på grund af den dag, de manglede.</em>
                     </p>
                 </div>
@@ -333,7 +333,7 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
             </div>
 
-            <div class="info-box info-box--yellow" style="margin-top: 24px;">
+            <div class="info-box info-box--yellow" style="margin-block-start: 24px;">
                 <strong class="info-box__label info-box__label--yellow">Du får besked, hvis du glemmer det</strong>
                 <p class="muted-text muted-text--tight">
                     Sætter du en af de tre regler på en tekstkolonne uden rækkefølge, dukker der en
@@ -343,7 +343,7 @@ import RuleMark from './app/RuleMark.vue';
                 </p>
             </div>
 
-            <p class="muted-text" style="margin-top: 16px; font-size: 0.85em; opacity: 0.8;">
+            <p class="muted-text" style="margin-block-start: 16px; font-size: 0.85em; opacity: 0.8;">
                 <em>Rangeringen hører til kolonnen, ikke til en enkelt gruppedannelse. Den bliver
                 stående, også når du henter en tidligere kørsel frem.</em>
             </p>
@@ -369,9 +369,9 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
             </div>
 
-            <div class="info-box info-box--yellow" style="margin-top: 24px; margin-bottom: 16px;">
+            <div class="info-box info-box--yellow" style="margin-block-start: 24px; margin-block-end: 16px;">
                 <strong class="info-box__label info-box__label--yellow">Fravær har to indgange, og de gør ikke det samme</strong>
-                <p class="muted-text muted-text--tight" style="margin-top: 8px;">
+                <p class="muted-text muted-text--tight" style="margin-block-start: 8px;">
                     <strong>Den runde knap foran navnet</strong> i elevlisten melder eleven
                     væk. Eleven bliver <em>stående</em> på gruppekortet, men mærket, og
                     tælles ikke med, næste gang du genererer. Det er den skånsomme vej:
@@ -380,27 +380,27 @@ import RuleMark from './app/RuleMark.vue';
                     Træk eleven derhen, så forsvinder navnet fra kortet. Det er den du skal bruge,
                     når gruppen skal arbejde videre uden eleven i dag.
                 </p>
-                <p class="muted-text muted-text--tight" style="margin-top: 8px;">
+                <p class="muted-text muted-text--tight" style="margin-block-start: 8px;">
                     <em>Tidligere gjorde fremmødet i elevlisten ingen af delene synligt på grupperne, så man
                     kunne stå og lede efter en elev, der var meldt fraværende. Nu kan det ses
                     både på kortene, på udskriften og i det du kopierer.</em>
                 </p>
             </div>
 
-            <div class="info-box info-box--blue" style="margin-top: 24px; margin-bottom: 16px;">
+            <div class="info-box info-box--blue" style="margin-block-start: 24px; margin-block-end: 16px;">
                 <strong class="info-box__title">Robust mod fravær</strong>
                 <p class="muted-text" style="margin: 8px 0 0;">Hvis 3 elever pludselig mangler: klik på den runde knap foran deres navne i Elevliste, så ringen er tom, og klik <strong>"{{ UI_NAMES.generate }}"</strong> igen. Systemet justerer gruppestørrelser og emne-tildelinger, så matrix-fordelingen forbliver optimal.</p>
             </div>
 
             <strong class="step-label step-label--teal">Styr retningen: én elev ekstra eller én elev mindre</strong>
             <p class="muted-text muted-text--tight">Opskriftens første linje slutter med "Går det ikke op, får nogle grupper …". Klik på ordet for at skifte:</p>
-            <ul class="step-list" style="margin-bottom: 12px;">
+            <ul class="step-list" style="margin-block-end: 12px;">
                 <li><strong>én elev ekstra</strong> → færre, lidt større grupper (fx 6 grupper a 4-5 elever)</li>
                 <li><strong>én elev mindre</strong> → flere, lidt mindre grupper (fx 9 grupper a 3 elever)</li>
             </ul>
             <p class="muted-text muted-text--tight">Begge giver stadig optimal matrix-fordeling. Kun gruppe-størrelsen ændrer sig.</p>
 
-            <p class="muted-text" style="margin-top: 20px; font-size: 0.85em; opacity: 0.8;">
+            <p class="muted-text" style="margin-block-start: 20px; font-size: 0.85em; opacity: 0.8;">
                 <em>Bemærk: Hvis du ikke definerer emner (i linjen "Grupperne får …" i gruppeopskriften), virker det klassiske flow stadig. Du kan skrive et emne direkte på hver gruppe.</em>
             </p>
         </div>
@@ -411,27 +411,27 @@ import RuleMark from './app/RuleMark.vue';
 
         <div class="two-col-grid two-col-grid--spaced">
             <div class="tip-box tip-box--amber">
-                <strong class="tip-box__title">1. Lås grupper <Lock :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <strong class="tip-box__title">1. Lås grupper <Lock :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
                 <p class="tip-box__desc">Er 3 ud af 5 grupper perfekte? Lås dem med hængelåsen og generér igen. De låste bliver stående uændret, og resten dannes forfra.</p>
             </div>
             <div class="tip-box tip-box--green">
-                <strong class="tip-box__title">2. Flyt en elev <Hand :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <strong class="tip-box__title">2. Flyt en elev <Hand :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
                 <p class="tip-box__desc">Du bestemmer altid til sidst. Træk eleven fra én gruppe til en anden. De øvrige skubber sig til side undervejs, så du kan se, hvor eleven lander. Holder du eleven stille over en elev i en anden gruppe, står der <strong>"byt"</strong>: slipper du dér, bytter de to elever gruppe.</p>
             </div>
             <div class="tip-box tip-box--green">
-                <strong class="tip-box__title">3. Uden mus: på tavlen eller en iPad <Hand :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <strong class="tip-box__title">3. Uden mus: på tavlen eller en iPad <Hand :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
                 <p class="tip-box__desc">Træk-og-slip findes ikke på en touchskærm. Tryk i stedet på eleven. Så bliver eleven markeret, og hvert af de andre kort får en <strong>"Flyt hertil"</strong>-knap forneden. I elevens egen række kommer der samtidig <strong>"Meld fraværende"</strong> og et lille kryds, der fortryder. Escape eller et tryk mere på navnet fortryder også.</p>
             </div>
             <div class="tip-box tip-box--amber">
-                <strong class="tip-box__title">4. Efternølere <UserPlus :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <strong class="tip-box__title">4. Efternølere <UserPlus :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
                 <p class="tip-box__desc">Kom der en elev for sent, efter grupperne er dannet? Tryk på <strong>personknappen</strong> i værktøjslinjen og vælg eleven. Placeringen falder dér, hvor den passer bedst: aftalerne og Opdel vejer tungest, derefter emnet. Du får besked, hvis en aftale, en undgåelse, en Opdel- eller en Adskil-regel ikke kan overholdes. En elev, der var meldt væk, bliver i sin gruppe, medmindre en aftale eller en regel siger andet.</p>
             </div>
             <div class="tip-box tip-box--amber">
-                <strong class="tip-box__title">5. Undgåelser <ShieldX :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <strong class="tip-box__title">5. Undgåelser <ShieldX :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
                 <p class="tip-box__desc">Markér to elever i Elevliste, tryk <strong>"Lav aftale"</strong> og vælg <strong>"Undgå hinanden"</strong>. Aftalen gælder lige de elever og bliver stående på tværs af gruppedannelser, indtil du fjerner den igen under <strong>Aftaler → Undgå hinanden</strong>.</p>
             </div>
             <div class="tip-box tip-box--green">
-                <strong class="tip-box__title">6. Skal sammen <Link2 :size="16" style="vertical-align:-2px; margin-left:4px;" /></strong>
+                <strong class="tip-box__title">6. Skal sammen <Link2 :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
                 <p class="tip-box__desc">Markér mindst to elever i Elevliste, tryk <strong>"Lav aftale"</strong> og vælg <strong>"Skal sammen"</strong>. De holdes i samme stamgruppe, mens resten af gruppen gerne må skifte. Aftalen bliver stående, til du fjerner den under <strong>Aftaler → Skal sammen</strong>.</p>
             </div>
         </div>
@@ -457,7 +457,7 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
             </div>
 
-            <div class="info-box info-box--blue" style="margin-top: 24px;">
+            <div class="info-box info-box--blue" style="margin-block-start: 24px;">
                 <strong class="info-box__title">Gem som kolonne: den mest holdbare</strong>
                 <p class="muted-text" style="margin: 8px 0 0;">
                     Tryk <strong>"Gem"</strong> → <strong>"Gem som kolonne i elevlisten"</strong>, og opdelingen skrives ind i elevlisten som en
@@ -467,7 +467,7 @@ import RuleMark from './app/RuleMark.vue';
                 </p>
             </div>
 
-            <p class="muted-text" style="margin-top: 20px; font-size: 0.85em; opacity: 0.8;">
+            <p class="muted-text" style="margin-block-start: 20px; font-size: 0.85em; opacity: 0.8;">
                 <em>Ctrl+Z fortryder ændringer i <strong>elevlisten</strong>, ikke gruppedannelser.
                 Står der et vindue åbent, gør genvejen ingenting; dér er det knappen "Annuller".</em>
             </p>
@@ -521,7 +521,7 @@ import RuleMark from './app/RuleMark.vue';
             </div>
 
             <p class="tip-note">
-                <Lightbulb :size="14" style="vertical-align:-2px; margin-right:4px;" /><strong>Tip:</strong> Systemet prøver mange mulige fordelinger og sammenligner dem trin for trin efter rangordenen øverst på siden: det øverste trin vejer mest. Det stopper, når det ved, at det ikke kan gøres bedre, eller efter omkring 10 sekunder (30 sekunder for hold over 100 elever). Trykker du Stop undervejs, beholder du de bedste grupper, det har fundet indtil da.
+                <Lightbulb :size="14" style="vertical-align:-2px; margin-inline-end:4px;" /><strong>Tip:</strong> Systemet prøver mange mulige fordelinger og sammenligner dem trin for trin efter rangordenen øverst på siden: det øverste trin vejer mest. Det stopper, når det ved, at det ikke kan gøres bedre, eller efter omkring 10 sekunder (30 sekunder for hold over 100 elever). Trykker du Stop undervejs, beholder du de bedste grupper, det har fundet indtil da.
             </p>
         </div>
 
@@ -546,7 +546,7 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
             </div>
 
-            <div class="info-box info-box--blue" style="margin-top: 24px;">
+            <div class="info-box info-box--blue" style="margin-block-start: 24px;">
                 <strong class="info-box__title">Excel: hele klassen med grupperne i</strong>
                 <p class="muted-text" style="margin: 8px 0 0;">
                     Under <strong>Import &amp; backup → Eksportér</strong> får du hver klasse som
@@ -557,7 +557,7 @@ import RuleMark from './app/RuleMark.vue';
                 </p>
             </div>
 
-            <div class="info-box info-box--yellow" style="margin-top: 16px;">
+            <div class="info-box info-box--yellow" style="margin-block-start: 16px;">
                 <strong class="info-box__label info-box__label--yellow">Backup: det ligger kun hos dig</strong>
                 <p class="muted-text muted-text--tight">
                     Alt (klasser, regler, grupper, emner, Skal sammen-aftaler og gemte sessioner) ligger i din

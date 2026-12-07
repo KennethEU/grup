@@ -43,7 +43,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <template>
   <div ref="overlayRef" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dlg-kopier" @click.self="onBackdropClick">
-    <div class="modal-content" style="max-width: 450px;">
+    <div class="modal-content" style="max-inline-size: 450px;">
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">&times;</button>
 
       <h2 id="dlg-kopier">Kopieringsindstillinger</h2>

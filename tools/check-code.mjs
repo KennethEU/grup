@@ -1,4 +1,4 @@
-// check-code.mjs — ni statiske tjek af Grupper-kildekoden.
+// check-code.mjs — ti statiske tjek af Grupper-kildekoden.
 //
 // HVORFOR DEN FINDES: unit-testene dækker js/modules/, men INGEN af de 40
 // Vue-komponenter. En halv omdøbning i en komponent — navnet rettet i
@@ -11,7 +11,7 @@
 // på skærmen. Fejlen levede fra 27. august til 1. september 2026 uden at nogen
 // så den — heller ikke i det byggede output, der lå på webhotellet.
 //
-// De ni tjek:
+// De ti tjek:
 //   1. syntaks       — parser hver fil (og hver <script>-blok i .vue)
 //   2. ukendte navne — identifikatorer der ikke er erklæret nogen steder i filen
 //   3. skabeloner    — udtryk i <template> som <script setup> ikke kender
@@ -21,6 +21,7 @@
 //   7. farve-syntaks — oklch(from …) og color-mix(), som ældre Safari smider væk
 //   8. falske tokens — var(--x, …), hvor --x aldrig er defineret (fallbacken vinder altid)
 //   9. døde tokens   — --x defineres, men læses ingen steder
+//  10. fysiske egenskaber — margin-top, width, left … i stedet for de logiske
 //
 // Tjek 5 kom til efter samme slags fund som ovenfor, bare i stilarket:
 // `var(--text-sub)` (findes ikke — det hedder --text-subtle) og
@@ -322,7 +323,9 @@ function colorSyntaxProblems(file, src) {
     for (const [file, src] of sources) {
         stripped.set(file, src
             .replace(/\/\*[\s\S]*?\*\//g, c => c.replace(/[^\n]/g, ' '))
-            .replace(/^\s*\/\/.*$/gm, ''));
+            // [ \t], ikke \s: \s matcher også linjeskift og ville æde tomme
+            // linjer, så linjenumrene i tjek 8–10 kom for lavt (230. gennemsyn).
+            .replace(/^[ \t]*\/\/.*$/gm, ''));
     }
     const definedLive = new Set();
     const used = new Set();
@@ -345,6 +348,36 @@ function colorSyntaxProblems(file, src) {
                 problems.push(`${rel(file)}:${i + 1}: ${m[1]} defineres, men bruges ingen steder`);
             }
         });
+    }
+
+    // ── 10: fysiske egenskaber (margin-top, width, left …) ──
+    //
+    // CLAUDE.md: kun logiske egenskaber (margin-block-start, inline-size,
+    // inset-inline-start …). Stilblokkene var rene, men 34 inline
+    // style="…" i skabelonerne brugte margin-top, width og max-width, fordi
+    // intet tjek så dem (230. gennemsyn, alle skrevet om). Tjekket læser
+    // .css-filer, <style>-blokke og faste style="…" i .vue. Bundne
+    // :style="{ left: … }" er JS og tæller ikke med; @media-linjer heller
+    // ikke (max-width er dér en betingelse, ikke en egenskab).
+    const PHYSICAL = /(?<=^|[\s;{"])((?:margin|padding|border)-(?:top|bottom|left|right)(?:-(?:width|color|style))?|(?:min-|max-)?(?:width|height)|top|left|right|bottom)\s*:(?!:)/g;
+    const physicalIn = (file, text, startLine) => {
+        text.split('\n').forEach((line, i) => {
+            if (/^\s*@(media|container|supports)\b/.test(line)) return;
+            for (const m of line.matchAll(PHYSICAL)) {
+                problems.push(`${rel(file)}:${startLine + i}: "${m[1]}" er en fysisk egenskab; brug den logiske (fx margin-block-start, inline-size, inset-inline-start)`);
+            }
+        });
+    };
+    const lineOf = (src, index) => src.slice(0, index).split('\n').length;
+    for (const [file, src] of stripped) {
+        if (file.endsWith('.css')) { physicalIn(file, src, 1); continue; }
+        if (!file.endsWith('.vue')) continue;
+        for (const m of src.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+            physicalIn(file, m[1], lineOf(src, m.index + m[0].indexOf('>') + 1));
+        }
+        for (const m of src.matchAll(/(?<![:\w-])style="([^"]*)"/g)) {
+            physicalIn(file, m[1], lineOf(src, m.index));
+        }
     }
 }
 

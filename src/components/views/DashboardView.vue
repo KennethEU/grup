@@ -119,7 +119,7 @@ async function writeTestData() {
       <FlaskConical :size="16" />
       {{ loading ? 'Opretter...' : 'Prøv med testdata' }}
     </button>
-    <span class="privacy-badge"><Lock :size="14" style="margin-right:6px; vertical-align:-2px;" /> Data gemmes kun lokalt i din browser</span>
+    <span class="privacy-badge"><Lock :size="14" style="margin-inline-end:6px; vertical-align:-2px;" /> Data gemmes kun lokalt i din browser</span>
 
     <ConfirmModal
       v-if="askOverwrite"

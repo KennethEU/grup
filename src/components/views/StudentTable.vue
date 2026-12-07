@@ -6,7 +6,7 @@ import { renameColumn } from '../../js/modules/columnActions.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { debounce } from '../../js/modules/utils.js';
 import { sortRowsByColumn } from '../../js/modules/columnOrders.js';
-import { nfc } from '../../js/modules/cells.js';
+import { nfc, cellTextOf } from '../../js/modules/cells.js';
 import { autoSave, registerPendingWrite } from '../../js/modules/classActions.js';
 import { ClipboardList } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -410,13 +410,66 @@ function onCellBlur(row, col, event) {
     }
     // Gem den endelige værdi ved blur. Det udløser reaktivitet og gemning.
     // nfc(): tekst sat ind fra en PDF kan have "å" som a + ring. Se cells.js.
-    row[col] = nfc(event.target.textContent).trim();
+    const cell = event.target;
+    // Er der kommet formatering ind i cellen (fed, eller tekst trukket ind
+    // som HTML), læses teksten med et mellemrum mellem blokkene. Se
+    // cellTextOf() i cells.js. Ellers som altid: cellens rene tekst.
+    const formatted = cell.children.length > 0;
+    row[col] = nfc(formatted ? cellTextOf(cell) : cell.textContent).trim();
+    // Og cellen viser kun teksten igen. Er værdien den samme som før, tegner
+    // Vue ikke cellen om, og den fede skrift ville blive stående på skærmen.
+    if (formatted) cell.textContent = row[col];
     // Med debounce: en lærer, der tabber gennem 30 celler, skal ikke udløse
     // 30 skrivninger af hele klassen som JSON. Der skrives én gang efter
     // 1 sek. pause. Flush ved beforeunload dækker, hvis fanen lukkes inden for
     // vinduet.
     debouncedAutoSave();
     hasPushedUndo = false;
+}
+
+/**
+ * Indsæt i en celle kun som ren tekst på én linje.
+ *
+ * Cellen er contenteditable, og browseren sætter ellers det kopierede ind som
+ * HTML: en celle fra Excel kommer med Excels skrift og farve, og to celler
+ * eller to linjer kommer som en lille tabel eller to afsnit INDE i cellen.
+ * Ved blur læses kun teksten (textContent), og så blev "Anna" og "Bo" til
+ * "AnnaBo" i klassen. Og var værdien den samme som før, tegnede Vue ikke
+ * cellen om, så den fremmede formatering blev stående på skærmen.
+ *
+ * Her tages kun den rene tekst. Tabulator og linjeskift bliver til ét
+ * mellemrum, som når man sætter ind i et almindeligt tekstfelt, og Excels
+ * linjeskift til sidst forsvinder. insertText sender selv et input-event, så
+ * onCellInput() tager snapshottet til Ctrl+Z som ved et tastetryk.
+ */
+function onCellPaste(event) {
+    const data = event.clipboardData;
+    if (!data) return;
+    event.preventDefault();
+    const text = data.getData('text/plain').replace(/[\t\r\n]+/g, ' ').trim();
+    if (!text) return;
+    if (!document.execCommand('insertText', false, text)) {
+        // Sikkerhed, hvis browseren en dag ikke kan insertText: sæt teksten
+        // ind i markeringen selv og meld det som en redigering.
+        const selection = window.getSelection();
+        if (!selection || !selection.rangeCount) return;
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(document.createTextNode(text));
+        range.collapse(false);
+        onCellInput(event);
+    }
+}
+
+/**
+ * Ingen fed, kursiv eller understregning i en celle (Ctrl+B, Ctrl+I, Ctrl+U).
+ *
+ * Klassen gemmer kun tekst, så formateringen ville forsvinde ved næste
+ * tegning af listen. Indtil da så det ud, som om den var gemt. Kan en
+ * browser ikke sige nej her, rydder onCellBlur() op bagefter.
+ */
+function onCellBeforeInput(event) {
+    if (event.inputType && event.inputType.startsWith('format')) event.preventDefault();
 }
 
 function getCellText(row, col) {
@@ -555,7 +608,7 @@ async function confirmDeleteRow() {
                 <tr>
                     <!-- Hakket bruges kun til "Lav aftale" (Skal sammen / Undgå). Derfor
                          hedder kolonnen det. -->
-                    <th style="width:40px;" title="Sæt hak ved de elever, aftalen gælder, og tryk Lav aftale">AFTALE</th>
+                    <th style="inline-size:40px;" title="Sæt hak ved de elever, aftalen gælder, og tryk Lav aftale">AFTALE</th>
                     <!-- Fremmødet står foran navnet: en rund knap i sin egen
                          smalle celle lige før første datakolonne, ikke inde i
                          navnecellen. Den kan man skrive i (contenteditable), og
@@ -568,7 +621,7 @@ async function confirmDeleteRow() {
                          knappens hjælpetekst (title). -->
                     <!-- 18px = knappens bredde. Aldrig en %-bredde her: den tager
                          den overskydende plads fra slet-kolonnen (elevliste.css). -->
-                    <th class="th-attendance" style="width:18px;">
+                    <th class="th-attendance" style="inline-size:18px;">
                         <input type="checkbox" class="presence-toggle"
                                :checked="allPresent" :indeterminate.prop="someAbsent"
                                aria-label="Alle til stede"
@@ -634,7 +687,9 @@ async function confirmDeleteRow() {
                         }"
                         :title="isMasked(col) ? 'Indhold skjult. Klik på Vis skjult for at se.' : ''"
                         :aria-label="isMasked(col) ? 'Skjult' : null"
+                        @beforeinput="onCellBeforeInput($event)"
                         @input="onCellInput($event)"
+                        @paste="onCellPaste($event)"
                         @blur="onCellBlur(row, col, $event)"
                         @keydown="onCellKeydown($event, rowIndex, colIndex)"
                         v-text="getCellText(row, col)">

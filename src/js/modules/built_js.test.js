@@ -1,0 +1,94 @@
+// @vitest-environment node
+// Det BYGGEDE JavaScript i dist/assets/: kan Safari 15.4 køre det?
+//
+// Vite bygger med `target: 'esnext'` (vite.config.js), så intet bliver
+// oversat til ældre browsere. Appens gulv er Safari 15.4, Chrome/Edge 111 og
+// Firefox 115 (ESR). Et nyere sprogtræk i koden eller i et bibliotek giver en
+// hvid side (syntaks) eller en fejl midt i en handling (en metode, der ikke
+// findes). Gennemsynet 24/9 og 6/12 2026 læste bygget med en parser og fandt
+// intet; denne test holder det sådan.
+//
+// Testen læser kun bygget. Byg før den (CLAUDE.md, "Kommandoer").
+import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { babelParse } from '@vue/compiler-sfc';
+
+const dir = new URL('../../../dist/assets/', import.meta.url);
+const scripts = readdirSync(dir)
+    .filter(name => name.endsWith('.js'))
+    .map(name => ({ name, code: readFileSync(new URL(name, dir), 'utf8') }));
+
+// Metoder, gulvet ikke har. Tallet er den første udgave med metoden.
+const TOO_NEW_METHODS = {
+    toSorted: 'Safari 16', toReversed: 'Safari 16', toSpliced: 'Safari 16', with: 'Safari 16',
+    groupBy: 'Safari 17.4, Firefox 119', withResolvers: 'Safari 17.4, Firefox 121',
+    union: 'Safari 17', intersection: 'Safari 17', difference: 'Safari 17',
+    symmetricDifference: 'Safari 17', isSubsetOf: 'Safari 17', isSupersetOf: 'Safari 17',
+    isDisjointFrom: 'Safari 17', fromAsync: 'Safari 16.4', isWellFormed: 'Safari 16.4, Firefox 119',
+    toWellFormed: 'Safari 16.4, Firefox 119', checkVisibility: 'Safari 17.4',
+    showPopover: 'Safari 17', hidePopover: 'Safari 17', togglePopover: 'Safari 17',
+    requestIdleCallback: 'findes ikke i Safari', canParse: 'Safari 17',
+    startViewTransition: 'Safari 18', requestClose: 'Safari 26',
+};
+
+// Vues reaktivitet pakker ALLE Array-metoder ind, også de nye, men kalder
+// dem kun, hvis appen selv gør. requestIdleCallback bruges kun, hvis den
+// findes (hydrering, som appen ikke bruger).
+const ALLOWED = [
+    { file: /^runtime-core\.esm-bundler-/, names: ['toSorted', 'toReversed', 'toSpliced', 'requestIdleCallback'] },
+];
+
+/** Alt i koden, Safari 15.4 ikke kan, som en liste af tekster. */
+function tooNew(code, fileName = '') {
+    const found = [];
+    const allowed = new Set(ALLOWED.filter(a => a.file.test(fileName)).flatMap(a => a.names));
+    const ast = babelParse(code, { sourceType: 'module' });
+    const lookbehind = /\(\?<[=!]/;
+    const visit = (node) => {
+        if (!node || typeof node.type !== 'string') return;
+        if (node.type === 'StaticBlock') found.push('static-blok i en klasse (Safari 16.4)');
+        if (node.type === 'RegExpLiteral') {
+            if (node.flags.includes('v')) found.push(`/${node.pattern}/v (Safari 17)`);
+            if (lookbehind.test(node.pattern)) found.push(`/${node.pattern}/ med lookbehind (Safari 16.4)`);
+        }
+        if (node.type === 'NewExpression' && node.callee.name === 'RegExp'
+            && node.arguments[0]?.type === 'StringLiteral' && lookbehind.test(node.arguments[0].value)) {
+            found.push(`new RegExp med lookbehind (Safari 16.4)`);
+        }
+        const name = node.type === 'MemberExpression' && !node.computed ? node.property.name
+            : node.type === 'Identifier' && node.name === 'requestIdleCallback' ? node.name : null;
+        if (name && Object.hasOwn(TOO_NEW_METHODS, name) && !allowed.has(name)) {
+            found.push(`${name} (${TOO_NEW_METHODS[name]})`);
+        }
+        for (const key of Object.keys(node)) {
+            if (key === 'loc' || key === 'start' || key === 'end') continue;
+            const child = node[key];
+            if (Array.isArray(child)) child.forEach(visit);
+            else if (child && typeof child === 'object') visit(child);
+        }
+    };
+    visit(ast.program);
+    return [...new Set(found)];
+}
+
+describe('det byggede JavaScript', () => {
+    it('findes', () => {
+        expect(scripts.length).toBeGreaterThan(0);
+    });
+
+    it('testen fanger det, den leder efter', () => {
+        const code = 'class A { static { x() } }\n'
+            + 'const a = b.toSorted(); const c = Object.groupBy(d, f);\n'
+            + 'const r = /(?<=a)b/; const s = new RegExp("(?<!x)y"); const t = /[a]/v;\n'
+            + 'requestIdleCallback(g); e.showPopover();';
+        expect(tooNew(code)).toHaveLength(8);
+        // Det, Safari 15.4 kan, må gerne stå der.
+        expect(tooNew('a.at(-1); Object.hasOwn(o, "k"); structuredClone(o); a.findLast(f); crypto.randomUUID();')).toEqual([]);
+        // Undtagelsen gælder kun Vues egen fil.
+        expect(tooNew('a.toSorted()', 'runtime-core.esm-bundler-abc.js')).toEqual([]);
+    });
+
+    it.each(scripts.map(s => [s.name, s.code]))('%s bruger intet nyere end Safari 15.4', (name, code) => {
+        expect(tooNew(code, name)).toEqual([]);
+    });
+});

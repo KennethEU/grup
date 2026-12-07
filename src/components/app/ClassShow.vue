@@ -52,7 +52,9 @@ const perGroup = computed(() => {
     const sizes = groups.value.map(g => g.names.length).filter(Boolean);
     if (!sizes.length) return '';
     const min = Math.min(...sizes), max = Math.max(...sizes);
-    return min === max ? `${min} ${min === 1 ? 'elev' : 'elever'}` : `${min}–${max} elever`;
+    // "pr. gruppe" står med, ellers læses "7 grupper · 4 elever" som 4 elever
+    // i alt (som opskriftens "4 pr. gruppe").
+    return min === max ? `${min} ${min === 1 ? 'elev' : 'elever'} pr. gruppe` : `${min}–${max} elever pr. gruppe`;
 });
 // Kolonner: bredere ark med færre grupper, så navnene kan blive store.
 const columns = computed(() => {

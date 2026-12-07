@@ -165,3 +165,19 @@ test('Arket med skærmlæser: siden bagved er inert, og fokus kommer tilbage', a
     await expect(page.locator('#app')).not.toHaveAttribute('inert', /.*/);
     await expect(page.getByRole('button', { name: /Vis for klassen/ })).toBeFocused();
 });
+
+// Hovedet sagde "7 grupper · 4 elever" om en klasse på 28. Tallet er pr.
+// gruppe, men lød som eleverne i alt; nu står "pr. gruppe" med (239. gennemsyn).
+test('Hovedet siger, at elevtallet er pr. gruppe', async ({ page }) => {
+    await groupsAndShow(page, 'Hoved Vis');
+    const meta = page.locator('.show__meta');
+    await expect(meta).toHaveText(/^\s*\d+ grupper · \d+(–\d+)? elever pr\. gruppe\s*$/);
+    // Tallene passer med arket: hver gruppes navne ligger inden for intervallet
+    const sizes = await page.locator('.show__group').evaluateAll(gs =>
+        gs.map(g => g.querySelectorAll('li').length));
+    expect(sizes.length).toBeGreaterThan(1);
+    const text = (await meta.innerText()).trim();
+    const [lo, hi = lo] = text.split(' · ')[1].split(' ')[0].split('–').map(Number);
+    expect(Math.min(...sizes)).toBe(lo);
+    expect(Math.max(...sizes)).toBe(hi);
+});

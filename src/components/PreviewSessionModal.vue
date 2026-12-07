@@ -67,7 +67,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       <!-- Titlen er kun etiketten. Sessionens navn står under i den
            skrivemåde, læreren selv gav det: appen sætter titler med
            store bogstaver, og "2.c samfundsfag" ville blive "2.C SAMFUNDSFAG". -->
-      <h2 style="margin-top:0;" id="dlg-forhaandsvis">Forhåndsvisning</h2>
+      <h2 style="margin-block-start:0;" id="dlg-forhaandsvis">Forhåndsvisning</h2>
       <p class="preview-name" id="dlg-forhaandsvis-navn">{{ sessionName }}</p>
 
       <div v-if="loadError" class="error-state">

@@ -250,3 +250,28 @@ test('fairForcedMisses: tæller kun grupper, hvor det retfærdige antal er over 
   assert.equal(fairForcedMisses([66, 54], 120, [24, 24, 24, 24, 24]), 5);
   assert.equal(fairForcedMisses([], 10, [5, 5]), 0);
 });
+
+// 237. gennemsyn: Opdel med en værdi, kun én elev har (fx "Andet" i en
+// Køn-kolonne). Eleven står alene i sin gruppe, og beskeden siger det ligeud
+// og peger på eleven, i stedet for "gruppen bliver mindre end de andre".
+test('Opdel: en pulje med én elev siger "står alene" og nævner eleven', () => {
+  const values = ['P', 'P', 'P', 'P', 'D', 'D', 'D', 'D', 'A', 'D', 'D'];
+  const students = values.map((v, i) => ({ _rowId: `r${i}`, Køn: v }));
+  const input = {
+    contractVersion: 3,
+    view: 'home',
+    students,
+    rules: [{ type: 'aggregate', column: 'Køn' }],
+    columnOrders: {},
+    agreements: { together: [], avoid: [] },
+    lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' },
+    topics: [],
+    budget: { maxSeconds: 1, maxAttempts: 2 },
+    seed: 1,
+  };
+  const small = check(input).messages.filter((m) => m.code === 'small-pool');
+  assert.equal(small.length, 1);
+  assert.equal(small[0].text, 'Opdel: "A" har kun 1 elev, som derfor står alene i en gruppe ({elever}).');
+  assert.deepEqual(small[0].students, ['r8']);
+});

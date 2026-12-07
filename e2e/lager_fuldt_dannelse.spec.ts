@@ -165,3 +165,51 @@ test('Tilføj gruppe med fuldt lager: beskeden siger, at gruppen kun står på s
     await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 30000 });
     await expect(cards).toHaveCount(before);
 });
+
+// 238. gennemsyn, 7/12 2026: en gendannelse, der gik ind, men efterlod
+// lageret næsten fuldt. Advarslen om lagerpladsen kom kun, når siden åbnede,
+// så næste gem kunne fejle uden varsel. Nu står den i kvitteringen.
+test('gendannelse, der fylder lageret over 80 %: kvitteringen siger det', async ({ page }) => {
+    await createClass(page, 'Næsten fuldt');
+
+    // Eksportér klassen. Blobben fanges i stedet for at blive downloadet.
+    await page.evaluate(() => {
+        (window as any).__blobs = [];
+        const original = URL.createObjectURL.bind(URL);
+        URL.createObjectURL = (b: any) => { (window as any).__blobs.push(b); return original(b); };
+        HTMLAnchorElement.prototype.click = function () {};
+    });
+    await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await page.getByRole('button', { name: 'Eksportér', exact: true }).click();
+    await page.getByRole('button', { name: /Download backup/i }).click();
+    await expect.poll(async () => page.evaluate(() => (window as any).__blobs.length),
+        { timeout: 15000 }).toBeGreaterThan(0);
+    const backup = await page.evaluate(async () => (window as any).__blobs.at(-1).text());
+
+    // Ca. 82 % af de 5 Mi tegn, som appen regner med. Der er stadig rigeligt
+    // plads til den lille backup, så gendannelsen går ind.
+    await page.evaluate(() => localStorage.setItem('e2e_fyld', 'x'.repeat(4_300_000)));
+
+    await page.getByRole('button', { name: 'Importér', exact: true }).click();
+    await page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
+    await page.setInputFiles('input[type=file]', {
+        name: 'grupdk_backup.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(backup, 'utf-8'),
+    });
+    await page.getByRole('button', { name: /Importér Filer/i }).click();
+    await page.getByRole('button', { name: /Overskriv mine/i }).click();
+
+    const receipt = page.locator('.toast', { hasText: '1 klasse gendannet' });
+    await expect(receipt).toBeVisible({ timeout: 15000 });
+    await expect(receipt).toContainText('Browserens lagerplads er 8');
+    await expect(receipt).toContainText('% fuld');
+    // Rød som advarslen ved opstart: den bliver stående, til den klikkes væk.
+    await expect(receipt).toHaveClass(/error/);
+    // Og kun én besked om det: AppTopbar gentager den ikke ved genindlæsning.
+    await page.reload();
+    await expect(page.locator('.nav-tab').first()).toBeVisible({ timeout: 30000 });
+    await page.waitForTimeout(500);
+    await expect(page.locator('.toast', { hasText: 'lagerplads er' })).toHaveCount(0);
+    await page.evaluate(() => localStorage.removeItem('e2e_fyld'));
+});

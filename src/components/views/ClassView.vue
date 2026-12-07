@@ -53,7 +53,7 @@ watch(() => reactiveState.currentClass, syncDisplayColumn, { immediate: true });
         </div>
         <div v-else style="padding:60px 20px; text-align:center; color: var(--text-muted);">
             <!-- Bog-ikon i Lucide-stil (inline SVG, ingen emoji) -->
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:12px;">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-block-end:12px;">
                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
                 <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
             </svg>

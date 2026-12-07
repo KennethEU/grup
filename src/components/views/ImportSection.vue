@@ -6,7 +6,9 @@ import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
 import { planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
-import { MAX_ROWS_PER_CLASS } from '../../js/modules/classStore.js';
+import { MAX_ROWS_PER_CLASS, getStoragePressureWarning } from '../../js/modules/classStore.js';
+import { STORAGE_WARNED_KEY } from '../../js/modules/storageKeys.js';
+import { storageWrite } from '../../js/modules/safeStorage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
 
@@ -322,12 +324,30 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     // kvitteres som en succes, for læreren gendanner netop en backup, fordi
     // hen ikke har dataene andre steder.
     const failed = Array.isArray(res.failed) ? res.failed : [];
+
+    // Gik alt ind, men er lageret næsten fuldt bagefter, siges det nu og
+    // ikke først ved næste genindlæsning (AppTopbar tjekker kun, når siden
+    // åbner). Ellers kunne næste gem fejle uden varsel: en backup fylder
+    // typisk meget, og gendannelsen var stille om det. Er pladsen sluppet
+    // op (failed eller storageFull), siger beskeden det allerede.
+    let pressure = null;
+    if (failed.length === 0 && !storageFull) {
+        pressure = getStoragePressureWarning();
+        if (pressure) {
+            msg += ` ${pressure}`;
+            // Samme nøgle som AppTopbar: én advarsel pr. fane.
+            storageWrite('sessionStorage', STORAGE_WARNED_KEY, '1');
+        }
+    }
+
     if (failed.length > 0) {
         const names = failed.map(f => f.name || nameOf(f.filename)).join(', ');
         msg += ` ${plural(failed.length, 'klasse', 'klasser')} kunne IKKE gendannes: ${names}.` +
             ' Frigør plads (slet en gammel klasse eller gamle sessioner i Historik-fanen) og prøv igen.';
         if (window.notifyError) window.notifyError(msg);
-    } else if (storageFull) {
+    } else if (storageFull || pressure) {
+        // Også ved næsten fuldt lager: notifyError bliver stående, til den
+        // klikkes væk, som advarslen ved opstart. Den kræver en handling.
         if (window.notifyError) window.notifyError(msg);
     } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0
         || repeated.length > 0) {
@@ -670,10 +690,10 @@ async function downloadTemplate() {
              skærmlæser skal kunne høre, hvilken der er valgt. -->
         <div class="toggle-mode" role="group" aria-label="Sådan importeres data">
             <button :class="{ active: activeImportMode === 'paste' }" :aria-pressed="activeImportMode === 'paste'" :disabled="isLoading" @click="activeImportMode = 'paste'">
-                 <ClipboardPaste :size="16" style="margin-right:6px; vertical-align:-3px;" /> Indsæt tekst / Excel
+                 <ClipboardPaste :size="16" style="margin-inline-end:6px; vertical-align:-3px;" /> Indsæt tekst / Excel
             </button>
             <button :class="{ active: activeImportMode === 'drop' }" :aria-pressed="activeImportMode === 'drop'" :disabled="isLoading" @click="activeImportMode = 'drop'">
-                <FileUp :size="16" style="margin-right:6px; vertical-align:-3px;" /> Upload fil eller gendan backup
+                <FileUp :size="16" style="margin-inline-end:6px; vertical-align:-3px;" /> Upload fil eller gendan backup
             </button>
         </div>
     </div>
@@ -706,7 +726,7 @@ async function downloadTemplate() {
 
             <div class="files-preview">
                 <div v-for="f in uploadFiles" :key="f.name" class="file-item">
-                    <FileText :size="14" style="margin-right:6px; vertical-align:-2px;" /> {{ f.name }}
+                    <FileText :size="14" style="margin-inline-end:6px; vertical-align:-2px;" /> {{ f.name }}
                 </div>
             </div>
 
@@ -791,7 +811,7 @@ async function downloadTemplate() {
 Elev 1	M	...
 Elev 2	K	..." class="input-full textarea-data"></textarea>
             <div v-if="lectioRead" class="lectio-badge" role="status">
-                <svg class="hi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0;vertical-align:-2px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                <svg class="hi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="inline-size:13px;block-size:13px;flex-shrink:0;vertical-align:-2px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
                 {{ lectioBadgeText }}
             </div>
           </div>
@@ -1042,18 +1062,6 @@ code {
     border-radius: 4px;
     font-family: 'SF Mono', monospace;
     font-size: 10px;
-}
-
-.checkbox-label {
-    align-items: center;
-    cursor: pointer;
-}
-.checkbox-label input { inline-size: 15px; block-size: 15px; flex: none; }
-/* ".form-group label" er en lille versaletiket (display: block). Et
-   afkrydsningsfelts tekst står på linje med fluebenet */
-.form-group label.checkbox-label {
-    display: flex;
-    margin-block-end: 0;
 }
 
 /* ── Knapperne nederst ── */

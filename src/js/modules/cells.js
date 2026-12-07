@@ -15,6 +15,51 @@ export function nfc(text) {
     return String(text ?? '').normalize('NFC');
 }
 
+// Elementer, der står på deres egen linje eller i deres egen celle. Mellem dem
+// skal der et mellemrum, ellers bliver "Anna" og "Bo" til "AnnaBo".
+const BLOCK_TAGS = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BR', 'CAPTION', 'DD', 'DIV', 'DL', 'DT',
+    'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HR',
+    'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION', 'TABLE', 'TBODY', 'TD', 'TFOOT',
+    'TH', 'THEAD', 'TR', 'UL',
+]);
+// Elementer, hvis tekst aldrig er noget, læreren har set i cellen.
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
+
+/**
+ * Teksten i en celle i elevlisten, når der er kommet formatering ind i den.
+ *
+ * Cellerne er contenteditable. Indsæt er ren tekst (onCellPaste), men
+ * formatering kan stadig komme ind ad andre veje: Ctrl+B gør teksten fed, og
+ * tekst trukket ind fra en anden side eller et regneark kommer som HTML, fx
+ * to afsnit eller en lille tabel. textContent ville lime blokkene sammen
+ * ("AnnaBo") og tage teksten i en <style> med.
+ *
+ * Her bliver hver blok og hvert linjeskift til ét mellemrum, og tabulator og
+ * linjeskift i teksten også, som når man sætter ind (onCellPaste). Der bruges
+ * ikke innerText: den giver teksten, som den ser ud, og en formatering med
+ * store bogstaver ville så blive gemt som STORE bogstaver.
+ */
+export function cellTextOf(element) {
+    const parts = [];
+    const walk = (node) => {
+        for (const child of node.childNodes) {
+            if (child.nodeType === 3) {
+                parts.push(child.data);
+            } else if (child.nodeType === 1) {
+                const tag = child.tagName.toUpperCase();
+                if (SKIP_TAGS.has(tag)) continue;
+                const block = BLOCK_TAGS.has(tag);
+                if (block) parts.push(' ');
+                walk(child);
+                if (block) parts.push(' ');
+            }
+        }
+    };
+    walk(element);
+    return parts.join('').replace(/[\t\r\n]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
 /**
  * Gem alle tekst-celler i klassen i NFC-form (se `nfc()`), til klasser, hvor
  * "å" står som a + ring. Kun lærerens egne celler røres. Interne felter

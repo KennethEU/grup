@@ -168,7 +168,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 <template>
   <div ref="overlayRef" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dlg-gem-kolonne" @click.self="onBackdropClick">
-    <div class="modal-content" style="max-width: 500px;">
+    <div class="modal-content" style="max-inline-size: 500px;">
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">&times;</button>
       <h2 id="dlg-gem-kolonne">Gem som kolonne</h2>
 

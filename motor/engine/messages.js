@@ -164,11 +164,18 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
     const smallest = task.size.adjust === 'minus' ? task.size.target - 1 : task.size.target;
     task.pools.forEach((pool, p) => {
       if (pool.members.length < smallest) {
+        // Én elev i puljen står alene i sin gruppe. "Gruppen bliver mindre"
+        // sagde det ikke tydeligt nok (237. gennemsyn: den eneste med "Andet"
+        // i en Køn-kolonne stod alene, og beskeden lød som en lille skævhed).
+        // Eleverne nævnes, så læreren kan se, hvem det gælder.
+        const alone = pool.members.length === 1;
         out.push(
           message(
             task,
-            { type: 'note', code: 'small-pool', rule: task.splitRules[0].index, pool: p },
-            `Opdel: ${quote(pool.name)} har kun ${pool.members.length} ${pool.members.length === 1 ? 'elev' : 'elever'}, så gruppen bliver mindre end de andre.`,
+            { type: 'note', code: 'small-pool', rule: task.splitRules[0].index, pool: p, students: pool.members },
+            alone
+              ? `Opdel: ${quote(pool.name)} har kun 1 elev, som derfor står alene i en gruppe ({elever}).`
+              : `Opdel: ${quote(pool.name)} har kun ${pool.members.length} elever, så gruppen bliver mindre end de andre ({elever}).`,
           ),
         );
       }
