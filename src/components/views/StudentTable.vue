@@ -5,10 +5,10 @@ import { pushUndo, undo, redo, discardLastUndo, undoShortcut, clearUndoHistory, 
 import { renameColumn } from '../../js/modules/columnActions.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { debounce } from '../../js/modules/utils.js';
-import { sortRowsByColumn } from '../../js/modules/columnOrders.js';
+import { sortRowsByColumn, rankSteps } from '../../js/modules/columnOrders.js';
 import { nfc, cellTextOf } from '../../js/modules/cells.js';
 import { autoSave, registerPendingWrite } from '../../js/modules/classActions.js';
-import { ClipboardList } from 'lucide-vue-next';
+import { ClipboardList, ChartNoAxesColumnIncreasing } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
 import PromptModal from '../PromptModal.vue';
 
@@ -205,6 +205,31 @@ function onHeaderKeydown(e, col) {
 // Det, tippet viser med musen, skal en skærmlæser også have: hvilke taster
 // overskriften kan bruges med, og om kolonnens indhold er skjult. Det visuelle
 // tip (data-tooltip) hører skærmlæseren aldrig.
+// Rangerede kolonner (Ranger-vinduet): trinene pr. kolonne, kun for dem med
+// mindst to trin. Overskriften viser et lille ikon, og tippet viser
+// rækkefølgen, så læreren kan se, at Ensartede, Balancér og Saml regner med
+// den, uden at åbne vinduet.
+const rankedSteps = computed(() => {
+    const orders = reactiveState.currentClass?.columnOrders || {};
+    // Uden prototype: ellers er rankedSteps['constructor'] en indbygget
+    // funktion, og en kolonne kaldt "constructor" ville regnes for rangeret
+    // (og tegningen gå i stå på .join). Se e2e/hul_i_raekke.spec.ts.
+    const out = Object.create(null);
+    for (const col of Object.keys(orders)) {
+        const steps = rankSteps(orders[col]);
+        if (steps.length >= 2) out[col] = steps;
+    }
+    return out;
+});
+
+const HEADER_TIP = 'Venstre-klik / Enter: Sorter\nHøjre-klik / menutast: Skjul/Vis indhold\nDobbelt-klik / F2: Omdøb';
+
+function headerTooltip(col) {
+    const steps = rankedSteps.value[col];
+    if (!steps) return HEADER_TIP;
+    return `Rangeret, lavest først: ${steps.join(' → ')}\n\n${HEADER_TIP}`;
+}
+
 function headerDescription(col) {
     const keys = 'Enter sorterer, menutasten skjuler eller viser indholdet, F2 omdøber.';
     return isHidden(col) ? `Indholdet er skjult. ${keys}` : keys;
@@ -638,14 +663,14 @@ async function confirmDeleteRow() {
                         tabindex="0"
                         :aria-sort="ariaSort(col)"
                         :aria-description="headerDescription(col)"
-                        :data-tooltip="'Venstre-klik / Enter: Sorter\nHøjre-klik / menutast: Skjul/Vis indhold\nDobbelt-klik / F2: Omdøb'"
+                        :data-tooltip="headerTooltip(col)"
                         @keydown="onHeaderKeydown($event, col)"
                         @click="onHeaderClick(col)"
                         @contextmenu="onHeaderContextMenu($event, col)"
                         @dblclick="onHeaderDblClick($event, col)">
                         <!-- Pilen er kun til øjet: aria-sort siger det samme, og
                              ellers ville overskriften hedde "NAVN sort pil op". -->
-                        {{ col.toUpperCase() }}<span aria-hidden="true">{{ sortIndicator(col) }}</span>
+                        {{ col.toUpperCase() }}<ChartNoAxesColumnIncreasing v-if="rankedSteps[col]" class="rank-icon" :size="12" aria-hidden="true" /><span aria-hidden="true">{{ sortIndicator(col) }}</span>
                     </th>
                     <!-- Slet-kolonnen tager den overskydende bredde (stilen nederst).
                          aria-label: en tom overskrift giver kolonnen intet navn. -->
@@ -762,6 +787,12 @@ async function confirmDeleteRow() {
     cursor: pointer;
     text-align: left;
     min-inline-size: 84px;
+}
+/* Rangeret kolonne: et lille ikon efter navnet (rækkefølgen står i tippet) */
+.col-header .rank-icon {
+    margin-inline-start: 4px;
+    vertical-align: -1px;
+    color: var(--primary);
 }
 .col-header:focus-visible {
     outline: 2px solid var(--primary);

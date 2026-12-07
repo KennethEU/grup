@@ -1,18 +1,54 @@
 // csv.js: læsning af indsat tekst og CSV, skilletegn og felter.
 
-/**
- * Gæt skilletegnet ud fra en prøvelinje: tabulator, semikolon eller komma.
- */
-export function detectDelimiter(line) {
-    const tabCount = (line.match(/\t/g) || []).length;
-    const semiCount = (line.match(/;/g) || []).length;
-    const commaCount = (line.match(/,/g) || []).length;
+/** Så mange linjer læses for at gætte skilletegnet. */
+const SAMPLE_LINES = 20;
 
-    if (tabCount > commaCount && tabCount > semiCount) return '\t';
-    // Ved lighed vinder semikolon. Dansk Excel bruger ';' som skilletegn og
-    // ',' som decimaltegn, så "Anders;7,5" har ét af hvert, og komma ville
-    // dele karakteren "7,5" forkert.
-    if (semiCount >= commaCount && semiCount > 0) return ';';
+/**
+ * Gæt skilletegnet: tabulator, semikolon eller komma.
+ *
+ * Det tegn, der står på FLEST linjer, vinder, ikke det, der står flest
+ * gange. Kommaet er også decimaltegn og står i navne skrevet "Hansen, Anne".
+ * En kopi fra Excel med "Hansen, Anne<tab>7,5" har to kommaer og én
+ * tabulator pr. linje, og tæller man tegn, bliver kommaet skilletegnet og
+ * hver elev delt forkert (256. gennemsyn). Ved lighed vinder tabulator, så
+ * semikolon, så komma: tabulator kommer kun fra et regneark, og dansk Excel
+ * bruger ';' som skilletegn og ',' som decimaltegn ("Anders;7,5").
+ *
+ * Der læses op til SAMPLE_LINES linjer, ikke kun den første. En titel over
+ * en liste fra Excel har intet skilletegn, så rækkerne under titlen skal
+ * bestemme. Tegn inde i en citeret celle tæller ikke, og en citeret celle
+ * over flere linjer er én linje.
+ */
+export function detectDelimiter(text) {
+    const linesWith = { '\t': 0, ';': 0, ',': 0 };
+    let seen = new Set();
+    let lines = 0;
+    let inQ = false;
+    let atCellStart = true; // kun et " i starten af en celle åbner citering
+    const endLine = () => {
+        seen.forEach(d => { linesWith[d]++; });
+        seen = new Set();
+        lines++;
+        atCellStart = true;
+    };
+    for (let i = 0; i < text.length && lines < SAMPLE_LINES; i++) {
+        const ch = text[i];
+        if (ch === '"' && (inQ || atCellStart)) {
+            if (inQ && text[i + 1] === '"') { i++; continue; }
+            inQ = !inQ;
+            atCellStart = false;
+        } else if (!inQ) {
+            if (ch === '\n') { endLine(); continue; }
+            if (ch === ',' || ch === ';' || ch === '\t') {
+                seen.add(ch);
+                atCellStart = true;
+            } else if (ch !== ' ' && ch !== '\r') atCellStart = false;
+        }
+    }
+    if (lines < SAMPLE_LINES) endLine(); // sidste linje uden linjeskift
+
+    if (linesWith['\t'] > 0 && linesWith['\t'] >= linesWith[';'] && linesWith['\t'] >= linesWith[',']) return '\t';
+    if (linesWith[';'] > 0 && linesWith[';'] >= linesWith[',']) return ';';
     return ',';
 }
 
@@ -26,39 +62,7 @@ export function detectDelimiter(line) {
 export function parseCSV(text) {
     if (!text || !text.trim()) return [];
 
-    // Gæt skilletegnet ud fra de første linjer. Vi kan ikke dele på '\n' på
-    // forhånd (det er netop det, vi vil undgå), så find linjeskiftene uden
-    // for citering.
-    //
-    // Der tælles i op til SAMPLE_LINES linjer, ikke kun den første. En titel
-    // over en liste fra Excel har intet skilletegn, så rækkerne under titlen
-    // skal bestemme. Ellers ender hver række i én celle.
-    const SAMPLE_LINES = 20;
-    let linesSeen = 0;
-    let firstLineEnd = -1;
-    let inQ = false;
-    let atCellStart = true; // kun et " i starten af en celle åbner citering
-    for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        if (ch === '"' && (inQ || atCellStart)) {
-            if (inQ && text[i + 1] === '"') { i++; continue; }
-            inQ = !inQ;
-            atCellStart = false;
-        } else if (!inQ) {
-            if (ch === '\n') {
-                firstLineEnd = i;
-                if (++linesSeen >= SAMPLE_LINES) break;
-                atCellStart = true;
-                continue;
-            }
-            if (ch === ',' || ch === ';' || ch === '\t') atCellStart = true;
-            else if (ch !== ' ' && ch !== '\r') atCellStart = false;
-        }
-    }
-    // Færre linjer end SAMPLE_LINES: hele teksten (også sidste linje uden
-    // linjeskift). Ellers de første SAMPLE_LINES linjer.
-    const sample = linesSeen < SAMPLE_LINES ? text : text.slice(0, firstLineEnd);
-    const delimiter = detectDelimiter(sample);
+    const delimiter = detectDelimiter(text);
 
     // Gennemløb så hele teksten.
     const rows = [];

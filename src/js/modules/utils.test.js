@@ -74,6 +74,35 @@ describe('detectDelimiter', () => {
     });
 });
 
+// 256. gennemsyn: tegnet på flest LINJER vinder, ikke det, der står flest
+// gange. Kommaet er også decimaltegn og står i "Efternavn, Fornavn".
+describe('parseCSV: kommaer i navne og decimaltal', () => {
+    it('en kopi fra Excel uden kolonnenavne, med decimaltal', () => {
+        expect(parseCSV('Anne Hansen\t7,5\nBo Jensen\t10,2')).toEqual([['Anne Hansen', '7,5'], ['Bo Jensen', '10,2']]);
+        expect(parseCSV('Anne\t7,5\t8,2\nBo\t10,2\t4,1')).toEqual([['Anne', '7,5', '8,2'], ['Bo', '10,2', '4,1']]);
+    });
+
+    it('"Efternavn, Fornavn" og decimaltal, med tabulator og med semikolon', () => {
+        const want = [['Navn', 'Karakter'], ['Hansen, Anne', '7,5'], ['Jensen, Bo', '10,2'], ['Berg, Carl', '4,1']];
+        expect(parseCSV('Navn\tKarakter\nHansen, Anne\t7,5\nJensen, Bo\t10,2\nBerg, Carl\t4,1')).toEqual(want);
+        expect(parseCSV('Navn;Karakter\nHansen, Anne;7,5\nJensen, Bo;10,2\nBerg, Carl;4,1')).toEqual(want);
+    });
+
+    it('kommaer i en citeret celle over flere linjer tæller ikke', () => {
+        expect(parseCSV('Navn\tInfo\nAnne\t"linje 1, a\nlinje 2, b\nlinje 3, c"\nBo\tx'))
+            .toEqual([['Navn', 'Info'], ['Anne', 'linje 1, a\nlinje 2, b\nlinje 3, c'], ['Bo', 'x']]);
+    });
+
+    it('et semikolon i enkelte celler gør ikke en komma-fil til semikolon', () => {
+        expect(parseCSV('Navn,Info\nAnne,nødder; æg\nBo,x\nCarl,y'))
+            .toEqual([['Navn', 'Info'], ['Anne', 'nødder; æg'], ['Bo', 'x'], ['Carl', 'y']]);
+    });
+
+    it('en titel uden skilletegn over listen bestemmer ikke', () => {
+        expect(detectDelimiter('Klasse 2bx\nNavn\tKøn\nAnne\tP')).toBe('\t');
+    });
+});
+
 describe('parseCSV: én linje', () => {
     it('læser en simpel linje med komma', () => {
         expect(parseCSV('a,b,c')).toEqual([['a', 'b', 'c']]);

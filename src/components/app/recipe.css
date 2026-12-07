@@ -450,23 +450,49 @@
 @media (max-width: 820px) {
     .recipe-bar .recipe__kbd { display: none; }
 }
-/* Bjælken: opsummeringen er selv knappen, der åbner opskriften */
+/* Bjælken: opsummeringen er selv knappen, der åbner opskriften. Den har en
+   ramme som et felt, så man kan se, at den kan klikkes på (Kenneths valg B2,
+   7/12 2026). Før stod den uden ramme og lignede en overskrift. */
 .recipe-bar__open {
     display: inline-flex;
     align-items: center;
     gap: 14px;
-    border: none;
-    background: transparent;
+    block-size: 36px;
+    box-sizing: border-box;
+    border: 1px solid var(--rule-2);
+    background: var(--paper-2);
     font-family: inherit;
-    padding: 6px 10px;
-    margin-inline-start: -10px;
+    padding-block: 0;
+    padding-inline: 14px 10px;
     border-radius: 8px;
     cursor: pointer;
     color: inherit;
+    box-shadow: var(--shadow-subtle);
 }
-.recipe-bar__open:hover { background: var(--paper-3); }
+.recipe-bar__open:hover {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
 .recipe-bar__open:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.recipe-bar__edit { font-size: 12px; font-weight: 600; color: var(--primary); }
+/* Navnet: fed og i almindelige bogstaver */
+.recipe-bar__title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+}
+/* "Rediger ›" til sidst, adskilt af en tynd streg */
+.recipe-bar__edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--rule);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary);
+}
+.recipe-bar__open:hover .recipe-bar__edit { border-inline-start-color: oklch(var(--primary-lch) / 25%); }
 
 /* Vinduet. Ingen overgange og intet @starting-style, ellers viser Safari
    ikke dialogen (docs/grupper.md). */
@@ -620,9 +646,8 @@
     .recipe-bar__open {
         flex: 1 1 100%;
         justify-content: space-between;
-        margin-inline-start: -10px;
     }
-    .recipe-bar .recipe__kicker,
+    .recipe-bar .recipe-bar__title,
     .recipe-bar .recipe__count,
     .recipe__kbd { display: none; }
     /* Handlingerne fylder hele rækken, og "Dan grupper" er den brede */

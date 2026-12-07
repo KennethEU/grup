@@ -307,3 +307,28 @@ test('elevlisten sorterer en rangeret kolonne efter rækkefølgen', async ({ pag
     await header.click();
     await expect.poll(niveauer).toEqual(['Høj', 'Middel', 'Lav', 'Lav', 'ukendt', '']);
 });
+
+// En rangeret kolonne kan ses i elevlisten: et lille ikon i overskriften, og
+// rækkefølgen i værktøjstippet. Fjernes rangeringen, forsvinder ikonet igen.
+test('en rangeret kolonne har et ikon i elevlistens overskrift', async ({ page }) => {
+    await createClass(page, 'Rang E2E', CSV);
+    const header = page.locator('th.col-header').filter({ hasText: 'NIVEAU' });
+    await expect(header).toBeVisible();
+    await expect(header.locator('.rank-icon')).toHaveCount(0);
+
+    await page.locator('button').filter({ hasText: /^\s*Ranger\s*$/ }).click();
+    await page.locator('#order-col').selectOption('Niveau');
+    await expect(page.locator('.order-row')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+
+    await expect(header.locator('.rank-icon')).toHaveCount(1);
+    await expect(header).toHaveAttribute('data-tooltip', /^Rangeret, lavest først: Høj → Lav → Middel\n/);
+    // Navnekolonnen er ikke rangeret
+    await expect(page.locator('th.col-header').filter({ hasText: 'NAVN' }).locator('.rank-icon')).toHaveCount(0);
+
+    await page.locator('button').filter({ hasText: /^\s*Ranger\s*$/ }).click();
+    await expect(page.locator('#order-col')).toHaveValue('Niveau');
+    await page.getByRole('button', { name: 'Fjern rangering' }).click();
+    await expect(header.locator('.rank-icon')).toHaveCount(0);
+    await expect(header).not.toHaveAttribute('data-tooltip', /Rangeret/);
+});

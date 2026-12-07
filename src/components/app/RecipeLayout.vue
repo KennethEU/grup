@@ -14,7 +14,7 @@
 // Vinduet er et <dialog> med showModal()/close(), uden overgange (Safari
 // viser ellers ikke dialogen).
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
-import { X } from 'lucide-vue-next';
+import { X, ChevronRight } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 
 const props = defineProps({
@@ -74,10 +74,13 @@ onUnmounted(() => window.removeEventListener('recipe-dialog:request', onDialogRe
     <div class="recipe-layout">
         <div class="groups-header-sticky recipe-bar">
             <button type="button" class="recipe-bar__open" aria-haspopup="dialog" :aria-expanded="isOpen ? 'true' : 'false'" @click="open">
-                <span class="recipe__kicker">{{ kicker }}</span>
+                <!-- Navnet står med fed og almindelige bogstaver (ikke den
+                     grå mono-etiket), og rammen om det hele viser, at det er
+                     en knap (Kenneths valg B2, 7/12 2026). -->
+                <span class="recipe-bar__title">{{ kicker }}</span>
                 <span class="recipe__summary">{{ summary }}</span>
                 <span v-if="warnings" class="recipe-bar__warn">{{ warnings }} {{ warnings === 1 ? 'advarsel' : 'advarsler' }}</span>
-                <span class="recipe-bar__edit">Rediger</span>
+                <span class="recipe-bar__edit">Rediger<ChevronRight :size="14" aria-hidden="true" /></span>
             </button>
             <!-- Handlingerne er ÉN gruppe: er bjælken for smal, flytter de ned
                  på næste række sammen og står stadig til højre. Som løse

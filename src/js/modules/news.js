@@ -17,6 +17,12 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-07',
+        title: 'Rangerede kolonner kan ses i elevlisten, og gruppeopskriften ligner en knap',
+        type: 'feature',
+        body: 'Har du rangeret en kolonne (Ranger, fx Lav, Middel, Høj), står der nu et lille ikon efter kolonnens navn i elevlisten. Peger du på overskriften, ser du rækkefølgen. Så kan du se, hvilke kolonner Ensartede, Balancér og Saml regner med som en skala, uden at åbne Ranger.\nBjælken med gruppeopskriften øverst under Grupper står nu i en ramme med fed skrift og "Rediger" til sidst, så det er tydeligt, at du kan klikke på den for at ændre opskriften.'
+    },
+    {
         date: '2026-12-06',
         title: 'Backup af alle klasser med ét klik, en note om ens navne og en roligere besked om Fordel',
         type: 'feature',
