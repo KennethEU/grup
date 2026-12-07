@@ -149,7 +149,16 @@ onBeforeUnmount(() => {
 
 function onAddRow() {
     pushUndo();
-    classActions.handleAddRow();
+    const rowId = classActions.handleAddRow();
+    // Markøren går til den nye elevs første celle, så læreren kan skrive navnet
+    // med det samme. Før blev fokus på knappen, og et mellemrum eller Enter i
+    // navnet trykkede "Elev" igen: "Ali Khan" gav tre tomme elever.
+    if (rowId == null) return;
+    nextTick(() => {
+        const row = [...document.querySelectorAll('#table-container tr[data-row-id]')]
+            .find(tr => tr.dataset.rowId === String(rowId));
+        row?.querySelector('td.cell-data[contenteditable="true"]')?.focus();
+    });
 }
 
 function onAddCol() {

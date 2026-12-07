@@ -37,7 +37,7 @@ const unregisterPending = registerPendingWrite(debouncedAutoSave.flush);
 
 // Mange kolonner: tabellen ruller vandret, men tre kolonner står fast til
 // venstre (Aftale, Mødt og Vis-kolonnen med navnet), og slet-krydset står
-// fast til højre (elevliste.css), så man altid kan se, hvis række man er i.
+// fast til højre (stilen nederst), så man altid kan se, hvis række man er i.
 // Kolonne 2 og 3 skal vide, hvor brede kolonnerne før dem er. Det måles her
 // og gives videre som --sticky-2 og --sticky-3. Stregerne ved de faste
 // kolonner kommer kun, når noget faktisk er rullet ind under dem:
@@ -614,13 +614,13 @@ async function confirmDeleteRow() {
                          navnecellen. Den kan man skrive i (contenteditable), og
                          en knap derinde ville komme med i teksten og forstyrre
                          Enter/pil-tasterne. Det er et rigtigt afkrydsningsfelt,
-                         bare tegnet rundt (elevliste.css), så tastatur,
+                         bare tegnet rundt (stilen nederst), så tastatur,
                          skærmlæser og den halve markering virker. Feltet
                          reagerer selv (@change), så det også virker med
                          Tab + Mellemrum. Hvor mange der er mødt, står i
                          knappens hjælpetekst (title). -->
                     <!-- 18px = knappens bredde. Aldrig en %-bredde her: den tager
-                         den overskydende plads fra slet-kolonnen (elevliste.css). -->
+                         den overskydende plads fra slet-kolonnen (stilen nederst). -->
                     <th class="th-attendance" style="inline-size:18px;">
                         <input type="checkbox" class="presence-toggle"
                                :checked="allPresent" :indeterminate.prop="someAbsent"
@@ -647,7 +647,7 @@ async function confirmDeleteRow() {
                              ellers ville overskriften hedde "NAVN sort pil op". -->
                         {{ col.toUpperCase() }}<span aria-hidden="true">{{ sortIndicator(col) }}</span>
                     </th>
-                    <!-- Slet-kolonnen tager den overskydende bredde (elevliste.css).
+                    <!-- Slet-kolonnen tager den overskydende bredde (stilen nederst).
                          aria-label: en tom overskrift giver kolonnen intet navn. -->
                     <th class="th-delete" aria-label="Slet"></th>
                 </tr>
@@ -655,6 +655,7 @@ async function confirmDeleteRow() {
             <tbody>
                 <tr v-for="(row, rowIndex) in displayData"
                     :key="rowKey(row)"
+                    :data-row-id="getRowId(row)"
                     :class="{ 'row-excluded': row._excluded, 'selected': isSelected(row) }">
                     <!-- Afkrydsning til markering.
                          aria-label: uden den hedder begge felter bare
@@ -787,7 +788,7 @@ async function confirmDeleteRow() {
 .cell-data {
     min-inline-size: 84px;
 }
-/* Få kolonner: datakolonnerne er kun så brede som indholdet (elevliste.css),
+/* Få kolonner: datakolonnerne er kun så brede som indholdet (nedenfor),
    så en kort kolonne som KØN får lidt mere luft. Ikke ved mange kolonner, hvor
    det bare ville give mere vandret rulning. */
 .few-columns .cell-data {
@@ -816,4 +817,216 @@ async function confirmDeleteRow() {
     user-select: none;
     cursor: not-allowed;
 }
+
+/* ═══════════ Tabellen i den rolige stil (fra screens/elevliste.css, 241. gennemsyn) ═══════════ */
+
+/* ---------- Tabellen som et ark ----------
+   Ingen ydre ramme, afrunding eller skygge; kun vandrette hårlinjer.
+   `.table-container` i vælgeren løfter os over rolig-temaets th/td-regler.
+   Reglerne stod før i screens/elevliste.css under html.grup, fx
+   `html.grup .table-container th` (0,2,2). Scoped bliver den til
+   `.table-container th[data-v-…]` (0,2,1): stadig over rolig-temaets
+   `html[data-theme="rolig"] th` (0,1,2). De står efter komponentens egne
+   regler ovenfor, så de også vinder, hvor specificiteten er lige (fx
+   overflow her over overflow-x ovenfor). Historik bruger også klassen
+   .table-container, men har sin egen stil i HistoryTab.vue. */
+.table-container {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    /* Vandret rulning med en synlig kant: har klassen mange kolonner, skal den
+       sidste ikke bare forsvinde. Højden begrænses til det synlige, så
+       rullepanelet nederst kan ses uden at rulle hele siden ned først, og
+       overskriftsrækken (sticky nedenfor) bliver stående. */
+    overflow: auto;
+    /* Hele skærmen: tabellen går til vinduets bund (topbjælken 64 + 1 px
+       streg + værktøjslinjen) og ud til begge kanter.
+       Værktøjslinjen er 49 px på én række, men bryder over to på en smal
+       skærm. StudentsTab.vue måler den og sætter --students-toolbar-h, så
+       tabellens rullebjælke ikke havner under vindueskanten. Fanens 32 px til
+       siderne lægges i stedet i første og sidste celle, så teksten flugter
+       med værktøjslinjen. Nederst slutter tabellen 8 px over kanten. */
+    max-block-size: calc(100dvh - var(--header-height, 64px) - 1px - var(--students-toolbar-h, 49px) - 8px);
+    min-block-size: 240px;
+    margin-inline: -32px;
+    /* En fast, synlig rullekant: macOS skjuler ellers den slanke bjælke, indtil
+       man rører ved den, og så ser tabellen bare afskåret ud. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-4) var(--paper-2);
+}
+.table-container th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    /* Papirfarve, ikke gennemsigtig: overskriften står fast foroven, og
+       rækkerne må ikke skinne igennem, når de ruller forbi under den. */
+    background: var(--paper);
+    font: 500 10.5px var(--mono);
+    letter-spacing: 0.14em;
+    text-align: start;
+    color: var(--ink-3);
+    padding-block: 12px;
+    padding-inline: 12px;
+    border-inline: 0;
+    border-block-end: 1px solid var(--rule-2);
+}
+.table-container th.col-header:hover { color: var(--ink); }
+.table-container th.col-active { color: var(--primary); }
+/* Skjult kolonne: StudentTable giver den en egen tone (.col-header.col-hidden),
+   som er stærkere end th-reglen ovenfor */
+.table-container th.col-hidden { background: var(--paper); }
+/* Bredden: tabellen går helt ud til kanten, men datakolonnerne er kun så
+   brede som indholdet. Al den overskydende plads går til den sidste kolonne
+   (slet-krydset), som står yderst til højre. Med mange kolonner er der intet
+   tilovers: slet-kolonnen er smal, og beholderen ruller vandret.
+   NB: kun slet-kolonnen må have en bredde i %. En %-bredde andre steder
+   (fx "width:1%" på fremmødet) tager pladsen fra den. */
+.table-container th.th-delete { inline-size: 100%; }
+.table-container td.cell-delete { text-align: end; }
+/* Mange kolonner: slet-krydset står fast i højre kant, mens resten ruller
+   under det, så man ikke skal rulle for at finde det. Cellen skal derfor
+   være uigennemsigtig i rækkens egen farve. Stregen til venstre kommer kun,
+   når der er mere at rulle til (.cut-right, sat af StudentTable). */
+.table-container th.th-delete,
+.table-container td.cell-delete {
+    position: sticky;
+    inset-inline-end: 0;
+}
+/* "tbody tr" for at vinde over fraværs-rækkens gennemsigtige baggrund */
+.table-container tbody tr td.cell-delete { background: var(--paper-2); }
+/* Valgt række: samme gennemsigtige blå som de andre celler, lagt oven på
+   papirfarven. Ikke en color-mix med --paper-2: i oklch går blandingen af
+   blå og det varme papir over gulgrøn, så de faste celler bliver olivenfarvede. */
+.table-container tbody tr.selected td.cell-delete,
+.table-container tbody tr.selected:hover td.cell-delete {
+    background: linear-gradient(var(--selected-row), var(--selected-row)) var(--paper-2);
+}
+.table-container.cut-right :is(th.th-delete, td.cell-delete) {
+    box-shadow: inset 1px 0 0 var(--rule-2);
+}
+/* Til venstre står Aftale, Mødt og Vis-kolonnen fast, så man kan se, hvis
+   række man er i, når tabellen er rullet. Kolonne 2 og 3 står lige efter den
+   forrige: bredderne måler StudentTable (--sticky-2/-3). Overskrifterne til
+   venstre ligger over de andre overskrifter (z-index 2), cellerne er
+   uigennemsigtige i rækkens farve, og stregen efter Vis-kolonnen kommer kun,
+   når noget er rullet ind under den (.cut-left). */
+.table-container :is(th, td):nth-child(-n+3) { position: sticky; }
+.table-container :is(th, td):nth-child(1) { inset-inline-start: 0; }
+.table-container :is(th, td):nth-child(2) { inset-inline-start: var(--sticky-2, 0px); }
+.table-container :is(th, td):nth-child(3) { inset-inline-start: var(--sticky-3, 0px); }
+.table-container th:nth-child(-n+3) { z-index: 2; }
+.table-container tbody tr td:nth-child(-n+3) { background: var(--paper-2); }
+.table-container tbody tr.selected td:nth-child(-n+3),
+.table-container tbody tr.selected:hover td:nth-child(-n+3) {
+    background: linear-gradient(var(--selected-row), var(--selected-row)) var(--paper-2);
+}
+.table-container.cut-left :is(th, td):nth-child(3) {
+    box-shadow: inset -1px 0 0 var(--rule-2);
+}
+.table-container td {
+    padding-block: 0;
+    padding-inline: 12px;
+    block-size: 44px;
+    border-inline: 0;
+    border-block-end: 1px solid var(--rule);
+    color: var(--ink);
+    font-size: 14px;
+}
+.table-container tbody tr:hover td { background: var(--paper-2); }
+/* Rækker med afkrydset "Aftale" (StudentTable sætter klassen .selected).
+   Valgt skal kunne skelnes tydeligt fra hover: en blå tone og en 2 px blå
+   streg i venstre kant, mens hover kun er en tak mørkere papir. Står efter
+   hover-reglen, så en valgt række bliver blå også under musen. */
+.table-container { --selected-row: oklch(var(--primary-lch) / 9%); }
+.table-container tbody tr.selected td,
+.table-container tbody tr.selected:hover td {
+    background: var(--selected-row);
+}
+.table-container tbody tr.selected td:first-child {
+    box-shadow: inset 2px 0 0 var(--primary);
+}
+.table-container td.cell-data:focus-visible,
+.table-container td.cell-data:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+    background: var(--paper);
+}
+/* Fraværende: dæmpet i ink-3 i stedet for gennemsigtighed, så hårlinjerne
+   ikke også bliver svage */
+.table-container tr.row-excluded { opacity: 1; background: transparent; }
+.table-container tr.row-excluded td { color: var(--ink-3); background: transparent; }
+.table-container tr.row-excluded:hover td { background: var(--paper-2); }
+.table-container .cell-data.cell-hidden { background: transparent; color: var(--ink-3); }
+
+/* Afkrydsningsfelter: ink i stedet for skarp blå */
+.table-container input[type="checkbox"] {
+    accent-color: var(--ink-2);
+    inline-size: 15px;
+    block-size: 15px;
+    margin: 0;
+}
+/* Slet-kryds: næsten usynligt, rødt først ved hover */
+.table-container .delete-row-btn {
+    color: var(--ink-4);
+    background: transparent;
+    font-size: 18px;
+    line-height: 1;
+    transition: none;
+}
+.table-container .delete-row-btn:hover {
+    color: var(--color-error);
+    background: oklch(var(--color-error-lch) / 8%);
+}
+/* Aftale-kolonnen har feltet midt i cellen, så overskriften skal stå over
+   feltet, ikke i venstre kant. */
+.table-container th:first-child { text-align: center; }
+/* Fremmødet foran navnet: en smal celle uden luft til højre, så den runde
+   knap står 12 px fra navnet, og knappen i overskriften står lige over
+   rækkernes. */
+.table-container th.th-attendance,
+.table-container td.cell-attendance {
+    padding-inline: 12px 0;
+    text-align: start;
+}
+/* Et rigtigt afkrydsningsfelt, tegnet som en rund knap: fyldt med et hak =
+   mødt, tom ring = væk, fyldt med en streg = nogle er væk (kun overskriften).
+   Står efter input[type="checkbox"]-reglen ovenfor og har samme styrke, så
+   den vinder. Ringen er --ink-4 (3,3:1 mod papiret, over kravet på 3:1 for
+   en kontrolkant). */
+.table-container input.presence-toggle {
+    appearance: none;
+    inline-size: 18px;
+    block-size: 18px;
+    border: 1.5px solid var(--ink-4);
+    border-radius: 50%;
+    background: transparent center / 11px no-repeat;
+    vertical-align: middle;
+    cursor: pointer;
+}
+.table-container input.presence-toggle:checked {
+    border-color: var(--ink-2);
+    background-color: var(--ink-2);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+}
+.table-container input.presence-toggle:indeterminate {
+    border-color: var(--ink-2);
+    background-color: var(--ink-2);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round'%3E%3Cline x1='6' y1='12' x2='18' y2='12'/%3E%3C/svg%3E");
+}
+.table-container input.presence-toggle:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+/* Windows' høj kontrast tegner ikke baggrundsbilleder: brug browserens eget felt */
+@media (forced-colors: active) {
+    .table-container input.presence-toggle { appearance: auto; }
+}
+
+/* Første og sidste celle bærer fanens 32 px (se .table-container). */
+.table-container :is(th, td):first-child { padding-inline-start: 32px; }
+/* Sidste kolonne er slet-krydset: 24 px + krydsets 8 px luft i knappen =
+   selve krydset slutter 32 px fra kanten, under "Slet kolonne". */
+.table-container :is(th, td):last-child { padding-inline-end: 24px; }
 </style>

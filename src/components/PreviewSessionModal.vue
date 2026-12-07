@@ -162,6 +162,12 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: 8px;
   overflow: hidden;
 }
+/* Kortene her kan ikke trækkes i. De globale regler for gruppekort
+   (style.css) løfter kortet ved hover, toner navnet og viser en "tag fat"-
+   markør; det lover noget, forhåndsvisningen ikke kan. */
+.group-card:hover {
+  transform: none; background: var(--bg-surface); border-color: var(--border-medium);
+}
 
 .card-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -187,8 +193,13 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   padding: 2px 10px; font-size: 0.8rem; color: var(--text-main);
   display: flex; align-items: center;
 }
+.group-card li,
+.group-card li:active { cursor: default; }
+.group-card li:hover { background: transparent; }
 
-.group-card li span {
+/* Kun navnet afkortes. "(ikke i klassen)" er kursiv, og overflow: hidden
+   klippede den skrå slutparentes af. */
+.group-card li span:not(.ghost-tag) {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 

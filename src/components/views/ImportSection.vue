@@ -6,7 +6,7 @@ import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
 import { planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
-import { MAX_ROWS_PER_CLASS, getStoragePressureWarning } from '../../js/modules/classStore.js';
+import { MAX_ROWS_PER_CLASS, getStoragePressureWarning, withoutPressureCheck } from '../../js/modules/classStore.js';
 import { STORAGE_WARNED_KEY } from '../../js/modules/storageKeys.js';
 import { storageWrite } from '../../js/modules/safeStorage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
@@ -248,7 +248,9 @@ async function processBackupFile(file) {
 async function writeBackupEntries(entries, collisionMode, sourceName, invalid = [], shownCollisions = []) {
     // Beskeder nævner klassen ved navn, ikke ved den interne filnøgle.
     const nameOf = (filename) => entries.find(e => e.filename === filename)?.name || filename;
-    const res = await restoreBackup(entries, { collisionMode, shownCollisions });
+    // Uden det udskudte lagertjek: kvitteringen nedenfor siger selv, hvis
+    // lageret er næsten fuldt, så læreren ikke får to røde beskeder.
+    const res = await withoutPressureCheck(() => restoreBackup(entries, { collisionMode, shownCollisions }));
     // Har backuppen skrevet oven i den klasse, der er åben, er det, fanen har
     // i hukommelsen, den gamle udgave, og lageret kalder nu den gendannede
     // for fanens egen (classStore._seenContent). Et gem herfra, fx når fanen

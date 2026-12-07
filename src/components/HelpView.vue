@@ -73,33 +73,9 @@ const lastUpdated = computed(() => {
 <style scoped>
 /* Reglerne med #view-help kom fra infosidernes ark (app/screens/info-sider.css,
    væk 6/12 2026). Id'et giver dem (1,2,0), så de vinder over PageLayouts
-   :deep-regler (0,2,0) og de scoped regler herunder, som før. */
-
-/* Kortet forsvinder: ingen kasse, ingen skygge */
-#view-help .card {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    backdrop-filter: none;
-    padding: 8px 0 0;
-    margin-block-end: 0;
-}
-
-/* Sidens titel */
-#view-help .view-title {
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-}
-#view-help .title-icon { color: var(--ink-3); }
-#view-help .view-subtitle {
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--ink-2);
-    margin-block-end: 8px;
-}
+   :deep-regler (0,2,0) og de scoped regler herunder, som før.
+   Kortet, titlen, undertitlen og links står i PageLayout.vue, ens for alle
+   tre infosider. */
 
 /* Afsnittenes overskrifter: mono-etiket med en kort blå streg foran, og en
    hårlinje over, så afsnittene skilles uden kasser */
@@ -129,7 +105,6 @@ const lastUpdated = computed(() => {
 
 /* Brødtekst */
 #view-help .content-text { color: var(--ink-2); }
-#view-help .content-link { color: var(--primary); }
 
 /* "Credits & Licens" er et afsnit, ikke en kasse med blå kant */
 #view-help .credits-box {

@@ -12,3 +12,6 @@ export const storageRead = (store, key) => {
 export const storageWrite = (store, key, value) => {
     try { window[store].setItem(key, value); } catch (e) { /* ingen hukommelse, fint */ }
 };
+export const storageRemove = (store, key) => {
+    try { window[store].removeItem(key); } catch (e) { /* ingen hukommelse, fint */ }
+};

@@ -75,8 +75,6 @@
        en color-mix i oklch af --color-warning og 40 % --ink gav i alle tre
        browsere (målt 6/12 2026). color-mix virker først fra Safari 16.2. */
     --color-warning-strong: oklch(0.38 0.0708 142);
-    --color-info-bg: oklch(var(--primary-lch) / 6%);
-    --color-info-border: oklch(var(--primary-lch) / 18%);
 
     /* Streger */
     --border-light: var(--rule);
@@ -96,7 +94,6 @@
 
     /* Skygger: sparsomt, stregerne dominerer */
     --shadow-subtle: 0 1px 2px oklch(0 0 0 / 4%);
-    --shadow-card: 0 1px 2px oklch(0 0 0 / 4%);
     --shadow-float: 0 8px 24px oklch(0 0 0 / 10%);
 
     /* Tabel */
@@ -372,22 +369,6 @@ html[data-theme="rolig"] .ribbon-zone:not(:last-child)::after {
 }
 
 /* === Enkelte flader (tjekkes af tools/rolig-gennemgang.spec.ts) === */
-
-/* Hints øverst: komponenten har egne cyan og røde farver og en skygge.
-   Her er de dæmpede toner af tokens, uden skygge. */
-html[data-theme="rolig"] .gh-hint {
-    box-shadow: none;
-}
-html[data-theme="rolig"] .gh-hint--info {
-    background: var(--color-info-bg);
-    color: var(--ink);
-    border-color: var(--color-info-border);
-}
-html[data-theme="rolig"] .gh-hint--conflict {
-    background: var(--color-error-bg);
-    color: var(--ink);
-    border-color: var(--color-error-border);
-}
 
 /* GDPR-siden: begge bokse er almindelige kort med streg. Kun overskriften har
    farve. */

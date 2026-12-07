@@ -142,12 +142,20 @@ function onDismiss(h, event) {
     </div>
 </template>
 <style scoped>
-/* Farver, kanter, luft og skriftstørrelse står i GroupsTab.vue (en stille
-   linje med en farvet streg i venstre side), som vinder over de scoped regler.
-   Her står kun opbygningen. */
+/* På arket er en advarsel en stille linje med en farvet streg i venstre
+   side: gul som udgangspunkt, rød ved en konflikt og blå ved en oplysning. De
+   skal kunne ses, men ikke råbe højere end grupperne.
+
+   Farver, kanter, luft og skriftstørrelse stod til 7/12 2026 under
+   `html.grup :where(.groups-tab-content)` i GroupsTab.vue (0,2,1) og vandt
+   dér over rolig-tema.css' `.gh-hint`-regler og recipe.css' luft om stakken.
+   De er flyttet hertil uændret (251. gennemsyn, målt med
+   tools/stil-grupper.spec.ts), og de tabende regler er slettet. */
 .hints-stack {
     display: flex;
     flex-direction: column;
+    gap: 2px;
+    margin-block: 10px 6px;
 }
 
 .gh-hint {
@@ -157,10 +165,22 @@ function onDismiss(h, event) {
     display: flex;
     align-items: flex-start;
     gap: 8px;
+    background: transparent;
+    border: none;
+    border-inline-start: 2px solid var(--color-warning);
+    border-radius: 0;
+    box-shadow: none;
+    padding-block: 3px;
+    padding-inline: 10px 4px;
+    color: var(--ink-2);
+    font-size: 12.5px;
 }
+.gh-hint--conflict { border-inline-start-color: var(--color-error); }
+.gh-hint--info { border-inline-start-color: var(--primary); }
 
 .gh-hint-icon {
     flex-shrink: 0;
+    color: var(--ink-3);
     margin-block-start: 1px;
 }
 
@@ -176,8 +196,7 @@ function onDismiss(h, event) {
     line-height: 1.4;
 }
 
-/* Handlings-knap i et hint. Højde, flade og farve (en blød knap) står i
-   GroupsTab.vue. */
+/* Handlings-knap i et hint: en blød knap. */
 .gh-hint-actions {
     display: flex;
     flex-wrap: wrap;
@@ -196,6 +215,15 @@ function onDismiss(h, event) {
     cursor: pointer;
     white-space: nowrap;
     transition: background 0.15s;
+    min-block-size: 30px;
+    background: var(--paper-3);
+    border: none;
+    border-radius: 7px;
+    color: var(--ink);
+}
+.gh-hint-action:hover:not(:disabled) {
+    background: oklch(var(--primary-lch) / 12%);
+    color: var(--primary);
 }
 .gh-hint-action:disabled { cursor: not-allowed; opacity: 0.5; }
 

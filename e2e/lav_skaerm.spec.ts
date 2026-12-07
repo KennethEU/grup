@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClass, goToGroups, generateGroups, openRecipe } from './helpers';
+import { createClass, goToGroups, generateGroups, openRecipe, goToMatrix, closeRecipe } from './helpers';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Lav skærm og browser-zoom (gennemsynet 24/9 2026). En 1280×720-projektor
@@ -100,4 +100,32 @@ test('"Alle til stede" virker med tastaturet', async ({ page }) => {
         (window as any).appDebug.state.currentClass.data.every(r => !r._excluded));
     expect(present).toBe(true);
     await expect(box).toBeChecked();
+});
+
+// Den nederste række grupper skal kunne rulles fri af bundlinjen, også i
+// matrix. #matrix-display havde ingen plads forneden (style.css nulstillede
+// polstringen med et id), så matrixens sidste række stod 3 px over linjen
+// (249. gennemsyn). Rulningen sker i .main-content.
+test('den nederste række står fri af bundlinjen, også i matrix', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await createClass(page, 'Bund', CSV);
+    await goToGroups(page);
+    await generateGroups(page);
+    await page.keyboard.press('Escape');
+    const gap = async () => {
+        await page.waitForTimeout(600);   // kortene glider ind
+        return page.evaluate(() => {
+            const scroller = document.querySelector('.main-content') as HTMLElement;
+            scroller.scrollTop = scroller.scrollHeight;
+            const bottom = Math.max(...[...document.querySelectorAll('.group-grid .group-card')]
+                .map(c => c.getBoundingClientRect().bottom));
+            return document.querySelector('.floating-action-bar')!.getBoundingClientRect().top - bottom;
+        });
+    };
+    expect(await gap()).toBeGreaterThanOrEqual(40);
+    await goToMatrix(page);
+    await closeRecipe(page);
+    await page.locator('.recipe-bar .recipe__go').click();
+    await expect(page.locator('#matrix-display .group-card').first()).toBeVisible({ timeout: 90000 });
+    expect(await gap()).toBeGreaterThanOrEqual(40);
 });

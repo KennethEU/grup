@@ -1,10 +1,10 @@
 /* app.css: appens fælles stil under html.grup, dvs. beskederne, menuerne,
    bjælkerne og nyhederne. Indlæses i index.html efter rolig-tema.css, så
-   reglerne her vinder ved lige specificitet. De to filer nedenfor dækker
-   Elevliste og vinduerne. Historiks, Import & backups og infosidernes regler
-   står i komponenterne selv (HistoryTab, ImportExportTab, ImportSection,
-   ExportSection, HelpView, EduGuideView, GdprView). */
-@import './screens/elevliste.css';
+   reglerne her vinder ved lige specificitet. Filen nedenfor dækker
+   vinduerne. Elevlistens, Historiks, Import & backups og infosidernes regler
+   står i komponenterne selv (StudentTable, StudentToolbar, StudentsTab,
+   HistoryTab, ImportExportTab, ImportSection, ExportSection, HelpView,
+   EduGuideView, GdprView). */
 @import './screens/vinduer.css';
 
 /* ── Beskederne (NotificationManager.vue) ────────────────────────────
@@ -68,19 +68,6 @@ html.grup .toast .toast-message:focus-visible {
 /* Aldrig oven på "Vis for klassen" (ClassShow.vue) */
 html.class-showing .notification-container { display: none; }
 
-/* ── Papirkurven i bundlinjen ───────────────────────────────────────────────
-   Den er et mål for træk (en elev slippes på den for at blive meldt
-   fraværende), ikke en knap. Den vises kun, mens en elev trækkes, yderst i
-   linjen, så knapperne ikke flytter sig under musen. */
-html.grup .floating-action-bar .trash-zone-floating { display: none; }
-html.grup .floating-action-bar .trash-zone-floating.dragging {
-    display: flex;
-    position: absolute;
-    inset-inline-end: 24px;
-    inset-block-start: 50%;
-    translate: 0 -50%;
-}
-
 /* ── Tags: altid under navnet ───────────────────────────────────────────────
    Tags står altid under navnet, venstrestillet, uanset hvor meget plads der
    er. Ellers skifter de tilfældigt mellem ved siden af og nedenunder. */
@@ -96,64 +83,6 @@ html.grup .group-members-list .student-tags {
    reglen svagere end enhver klasse, så de steder der med vilje er mono
    (stepperens tal, mærker) beholder det. */
 :where(html.grup) :where(button, input, select, textarea) { font-family: inherit; }
-
-/* ── Bundlinjen: én størrelse, og Gem er blød ───────────────────────────────
-   36 px / radius 8 som knapperne i bjælken øverst, i Elevliste og i vinduerne.
-   "Dan grupper igen" er hovedhandlingen, så Gem er en blød knap. */
-html.grup .floating-action-bar .action-pill-group :is(.action-pill, .trash-zone-floating) {
-    block-size: 36px;
-    border-radius: 8px;
-}
-html.grup .floating-action-bar .action-pill.icon-only,
-html.grup .floating-action-bar .trash-zone-floating { inline-size: 36px; }
-html.grup .floating-action-bar .action-pill.primary-pill {
-    background: var(--paper-3);
-    color: var(--ink);
-    box-shadow: none;
-}
-html.grup .floating-action-bar .action-pill.primary-pill:hover:not(:disabled) {
-    background: var(--rule);
-    color: var(--ink);
-}
-
-/* ── Matrix: samme luft under bjælken som stamgrupperne ─────────────────────
-   #matrix-display nulstiller sin polstring (assets/style.css, specificitet
-   med id), så de 12 px som .group-grid får i GroupsTab faldt væk. */
-html.grup #matrix-display { padding-block-start: 12px; }
-
-/* ── Tom tilstand i Grupper ─────────────────────────────────────────────────
-   Før der er grupper: tekst direkte på arket, ikke en stiplet grå kasse.
-   Som Historiks tomme tilstand (HistoryTab.vue). */
-html.grup .group-grid .empty-state {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    padding-block: 96px;
-    gap: 6px;
-    color: var(--ink-3);
-}
-html.grup .group-grid .empty-state > svg {
-    color: var(--ink-4);
-    /* `!important` fordi ikonets opacity står i et style-attribut i markup'en */
-    opacity: 1 !important;
-    stroke-width: 1.5;
-    margin-block-end: 10px;
-}
-html.grup .group-grid .empty-state strong { color: var(--ink); font-size: 15px; font-weight: 600; }
-html.grup .group-grid .empty-state span { color: var(--ink-3); font-size: 13px; line-height: 1.6; }
-html.grup .group-grid .empty-state span strong { font-size: inherit; color: var(--ink-2); }
-/* "… eller gendan grupper": en tekstknap, ikke en knap med ramme og flade */
-html.grup .group-grid .empty-restore-btn {
-    margin-block-start: 10px;
-    padding: 6px 10px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--ink-2);
-    font-size: 13px;
-    font-weight: 500;
-}
-html.grup .group-grid .empty-restore-btn:hover:not(:disabled) { background: var(--paper-3); color: var(--ink); }
 
 /* ── Menuer der svæver (Del, Optag og afspil, kørselshistorik) ──────────────
    Samme udseende som opskriftens menuer (.rtok__pop): papir, 1 px hårlinje,

@@ -226,6 +226,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 type="text"
                 placeholder="F.eks. Niveau"
                 class="full-width"
+                :aria-describedby="willOverwrite ? 'kat-overskriv' : undefined"
                 autofocus
               >
           </div>
@@ -281,11 +282,16 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <button class="btn small dashed" @click="addMapping">+ Tilføj regel</button>
       </div>
 
-      <p v-if="willOverwrite" class="overwrite-warning">
-        Kolonnen "{{ newColName.trim() }}" findes allerede. Dens nuværende
-        indhold bliver erstattet, og værdier der ikke rammer en regel, bliver
-        til "Andet".
-      </p>
+      <!-- Advarslen dukker op, mens navnet skrives, langt fra feltet. Den
+           faste live-region siger den højt, og feltet peger på den, så den
+           også høres, når man går tilbage til feltet. Som i "Gem som kolonne". -->
+      <div aria-live="polite">
+        <p v-if="willOverwrite" id="kat-overskriv" class="overwrite-warning">
+          Kolonnen "{{ newColName.trim() }}" findes allerede. Dens nuværende
+          indhold bliver erstattet, og værdier der ikke rammer en regel, bliver
+          til "Andet".
+        </p>
+      </div>
 
       <div class="actions">
           <button class="btn secondary" @click="$emit('close')">Annuller</button>

@@ -81,3 +81,19 @@ test('Ctrl+Z midt i en rettelse bruger ikke den forrige ændring op', async ({ p
     await page.keyboard.press('ControlOrMeta+z');
     await expect(cell(page, 1, 0)).toHaveText('Bob');
 });
+
+// "Elev" sætter markøren i den nye elevs første celle (253. gennemsyn). Før
+// blev fokus på knappen, og mellemrummet i "Yusuf Ali" trykkede "Elev" igen:
+// læreren fik tomme elever og intet navn.
+test('Elev: navnet kan skrives med det samme', async ({ page }) => {
+    await createClass(page, 'Celle-navigation');
+    const before = await page.evaluate(() => (window as any).appDebug.state.currentClass.data.length);
+    await page.locator('#add-row-btn').click();
+    await page.keyboard.type('Yusuf Ali');
+    await page.keyboard.press('Enter');
+    await expect(cell(page, 0, 0)).toHaveText('Yusuf Ali');
+    const names = await page.evaluate(() =>
+        (window as any).appDebug.state.currentClass.data.map((r: any) => r.Navn));
+    expect(names).toHaveLength(before + 1);
+    expect(names[0]).toBe('Yusuf Ali');
+});

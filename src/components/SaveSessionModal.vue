@@ -65,6 +65,10 @@ const save = () => {
     emit('close');
 };
 
+// Enter i navnefeltet gemmer, som i Omdøb (PromptModal.vue). .prevent i
+// skabelonen af samme grund som dér: ellers lukker vinduet, fokus springer
+// tilbage til knappen, og samme Enter åbner vinduet igen.
+
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
 // til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
@@ -86,6 +90,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             type="text"
             class="full-width"
             autofocus
+            @keydown.enter.prevent="save"
           >
       </div>
 

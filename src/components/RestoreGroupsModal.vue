@@ -115,8 +115,12 @@ watch(tab, (t) => {
 });
 
 // Skriver læreren videre i feltet, passer den gamle oplæsning ikke længere.
+// Det gælder også fejlen: den handlede om teksten, før den blev rettet, og
+// feltet skal ikke blive ved med at hedde ugyldigt (aria-invalid).
 watch(rawText, () => {
-    if (tab.value === 'text' && resolution.value) resolution.value = null;
+    if (tab.value !== 'text') return;
+    if (resolution.value) resolution.value = null;
+    textError.value = '';
 });
 
 function restore() {
@@ -157,8 +161,14 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         <div v-if="tab === 'text'" class="form-group">
           <label for="rg-text">Indsæt listen</label>
           <textarea id="rg-text" v-model="rawText" class="paste-area" rows="8"
+                    :aria-invalid="textError ? 'true' : undefined"
+                    :aria-describedby="textError ? 'rg-text-fejl' : undefined"
                     placeholder="Gruppe 1&#10;Emma Hansen&#10;Oliver Nielsen&#10;&#10;Gruppe 2&#10;Ida Pedersen"></textarea>
-          <p v-if="textError" class="error-box">{{ textError }}</p>
+          <!-- Fejlen kommer efter et tryk på "Læs listen", og fokus bliver på
+               knappen. Uden live-regionen hørte en skærmlæser intet. -->
+          <div aria-live="polite">
+            <p v-if="textError" id="rg-text-fejl" class="error-box">{{ textError }}</p>
+          </div>
           <button class="btn ghost read-list-btn" @click="readText" :disabled="!rawText.trim()">Læs listen</button>
         </div>
 
@@ -181,8 +191,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         </div>
 
         <!-- ── Trin 2: forhåndsvisningen ── -->
-        <template v-if="plan">
-          <div class="preview-head">
+        <!-- Live-region, der altid står der: forhåndsvisningen dukker op under
+             knappen, mens fokus bliver på "Læs listen" (eller i kolonnevalget).
+             Opsummeringen siges højt, også når tallene ændrer sig. -->
+        <div aria-live="polite">
+          <div v-if="plan" class="preview-head">
             <strong>{{ plan.groups.length }}</strong>
             {{ plan.groups.length === 1 ? 'gruppe' : 'grupper' }} med
             <strong>{{ plan.memberCount }}</strong>
@@ -194,6 +207,9 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 {{ plan.replaces.lockedNames.join(', ') }}</template>.
             </template>
           </div>
+        </div>
+
+        <template v-if="plan">
 
           <p v-if="plan.newTopics.length" class="note">
             {{ plan.newTopics.length === 1 ? 'Emnet' : 'Emnerne' }}
@@ -238,7 +254,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               Navnet passer på flere elever. Vælg, hvem det er. Programmet må ikke gætte.
             </p>
             <div v-for="(row, i) in ambiguousItems" :key="'amb' + i" class="row">
-              <div class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
+              <div :id="'rg-amb-' + i" class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
               <select v-model="row.it.rowId" class="full-width" :aria-label="`Hvilken elev er \u201d${row.it.raw}\u201d?`" :disabled="row.it.action === 'skip'">
                 <option :value="null">Vælg elev …</option>
                 <option v-for="c in row.it.candidates" :key="c.rowId" :value="c.rowId">
@@ -247,8 +263,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               </select>
               <!-- Uden den her ville knappen være død, hvis ingen af de to
                    elever er den rigtige. -->
+              <!-- Står der flere navne, hedder alle afkrydsningerne "Spring
+                   navnet over". aria-describedby siger hvilket navn. -->
               <label class="choice skip-line">
                 <input type="checkbox"
+                       :aria-describedby="'rg-amb-' + i"
                        :checked="row.it.action === 'skip'"
                        @change="row.it.action = $event.target.checked ? 'skip' : 'bind'">
                 <span>Spring navnet over</span>
@@ -264,8 +283,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               De øvrige kolonner er tomme, og reglerne kan ikke måle på eleven.
             </p>
             <div v-for="(row, i) in unmatchedItems" :key="'unm' + i" class="row">
-              <div class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
-              <div class="choices">
+              <div :id="'rg-unm-' + i" class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
+              <!-- Radiogruppen får navnet fra rækken. Ellers hed hver række
+                   bare "Tilføj som ny elev", "Spring over", uden at sige for
+                   hvilket navn. -->
+              <div class="choices" role="radiogroup" :aria-labelledby="'rg-unm-' + i">
                 <label v-if="row.it.suggestion" class="choice">
                   <input type="radio" :name="'ukendt-' + i" :value="'bind'" v-model="row.it.action">
                   <span>Er det <strong>{{ row.it.suggestion.label }}</strong>?</span>
@@ -308,16 +330,24 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             </p>
           </section>
 
-          <div v-if="plan.blocking.length" class="error-box">
+        </template>
+
+        <!-- Det, der står i vejen for at gendanne. Fast live-region, så det
+             siges højt, når det dukker op eller ændrer sig, og Gendan-knappen
+             peger på det, så det også høres ved den gråtonede knap. -->
+        <div aria-live="polite">
+          <div v-if="plan && plan.blocking.length" id="rg-blokerer" class="error-box">
             <div v-for="(b, i) in plan.blocking" :key="'blk' + i">{{ b }}</div>
           </div>
-        </template>
+        </div>
       </div>
 
       <!-- ── Trin 3 ── -->
       <div class="modal-single-action">
         <button class="btn secondary" @click="$emit('close')">Annuller</button>
-        <button class="btn primary full-width" :disabled="!canRestore" @click="restore">
+        <button class="btn primary full-width" :disabled="!canRestore"
+                :aria-describedby="plan && plan.blocking.length ? 'rg-blokerer' : undefined"
+                @click="restore">
           <template v-if="plan">
             Gendan {{ plan.groups.length }} {{ plan.groups.length === 1 ? 'gruppe' : 'grupper' }}
           </template>

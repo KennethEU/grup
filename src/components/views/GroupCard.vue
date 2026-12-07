@@ -955,4 +955,122 @@ function memberTitle(m) {
     background: oklch(0.94 0.08 27 / 50%);
     color: oklch(0.45 0.18 27);
 }
+
+/* ── På Grupper-fanen: arket ───────────────────────────────────────────────
+   Ingen kasse, en streg foroven, navnene som en liste, som et ark, man kan
+   læse. Flyttet uændret hertil fra GroupsTab.vue (245. gennemsyn), hvor de
+   stod under `html.grup :where(.groups-tab-content)`. De står nederst, så de
+   vinder over kortets egne regler ovenfor, hvor styrken er lige. Scoped
+   rammer de kun GroupCard, så forhåndsvisningen i Historik (samme
+   klassenavne i PreviewSessionModal) aldrig får dem. */
+.group-card {
+    background: transparent;
+    border: none;
+    /* Ingen streg over kortene: bjælken over grupperne har allerede sin
+       streg, og luften mellem kolonnerne skiller grupperne ad. Stregen er
+       gennemsigtig i stedet for væk, så kortet ikke hopper 1 px, når den
+       bliver blå under et træk. */
+    border-block-start: 1px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+}
+.group-card:hover {
+    transform: none;
+    box-shadow: none;
+}
+/* En låst gruppe ses på den mørkere baggrund (og hængelåsen). */
+.group-card.locked {
+    background: var(--paper-2);
+}
+/* Når en elev trækkes hen over en gruppe: kun en svag tone og stregen
+   foroven i accentfarven, ingen ramme rundt om. */
+.group-card.drag-over {
+    background: oklch(var(--primary-lch) / 5%);
+    border-block-start-color: var(--primary);
+    box-shadow: none;
+}
+.group-header-row {
+    background: transparent;
+    border-block-end: none;
+    border-radius: 0;
+    padding: 0;
+    block-size: 44px;
+}
+/* `.group-card` foran: style.css giver en låst gruppes titel den dæmpede
+   farve (`.group-card.locked h4`, 0,2,1). Under html.grup var titlen lige
+   så stærk og vandt på rækkefølgen; på arket ses låsen på baggrunden og
+   hængelåsen, og titlen bliver mørk. */
+.group-card .group-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+}
+/* `.group-card` foran: Rolig-temaets regel for felter (rolig-tema.css) giver
+   alle tekstfelter en streg foroven og er lige så stærk som denne. */
+.group-card .group-topic-input {
+    border: none;
+    border-block-start: none;
+    border-block-end: 1px dashed transparent;
+    border-radius: 0;
+    /* background-color, ikke background: genvejen nulstiller også
+       background-image, og dér ligger emnevælgerens pil (.topic-select i
+       GroupCard.vue). Uden pilen ligner valget almindelig tekst. */
+    background-color: transparent;
+    box-shadow: none;
+    text-align: end;
+    color: var(--ink-2);
+    font-weight: 600;
+}
+.group-card .group-topic-input:hover,
+.group-card .group-topic-input:focus {
+    border-block-end-color: var(--rule-2);
+    box-shadow: none;
+}
+/* Emnefeltet og emnevælgeren skal have en synlig markering ved tastaturfokus:
+   rolig-temaet fjerner den, og hover-stregen ovenfor er kun for musen. Samme
+   ring som på alle andre knapper og felter i appen. */
+.group-card .group-topic-input:focus-visible,
+.group-card .topic-select:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+.group-topic-input::placeholder { color: var(--ink-4); font-weight: 500; }
+.group-members-list {
+    padding: 2px 0 6px;
+}
+.group-members-list li {
+    font-size: 14.5px;
+    padding: 4px 6px;
+    margin-inline: -6px;
+    border-radius: 6px;
+}
+
+/* ── Emnet og matrix-mærkerne ───────────────────────────────────────────────
+   GroupCard farver emnet og elevernes oprindelses-mærker (matrix) med en
+   flade pr. emne (getColorForString, sat som inline style). På arket er de
+   tekst: emnet i ink-2 ved titlen, mærket i ink-3 efter navnet. `!important`,
+   fordi farven står i style-attributten. */
+.group-card .topic-select {
+    background-color: transparent !important;
+    color: var(--ink-2) !important;
+    border: none;
+    box-shadow: none;
+    text-align: end;
+}
+.group-card .topic-select:hover,
+.group-card .topic-select:focus-visible {
+    background-color: var(--paper-3) !important;
+    color: var(--ink) !important;
+}
+.group-card .badge-origin {
+    background: transparent !important;
+    color: var(--ink-3) !important;
+    border: none;
+    padding: 0;
+    margin-inline-start: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+}
 </style>

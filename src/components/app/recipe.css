@@ -570,7 +570,6 @@
     border-radius: 50%;
     background: var(--color-warning);
 }
-.recipe-dialog .hints-stack { margin-block: 0 10px; }
 
 /* Tegnsætning lige efter et ord ("7 grupper.", "9-9 grupper, så"): ordets
    bagkant har sin egen polstring, så punktummet rykkes helt ind til den. */

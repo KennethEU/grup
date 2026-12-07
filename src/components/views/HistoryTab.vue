@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { getHistory } from '../../js/modules/storage.js';
+import { HISTORY_PREFIX } from '../../js/modules/storageKeys.js';
 import { deleteSession, deleteSessions, restoreSession, renameSession } from '../../js/modules/history.js';
-import { modalActions } from '../../js/modules/modalState.js';
+import { modalActions, modalState } from '../../js/modules/modalState.js';
 import { UI_NAMES } from '../../js/modules/page.js';
 import { topicText } from '../../js/modules/classShape.js';
 
@@ -52,6 +53,70 @@ function updateHistory() {
     historyVersion.value++;
 }
 
+// Læs listen igen, når en ANDEN fane har ændret klassens sessioner (gemt,
+// omdøbt, slettet). Browseren sender kun `storage` til de andre faner, ikke
+// til den, der skrev. Uden lytteren stod listen her uændret, til læreren
+// skiftede fane, og "Gendan" på en session, der var slettet i den anden
+// fane, gav bare "Kunne ikke hente session data!". `e.key` er null, når
+// den anden fane har tømt hele lageret.
+async function onForeignStorage(e) {
+    const filename = reactiveState.currentClass?.filename;
+    if (!filename) return;
+    if (e.key !== null && e.key !== `${HISTORY_PREFIX}${filename}`) return;
+    updateHistory();
+    // Er sessionen bag et åbent vindue (Gendan, Slet, Omdøb, Forhåndsvisning)
+    // slettet i den anden fane, lukkes vinduet. Ellers stod det klar til en
+    // handling på noget, der ikke længere findes.
+    const byId = new Map(sortedHistoryReactive.value.map(s => [s.id, s]));
+    let closed = false;
+    if (showRestoreConfirm.value && !byId.has(restoreTarget.value)) {
+        showRestoreConfirm.value = false;
+        restoreTarget.value = null;
+        closed = true;
+    }
+    if (showDeleteConfirm.value && !byId.has(deleteTarget.value?.id)) {
+        showDeleteConfirm.value = false;
+        deleteTarget.value = null;
+        closed = true;
+    }
+    if (showRenamePrompt.value && !byId.has(renameTargetSession.value?.id)) {
+        showRenamePrompt.value = false;
+        renameTargetSession.value = null;
+        closed = true;
+    }
+    // Forhåndsvisningen har sessionen i hukommelsen, men "Gendan denne
+    // session" henter den igen fra lageret og gav "Kunne ikke hente session
+    // data!" (246. gennemsyn).
+    if (modalState.showPreviewSession && !byId.has(modalState.previewSessionId)) {
+        modalActions.closePreviewSession();
+        closed = true;
+    }
+    // "Slet de valgte": er ingen af de valgte tilbage, er der intet at
+    // bekræfte. Før stod der "Vil du slette 0 sessioner permanent ( og
+    // undefined)?". Er nogle tilbage, følger tallet og navnene med, og det
+    // er dem, der slettes.
+    if (showBulkConfirm.value && selectedSessions.value.length === 0) {
+        showBulkConfirm.value = false;
+        closed = true;
+    }
+    // En session, der er omdøbt i den anden fane, skal stå med sit nye navn
+    // i Slet-vinduet. Vinduerne holder rækkens objekt, ikke et opslag.
+    if (deleteTarget.value && byId.has(deleteTarget.value.id)) {
+        deleteTarget.value = byId.get(deleteTarget.value.id);
+    }
+    if (renameTargetSession.value && byId.has(renameTargetSession.value.id)) {
+        renameTargetSession.value = byId.get(renameTargetSession.value.id);
+    }
+    // Vinduet giver fokus tilbage til knappen, der åbnede det. Den forsvandt
+    // med rækken, og så stod fokus på <body>. Listen selv tager over.
+    if (!closed) return;
+    await nextTick();
+    const active = document.activeElement;
+    if (!active || active === document.body) listRef.value?.focus();
+}
+onMounted(() => window.addEventListener('storage', onForeignStorage));
+onUnmounted(() => window.removeEventListener('storage', onForeignStorage));
+
 // ─── Slet de valgte (forslag 242, Kenneths ja 5/12 2026) ────────────────────
 // Et flueben pr. session og én knap med én samlet bekræftelse. Det er til
 // oprydning, fx når lagerpladsen er fuld, og der ligger 40 gamle sessioner.
@@ -94,6 +159,9 @@ const showBulkConfirm = ref(false);
 const BULK_NAMES_SHOWN = 3;
 const bulkMessage = computed(() => {
     const list = selectedSessions.value;
+    // Vinduet lukkes, når ingen af de valgte er tilbage (onForeignStorage).
+    // Indtil da må teksten ikke sige "( og undefined)".
+    if (list.length === 0) return '';
     if (list.length === 1) return `Vil du slette sessionen "${sessionLabel(list[0])}" permanent? Den kan ikke hentes tilbage.`;
     const names = list.slice(0, BULK_NAMES_SHOWN).map(s => `"${sessionLabel(s)}"`);
     const rest = list.length - names.length;
@@ -459,12 +527,6 @@ async function confirmDelete() {
     border-radius: 0;
     box-shadow: none;
     overflow: visible;
-    /* Elevlistens ark (elevliste.css) giver alle .table-container 32 px ud
-       til hver side og en højde til vinduets bund. Det gælder elevlisten,
-       ikke Historik: her står listen i læsebredden, som bjælken over den. */
-    margin-inline: 0;
-    max-block-size: none;
-    min-block-size: 0;
 }
 
 /* Tom tilstand: ingen kasse, ikonet næsten usynligt, teksten i ink-skalaen */
@@ -550,7 +612,7 @@ async function confirmDelete() {
     cursor: pointer;
 }
 /* En valgt række skal kunne skelnes fra hover (som elevlistens valgte
-   rækker, elevliste.css): en blå tone og en 2 px blå streg i venstre kant.
+   rækker, StudentTable.vue): en blå tone og en 2 px blå streg i venstre kant.
    Før var den samme papirtone som hover og næsten ikke til at se. */
 .history-wrapper .history-item-row.is-selected,
 .history-wrapper .history-item-row.is-selected:hover {

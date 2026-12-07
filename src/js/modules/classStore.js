@@ -3,7 +3,8 @@
 
 import { readClassText } from './importData.js';
 import { ensureRowIds, isInternalField, columnsOfRows } from './students.js';
-import { CLASSES_KEY, UNREADABLE_CLASSES_KEY } from './storageKeys.js';
+import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, STORAGE_WARNED_KEY } from './storageKeys.js';
+import { storageRead, storageWrite, storageRemove } from './safeStorage.js';
 import { isRecord } from './classShape.js';
 
 /**
@@ -50,10 +51,17 @@ export const CLASS_GONE = 'Klassen findes ikke længere. Den er måske slettet i
 function safeStorageSet(key, value, { quiet = false } = {}) {
     try {
         localStorage.setItem(key, value);
+        // Lageret kan være vokset over 80 %, mens fanen har stået åben.
+        scheduleStoragePressureCheck();
         return true;
     } catch (e) {
         if (isQuotaError(e)) {
             console.error('[Storage] Quota exceeded for key:', key);
+            // Læreren får nu en rød besked om fuldt lager (her eller fra
+            // kalderen). Advarslen om "næsten fuldt" må ikke komme bagefter
+            // som besked nummer to (238), så den tæller som givet.
+            cancelStoragePressureCheck();
+            storageWrite('sessionStorage', STORAGE_WARNED_KEY, '1');
             if (quiet) return false;
             // "Det seneste" og ikke "din seneste ændring": opstartens
             // oprydning og åbningen af en klasse skriver også herigennem,
@@ -120,6 +128,92 @@ function getStoragePressureWarning() {
         'Alt om dine klasser ligger i browseren. Der er ingen kopi andre steder. ' +
         'Gem en backup under Import & backup, og slet så en gammel klasse eller ' +
         'gamle sessioner i Historik-fanen, mens der stadig er plads.';
+}
+
+/**
+ * Under denne andel må fanen advare igen. Lavere end 80 %, så en lærer, der
+ * ligger og vipper omkring grænsen, ikke får advarslen ved hvert gem.
+ */
+const STORAGE_REWARN_RATIO = 0.7;
+
+/**
+ * Vis advarslen om næsten fuld lagerplads, hvis fanen ikke allerede har vist
+ * den. Kaldes, når siden åbner (AppTopbar), og et par sekunder efter hvert
+ * gem (se scheduleStoragePressureCheck).
+ *
+ * Flaget i sessionStorage gør, at det er én advarsel pr. fane. Er der ryddet
+ * op, så lageret er under 70 %, fjernes flaget, så fanen kan advare igen,
+ * hvis lageret fyldes op på ny. En fane står tit åben i dagevis.
+ *
+ * @returns {boolean} true, hvis advarslen blev vist nu
+ */
+function warnStoragePressureOnce() {
+    try {
+        const warned = storageRead('sessionStorage', STORAGE_WARNED_KEY);
+        const warning = getStoragePressureWarning();
+        if (!warning) {
+            if (warned && getStorageUsage().usedChars < STORAGE_LIMIT_CHARS * STORAGE_REWARN_RATIO) {
+                storageRemove('sessionStorage', STORAGE_WARNED_KEY);
+            }
+            return false;
+        }
+        if (warned) return false;
+        storageWrite('sessionStorage', STORAGE_WARNED_KEY, '1');
+        // notifyError bliver stående til den klikkes væk (de andre typer
+        // forsvinder selv). Beskeden kræver en handling, ikke bare et blik.
+        if (window.notifyError) window.notifyError(warning);
+        return true;
+    } catch (e) {
+        // Et lager uden length/key (låst browser) må aldrig vælte et gem.
+        console.error(e);
+        return false;
+    }
+}
+
+/**
+ * Før tjekkede appen kun lagerpladsen, når siden åbnede. En fane, der står
+ * åben i dagevis, kunne fyldes op med sessioner uden et ord, til et gem
+ * fejlede. Nu tjekkes der også, når der er gemt.
+ *
+ * Tjekket venter 2 sekunder efter det sidste gem: optællingen læser hele
+ * lageret, og et gem kommer tit i byger (Dan grupper skriver flere nøgler).
+ */
+const PRESSURE_CHECK_DELAY_MS = 2000;
+let pressureTimer = null;
+// > 0, mens en gendannelse kører. Den siger selv, at lageret er næsten
+// fuldt, i sin kvittering (ImportSection). Ellers kunne læreren få to røde
+// beskeder om det samme.
+let pressurePauses = 0;
+
+function scheduleStoragePressureCheck() {
+    if (pressureTimer !== null) clearTimeout(pressureTimer);
+    pressureTimer = setTimeout(() => {
+        pressureTimer = null;
+        if (pressurePauses > 0) return;
+        warnStoragePressureOnce();
+    }, PRESSURE_CHECK_DELAY_MS);
+}
+
+/**
+ * Kør `work` (fx en gendannelse) uden det udskudte tjek. Kalderen siger selv,
+ * hvis lageret er næsten fuldt bagefter.
+ * @template T
+ * @param {() => Promise<T>} work
+ * @returns {Promise<T>}
+ */
+async function withoutPressureCheck(work) {
+    pressurePauses++;
+    try {
+        return await work();
+    } finally {
+        pressurePauses--;
+    }
+}
+
+/** Til tests: drop et ventende tjek, så det ikke rammer den næste test. */
+function cancelStoragePressureCheck() {
+    if (pressureTimer !== null) clearTimeout(pressureTimer);
+    pressureTimer = null;
 }
 
 /** Klasserne i localStorage (singletonen `classStore` nederst). */
@@ -662,5 +756,8 @@ class ClassStore {
 
 export const classStore = new ClassStore();
 
-export { safeStorageSet, getStorageUsage, getStoragePressureWarning };
+export {
+    safeStorageSet, getStorageUsage, getStoragePressureWarning,
+    warnStoragePressureOnce, withoutPressureCheck, cancelStoragePressureCheck,
+};
 

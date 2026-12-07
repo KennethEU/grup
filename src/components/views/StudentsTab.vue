@@ -10,7 +10,7 @@ defineProps({
 // "Vis:"-kolonnen (hvad der står på gruppekortene) går ikke gennem her:
 // StudentToolbar læser og skriver den direkte i reactiveState.
 
-// Tabellens højde (elevliste.css) trækker værktøjslinjen fra vinduet. Den er
+// Tabellens højde (StudentTable.vue) trækker værktøjslinjen fra vinduet. Den er
 // normalt 49 px, men på en smal skærm med et langt navn i "Vis:" bryder den
 // over to rækker (81 px), og så ville tabellens bund og dens vandrette
 // rullebjælke stå under vindueskanten. Derfor måles linjen her og gives
@@ -86,4 +86,11 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
     .students-header-sticky .header-inner { padding-inline: 26px; }
 }
 
+
+/* Hele skærmen (se .table-container i StudentTable.vue): ingen bundluft under
+   elevlisten, så tabellen kan gå helt ned uden at siden selv begynder at
+   rulle. Fanens ydre ramme (.content-view) nulstilles i style.css. */
+.students-tab-content { padding-block-end: 0; }
+/* Overskriftsrækken lige under værktøjslinjen, ingen stribe imellem */
+.students-scroll-content { padding-block-start: 0; }
 </style>

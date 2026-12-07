@@ -43,12 +43,17 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
       <div ref="overlayRef" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dlg-prompt" @click.self="onBackdropClick">
         <div class="modal-content">
           <h2 id="dlg-prompt">{{ title }}</h2>
-          <p v-if="message" class="message">{{ message }}</p>
+          <p v-if="message" id="dlg-prompt-msg" class="message">{{ message }}</p>
+          <!-- Feltet hedder det samme som vinduet ("Omdøb klasse"). Uden det
+               var pladsholderen ("Nyt navn") feltets eneste navn, og en
+               skærmlæser sagde ikke, hvad der skulle omdøbes. -->
           <input
             ref="inputRef"
             v-model="inputValue"
             type="text"
             class="input-field"
+            aria-labelledby="dlg-prompt"
+            :aria-describedby="message ? 'dlg-prompt-msg' : undefined"
             :placeholder="placeholder"
             @keydown.enter.prevent="onSubmit"
           >

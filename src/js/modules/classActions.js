@@ -180,6 +180,8 @@ export function handleAddRow() {
     // to tomme rækker nøgle, og markering/redigering ville smitte mellem dem.
     ensureRowIds(state.currentClass.data);
     autoSave();
+    // Id'et, så værktøjslinjen kan sætte markøren i den nye elevs første celle.
+    return newRow[ROW_ID];
 }
 
 // Kolonner tilføjes og slettes i værktøjslinjen (StudentToolbar.confirmAddCol

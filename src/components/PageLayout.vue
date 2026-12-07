@@ -32,37 +32,47 @@
   color: var(--text-muted);
 }
 
-/* Sidens titel, undertitel og links: ens på Hjælp, guiden og GDPR. */
+/* Sidens titel, undertitel, links og kort: ens på Hjælp, guiden og GDPR.
+   Til 7/12 2026 stod værdierne her og en gang til i hver af de tre sider som
+   #view-…-regler, der skrev dem over. Nu står de kun her (248. gennemsyn). */
 :deep(.view-title) {
     margin-block-start: 0;
-    color: var(--text-heading);
     display: flex;
     align-items: center;
     gap: 8px;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
 }
-:deep(.title-icon) { vertical-align: -4px; }
+:deep(.title-icon) {
+    vertical-align: -4px;
+    color: var(--ink-3);
+}
 
 :deep(.view-subtitle) {
-    font-size: 1.1em;
-    color: var(--text-muted);
-    margin-block-end: 30px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    margin-block-end: 8px;
 }
 
 :deep(.content-link) {
-    color: var(--text-link);
+    color: var(--primary);
     text-decoration: none;
     font-weight: 500;
 }
 :deep(.content-link:hover) { text-decoration: underline; }
 
+/* Kortet forsvinder: ingen kasse, ingen skygge. Reglen skal stå her, fordi
+   style.css giver .card en kasse med kant og skygge. */
 :deep(.card) {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-medium);
-  border-radius: 8px;
-  padding: 30px;
-  margin-block-end: 30px;
-  /* Skyggen SKAL komme fra tokenet, ikke fra en fast værdi, så kortene her
-     har samme skygge som alle andre kort. */
-  box-shadow: var(--shadow-card);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding: 8px 0 0;
+    margin-block-end: 0;
 }
 </style>

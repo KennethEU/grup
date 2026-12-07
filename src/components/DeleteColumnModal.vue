@@ -15,6 +15,20 @@ const selectedCol = ref('');
 // ikke hendes og står ikke i menuen.
 const columns = computed(() => teacherColumns(state.currentClass?.columns));
 
+// Hvor mange regler (stamgrupper og matrix) bruger den valgte kolonne? De
+// fjernes med den (deleteColumn), så vinduet siger det FØR klikket, ikke
+// kun bagefter i en besked.
+const rulesUsingSelected = computed(() => {
+    const cls = state.currentClass;
+    const col = selectedCol.value;
+    if (!cls || !col) return 0;
+    let n = 0;
+    for (const key of ['rules', 'matrixRules']) {
+        if (Array.isArray(cls[key])) n += cls[key].filter(r => r && r.column === col).length;
+    }
+    return n;
+});
+
 function confirmDelete() {
     const colName = selectedCol.value;
     if (!colName) return;
@@ -59,7 +73,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 </script>
 
 <template>
-  <div ref="overlayRef" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dlg-slet-kolonne" @click.self="onBackdropClick">
+  <div ref="overlayRef" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dlg-slet-kolonne" aria-describedby="dlg-slet-kolonne-note" @click.self="onBackdropClick">
     <div class="modal-content">
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">&times;</button>
       <h2 id="dlg-slet-kolonne">Slet kolonne</h2>
@@ -70,6 +84,21 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <option value="" disabled>Vælg en kolonne</option>
           <option v-for="col in columns" :key="col" :value="col">{{ col }}</option>
         </select>
+      </div>
+
+      <!-- Sletningen rydder fortryd-stakken (se confirmDelete), så den kan
+           ikke fortrydes. Det står her, før klikket, og er koblet til
+           vinduet med aria-describedby, så en skærmlæser siger det ved
+           åbning. Antallet af regler står i en live region: det skifter,
+           når en anden kolonne vælges. -->
+      <div id="dlg-slet-kolonne-note" class="delete-note">
+        <p>Kolonnen og dens indhold slettes for alle elever i klassen. Det kan ikke fortrydes.</p>
+        <p aria-live="polite">
+          <template v-if="rulesUsingSelected > 0">
+            {{ rulesUsingSelected === 1 ? '1 regel bruger' : `${rulesUsingSelected} regler bruger` }}
+            "{{ selectedCol }}" og bliver også fjernet.
+          </template>
+        </p>
       </div>
 
       <div class="actions">
@@ -99,6 +128,9 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 }
 .full-width:hover { border-color: var(--primary); background: var(--bg-surface); }
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
+.delete-note { margin-block-end: 16px; font-size: 12px; line-height: 1.5; color: var(--text-main); }
+.delete-note p { margin: 0; }
+.delete-note p + p:not(:empty) { margin-block-start: 6px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
 .btn.danger { background: var(--color-error); color: white; }

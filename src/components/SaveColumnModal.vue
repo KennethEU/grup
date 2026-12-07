@@ -160,6 +160,17 @@ function save() {
     emit('close');
 }
 
+// Enter i navnefeltet gemmer, som i Omdøb (PromptModal.vue), men kun en NY
+// kolonne. Skriver læreren navnet på en kolonne, der findes, dukker
+// advarslen op, mens hun skriver, og et Enter lige efter ville skrive hele
+// kolonnen over, før hun har læst den. Det kræver et klik på "Overskriv …".
+// .prevent: ellers lukker vinduet, fokus springer tilbage til knappen, og
+// samme Enter åbner vinduet igen (se PromptModal.vue).
+function onEnter() {
+    if (willOverwrite.value) return;
+    save();
+}
+
 // Fokus ind i vinduet ved åbning, fanget mens det er åbent, og tilbage
 // til den knap, der åbnede det, ved luk. Se useModalFocus.js.
 const overlayRef = ref(null);
@@ -174,7 +185,9 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
       <div class="form-group">
         <label for="gk-navn">Navn på ny kolonne</label>
-        <input id="gk-navn" v-model="colName" type="text" class="full-width" placeholder="Runde 2" autofocus>
+        <input id="gk-navn" v-model="colName" type="text" class="full-width" placeholder="Runde 2"
+               :aria-describedby="willOverwrite ? 'gk-overskriv' : undefined" autofocus
+               @keydown.enter.prevent="onEnter">
       </div>
 
       <div v-if="hasTopics" class="format-section" role="radiogroup" aria-labelledby="gk-format">
@@ -196,10 +209,15 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         </label>
       </div>
 
-      <p v-if="willOverwrite" class="overwrite-warning">
-        Kolonnen "{{ colName.trim() }}" findes allerede. Dens nuværende indhold
-        bliver erstattet af gruppenavnene, og elever uden gruppe får en tom celle.
-      </p>
+      <!-- Advarslen dukker op, mens navnet skrives. Fokus står i feltet, så
+           en skærmlæser hører den kun, hvis den står i en live region, der
+           fandtes FØR teksten. Derfor er beholderen der altid. -->
+      <div aria-live="polite">
+        <p v-if="willOverwrite" id="gk-overskriv" class="overwrite-warning">
+          Kolonnen "{{ colName.trim() }}" findes allerede. Dens nuværende indhold
+          bliver erstattet af gruppenavnene, og elever uden gruppe får en tom celle.
+        </p>
+      </div>
 
       <div class="modal-single-action">
         <button class="btn secondary" @click="$emit('close')">Annuller</button>

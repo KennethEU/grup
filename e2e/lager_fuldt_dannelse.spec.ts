@@ -206,10 +206,38 @@ test('gendannelse, der fylder lageret over 80 %: kvitteringen siger det', async 
     await expect(receipt).toContainText('% fuld');
     // Rød som advarslen ved opstart: den bliver stående, til den klikkes væk.
     await expect(receipt).toHaveClass(/error/);
+    // Tjekket efter hvert gem (242.) holder pause under gendannelsen, så der
+    // ikke kommer en rød besked nummer to et par sekunder efter.
+    await page.waitForTimeout(3000);
+    await expect(page.locator('.toast', { hasText: 'lagerplads er' })).toHaveCount(1);
     // Og kun én besked om det: AppTopbar gentager den ikke ved genindlæsning.
     await page.reload();
     await expect(page.locator('.nav-tab').first()).toBeVisible({ timeout: 30000 });
     await page.waitForTimeout(500);
     await expect(page.locator('.toast', { hasText: 'lagerplads er' })).toHaveCount(0);
+    await page.evaluate(() => localStorage.removeItem('e2e_fyld'));
+});
+
+// 242. gennemsyn, 7/12 2026: en fane står tit åben i dagevis. Advarslen om
+// næsten fuld lagerplads kom kun, når siden åbnede. Nu kommer den et par
+// sekunder efter et gem, én gang pr. fane.
+test('en fane, der står åben: advarslen kommer efter et gem, når lageret er over 80 %', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Åben fane');
+    const warning = page.locator('.toast.error', { hasText: 'Browserens lagerplads er 8' });
+    await expect(warning).toHaveCount(0);
+
+    // Ca. 82 % af de 5 Mi tegn. Ingen genindlæsning: fanen kører videre.
+    await page.evaluate(() => localStorage.setItem('e2e_fyld', 'x'.repeat(4_300_000)));
+    await generateGroups(page);
+    await expect(warning).toBeVisible({ timeout: 10000 });
+    await expect(warning).toContainText('Gem en backup under Import & backup');
+    await expect(page.locator('.toast.error')).toHaveCount(1);
+
+    // Kun én gang pr. fane: endnu et gem siger det ikke igen.
+    await warning.locator('.toast-close').click();
+    await expect(warning).toHaveCount(0);
+    await generateGroups(page);
+    await page.waitForTimeout(3000);
+    await expect(warning).toHaveCount(0);
     await page.evaluate(() => localStorage.removeItem('e2e_fyld'));
 });

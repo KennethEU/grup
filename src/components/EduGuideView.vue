@@ -595,33 +595,9 @@ import RuleMark from './app/RuleMark.vue';
 /* Reglerne med #view-edu-guide kom fra infosidernes ark
    (app/screens/info-sider.css, væk 6/12 2026). Id'et giver dem (1,2,0), så de
    vinder over PageLayouts :deep-regler (0,2,0) og de scoped regler længere
-   nede, som før. Resten er opbygningen og teksternes størrelser. */
-
-/* Kortet forsvinder: ingen kasse, ingen skygge */
-#view-edu-guide .card {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    backdrop-filter: none;
-    padding: 8px 0 0;
-    margin-block-end: 0;
-}
-
-/* Sidens titel */
-#view-edu-guide .view-title {
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-}
-#view-edu-guide .title-icon { color: var(--ink-3); }
-#view-edu-guide .view-subtitle {
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--ink-2);
-    margin-block-end: 8px;
-}
+   nede, som før. Resten er opbygningen og teksternes størrelser.
+   Kortet, titlen, undertitlen og links står i PageLayout.vue, ens for alle
+   tre infosider. */
 
 /* Afsnittenes overskrifter: mono-etiket med en kort blå streg foran, og en
    hårlinje over, så afsnittene skilles uden kasser */

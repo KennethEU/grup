@@ -54,6 +54,9 @@ body {
     overflow-y: visible;
     padding-block-end: 40px;
 }
+/* Elevlisten går helt ned til vinduets bund (StudentTable.vue), så dens
+   fane har ingen bundluft. */
+.content-view:has(> * .students-tab-content) { padding-block-end: 0; }
 
 /* Indstillingspanelet */
 .settings-panel {
@@ -85,14 +88,6 @@ body {
     box-shadow: none;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-}
-
-/* Gitteret med grupper og historik */
-.group-grid {
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     gap: 16px;
 }
 
@@ -363,13 +358,6 @@ td:last-child {
 
 tr:last-child td {
     border-block-end: none;
-}
-
-/* Matrixens beholdere */
-#matrix-display {
-    margin: 0;
-    padding: 0;
-    inline-size: 100%;
 }
 
 /* === GRUPPEKORTENE === */

@@ -401,7 +401,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
     <div class="modal-content">
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">×</button>
 
-      <h3 id="dlg-efternoeler">Tilføj elev til gruppe</h3>
+      <h3 id="dlg-efternoeler">Tilføj efternøler</h3>
       <p class="subtitle">
         Vælg én eller flere elever. Systemet finder den bedste gruppe automatisk
         ud fra aftalerne og reglerne, og du får en advarsel, hvis en aftale, en

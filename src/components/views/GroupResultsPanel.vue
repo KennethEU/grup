@@ -752,14 +752,25 @@ function onTrashDrop(e) {
     text-wrap: pretty;
 }
 
-/* Bjælkens placering, størrelse og udseende står i GroupsTab.vue
-   (html.grup .floating-action-bar): en flad linje i bunden af skærmen. */
+/* ── Bundlinjen (Del, Tags, Kopiér … Gem) ───────────────────────────────────
+   En flad linje i fuld bredde med en hårlinje foroven, som en sidefod på
+   arket. Handlingerne står i midten, så linjen ikke ser skæv ud.
+   Alt om bjælken står her (samlet fra GroupsTab.vue og app.css i 249.
+   gennemsyn). z-index og fixed: bjælken ligger over kortene, og den er
+   holdepunkt for menuerne (se .run-history-anchor ovenfor). */
 .floating-action-bar {
     position: fixed;
-    /* Holdepunkt for historik-menuen. Se .run-history-anchor ovenfor. */
+    inset-block-end: 0;
+    inset-inline: 0;
     z-index: 1000;
     display: flex;
     align-items: center;
+    justify-content: center;
+    gap: 6px;
+    block-size: 52px;
+    padding-inline: 24px;
+    background: var(--paper);
+    border-block-start: 1px solid var(--rule);
 }
 
 .action-pill-group {
@@ -771,25 +782,60 @@ function onTrashDrop(e) {
 .bar-sep {
     inline-size: 1px;
     block-size: 16px;
+    margin-inline: 6px;
+    background: var(--rule);
 }
 
-/* Højde, hjørner, farve og skrift: GroupsTab.vue og app.css. */
+/* Knapperne: 36 px høje og radius 8, som knapperne i bjælken øverst, i
+   Elevliste og i vinduerne. */
 .action-pill {
+    block-size: 36px;
     padding: 0 14px;
     border: 1px solid transparent;
+    border-radius: 8px;
     background: transparent;
+    color: var(--ink-2);
     display: flex;
     align-items: center;
     gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
+.action-pill:hover:not(:disabled) {
+    background: var(--paper-3);
+    color: var(--ink);
+}
+
+.action-pill.icon-only {
+    inline-size: 36px;
+    padding: 0;
+    justify-content: center;
+}
+
+/* "Dan grupper igen" er hovedhandlingen, så Gem er en blød knap. Reglen står
+   før .active: står Gem-menuen åben, er knappen blå som de andre åbne. */
+.action-pill.primary-pill {
+    background: var(--paper-3);
+    color: var(--ink);
+}
+.action-pill.primary-pill:hover:not(:disabled) {
+    background: var(--rule);
+    color: var(--ink);
+}
+
+/* Åben menu (Del, Gem, historik, afspilning) eller tags fremme */
+.action-pill.active {
+    background: oklch(var(--primary-lch) / 10%);
+    color: var(--primary);
+}
 
 /* Slået fra: fx kørselshistorikken, før der er noget at gå tilbage til.
-   Hover-løftet skal også slås fra, ellers ser knappen ud, som om den virker. */
+   Hover-farven skal også slås fra, ellers ser knappen ud, som om den virker. */
 .action-pill:disabled {
     opacity: 0.35;
     cursor: not-allowed;
@@ -797,16 +843,18 @@ function onTrashDrop(e) {
 .action-pill:disabled:hover {
     background: transparent;
     color: var(--text-muted);
-    transform: none;
 }
 
-.action-pill.icon-only {
-    padding: 0;
-    justify-content: center;
-}
-
-/* Papirkurven: vises kun under et træk. Størrelse og plads i app.css */
+/* ── Papirkurven i bundlinjen ───────────────────────────────────────────────
+   Den er et mål for træk (en elev slippes på den for at blive meldt
+   fraværende), ikke en knap. Den vises kun, mens en elev trækkes, yderst i
+   linjen, så knapperne ikke flytter sig under musen. */
 .trash-zone-floating {
+    display: none;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: 8px;
+    color: var(--ink-2);
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -817,11 +865,15 @@ function onTrashDrop(e) {
 
 .trash-zone-floating:hover {
     background: var(--border-subtle);
-    color: var(--text-main);
 }
 
 /* Klar til at tage imod (en elev trækkes et andet sted) */
 .trash-zone-floating.dragging {
+    display: flex;
+    position: absolute;
+    inset-inline-end: 24px;
+    inset-block-start: 50%;
+    translate: 0 -50%;
     background: var(--color-error-bg);
     border: 1px dashed var(--color-error-border);
 }
@@ -841,6 +893,39 @@ function onTrashDrop(e) {
     to { transform: scale(1.3); box-shadow: 0 0 25px var(--color-error-border); }
 }
 
+/* Telefon: rækken af handlinger er bredere end skærmen, og centreret ville
+   den blive skåret af i BEGGE sider. Her står kun ikonerne (teksten er der
+   stadig for skærmlæsere og som tip), og `safe center` lægger rækken fra
+   venstre, hvis den alligevel ikke kan være der. Ingen overflow-rulning: den
+   ville klippe Del- og Gem-menuerne væk. */
+@media (max-width: 700px) {
+    .floating-action-bar {
+        justify-content: safe center;
+        padding-inline: 4px;
+        gap: 0;
+    }
+    .bar-sep { display: none; }
+    .action-pill-group { gap: 0; }
+    .action-pill,
+    .trash-zone-floating {
+        min-inline-size: 34px;
+        inline-size: auto;
+        padding-inline: 8px;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    /* Ikonknapperne beholder deres 36 px, men får samme luft */
+    .action-pill.icon-only { padding-inline: 8px; }
+    .action-pill > span {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 /* Overgang */
 .float-up-enter-active, .float-up-leave-active {
     transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
@@ -849,30 +934,71 @@ function onTrashDrop(e) {
     opacity: 0;
 }
 
+/* ── Arket: gitteret med gruppekortene ──────────────────────────────────────
+   Kortenes eget udseende står i GroupCard.vue. Antallet af kolonner måles i
+   GroupsTab (--group-cols), så sidste række ikke står med én gruppe alene,
+   og så grupperne bruger hele bredden. Ingen kolonne bliver bredere end
+   640 px: to grupper på en stor skærm skal ikke være to enorme søjler.
+   Foroven: luft mellem bjælkens streg og gruppernes overskrifter (og den blå
+   streg, et kort får under et træk). Forneden: plads til bundlinjen. */
 .group-grid {
-    padding-block-end: 100px; /* Plads til den svævende knaprække */
+    display: grid;
+    grid-template-columns: repeat(var(--group-cols, 4), minmax(0, 640px));
+    justify-content: start;
+    column-gap: 36px;
+    row-gap: 28px;
+    padding-block: 12px 100px;
 }
 
-/* Udseendet (ingen kasse, tekst direkte på arket) står i app.css. */
+/* ── Tom tilstand i Grupper ─────────────────────────────────────────────────
+   Før der er grupper: tekst direkte på arket, ikke en stiplet grå kasse.
+   Som Historiks tomme tilstand (HistoryTab.vue). Den globale .empty-state
+   (assets/style.css) giver stadig margen og tekstens bredde. */
 .empty-state {
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 6px;
+    padding-block: 96px;
     padding-inline: 20px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    color: var(--ink-3);
     text-align: center;
 }
+.empty-state > svg {
+    color: var(--ink-4);
+    /* `!important` fordi ikonets opacity står i et style-attribut i markup'en */
+    opacity: 1 !important;
+    stroke-width: 1.5;
+    margin-block-end: 10px;
+}
+.empty-state strong { color: var(--ink); font-size: 15px; font-weight: 600; }
+.empty-state span { color: var(--ink-3); font-size: 13px; line-height: 1.6; }
+.empty-state span strong { font-size: inherit; color: var(--ink-2); }
 
 /* Tom-tilstandens anden vej ud: har man grupperne fra sidste uge liggende,
-   er der ikke noget at generere, men noget at hente. */
+   er der ikke noget at generere, men noget at hente. En tekstknap, ikke en
+   knap med ramme og flade. */
 .empty-restore-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    margin-block-start: 10px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 500;
     cursor: pointer;
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
 }
+.empty-restore-btn:hover:not(:disabled) { background: var(--paper-3); color: var(--ink); }
 .empty-restore-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

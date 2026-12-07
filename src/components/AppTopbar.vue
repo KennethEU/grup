@@ -1,10 +1,8 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
-import { STORAGE_WARNED_KEY } from '../js/modules/storageKeys.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import * as storage from '../js/modules/storage.js';
-import { getStoragePressureWarning } from '../js/modules/classStore.js';
-import { storageRead, storageWrite } from '../js/modules/safeStorage.js';
+import { warnStoragePressureOnce } from '../js/modules/classStore.js';
 import { useClassMenu } from '../composables/useClassMenu.js';
 import { useClasses } from '../composables/useClasses.js';
 import { useTopbarNav } from '../composables/useTopbarNav.js';
@@ -51,19 +49,9 @@ onMounted(() => {
     // Advar MENS der stadig er plads at rydde op på. Rækkefølgen betyder
     // noget: oprydningen ovenfor frigør plads, så vi ikke advarer om noget,
     // der lige er blevet løst. Kun én gang pr. fane, ellers bliver advarslen
-    // til støj, man klikker væk.
-    try {
-        if (!storageRead('sessionStorage', STORAGE_WARNED_KEY)) {
-            const warning = getStoragePressureWarning();
-            if (warning) {
-                storageWrite('sessionStorage', STORAGE_WARNED_KEY, '1');
-                // notifyError bliver stående til den klikkes væk (de andre
-                // typer forsvinder selv). Beskeden kræver en handling, ikke
-                // bare et blik.
-                if (window.notifyError) window.notifyError(warning);
-            }
-        }
-    } catch (e) { console.error(e); }
+    // til støj, man klikker væk. Efter åbningen tjekker hvert gem igen
+    // (classStore.scheduleStoragePressureCheck).
+    warnStoragePressureOnce();
     loadClasses();
     document.addEventListener('classCreated', onClassCreated);
     document.addEventListener('click', closeMenu);
