@@ -681,19 +681,14 @@ test('En kørsel med en forældet matrix kommer tilbage som forældet', async ({
     expect(await standard()).toBe(b);
     expect(await stale()).toBe(true);
     await expect(page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' })).toHaveCount(0); // kun i matrixvisningen
-    await goToMatrix(page);
-    await closeRecipe(page);
-    await expect(page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' })).toBeVisible();
-
     // FUNDET 15/11 (143. gennemsyn, (153)): forhåndsvisningen i
     // matrixvisningen tegnede en kørsels forældede matrix i kortene uden et
     // ord — kun menuens info-linje sagde "(forældet)". Nu står en linje over
     // kortene. Hver chip holdes op mod kørslens eget flag i stakken. Først
-    // dannes matrixen igen: står den nuværende selv forældet, siger
-    // opskriftens besked det i forvejen, og linjen holder sig væk.
+    // dannes matrixen igen: siden 7/12 2026 sker det af sig selv, når
+    // læreren går til matrix-runden med en forældet matrix.
     before = await runCount();
-    await page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' })
-        .getByRole('button', { name: 'Dan matrixen igen' }).click();
+    await goToMatrix(page);
     await expect.poll(stale, { timeout: 90000 }).toBe(false);
     await expect.poll(runCount, { timeout: 90000 }).toBe(before + 1);
     await settle();
@@ -757,23 +752,10 @@ test('En kørsel med en forældet matrix kommer tilbage som forældet', async ({
     // Er den NUVÆRENDE matrix forældet, og står beskeden om det over kortene,
     // holder linjen sig væk. Lukker læreren beskeden med krydset, er linjen
     // det eneste, der siger det — så skal den stå der.
-    await goToStandard(page);
-    await stepGroupSize(page, 1);
-    await generateGroups(page);                       // nye stamgrupper: matrixen er forældet
-    await expect.poll(stale, { timeout: 90000 }).toBe(true);   // stakken er fuld: tæl ikke kørsler
-    await settle();
-    await closeRecipe(page);
-    // Den nuværende matrix er selv forældet: et klik taber ingen gyldig
-    // matrix, så stamvisningens linje siger intet om det (155).
-    await openRunMenu(page);
-    const chipCount = await page.locator('.run-menu .chip').count();
-    for (let i = 1; i < chipCount; i++) {
-        await expect(page.locator('.run-menu .chip').nth(i)).not.toHaveAttribute('aria-label', new RegExp(tail));
-    }
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.run-menu')).toBeHidden();
-    await goToMatrix(page);
-    await closeRecipe(page);
+    // Siden 7/12 2026 dannes en forældet matrix på ny, når læreren går til
+    // matrix-runden, så en forældet matrix på skærmen er nu en, der er gemt
+    // før 7/12 (eller hvor dannelsen ikke lykkedes). Den lægges her direkte.
+    await page.evaluate(() => { (window as any).appDebug.state.matrixGroupsStale = true; });
     expect(await stale()).toBe(true);
     const staleHint = page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' });
     await expect(staleHint).toBeVisible();
@@ -795,6 +777,22 @@ test('En kørsel med en forældet matrix kommer tilbage som forældet', async ({
     await openRunMenu(page);
     await page.locator('.run-menu .chip').nth(staleChip).hover();
     await expect(note).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.run-menu')).toBeHidden();
+
+    // Den nuværende matrix er selv forældet: et klik taber ingen gyldig
+    // matrix, så stamvisningens linje siger intet om det (155). Et skift til
+    // stamgrupperne danner intet.
+    await goToStandard(page);
+    await closeRecipe(page);
+    expect(await stale()).toBe(true);
+    await openRunMenu(page);
+    const chipCount = await page.locator('.run-menu .chip').count();
+    for (let i = 1; i < chipCount; i++) {
+        await expect(page.locator('.run-menu .chip').nth(i)).not.toHaveAttribute('aria-label', new RegExp(tail));
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.run-menu')).toBeHidden();
 });
 
 test('En matrixrunde ændrer ikke, hvilken størrelse stamgruppernes kørsel siges at være dannet med', async ({ page }) => {

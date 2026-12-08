@@ -233,7 +233,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
 </script>
 
 <template>
-    <RecipeLayout :warnings="recipeWarnings" kicker="Matrixopskrift" :summary="hasHomeGroups ? summary : ''" :auto-open="!hasGroups || state.matrixGroupsStale">
+    <RecipeLayout :warnings="recipeWarnings" kicker="Matrixopskrift" :summary="hasHomeGroups ? summary : ''" :auto-open="!hasGroups || (state.matrixGroupsStale && !state.isGenerating)">
         <template #actions>
             <button type="button" class="recipe__textbtn" @click="emit('switchView', 'standard')">← Stamgrupperne</button>
             <!-- En forældet matrix hører til de forrige stamgrupper og må ikke på

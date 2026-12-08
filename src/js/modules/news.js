@@ -18,6 +18,12 @@
 export const NEWS = [
     {
         date: '2026-12-07',
+        title: 'Matrixgrupperne følger med, når stamgrupperne er nye',
+        type: 'feature',
+        body: 'Danner du nye stamgrupper (eller gendanner andre), dannes matrixgrupperne nu på ny, så snart du går til Matrix-runde. Før stod de gamle matrixgrupper der med en rød besked, og du skulle selv trykke "Dan matrixen igen".\nHar du låst en matrixgruppe, ophæves låsen, når stamgrupperne er nye, for den er sat sammen ud fra de gamle stamgrupper. Der står en besked om det. Vil du have de gamle matrixgrupper tilbage, ligger de under "Tidligere kørsler".\nSmå ændringer vælter ikke matrixen: flytter du en elev, står der en advarsel som før. Tilføjer du en efternøler i en stamgruppe, kommer eleven nu også i en matrixgruppe, og beskeden siger hvilken.'
+    },
+    {
+        date: '2026-12-07',
         title: 'Rangerede kolonner kan ses i elevlisten, og gruppeopskriften ligner en knap',
         type: 'feature',
         body: 'Har du rangeret en kolonne (Ranger, fx Lav, Middel, Høj), står der nu et lille ikon efter kolonnens navn i elevlisten. Peger du på overskriften, ser du rækkefølgen. Så kan du se, hvilke kolonner Ensartede, Balancér og Saml regner med som en skala, uden at åbne Ranger.\nBjælken med gruppeopskriften øverst under Grupper står nu i en ramme med fed skrift og "Rediger" til sidst, så det er tydeligt, at du kan klikke på den for at ændre opskriften.'

@@ -1,10 +1,11 @@
-/* app.css: appens fælles stil under html.grup, dvs. beskederne, menuerne,
-   bjælkerne og nyhederne. Indlæses i index.html efter rolig-tema.css, så
+/* app.css: appens fælles stil under html.grup, dvs. beskederne, menuerne
+   og bjælkerne. Indlæses i index.html efter rolig-tema.css, så
    reglerne her vinder ved lige specificitet. Filen nedenfor dækker
    vinduerne. Elevlistens, Historiks, Import & backups og infosidernes regler
    står i komponenterne selv (StudentTable, StudentToolbar, StudentsTab,
    HistoryTab, ImportExportTab, ImportSection, ExportSection, HelpView,
-   EduGuideView, GdprView). */
+   EduGuideView, GdprView), Nyheders står i NewsDialog.vue, og Del-menuens
+   står i ShareMenu.vue. */
 @import './screens/vinduer.css';
 
 /* ── Beskederne (NotificationManager.vue) ────────────────────────────
@@ -84,12 +85,11 @@ html.grup .group-members-list .student-tags {
    (stepperens tal, mærker) beholder det. */
 :where(html.grup) :where(button, input, select, textarea) { font-family: inherit; }
 
-/* ── Menuer der svæver (Del, Optag og afspil, kørselshistorik) ──────────────
+/* ── Menuer der svæver (Optag og afspil, kørselshistorik) ─────────────────
    Samme udseende som opskriftens menuer (.rtok__pop): papir, 1 px hårlinje,
    radius 12 og den samme lille skygge. Ikoner i ink-3, ikke blå, og ingen
    knapper med ramme inde i dem. Menuernes egen stil er scoped (0,2,0); disse
-   har en prik mere. */
-html.grup .share-menu,
+   har en prik mere. Del-menuens står i ShareMenu.vue selv. */
 html.grup .replay-menu,
 html.grup .run-menu {
     background: var(--paper);
@@ -97,46 +97,10 @@ html.grup .run-menu {
     border-radius: 12px;
     box-shadow: 0 12px 32px oklch(0 0 0 / 12%);
 }
-html.grup .share-menu .arrow,
 html.grup .replay-menu .arrow,
 html.grup .run-menu .arrow {
     background: var(--paper);
     border-color: var(--rule);
-}
-html.grup .share-menu .share-item { border-color: transparent; }
-html.grup .share-menu .share-item:hover:not(:disabled),
-html.grup .share-menu .share-item:focus-visible {
-    background: var(--paper-2);
-    border-color: transparent;
-}
-html.grup .share-menu .share-icon { color: var(--ink-3); }
-html.grup .share-menu .share-title { font-size: 13px; font-weight: 600; color: var(--ink); }
-html.grup .share-menu .share-desc { font-size: 12px; color: var(--ink-3); }
-html.grup .share-menu .share-sep { background: var(--rule); }
-html.grup .share-menu .share-heading {
-    font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
-    letter-spacing: 0.14em;
-    color: var(--ink-3);
-}
-/* Valget af gruppesæt: samme segment som i opskriftens menuer (.recipe-seg).
-   Blød bund, og den valgte er en hvid flade med ink-tekst, ikke fyldt blå. */
-html.grup .share-menu .seg {
-    border: 0;
-    border-radius: 8px;
-    background: var(--paper-3);
-    padding: 3px;
-    gap: 2px;
-}
-html.grup .share-menu .seg-opt {
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--ink-3);
-}
-html.grup .share-menu .seg-opt.checked {
-    background: var(--paper);
-    color: var(--ink);
-    box-shadow: 0 1px 2px oklch(0 0 0 / 8%);
 }
 /* Optag og afspil: knapperne er bløde flader uden ramme */
 html.grup .replay-menu .start,
@@ -176,70 +140,3 @@ html.grup .run-menu .k-alt {
 html.grup .run-menu .k-back:hover,
 html.grup .run-menu .k-alt:hover { background: var(--rule); color: var(--ink); border-color: transparent; }
 html.grup .run-menu .btn-primary-confirm { border: 0; border-radius: 8px; }
-
-/* ── Nyheder (NewsDialog.vue) ───────────────────────────────────────────────
-   Samme sprog som de andre vinduer: papir, radius 14, mono-etiket i hovedet,
-   hårlinjer mellem nyhederne. Mærkerne ("Ny funktion", "Bugfix") er tekst
-   med en lille farvet prik, ikke farvede piller. Stilen er scoped (0,2,0);
-   disse har en prik mere. */
-html.grup .news-dialog::backdrop {
-    background: oklch(0.20 0.012 250 / 28%);
-    backdrop-filter: none;
-}
-html.grup .news-content {
-    background: var(--paper);
-    border-radius: 14px;
-    box-shadow: 0 20px 50px oklch(0 0 0 / 18%);
-    color: var(--ink);
-}
-html.grup .news-content .news-header {
-    padding: 20px 24px 4px 28px;
-    border-block-end: 0;
-}
-html.grup .news-content .news-header h2 {
-    gap: 10px;
-    min-block-size: 32px;
-    font: 500 10.5px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--ink-3);
-}
-html.grup .news-content .news-header h2::before {
-    content: "";
-    inline-size: 20px;
-    block-size: 1px;
-    background: var(--primary);
-}
-/* Etiketten har sin egen blå streg; ikonet ved siden af er overflødigt */
-html.grup .news-content .news-header .title-icon { display: none; }
-html.grup .news-content .close-btn {
-    inline-size: 32px;
-    block-size: 32px;
-    padding: 0;
-    border-radius: 8px;
-    justify-content: center;
-    align-items: center;
-    color: var(--ink-3);
-}
-html.grup .news-content .close-btn:hover { background: var(--paper-3); color: var(--ink); }
-/* Luft og en hårlinje under introen, så listen ikke ser ud til at glide ind
-   under teksten, når man ruller. */
-html.grup .news-content .news-intro {
-    padding: 8px 28px 12px;
-    border-block-end: 1px solid var(--rule);
-    font-size: 14px;
-    line-height: 1.55;
-    color: var(--ink-2);
-}
-html.grup .news-content .news-list { padding: 12px 28px 24px; }
-html.grup .news-content .news-entry { border-block-end: 1px solid var(--rule); }
-html.grup .news-content .news-entry:last-child { border-block-end: 0; }
-html.grup .news-content .news-date {
-    font: 500 11px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
-    letter-spacing: 0.02em;
-    color: var(--ink-3);
-}
-html.grup .news-content .news-entry h3 { font-size: 14px; font-weight: 600; color: var(--ink); }
-html.grup .news-content .news-entry p,
-html.grup .news-content .news-items { font-size: 13px; color: var(--ink-2); }
-html.grup .news-content .news-items li::marker { color: var(--ink-4); }

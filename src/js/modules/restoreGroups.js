@@ -19,6 +19,7 @@ import { pushRun, markClean } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
 import { ROW_ID, ensureRowIds, isInternalField, memberDisplayName, buildStudentIndex } from './students.js';
 import { groupDisplayName } from './groups.js';
+import { unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling, topicKey } from './topics.js';
 import { MAX_ROWS_PER_CLASS } from './classStore.js';
 
@@ -940,6 +941,9 @@ export function applyPlan(plan) {
     // klassen", og matrix-runden siger, at den skal dannes igen (matrixStaleHint).
     state.matrixGroupsStale = true;
     state.matrixSourceFingerprint = null;
+    // Og en låst matrixgruppe passer ikke til de gendannede stamgrupper
+    // (Kenneth 7/12 2026, se unlockMatrixGroups i matrix.js).
+    const unlockedNote = unlockedMatrixText(unlockMatrixGroups(state.storedMatrixGroups), { later: true });
 
     const saved = storage.saveGroupsToStorage({ quiet: true });
     autoSave();
@@ -975,6 +979,7 @@ export function applyPlan(plan) {
         }
         window.notifySuccess?.(parts.join(', ') + '.');
     }
+    if (unlockedNote) window.notifyInfo?.(unlockedNote);
 
     return true;
 }

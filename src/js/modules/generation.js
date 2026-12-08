@@ -7,6 +7,7 @@
 
 import { state } from './state.js';
 import { tryEngine, isEngineRunning, stopEngine, STOPPED_TEXT, NEED_HOME_GROUPS } from './engineRun.js';
+import { unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 
 export async function generateMatrixGroups() {
     // En kørsel er allerede i gang: en ny oveni ville nulstille activeJobId og
@@ -81,6 +82,15 @@ export function generateWithoutTogether(ids) {
  * overlayet, grupperne står urørte, og læreren får en rolig besked.
  */
 export async function executeGeneration(isMatrix, overrideSettings = null, options = {}) {
+    // En forældet matrix dannes igen: en låst matrixgruppe passer ikke til de
+    // nye stamgrupper og ophæves (Kenneth 7/12 2026). Normalt er det allerede
+    // sket, da stamgrupperne blev nye; her fanges en matrix gemt før 7/12 og
+    // en hentet fra "Tidligere kørsler". Før input bygges, ellers holder
+    // motoren gruppen.
+    if (isMatrix && state.matrixGroupsStale) {
+        const note = unlockedMatrixText(unlockMatrixGroups(state.storedMatrixGroups));
+        if (note) window.notifyInfo?.(note);
+    }
     try {
         await tryEngine(isMatrix, overrideSettings, options);
     } catch (e) {

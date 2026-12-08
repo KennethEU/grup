@@ -14,7 +14,7 @@
 // (refactors, build-fixes, tests).
 
 import { ref, watch, onMounted, onUnmounted } from 'vue';
-import { X, Sparkles } from 'lucide-vue-next';
+import { X } from 'lucide-vue-next';
 import { NEWS } from '../js/modules/news.js';
 import { OLD_NEWS_FILTER_KEY } from '../js/modules/storageKeys.js';
 
@@ -87,7 +87,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
             @mousedown="onBackdropMousedown" @click="onBackdropClick">
         <div class="news-content" @click.stop>
             <header class="news-header">
-                <h2 id="dlg-news"><Sparkles :size="20" class="title-icon" /> Nyheder</h2>
+                <h2 id="dlg-news">Nyheder</h2>
                 <button class="close-btn" @click="close" aria-label="Luk"><X :size="18" /></button>
             </header>
             <p class="news-intro">
@@ -113,9 +113,13 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 </template>
 
 <style scoped>
-/* Farver, skrift, luft og knappernes udseende står i app.css og
-   vinduernes ark (app/screens/vinduer.css), som vinder over de scoped regler.
-   Her står kun opbygningen. */
+/* Hele Nyheders stil står her (siden 7/12 2026, 257. gennemsyn). Før stod
+   farver, skrift, luft og krydset under html.grup i app.css og vinduer.css,
+   som vandt over de scoped regler. Beviset for, at intet blev ændret:
+   tools/stil-nyheder.spec.ts (beregnet stil før og efter i tre browsere).
+
+   Samme sprog som de andre vinduer: papir, radius 14, mono-etiket i hovedet,
+   hårlinjer mellem nyhederne. */
 .news-dialog {
     border: none;
     background: transparent;
@@ -124,41 +128,102 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     max-block-size: 85vh;
     margin: auto;
 }
+.news-dialog::backdrop {
+    background: oklch(0.20 0.012 250 / 28%);
+    backdrop-filter: none;
+}
 
 .news-content {
     display: flex;
     flex-direction: column;
     max-block-size: 85vh;
     overflow: hidden;
+    background: var(--paper);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px oklch(0 0 0 / 18%);
+    color: var(--ink);
 }
 
 .news-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    padding: 20px 24px 4px 28px;
+    border-block-end: 0;
 }
 .news-header h2 {
     margin: 0;
     display: inline-flex;
     align-items: center;
+    gap: 10px;
+    min-block-size: 32px;
+    font: 500 10.5px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
 }
-.title-icon {
-    color: var(--primary);
+/* Etiketten har sin egen blå streg (før stod et skjult ikon ved siden af) */
+.news-header h2::before {
+    content: "";
+    inline-size: 20px;
+    block-size: 1px;
+    background: var(--primary);
 }
 
+/* Luk-knappen: 32 px ghost-firkant som de andre vinduers kryds. Den
+   skriver style.css' fælles .close-btn over (28 px, 15/20 px fra kanten). */
+.news-content .close-btn {
+    display: inline-grid;
+    place-items: center;
+    justify-content: center;
+    inset-block-start: 20px;
+    inset-inline-end: 24px;
+    inline-size: 32px;
+    block-size: 32px;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 24px;
+    font-weight: 300;
+    line-height: 1;
+    cursor: pointer;
+}
+.news-content .close-btn:hover {
+    background: var(--paper-3);
+    color: var(--ink);
+}
+.news-content .close-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+/* Luft og en hårlinje under introen, så listen ikke ser ud til at glide ind
+   under teksten, når man ruller. */
 .news-intro {
     margin: 0;
+    padding: 8px 28px 12px;
+    border-block-end: 1px solid var(--rule);
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--ink-2);
 }
 
 .news-list {
     list-style: none;
     margin: 0;
     overflow-y: auto;
+    padding: 12px 28px 24px;
 }
 
 .news-entry {
     padding: 14px 0;
+    border-block-end: 1px solid var(--rule);
 }
+.news-entry:last-child { border-block-end: 0; }
 
 .news-meta {
     display: flex;
@@ -166,12 +231,22 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     gap: 8px;
     margin-block-end: 6px;
 }
+.news-date {
+    font: 500 11px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    letter-spacing: 0.02em;
+    color: var(--ink-3);
+}
 .news-entry h3 {
     margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
 }
 .news-entry p {
     margin: 0;
     line-height: 1.55;
+    font-size: 13px;
+    color: var(--ink-2);
 }
 /* En nyhed med flere afsnit: ét afsnit pr. punkt (bodyLines). */
 .news-items {
@@ -181,6 +256,9 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     flex-direction: column;
     gap: 8px;
     line-height: 1.55;
+    font-size: 13px;
+    color: var(--ink-2);
 }
 .news-items li { padding-inline-start: 2px; }
+.news-items li::marker { color: var(--ink-4); }
 </style>

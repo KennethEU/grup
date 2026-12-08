@@ -1,6 +1,7 @@
 // matrix.js: matrixgrupperne, hvor de kommer fra, og om de stadig passer.
 import { memberIdStr } from './students.js';
 import { topicKey } from './topics.js';
+import { groupDisplayName } from './groups.js';
 
 /**
  * Hvilken stamgruppe kom hver elev i matrixen fra? Det er det, matrixen er
@@ -150,4 +151,77 @@ export function lockedMatrixDuplicates(lockedGroups, sourceById) {
         if (twice) out.push(g.name);
     }
     return out;
+}
+
+/**
+ * Ophæv låsen på matrixgrupperne, fordi stamgrupperne er blevet nye.
+ *
+ * Kenneth 7/12 2026 (afløser hans "nej" fra 14/11): en matrixgruppe er sat
+ * sammen ud fra de stamgrupper, der var, da den blev dannet. Er stamgrupperne
+ * dannet om (eller gendannet), passer den låste matrixgruppe ikke længere, og
+ * matrixen skal alligevel dannes forfra. Før blev den låste gruppe stående og
+ * fik eleverne fra de GAMLE stamgrupper med over i den nye matrix.
+ *
+ * Kaldes ved de store ændringer (en ny stamrunde i engineRun.js og "Gendan
+ * grupper" i restoreGroups.js) og, som værn, når en forældet matrix dannes
+ * igen (generation.js: en matrix gemt før 7/12 eller hentet fra "Tidligere
+ * kørsler" kan stadig være låst). Aldrig når grupperne hentes fra lageret:
+ * så ville låsen forsvinde uden et ord. Små ændringer (en flytning, en
+ * efternøler, fravær) rører ikke matrixen.
+ *
+ * Vejen tilbage er "Tidligere kørsler": kørslen fra før de nye stamgrupper
+ * har den gamle matrix med låsen.
+ *
+ * @returns {string[]} navnene på de grupper, der var låst (tom: ingen)
+ */
+export function unlockMatrixGroups(matrixGroups) {
+    const names = [];
+    for (const g of matrixGroups || []) {
+        if (g && g.locked) {
+            g.locked = false;
+            names.push(groupDisplayName(g.name));
+        }
+    }
+    return names;
+}
+
+/**
+ * Beskeden om de ophævede låse, eller null uden navne.
+ * `later`: stamgrupperne er lige blevet nye, og matrixen dannes først, når
+ * læreren går til Matrix-runde. Ellers dannes den nu.
+ */
+export function unlockedMatrixText(names, { later = false } = {}) {
+    if (!names || !names.length) return null;
+    const list = names.length === 1 ? names[0]
+        : names.slice(0, -1).join(', ') + ' og ' + names[names.length - 1];
+    return `Låsen på ${names.length === 1 ? 'matrixgruppen' : 'matrixgrupperne'} ${list} er ophævet, `
+        + 'fordi stamgrupperne er nye. '
+        + (later ? 'Matrixgrupperne dannes på ny, når du går til Matrix-runde. ' : '')
+        + 'Vil du have de gamle matrixgrupper tilbage, ligger de under "Tidligere kørsler".';
+}
+
+/**
+ * Aftrykket (matrixOrigins) udvidet med nogle få elever, der netop er sat i
+ * matrixen (en efternøler, Kenneth 7/12 2026).
+ *
+ * Ikke et nyt aftryk af det hele: var matrixen allerede skæv i forhold til
+ * stamgrupperne, ville et nyt aftryk skjule det, og beskeden "Stamgrupperne
+ * er ændret" ville forsvinde. Her tilføjes kun de nye elevers oprindelse, og
+ * resten står, som da matrixen blev dannet. Et aftryk, vi ikke har (null) eller
+ * ikke kan læse, bliver, som det er.
+ */
+export function extendMatrixOrigins(snapshot, standardGroups, matrixGroups, ids) {
+    if (!snapshot || !ids || !ids.length) return snapshot;
+    let then;
+    try {
+        then = new Map(JSON.parse(snapshot));
+    } catch {
+        return snapshot;
+    }
+    const now = new Map(JSON.parse(matrixOrigins(standardGroups, matrixGroups)));
+    for (const raw of ids) {
+        const id = String(raw ?? '').trim();
+        if (id && now.has(id)) then.set(id, now.get(id));
+    }
+    return JSON.stringify([...then.keys()].sort().map(id => [id, then.get(id)]));
 }

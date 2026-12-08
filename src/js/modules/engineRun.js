@@ -24,7 +24,7 @@ import { ruleMarks } from './ruleMarks.js';
 import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
 import { ROW_ID, memberIdStr, migrateRefsToRowIds, nameLookup } from './students.js';
 import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
-import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates } from './matrix.js';
+import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
 import { groupNumberOf, ruleSources, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
 
@@ -862,6 +862,10 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     // hvilke stamgrupper de blev dannet ud fra.
     state.matrixGroupsStale = !isMatrix;
     state.matrixSourceFingerprint = isMatrix ? matrixOrigins(state.storedStandardGroups, finalGroups) : null;
+    // Nye stamgrupper: en låst matrixgruppe passer ikke længere og ophæves
+    // (Kenneth 7/12 2026). Beskeden kommer efter gemmet nedenfor.
+    const unlockedNote = isMatrix ? null
+        : unlockedMatrixText(unlockMatrixGroups(state.storedMatrixGroups), { later: true });
     // Afviser browseren skrivningen (fuldt lager), står de nye grupper kun på
     // skærmen, og en genindlæsning henter de forrige frem. Det skal læreren
     // vide; den almene besked fra safeStorageSet siger ikke, hvad der er tabt,
@@ -883,6 +887,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     } else if (topicNote) {
         window.notifyError?.(topicNote);
     }
+    if (unlockedNote) window.notifyInfo?.(unlockedNote);
     // Kun denne runde er dannet om. Det andet sæt beholder sit input.
     markClean(viewKey);
 

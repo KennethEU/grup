@@ -15,7 +15,7 @@ vi.mock('./classActions.js', () => ({ autoSave: vi.fn() }));
 vi.mock('./generation.js', () => ({ generateMatrixGroups: vi.fn(), generateWithoutTogether: vi.fn() }));
 
 import { state } from './state.js';
-import { allHints, hintsFor, ANCHOR_TARGET } from './hints.js';
+import { allHints, hintsFor, ANCHOR_TARGET, lockedMatrixText } from './hints.js';
 import { isRecipeHint } from './recipe.js';
 import { generateWithoutTogether } from './generation.js';
 
@@ -627,16 +627,24 @@ describe('hints — en forældet matrix', () => {
         expect(stale()).toEqual([]);
     });
 
-    // 135. gennemsyn: beskeden lovede, at rettelser i hånden forsvinder — men
-    // en låst matrixgruppe bliver stående, og er alle låst, danner knappen intet.
-    it('siger, at en låst matrixgruppe bliver stående', () => {
-        expect(stale()[0].text).not.toMatch(/låst/);
+    // 135. gennemsyn sagde beskeden, at en låst matrixgruppe bliver stående.
+    // Siden 7/12 2026 (Kenneths valg) dannes en forældet matrix igen UDEN låse
+    // (unlockMatrixGroups), så beskeden lover ikke længere noget om låse.
+    // Sætningen bruges stadig af drift-beskeden: lockedMatrixText direkte.
+    it('nævner ikke låste matrixgrupper, for de låses op, når matrixen dannes igen', () => {
         state.storedMatrixGroups[0].locked = true;
-        expect(stale()[0].text).toMatch(/Den låste matrixgruppe bliver stående.*"Lås op"/);
-        state.storedMatrixGroups[1].locked = true;
-        expect(stale()[0].text).toMatch(/De 2 låste matrixgrupper bliver stående/);
-        state.storedMatrixGroups[2].locked = true;
-        expect(stale()[0].text).toMatch(/Alle matrixgrupperne er låst.*"Lås alle op"/);
+        expect(stale()[0].text).not.toMatch(/låst|Lås op/);
+    });
+
+    it('lockedMatrixText siger, hvad der bliver stående (til drift-beskeden)', () => {
+        const gs = state.storedMatrixGroups;
+        expect(lockedMatrixText(gs)).toBe('');
+        gs[0].locked = true;
+        expect(lockedMatrixText(gs)).toMatch(/Den låste matrixgruppe bliver stående.*"Lås op"/);
+        gs[1].locked = true;
+        expect(lockedMatrixText(gs)).toMatch(/De 2 låste matrixgrupper bliver stående/);
+        gs[2].locked = true;
+        expect(lockedMatrixText(gs)).toMatch(/Alle matrixgrupperne er låst.*"Lås alle op"/);
     });
 
     it('undgåelses-advarslen tier om en forældet matrix, men taler om en frisk', () => {

@@ -107,10 +107,10 @@ test('"Dan matrixen igen": efter kørslen står fokus ikke på <body>', async ({
     await generateGroups(page);
     await goToMatrix(page);
     await generateGroups(page);
-    await goToStandard(page);
-    await generateGroups(page);
-    await goToMatrix(page);
     await closeRecipe(page);
+    // En forældet matrix på skærmen (fx gemt før 7/12 2026): et skift til
+    // matrix-runden efter nye stamgrupper danner den ellers på ny af sig selv.
+    await page.evaluate(() => { (window as any).appDebug.state.matrixGroupsStale = true; });
     await clearToasts(page);
     const stale = page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' });
     await stale.getByRole('button', { name: 'Dan matrixen igen' }).focus();

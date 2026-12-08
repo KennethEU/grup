@@ -6,7 +6,7 @@ import * as storage from './storage.js';
 import { buildGroupTable, matrixAvailability, STALE_MATRIX_MESSAGE } from './groupExport.js';
 import { autoSave } from './classActions.js';
 import { modalActions } from './modalState.js';
-import { handleGenerate as _handleGenerate } from './generation.js';
+import { handleGenerate as _handleGenerate, generateMatrixGroups } from './generation.js';
 import { cancelPickUp } from '../../composables/useDragDrop.js';
 import { UI_NAMES } from './page.js';
 
@@ -134,9 +134,22 @@ export function setViewMode(mode) {
         if (!state.currentClass.matrixRules) state.currentClass.matrixRules = [];
     }
 
-    // Et skift til Matrix danner aldrig noget af sig selv. Opskriften
-    // (MatrixRecipePanel) åbner sit vindue, når der ingen eller en forældet
-    // matrix er, og læreren trykker selv "Dan matrixgrupper".
+    // En FORÆLDET matrix dannes på ny, så snart læreren går til Matrix-runde
+    // (Kenneth 7/12 2026): stamgrupperne er dannet om eller gendannet, og den
+    // gamle matrix passer ikke længere. Låsene er allerede ophævet
+    // (unlockMatrixGroups). Kun når der FINDES en matrix: flaget er også sat
+    // efter den allerførste stamrunde, og dér er der ingen matrix at forny,
+    // så opskriftens vindue åbner, og læreren trykker selv "Dan
+    // matrixgrupper" (sådan har det været siden 2/11). Små ændringer
+    // (flytninger, efternølere, fravær) sætter ikke flaget og danner intet.
+    // Kan matrixen ikke dannes, står den gamle med beskeden "Dan matrixen
+    // igen" (matrixStaleHint i hints.js).
+    if (state.activeView === 'matrix' && state.matrixGroupsStale && !state.isGenerating
+        && Array.isArray(state.storedMatrixGroups) && state.storedMatrixGroups.length
+        && Array.isArray(state.storedStandardGroups) && state.storedStandardGroups.length) {
+        window.notifyInfo?.('Stamgrupperne er nye, så matrixgrupperne dannes på ny ud fra dem.');
+        generateMatrixGroups();
+    }
 }
 
 export function toggleTags() {

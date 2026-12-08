@@ -14,7 +14,7 @@ import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup,
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
 import { groupDisplayName } from '../js/modules/groups.js';
-import { matrixSourceById } from '../js/modules/matrix.js';
+import { matrixSourceById, extendMatrixOrigins } from '../js/modules/matrix.js';
 
 const emit = defineEmits(['close']);
 
@@ -102,16 +102,20 @@ function getId(s) { return s[idCol.value]; }
 // stamgruppen. Den står ikke i lærerens regelliste, så uden kilde-kortet her
 // kunne én efternøler ødelægge én-pr.-stamgruppe-fordelingen, som er hele
 // matrixens formål.
-function placementCtx() {
+// `matrix`: hvilket sæt der placeres i. Som regel visningen, men en elev sat
+// i en stamgruppe placeres også i matrixen (se confirmAdd), og så bygges
+// sammenhængen for matrixen. `homeSets`: stamgrupperne, kilden kommer fra
+// (som standard de gemte; i confirmAdd dem, eleven lige er sat i).
+function placementCtx(matrix = isMatrixMode.value, homeSets = state.storedStandardGroups) {
     const cls = state.currentClass;
     const repType = (cls.matrixSettings || {}).matrixRepresentationType || 'topic';
     return {
         idCol: idCol.value,
         // placementRules: i matrix uden en gammel gemt "Opdel", som motoren
         // aldrig får (se placement.js).
-        rules: placementRules(isMatrixMode.value ? cls.matrixRules : cls.rules, isMatrixMode.value),
+        rules: placementRules(matrix ? cls.matrixRules : cls.rules, matrix),
         separations: cls.separations || [],
-        classTopics: isMatrixMode.value ? [] : (cls.topics || []),
+        classTopics: matrix ? [] : (cls.topics || []),
         allStudents: cls.data || [],
         // Rangeringen af tekstkolonner (Lav < Middel < Høj), så Balancér og
         // Ensartede regner med rangen her, ligesom i gruppedannelsen.
@@ -125,13 +129,13 @@ function placementCtx() {
         // væk under hende. Og sidder partneren fraværende i en gruppe, står han
         // der stadig: gruppen er hans, uanset om han er i lokalet i dag. Samme
         // valg som undgåelserne træffer i `separationConflictIds()`.
-        togetherComponents: isMatrixMode.value
+        togetherComponents: matrix
             ? []
             : mergeTogether(cls.togetherGroups || []),
         // Gerne med én af gælder i begge visninger, som i motoren (engineInput.js).
         preferGroups: cls.preferGroups || [],
-        sourceById: isMatrixMode.value
-            ? matrixSourceById(state.storedStandardGroups, repType,
+        sourceById: matrix
+            ? matrixSourceById(homeSets, repType,
                                name => storage.getTopic(name, 'S_'))
             : null,
     };
@@ -307,26 +311,67 @@ function confirmAdd() {
         }
     });
 
-    // Det modsatte: eleven er sat i en stamgruppe, men der findes en matrix,
-    // og i den står eleven ikke. Vinduet rører kun den visning, læreren står i,
-    // så sig det. Tjekket sker efter løkken, så også en elev, der blev
-    // stående i en låst stamgruppe, er med. En forældet matrix dannes forfra
-    // med eleven, så snart læreren går derover, så dér tier vi.
-    if (!isMatrixMode.value && !state.matrixGroupsStale
-        && Array.isArray(state.storedMatrixGroups) && state.storedMatrixGroups.length) {
+    // Det modsatte: eleven er sat i en stamgruppe, og der findes en matrix,
+    // som eleven ikke står i. Siden 7/12 2026 (Kenneths valg) sættes eleven
+    // også i en matrixgruppe: den, der passer bedst med én fra hver stamgruppe
+    // og matrixens regler, ligesom i matrix-runden. Hele matrixen dannes ikke
+    // om (de andre elever sidder måske allerede i deres matrixgrupper), og
+    // kvitteringen nævner matrixgruppen, så det ikke sker bag lærerens ryg.
+    // Kun en elev, der ikke kan placeres (alle matrixgrupper låst), får den
+    // gamle besked. En forældet matrix dannes forfra med eleven, så snart
+    // læreren går derover, så dér rører vi den ikke.
+    const matrixPlaced = [];
+    const mtx = state.storedMatrixGroups;
+    if (!isMatrixMode.value && !state.matrixGroupsStale && Array.isArray(mtx) && mtx.length) {
         const inMatrix = new Set();
-        state.storedMatrixGroups.forEach(g => g.members.forEach(m => inMatrix.add(memberIdStr(m))));
+        mtx.forEach(g => g.members.forEach(m => inMatrix.add(memberIdStr(m))));
         const inHome = new Set();
         groups.forEach(g => g.members.forEach(m => inHome.add(memberIdStr(m))));
+        const matrixCtx = placementCtx(true, groups);
         chosen.forEach(studentId => {
             const idStr = String(studentId).trim();
             if (!inHome.has(idStr) || inMatrix.has(idStr)) return;
             const student = state.currentClass.data.find(s => s[idCol.value] == studentId);
             if (!student) return;
-            notes.push(
-                `${getLabel(student)} står nu i en stamgruppe, men i ingen matrixgruppe. ` +
-                `Gå til ${UI_NAMES.matrix} og tilføj eleven dér også, hvis der skal være en.`
-            );
+            const target = findBestGroup(student, mtx, matrixCtx);
+            if (target) {
+                // Samme advarsler som i matrix-runden ovenfor: en undgåelse
+                // eller en Adskil-regel, der må brydes, siges højt. Uden dem
+                // kunne eleven lande hos en, eleven helst skal undgå, uden et
+                // ord (258. gennemsyn). Målt FØR eleven sættes ind.
+                const where = `matrixgruppe ${groupDisplayName(target.name)}`;
+                const conflictNames = separationConflictIds(student, target, matrixCtx).map(mIdStr => {
+                    const mate = state.currentClass.data.find(d => String(d[idCol.value]).trim() === mIdStr);
+                    return mate ? getLabel(mate) : mIdStr;
+                });
+                const brokenRules = brokenSeparateRules(student, target, matrixCtx);
+                target.members.push(String(studentId));
+                inMatrix.add(idStr);
+                matrixPlaced.push(idStr);
+                results.push(`${getLabel(student)} → ${where}`);
+                if (conflictNames.length > 0) {
+                    warnings.push(
+                        `${getLabel(student)} er sat sammen med ${namesText(conflictNames)} i ${where}, `
+                        + `selvom de helst skal undgå hinanden. Der var ingen bedre plads. `
+                        + `Byt manuelt i ${UI_NAMES.matrix}, hvis det er et problem.`
+                    );
+                }
+                brokenRules.forEach(({ column, strict, ids }) => {
+                    const names = ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
+                    warnings.push(
+                        `${getLabel(student)} er sat sammen med ${namesText(names)} i ${where}, `
+                        + `selvom "${strict ? 'Adskil altid' : 'Adskil'}" på "${column}" skal holde dem `
+                        + `fra hinanden. Der var ingen bedre plads. `
+                        + `Byt manuelt i ${UI_NAMES.matrix}, hvis det er et problem.`
+                    );
+                });
+            } else {
+                notes.push(
+                    `${getLabel(student)} står nu i en stamgruppe, men i ingen matrixgruppe, `
+                    + `fordi alle matrixgrupper er låst. Gå til ${UI_NAMES.matrix} og tilføj `
+                    + `eleven dér også, hvis der skal være en.`
+                );
+            }
         });
     }
 
@@ -362,6 +407,13 @@ function confirmAdd() {
     if (results.length > 0) {
         if (isMatrixMode.value) state.storedMatrixGroups = [...groups];
         else                    state.storedStandardGroups = [...groups];
+        if (matrixPlaced.length) {
+            state.storedMatrixGroups = [...mtx];
+            // Matrixens aftryk får de nye elever med, så de ikke ser ud som en
+            // skævhed. En skævhed fra før bliver stående (extendMatrixOrigins).
+            state.matrixSourceFingerprint = extendMatrixOrigins(
+                state.matrixSourceFingerprint, state.storedStandardGroups, state.storedMatrixGroups, matrixPlaced);
+        }
         const saved = storage.saveGroupsToStorage({ quiet: true });
         autoSave();
         // En elev mere gør gruppenøglen længere, så netop her kan et fuldt

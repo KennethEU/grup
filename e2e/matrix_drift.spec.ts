@@ -189,36 +189,63 @@ test('en ny rækkefølge i et stamkort fjerner ikke matrixens mærker', async ({
     await expect(dialog.locator('.rule-mark--trial')).toHaveCount(0);
 });
 
-// 132. gennemsyn: dannes stamgrupperne igen, står den gamle matrix stadig i
-// matrix-runden (et skift dertil danner den ikke forfra). Opskriftens vindue
-// åbnede, men lukkede læreren det, stod den gamle matrix der uden et ord — og
-// "Vis for klassen" viste den på smartboardet, selvom udskriften og Del-menuen
-// udelader den.
-test('en forældet matrix siges højt og kommer ikke på "Vis for klassen"', async ({ page }) => {
-    await createClassAndGoToGroups(page, 'Matrix forældet');
+// Kenneth 7/12 2026: er stamgrupperne dannet om, dannes matrixen på ny, så
+// snart læreren går til matrix-runden. Før stod den gamle matrix der med en
+// rød besked, og læreren skulle selv trykke "Dan matrixen igen".
+test('nye stamgrupper: matrix-runden danner matrixen på ny af sig selv', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Matrix forny');
     await homeAndMatrix(page);
+    await closeRecipe(page);
     const stale = page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' });
     const showClass = page.locator('.recipe-bar').getByRole('button', { name: 'Vis for klassen' });
-    await closeRecipe(page);
-    await expect(stale).toHaveCount(0);
-    await expect(showClass).toBeVisible();
+    const before = await page.evaluate(() => (window as any).appDebug.state.matrixSourceFingerprint);
 
     await viewName(page, 'Grupper');
     await generateGroups(page);
+    await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale)).toBe(true);
     await viewName(page, 'Matrix');
+    await expect(page.locator('.notification-container').getByText('matrixgrupperne dannes på ny')).toBeVisible();
+    await expect.poll(
+        () => page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale),
+        { timeout: 90000 }
+    ).toBe(false);
+    // Aftrykket hører nu til de NYE stamgrupper.
+    await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.matrixSourceFingerprint)).not.toBe(before);
+    // Opskriftens vindue åbner ikke oven på dannelsen.
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(0);
+    await expect(stale).toHaveCount(0);
+    await expect(showClass).toBeVisible();
+});
+
+// Den første matrix dannes ikke af sig selv: uden en matrix åbner opskriften,
+// og læreren trykker selv (sådan har det været siden 2/11).
+test('den første matrix dannes ikke af sig selv', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Matrix første');
+    await generateGroups(page);
+    await viewName(page, 'Matrix');
+    await expect(page.locator('dialog.recipe-dialog[open]')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as any).appDebug.state.isGenerating)).toBe(false);
+    expect(await page.evaluate(() => ((window as any).appDebug.state.storedMatrixGroups || []).length)).toBe(0);
+});
+
+// En forældet matrix kan stadig stå på skærmen: gemt før 7/12, hentet fra
+// "Tidligere kørsler", eller dannelsen lykkedes ikke. Så siges det højt, og
+// den kommer ikke på "Vis for klassen" (smartboardet).
+test('en forældet matrix, der står på skærmen, siges højt og kommer ikke på "Vis for klassen"', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Matrix forældet');
+    await homeAndMatrix(page);
     await closeRecipe(page);
+    const stale = page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' });
+    const showClass = page.locator('.recipe-bar').getByRole('button', { name: 'Vis for klassen' });
+    await expect(stale).toHaveCount(0);
+    await expect(showClass).toBeVisible();
+
+    await page.evaluate(() => { (window as any).appDebug.state.matrixGroupsStale = true; });
     await expect(stale).toBeVisible();
     await expect(showClass).toHaveCount(0);
     // Ikke to beskeder om samme sag.
     await expect(hint(page)).toHaveCount(0);
-
-    // Flaget gemmes med grupperne, så beskeden er der også efter en genindlæsning.
-    await page.reload();
-    await expect(page.locator('.recipe-bar')).toBeVisible();
-    // Appen åbner måske selv i matrix-runden igen; ellers går vi derover.
-    if (await page.getByRole('button', { name: /Matrix-runde/ }).count()) await viewName(page, 'Matrix');
-    await closeRecipe(page);
-    await expect(stale).toBeVisible();
 
     await stale.locator('.gh-hint-action', { hasText: 'Dan matrixen igen' }).click();
     await expect.poll(
@@ -227,6 +254,40 @@ test('en forældet matrix siges højt og kommer ikke på "Vis for klassen"', asy
     ).toBe(false);
     await expect(stale).toHaveCount(0);
     await expect(showClass).toBeVisible();
+});
+
+// 260. gennemsyn: den automatiske dannelse (0be955f) kan mislykkes. Her er en
+// af de nye stamgrupper helt fraværende, så "Én fra hver" ikke kan lade sig
+// gøre. Så skal den gamle matrix blive stående med den røde besked og knappen,
+// motorens grund skal stå der, og matrixen må ikke på "Vis for klassen".
+test('nye stamgrupper, men matrixen kan ikke dannes: den gamle står med beskeden', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Matrix umulig');
+    await homeAndMatrix(page);
+    await closeRecipe(page);
+    const oldMatrix = await page.evaluate(() =>
+        JSON.stringify((window as any).appDebug.state.storedMatrixGroups.map((g: any) => g.members.map(String))));
+
+    await viewName(page, 'Grupper');
+    await generateGroups(page);
+    await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale)).toBe(true);
+    // Alle i den første nye stamgruppe er fraværende i dag.
+    await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const ids = new Set(st.storedStandardGroups[0].members.map(String));
+        st.currentClass.data.forEach((r: any) => { if (ids.has(String(r._rowId))) r._excluded = true; });
+    });
+
+    await viewName(page, 'Matrix');
+    const notes = page.locator('.notification-container');
+    await expect(notes.getByText('matrixgrupperne dannes på ny')).toBeVisible();
+    await expect(notes.getByText(/har ingen elever, så der kan ikke dannes matrixgrupper/)).toBeVisible({ timeout: 90000 });
+    expect(await page.evaluate(() => (window as any).appDebug.state.isGenerating)).toBe(false);
+    expect(await page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale)).toBe(true);
+    // Den gamle matrix står urørt.
+    expect(await page.evaluate(() =>
+        JSON.stringify((window as any).appDebug.state.storedMatrixGroups.map((g: any) => g.members.map(String))))).toBe(oldMatrix);
+    await expect(page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' })).toBeVisible();
+    await expect(page.locator('.recipe-bar').getByRole('button', { name: 'Vis for klassen' })).toHaveCount(0);
 });
 
 // 134. gennemsyn: en forældet matrix kom ikke med i udskriften, Excel,
@@ -256,12 +317,9 @@ test('Kopiér og Gem som kolonne tager ikke en forældet matrix med', async ({ p
     await page.locator('.modal-overlay').getByRole('button', { name: 'Gem kolonne' }).click();
     await expect.poll(columns).toContain('Matrix Runde');
 
-    // Stamgrupperne dannes igen: matrixen er nu forældet.
-    await viewName(page, 'Grupper');
-    await generateGroups(page);
-    await viewName(page, 'Matrix');
-    await closeRecipe(page);
-    await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale)).toBe(true);
+    // Matrixen er forældet og står på skærmen (fx gemt før 7/12 2026: et skift
+    // til matrix-runden danner den ellers på ny af sig selv).
+    await page.evaluate(() => { (window as any).appDebug.state.matrixGroupsStale = true; });
     await page.evaluate(() => { (window as any).__copied = null; });
     const withColumn = await columns();
 
@@ -277,32 +335,28 @@ test('Kopiér og Gem som kolonne tager ikke en forældet matrix med', async ({ p
     expect(withColumn.length).toBe(before.length + 1);
 });
 
-// 135. gennemsyn: beskeden lovede, at "rettelser i hånden forsvinder", når
-// matrixen dannes igen — men en LÅST matrixgruppe bliver stående, som den er,
-// med elever valgt ud fra de forrige stamgrupper. Nu siger beskeden det.
-test('en låst matrixgruppe i en forældet matrix siges højt og bliver stående', async ({ page }) => {
+// Kenneth 7/12 2026 (afløser 135. gennemsyn og hans "nej" 14/11): en låst
+// matrixgruppe er sat sammen ud fra de gamle stamgrupper. Dannes stamgrupperne
+// igen, ophæves låsen med en besked, og matrixen dannes på ny uden den.
+test('en låst matrixgruppe låses op, når stamgrupperne dannes igen', async ({ page }) => {
     await createClassAndGoToGroups(page, 'Matrix forældet låst');
     await homeAndMatrix(page);
     await closeRecipe(page);
-    const first = () => page.evaluate(() => {
-        const g = (window as any).appDebug.state.storedMatrixGroups.find((x: any) => x.name === 'Group 1');
-        return { members: [...g.members].map(String), locked: !!g.locked };
-    });
+    const lockedNow = () => page.evaluate(() =>
+        (window as any).appDebug.state.storedMatrixGroups.find((x: any) => x.name === 'Group 1').locked === true);
     await page.getByRole('button', { name: 'Lås gruppe: Gruppe 1' }).click();
-    const locked = await first();
-    expect(locked.locked).toBe(true);
+    expect(await lockedNow()).toBe(true);
 
     await viewName(page, 'Grupper');
     await generateGroups(page);
-    await viewName(page, 'Matrix');
-    await closeRecipe(page);
-    const stale = page.locator('.gh-hint', { hasText: 'dannet ud fra de forrige stamgrupper' });
-    await expect(stale).toContainText('Den låste matrixgruppe bliver stående');
+    await expect(page.locator('.notification-container')
+        .getByText('Låsen på matrixgruppen Gruppe 1 er ophævet, fordi stamgrupperne er nye')).toBeVisible();
+    expect(await lockedNow()).toBe(false);
 
-    await stale.locator('.gh-hint-action', { hasText: 'Dan matrixen igen' }).click();
+    await viewName(page, 'Matrix');
     await expect.poll(
         () => page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale),
         { timeout: 90000 }
     ).toBe(false);
-    expect(await first()).toEqual(locked);
+    expect(await lockedNow()).toBe(false);
 });

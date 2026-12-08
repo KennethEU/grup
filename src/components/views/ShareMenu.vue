@@ -137,7 +137,11 @@ async function onExcel(layout) {
 <style scoped>
 /* Samme ramme som kørselshistorikken (RunHistoryMenu.vue). De to menuer
    hænger på den samme bjælke og skal ligne hinanden. Den faste bredde har
-   samme grund som dér: menuen er absolut placeret i et smalt anker. */
+   samme grund som dér: menuen er absolut placeret i et smalt anker.
+   Udseendet er det samme som opskriftens menuer (.rtok__pop): papir, 1 px
+   hårlinje, radius 12 og den samme lille skygge. Ikoner i ink-3, ikke blå,
+   og ingen knapper med ramme inde i den. Reglerne stod før under html.grup
+   i app.css (259. gennemsyn). */
 .share-menu {
     position: absolute;
     inset-block-end: calc(100% + 10px);
@@ -147,6 +151,10 @@ async function onExcel(layout) {
     box-sizing: border-box;
     padding: 6px;
     text-align: start;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px oklch(0 0 0 / 12%);
 }
 .share-menu:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -156,9 +164,9 @@ async function onExcel(layout) {
     inline-size: 12px;
     block-size: 6px;
     /* Samme dækkende baggrund som menuen, så pilen ikke skiller sig ud. */
-    background: linear-gradient(var(--bg-modal), var(--bg-modal)), var(--bg-body);
-    border-inline: 1px solid var(--border-strong);
-    border-block-end: 1px solid var(--border-strong);
+    background: var(--paper);
+    border-inline: 1px solid var(--rule);
+    border-block-end: 1px solid var(--rule);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -179,8 +187,8 @@ async function onExcel(layout) {
 }
 .share-item:hover:not(:disabled),
 .share-item:focus-visible {
-    background: var(--primary-light);
-    border-color: var(--primary-border);
+    background: var(--paper-2);
+    border-color: transparent;
 }
 .share-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .share-item:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -188,7 +196,7 @@ async function onExcel(layout) {
 .share-icon {
     flex-shrink: 0;
     margin-block-start: 1px;
-    color: var(--primary);
+    color: var(--ink-3);
 }
 
 .share-text {
@@ -197,17 +205,17 @@ async function onExcel(layout) {
     gap: 2px;
     min-inline-size: 0;
 }
-.share-title { font-size: 12px; font-weight: 700; }
+.share-title { font-size: 13px; font-weight: 600; color: var(--ink); }
 .share-desc {
-    font-size: 10.5px;
+    font-size: 12px;
     line-height: 1.4;
-    color: var(--text-muted);
+    color: var(--ink-3);
 }
 
 .share-sep {
     block-size: 1px;
     margin: 6px 4px;
-    background: var(--border-medium);
+    background: var(--rule);
 }
 
 /* ── Excel-afsnittet ── */
@@ -219,23 +227,26 @@ async function onExcel(layout) {
 }
 .share-heading {
     padding: 2px 10px 6px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--ink-3);
 }
 
 /* Valget af gruppesæt: tre knapper i én pille. Rigtige radioknapper under
    overfladen, så piletasterne flytter mellem dem, og en skærmlæser siger
-   "1 af 3". Selve cirklen er klippet væk, men kan stadig få fokus. */
+   "1 af 3". Selve cirklen er klippet væk, men kan stadig få fokus.
+   Samme segment som i opskriftens menuer (.recipe-seg): blød bund, og den
+   valgte er en hvid flade med ink-tekst, ikke fyldt blå. Kun Del-menuen har
+   .seg; rolig-tema.css' regler for den er flyttet hertil (259. gennemsyn). */
 .seg {
     display: flex;
     gap: 2px;
     margin: 0 4px 6px;
-    padding: 2px;
-    border: 1px solid var(--border-medium);
-    border-radius: 100px;
+    padding: 3px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--paper-3);
 }
 .seg-opt {
     position: relative;
@@ -245,10 +256,12 @@ async function onExcel(layout) {
     justify-content: center;
     min-block-size: 28px;
     padding-inline: 6px;
-    border-radius: 100px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: var(--paper-3);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
     cursor: pointer;
     white-space: nowrap;
     transition: background 0.15s, color 0.15s;
@@ -261,12 +274,13 @@ async function onExcel(layout) {
     margin: 0;
 }
 /* Kun de felter, der ikke er valgt. Ellers vinder hover-reglen over .checked
-   (højere specificitet), og det valgte felt får mørk tekst på blå baggrund,
-   så snart musen står over det. */
+   (højere specificitet), og det valgte felt skifter tekstfarve, så snart
+   musen står over det. */
 .seg-opt:hover:not(.disabled):not(.checked) { color: var(--text-main); }
 .seg-opt.checked {
-    background: var(--primary);
-    color: white;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 1px 2px oklch(0 0 0 / 8%);
 }
 .seg-opt:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 1px; }
 .seg-opt.disabled { opacity: 0.4; cursor: not-allowed; }
@@ -279,9 +293,8 @@ async function onExcel(layout) {
     color: var(--text-main);
     /* Afledt af temaets advarselsfarve, ikke en fast lys ravfarve. En fast
        farve ville give --text-main (lys i mørkt tema) på lys baggrund, og
-       boksen ville se tom ud.
-       color-mix og ikke oklch(from …): den relative farvesyntaks kræver
-       Safari 18. color-mix virker fra Safari 16.2 og giver det samme. */
+       boksen ville se tom ud. Tonen er oklch(var(--color-warning-lch) / …),
+       som virker fra Safari 15.4 (se CLAUDE.md om farver). */
     background: oklch(var(--color-warning-lch) / 14%);
     border: 1px solid oklch(var(--color-warning-lch) / 35%);
     border-radius: 7px;

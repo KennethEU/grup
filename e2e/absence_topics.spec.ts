@@ -241,7 +241,9 @@ test('En elev meldt mødt efter matrixen får en besked i matrix-runden og en pl
 
 // Det modsatte af testen ovenfor med "i ingen stamgruppe": en elev, der sættes
 // tilbage i stamgruppe-visningen, mens der findes en matrix uden eleven.
-test('En elev tilføjet i stamgruppe-visningen får besked om, at eleven mangler en matrixgruppe', async ({ page }) => {
+// Før 7/12 2026 fik læreren kun en besked; nu sættes eleven også i en
+// matrixgruppe (Kenneths valg), og kvitteringen nævner den.
+test('En elev tilføjet i stamgruppe-visningen kommer også i en matrixgruppe', async ({ page }) => {
     await createClass(page, 'Stam efternøler');
     await goToGroups(page);
     await generateGroups(page);
@@ -261,10 +263,62 @@ test('En elev tilføjet i stamgruppe-visningen får besked om, at eleven mangler
         });
     });
 
+    // Papirkurven tog eleven ud af matrixen også.
+    const inMatrix = () => page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const id = st.currentClass.data.find((r: any) => r.Navn === 'David')._rowId;
+        return (st.storedMatrixGroups || []).filter((g: any) =>
+            g.members.some((m: any) => String(typeof m === 'object' ? m.id : m) === String(id))).length;
+    });
+    expect(await inMatrix()).toBe(0);
+    const driftBefore = await page.evaluate(() => (window as any).appDebug.state.matrixSourceFingerprint);
+
     await goToStandard(page);
     await addLatecomer(page, 'David');
 
-    await expect(page.getByText(/står nu i en stamgruppe, men i ingen matrixgruppe/)).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.notification-container').getByText(/David → matrixgruppe Gruppe \d+/)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/står nu i en stamgruppe, men i ingen matrixgruppe/)).toHaveCount(0);
+    expect(await inMatrix()).toBe(1);
+    // Matrixen er ikke forældet, og eleven giver ikke beskeden "Stamgrupperne er ændret".
+    expect(await page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale)).toBe(false);
+    expect(await page.evaluate(() => (window as any).appDebug.state.matrixSourceFingerprint)).not.toBe(driftBefore);
+    await goToMatrix(page);
+    await expect(page.locator('.gh-hint', { hasText: 'Stamgrupperne er ændret' })).toHaveCount(0);
+});
+
+// 258. gennemsyn: placeringen i matrixen fra stamgruppe-visningen sagde intet,
+// når eleven måtte sidde med en, eleven helst skal undgå. I matrix-runden siger
+// vinduet det; nu også her, med matrixgruppens navn.
+test('En efternøler sat i en matrixgruppe fra stamgrupperne advarer om en undgåelse', async ({ page }) => {
+    await createClass(page, 'Stam undgå');
+    await goToGroups(page);
+    await generateGroups(page);
+
+    await setAbsent(page, 'David');
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await goToMatrix(page);
+    await generateGroups(page);
+
+    // Eleven ud af stamgrupperne, og en undgåelse med HVER anden elev, så
+    // ingen matrixgruppe er fri for en.
+    await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const id = st.currentClass.data.find((r: any) => r.Navn === 'David')._rowId;
+        (st.storedStandardGroups || []).forEach((g: any) => {
+            const i = g.members.findIndex((m: any) => (typeof m === 'object' ? m.id : m) === id);
+            if (i > -1) g.members.splice(i, 1);
+        });
+        st.currentClass.separations = st.currentClass.data
+            .filter((r: any) => r._rowId !== id)
+            .map((r: any) => ({ ids: [id, r._rowId] }));
+    });
+
+    await goToStandard(page);
+    await addLatecomer(page, 'David');
+
+    const toasts = page.locator('.notification-container');
+    await expect(toasts.getByText(/David → matrixgruppe Gruppe \d+/)).toBeVisible({ timeout: 10000 });
+    await expect(toasts.getByText(/David er sat sammen med .* i matrixgruppe Gruppe \d+, selvom de helst skal undgå hinanden/)).toBeVisible();
 });
 
 // Forslag 123 (131. gennemsyn): en elev, der står i både en stam- og en

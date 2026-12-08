@@ -445,8 +445,9 @@ const matrixDriftHint = computed(() => {
     };
 });
 
-// De to beskeder ovenfor og nedenfor lover, at rettelser i hånden forsvinder,
-// når matrixen dannes igen. Det gælder ikke en LÅST matrixgruppe: den bliver
+// Drift-beskeden ovenfor lover, at rettelser i hånden forsvinder, når
+// matrixen dannes igen. (Den forældede matrix nedenfor dannes uden låse
+// siden 7/12 2026.) Det gælder ikke en LÅST matrixgruppe: den bliver
 // stående, som den er (også med elever fra de gamle stamgrupper), og er alle
 // låst, danner knappen slet intet ("Alle elever er i låste grupper"). Så det
 // siges med. Knappen på kortet hedder "Lås op".
@@ -468,11 +469,11 @@ export function lockedMatrixText(groups) {
 // ─── Matrixen hører til de FORRIGE stamgrupper ─────────────────────────────
 // Danner læreren stamgrupperne igen (eller gendanner nogle andre), bliver den
 // gamle matrix liggende, men den er dannet på tværs af grupper, der ikke
-// findes mere (matrixGroupsStale). Et skift til matrix-runden danner den IKKE
-// forfra af sig selv (setViewMode i groupActions.js); opskriftens vindue åbner
-// bare. Lukker læreren vinduet, står den gamle matrix der med mærkater regnet
-// ud fra de NYE stamgrupper, og det ligner en fejl i programmet. Derfor
-// beskeden.
+// findes mere (matrixGroupsStale). Siden 7/12 2026 dannes den forfra, så
+// snart læreren går til matrix-runden (setViewMode i groupActions.js). Lykkes
+// det ikke (fx kan opskriften ikke lade sig gøre med de nye stamgrupper),
+// står den gamle matrix der med mærkater regnet ud fra de NYE stamgrupper,
+// og det ligner en fejl i programmet. Derfor beskeden.
 //
 // Udskriften, Excel og Del-menuen udelader allerede en forældet matrix
 // (matrixAvailability i groupExport.js), og "Vis for klassen" vises ikke for
@@ -489,8 +490,9 @@ const matrixStaleHint = computed(() => {
         kind: 'conflict',
         text: 'Matrixgrupperne her er dannet ud fra de forrige stamgrupper og passer ikke '
             + 'til dem, der står nu. Dan matrixgrupperne igen, før du bruger dem. '
-            + 'Rettelser, du har lavet i matrixen i hånden, forsvinder.'
-            + lockedMatrixText(state.storedMatrixGroups),
+            + 'Rettelser, du har lavet i matrixen i hånden, forsvinder.',
+        // Ingen lockedMatrixText her (Kenneth 7/12 2026): en forældet matrix
+        // dannes igen UDEN låse (unlockMatrixGroups i executeGeneration).
         action: { label: 'Dan matrixen igen', run: () => generateMatrixGroups() },
     };
 });
