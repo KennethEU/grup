@@ -257,8 +257,9 @@ test('en forældet matrix, der står på skærmen, siges højt og kommer ikke p�
 });
 
 // 260. gennemsyn: den automatiske dannelse (0be955f) kan mislykkes. Her er en
-// af de nye stamgrupper helt fraværende, så "Én fra hver" ikke kan lade sig
-// gøre. Så skal den gamle matrix blive stående med den røde besked og knappen,
+// af de nye stamgrupper tom (eleverne flyttet til en anden), så "Én fra hver"
+// ikke kan lade sig gøre. (En stamgruppe, hvor alle er fraværende, er ikke tom
+// siden forslag 255: de fraværende tæller med.) Så skal den gamle matrix blive stående med den røde besked og knappen,
 // motorens grund skal stå der, og matrixen må ikke på "Vis for klassen".
 test('nye stamgrupper, men matrixen kan ikke dannes: den gamle står med beskeden', async ({ page }) => {
     await createClassAndGoToGroups(page, 'Matrix umulig');
@@ -270,11 +271,10 @@ test('nye stamgrupper, men matrixen kan ikke dannes: den gamle står med beskede
     await viewName(page, 'Grupper');
     await generateGroups(page);
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.matrixGroupsStale)).toBe(true);
-    // Alle i den første nye stamgruppe er fraværende i dag.
+    // Den første nye stamgruppe tømmes: eleverne flyttes til den anden.
     await page.evaluate(() => {
         const st = (window as any).appDebug.state;
-        const ids = new Set(st.storedStandardGroups[0].members.map(String));
-        st.currentClass.data.forEach((r: any) => { if (ids.has(String(r._rowId))) r._excluded = true; });
+        st.storedStandardGroups[1].members.push(...st.storedStandardGroups[0].members.splice(0));
     });
 
     await viewName(page, 'Matrix');

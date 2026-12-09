@@ -116,17 +116,45 @@ test('"Gem session" foreslår den runde, der står fremme, og kvitterer med det 
 });
 
 // Uden matrix kastede gemningen en fejl, når "Matrixgrupper" var valgt, og
-// vinduet blev bare stående. Valget er nu lukket — og siger hvorfor, også til
-// en skærmlæser (aria-describedby).
-test('"Matrixgrupper" kan ikke vælges, når der ingen matrix er', async ({ page }) => {
+// vinduet blev bare stående. Siden 278. gennemsyn står valget slet ikke i
+// vinduet, når klassen ingen matrix har: før stod en grå "Matrixgrupper" med
+// "Der er ingen matrixgrupper endnu" for hver lærer, der aldrig bruger matrix.
+// Standardnavnet har komma, ikke " - " (ingen tankestreger i UI-tekst).
+test('"Gem session" uden matrix har intet valg og gemmer stamgrupperne', async ({ page }) => {
     await createClassAndGoToGroups(page, 'Uden matrix');
     await generateGroups(page);
+
+    await openSaveSession(page);
+    const dialog = page.locator('.modal-overlay');
+    await expect(dialog.locator('#gs-navn')).toHaveValue(/^Uden matrix, \d+\. \p{L}+$/u);
+    await expect(dialog.locator('input[type=radio]')).toHaveCount(0);
+    await expect(dialog).not.toContainText('Matrixgrupper');
+    await dialog.getByRole('button', { name: 'Gem session', exact: true }).click();
+    await expect(page.locator('.toast.success').filter({ hasText: 'gemt i historikken' })).toBeVisible();
+    await expect(page.locator('.cell-type').first()).toHaveText('Stamgrupper');
+});
+
+// En FORÆLDET matrix viser stadig den lukkede knap med forklaringen: dér
+// har læreren en matrix, der ikke kan gemmes, og skal vide hvorfor.
+test('"Gem session" med en forældet matrix forklarer den lukkede knap', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Forældet matrix');
+    await generateGroups(page);
+    await goToMatrix(page);
+    await generateGroups(page);
+    await expect.poll(
+        () => page.evaluate(() => !!(window as any).appDebug.state.matrixSourceFingerprint),
+        { timeout: 90000 }
+    ).toBe(true);
+    // Nye stamgrupper gør matrixen forældet (engineRun.js).
+    await goToStandard(page);
+    await generateGroups(page);
+    await expect.poll(() => page.evaluate(() => !!(window as any).appDebug.state.matrixGroupsStale)).toBe(true);
 
     await openSaveSession(page);
     const matrixRadio = page.locator('.modal-overlay input[type=radio][value=matrix]');
     await expect(matrixRadio).toBeDisabled();
     await expect(matrixRadio).toHaveAttribute('aria-describedby', 'gs-matrix-note');
-    await expect(page.locator('#gs-matrix-note')).toHaveText('Der er ingen matrixgrupper endnu.');
+    await expect(page.locator('#gs-matrix-note')).toContainText('forrige stamgrupper');
 });
 
 test('Elevtabellens afkrydsninger siger hvem de gælder', async ({ page }) => {

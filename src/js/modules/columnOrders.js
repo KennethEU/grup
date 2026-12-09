@@ -275,3 +275,19 @@ export function applyColumnOrders(data, rules, orders) {
 
     return { data: newData, rules: newRules, labelMap, unranked };
 }
+
+/**
+ * Elevrækkerne i den rækkefølge, elevlisten viser dem: sorteret efter den
+ * kolonne, læreren har klikket på, ellers klassens egen rækkefølge. Ét sted,
+ * så elevlisten og "nr. 3 i elevlisten" (ens navne) tæller ens.
+ *
+ * @param {object} cls        klassen (`data`, `columnOrders`)
+ * @param {object} sortState  `{ col, dir }` fra state
+ * @returns {object[]} selve `cls.data`, når der ikke er sorteret
+ */
+export function shownRows(cls, sortState) {
+    const data = Array.isArray(cls?.data) ? cls.data : [];
+    const col = sortState?.col;
+    if (!col) return data;
+    return sortRowsByColumn(data, col, sortState.dir, (cls.columnOrders || {})[col]);
+}

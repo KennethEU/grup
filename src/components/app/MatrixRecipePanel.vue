@@ -6,6 +6,7 @@
 // `matrixRules` (uden Opdel).
 // Første linje siger, hvordan der blandes. Resten er reglerne.
 import { computed, ref, watch, onUnmounted, onBeforeUnmount, nextTick } from 'vue';
+import { vNumberedLines } from '../../composables/vNumberedLines.js';
 import { Users } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
@@ -254,7 +255,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
                 En matrix blander stamgrupperne. Dan stamgrupperne først. Så kan de blandes her.
             </p>
             <template v-else>
-                <ol class="recipe__lines">
+                <ol class="recipe__lines" v-numbered-lines>
                     <li class="recipe__line">
                         <span class="recipe__no"></span>
                         <span class="recipe__text">

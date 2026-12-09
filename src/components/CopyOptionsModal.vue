@@ -80,11 +80,13 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .subtitle { margin: 0 0 16px 0; color: var(--text-muted); font-size: 12px; }
+/* Valget er en linje med en hårlinje under, ikke en kasse (den rolige stil) */
 .option-box {
-  margin-block-end: 20px; padding: 10px 14px; background: var(--bg-surface);
-  border-radius: 8px; border: 1px solid var(--border-subtle); transition-property: var(--ctl-transition); transition-duration: 0.2s;
+  margin-block-end: 20px; padding: 10px 2px; background: transparent;
+  border: none; border-block-end: 1px solid var(--rule); border-radius: 0; box-shadow: none;
+  transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
-.option-box:hover { background: var(--bg-select-option); border-color: var(--border-strong); box-shadow: var(--shadow-float); }
+.option-box:hover { background: var(--paper-2); border-color: var(--rule); box-shadow: none; }
 .checkbox-label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .checkbox-label input[type="checkbox"] { inline-size: 15px; block-size: 15px; accent-color: var(--primary); }
 .checkbox-text { font-weight: 600; font-size: 12px; color: var(--text-main); }

@@ -49,8 +49,13 @@ html.grup .modal-overlay[aria-labelledby="dlg-kategoriser"] .modal-content,
 html.grup .modal-overlay[aria-labelledby="dlg-restore"] .modal-content {
     max-inline-size: 640px !important;
 }
-/* Har vinduet en knaprække, ejer den selv bundmargenen */
-html.grup .modal-content:has(> .actions) { padding-block-end: 0; }
+/* Har vinduet en knaprække, ejer den selv bundmargenen: den trækker sig ned
+   over vinduets 24 px bundpolstring. Før stod det som
+   `.modal-content:has(> .actions) { padding-block-end: 0 }`, men Firefox 115
+   ESR kender ikke `:has()` (først fra 121), så knaprækken fik 24 px luft
+   under sig dér. */
+html.grup .modal-content > .actions:last-child,
+html.grup .modal-content > .modal-single-action:last-child { margin-block-end: -24px; }
 
 /* Titlen er hovedets mono-etiket med en lille blå streg foran, ligesom
    opskriftens. Selve forklaringen under står i almindelig tekst. */
@@ -200,8 +205,8 @@ html.grup .modal-content .actions .btn-confirm:focus-visible {
 
 /* To vinduer har ikke en knaprække, men én bred knap (Gem som kolonne, Gendan
    grupper). Markup'en pakker den i .modal-single-action, som her bliver
-   bunden på samme måde som .actions: hårlinje over, luft, knappen til højre. */
-html.grup .modal-content:has(> .modal-single-action) { padding-block-end: 0; }
+   bunden på samme måde som .actions: hårlinje over, luft, knappen til højre.
+   Bundmargenen: se .actions:last-child øverst. */
 html.grup .modal-content .modal-single-action {
     display: flex;
     justify-content: flex-end;
@@ -259,32 +264,12 @@ html.grup .modal-content .input-field:focus {
    skrevet: lysere end indtastet tekst (ink) */
 html.grup .modal-content ::placeholder { color: var(--ink-4); opacity: 1; }
 
-/* Kasser inde i vinduet bliver til linjer uden flade: valg, rækker, lister */
-html.grup .modal-content .radio-option,
-html.grup .modal-content .option-box,
-html.grup .modal-content .order-row,
-html.grup .modal-content .preview-head {
-    background: transparent;
-    border: none;
-    border-block-end: 1px solid var(--rule);
-    border-radius: 0;
-    box-shadow: none;
-    padding-inline: 2px;
-}
-html.grup .modal-content .radio-option:last-child,
-html.grup .modal-content .order-row:last-child { border-block-end: none; }
-html.grup .modal-content .radio-option:hover,
-html.grup .modal-content .option-box:hover,
-html.grup .modal-content .order-row:hover {
-    background: var(--paper-2);
-    border-color: var(--rule);
-    box-shadow: none;
-}
-html.grup .modal-content .radio-option.disabled:hover { background: transparent; }
-html.grup .modal-content .radio-label,
-html.grup .modal-content .checkbox-text,
-html.grup .modal-content .row-name { color: var(--ink); font-size: 13px; }
-html.grup .modal-content .radio-note,
+/* Kasser inde i vinduet bliver til linjer uden flade: valg, rækker, lister.
+   Radioknappernes .radio-option står i SaveSessionModal, SaveColumnModal og
+   PreferModal (280. gennemsyn), .option-box i CopyOptionsModal og .order-row
+   i reorderModal.css (283.). Gendans .preview-head, .row og .row-name står
+   i RestoreGroupsModal.vue (289.). */
+html.grup .modal-content .checkbox-text { color: var(--ink); font-size: 13px; }
 html.grup .modal-content .option-hint,
 html.grup .modal-content .section-note,
 html.grup .modal-content .field-hint,
@@ -292,44 +277,6 @@ html.grup .modal-content .hint-line { color: var(--ink-3); }
 /* Radioknap og afkrydsning i ink, ikke blå: blåt er forbeholdt hovedhandlingen */
 html.grup .modal-content input[type="radio"],
 html.grup .modal-content input[type="checkbox"] { accent-color: var(--ink); }
-
-/* Gendan grupper: blokkene pr. elev er rækker med hårlinje, ikke kasser */
-html.grup .modal-content .row {
-    background: transparent;
-    border: none;
-    border-block-end: 1px solid var(--rule);
-    border-radius: 0;
-    padding-inline: 0;
-}
-/* ...men Kategoriser bruger .row som en flex-række af to felter */
-html.grup .modal-content .row:has(> .form-group.half) { border-block-end: none; }
-
-/* Fanerne (Gendan): tekst med understregning, som Aftalers faner */
-html.grup .modal-content .tabs {
-    padding-inline-start: 0; /* den globale .tabs har 16 px indrykning */
-    gap: 4px;
-    border-block-end: 1px solid var(--rule);
-}
-html.grup .modal-content .tabs button {
-    flex: 0 0 auto;
-    block-size: 36px;
-    padding-inline: 12px;
-    border: none;
-    border-block-end: 2px solid transparent;
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink-3);
-    margin-block-end: -1px;
-}
-/* Første fane i flugt med resten af teksten */
-html.grup .modal-content .tabs button:first-child { padding-inline-start: 0; }
-html.grup .modal-content .tabs button:hover { background: transparent; color: var(--ink); }
-html.grup .modal-content .tabs button.active {
-    background: transparent;
-    color: var(--ink);
-    /* Ink, ikke blå: blåt er forbeholdt hovedhandlingen og den øverste fane */
-    border-block-end-color: var(--ink);
-}
 
 /* Noter og advarsler: en linje med en 2 px stribe til venstre, ingen flade */
 html.grup .modal-content .note,
@@ -342,31 +289,13 @@ html.grup .modal-content .error-box {
     padding: 2px 0 2px 12px;
     color: var(--ink-2);
 }
+/* .note--warning: Ranger-vinduets note om tal (ColumnOrderModal.vue). Før
+   `.note:has(strong)`, men Firefox 115 kender ikke `:has()` og smed så hele
+   reglen væk, også .overwrite-warning. */
 html.grup .modal-content .overwrite-warning,
-html.grup .modal-content .note:has(strong) { border-inline-start-color: var(--color-warning); }
+html.grup .modal-content .note.note--warning { border-inline-start-color: var(--color-warning); }
 html.grup .modal-content .error-box { border-inline-start-color: var(--color-error); }
 
-/* Kategoriser: værdiboksen mister sin ramme, og værdierne er tynde mærker.
-   Valgt = blå tekst på en svag blå tone (ikke fyldt blå) */
-html.grup .modal-content .value-picker {
-    border: none;
-    background: transparent;
-    padding: 0;
-}
-html.grup .modal-content .value-chip {
-    background: transparent;
-    border: 1px solid var(--rule-2);
-    color: var(--ink-2);
-}
-html.grup .modal-content .value-chip:hover:not(:disabled) {
-    border-color: var(--ink-4);
-    color: var(--ink);
-}
-html.grup .modal-content .value-chip.picked {
-    background: oklch(var(--primary-lch) / 10%);
-    border-color: transparent;
-    color: var(--primary);
-}
 /* "+ Tilføj regel" ligner opskriftens (.recipe__textbtn--accent): en blå
    tekstknap til venstre, ingen stiplet kasse i fuld bredde */
 html.grup .modal-content .btn.dashed {
@@ -387,38 +316,6 @@ html.grup .modal-content .btn.dashed:hover:not(:disabled) { background: var(--pa
 html.grup .modal-content .btn-icon.delete { color: var(--ink-4); }
 html.grup .modal-content .btn-icon.delete:hover { background: transparent; color: var(--color-error); }
 
-/* Gendan: "Læs listen" er en sekundær handling: blød flade, ingen ramme */
-html.grup .modal-content .read-list-btn {
-    background: var(--paper-3);
-    border: none;
-    color: var(--ink);
-}
-
-/* Efternøler: listen er en række hårlinjer, og mærkerne er ren tekst */
-html.grup .modal-content .student-list {
-    border: none;
-    background: transparent;
-    border-radius: 0;
-    padding: 0;
-    gap: 0;
-}
-html.grup .modal-content .student-item {
-    border-radius: 0;
-    border-block-end: 1px solid var(--rule);
-    padding-inline: 2px;
-}
-html.grup .modal-content .student-item:hover { background: var(--paper-2); }
-html.grup .modal-content .badge-returning,
-html.grup .modal-content .badge-new {
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
-    letter-spacing: 0.1em;
-}
-html.grup .modal-content .badge-returning { color: var(--color-warning); }
-html.grup .modal-content .badge-new { color: var(--primary); }
-
 /* ---------- Aftaler ----------
    Aftalers eget skelet (hovedet, fanerne, brødteksten) står i AvoidModal.vue
    og AvoidTab.vue. Her deler vinduet kun skallen med de andre: mørklægningen,
@@ -434,16 +331,3 @@ html.grup .modal-content .radio-option .radio-label {
     text-transform: none;
 }
 html.grup .modal-content .radio-option .radio-label strong { font-weight: 600; }
-
-/* Gendan "Fra kolonne": "Marker de elever …" er en sætning ved et
-   afkrydsningsfelt, ikke en etiket. Uden denne regel arver den mono og
-   versaler fra `.section > label` ovenfor. */
-html.grup .modal-content .section > label.checkline,
-html.grup .modal-content label.checkline {
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 400;
-    letter-spacing: normal;
-    text-transform: none;
-    color: var(--ink-2);
-}

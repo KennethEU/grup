@@ -22,7 +22,9 @@ import { pushRun, markClean, provideLastRunState } from './runHistory.js';
 import { beginRun, announce, commitRun, setupNotices } from './setupNotices.js';
 import { ruleMarks } from './ruleMarks.js';
 import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
-import { ROW_ID, memberIdStr, migrateRefsToRowIds, nameLookup } from './students.js';
+import { ROW_ID, memberIdStr, migrateRefsToRowIds } from './students.js';
+import { messageName } from './lookups.js';
+import { namesText } from './nameList.js';
 import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
@@ -667,7 +669,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     const skipped = options.skipTogether || [];
     if (skipped.length) {
         const fill = namers([]);
-        window.notifyInfo?.(`Aftalen for ${skipped.map(fill.studentName).join(', ')} er tilsidesat i denne kørsel. `
+        window.notifyInfo?.(`Aftalen for ${namesText(skipped.map(fill.studentName))} er tilsidesat i denne kørsel. `
             + 'Den gælder stadig, næste gang du trykker Dan grupper.');
         if (!isMatrix) engineTogetherStop.value = null;
     }
@@ -679,11 +681,11 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
 
 /** Navne til beskederne: elever efter visningskolonnen, grupper efter nummer. */
 function namers(groupNames) {
-    const data = state.currentClass?.data || [];
     return {
-        // Ét opslagskort pr. besked-runde (nameLookup), ikke ét gennemløb af
-        // elevlisten pr. navn: en besked kan nævne hele holdet.
-        studentName: nameLookup(data, state.displayColumn),
+        // Ved ens navne står det, der skiller dem ad: "Emil Hansen (Dreng, 4)"
+        // (messageName i lookups.js). Opslaget går gennem de fælles kort
+        // (studentById), ikke et gennemløb af elevlisten pr. navn.
+        studentName: messageName,
         groupName: (i) => (groupNames[i] ? groupDisplayName(groupNames[i]) : null),
     };
 }

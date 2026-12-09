@@ -5,9 +5,11 @@
 //
 // "Fuld" betyder: hver matrixgruppe får én elev fra hver stamgruppe (eller fra
 // hvert emne, når stamgrupperne har emner). Antallet af matrixgrupper er derfor
-// den MINDSTE stamgruppe (eller det mindste emne). Kun elever, der er til
-// stede, tæller, som i buildEngineInput.
+// den MINDSTE stamgruppe (eller det mindste emne). Elever, der er til stede,
+// tæller, og dagens fraværende fra stamgruppen tæller med (forslag 255), som
+// i buildEngineInput.
 import { topicKey } from './topics.js';
+import { homeGroupAbsentCounts } from './matrix.js';
 
 /**
  * Antallet er MOTORENS: den danner én ny matrixgruppe pr. elev i den mindste
@@ -43,7 +45,12 @@ export function fullMatrixInfo({ groups, data, idCol, repType, storedTopic, lock
             .map(s => String(s[idCol]).trim())
             .filter(id => !lockedIds.has(id))
     );
-    const countFree = (g) => g.members.reduce((sum, m) => sum + (freeIds.has(memberId(m)) ? 1 : 0), 0);
+    // Dagens fraværende pr. stamgruppe (samme tælling som motorens `absent`).
+    const excludedIds = new Set((data || []).filter(s => s._excluded).map(s => String(s[idCol]).trim()));
+    const absentCounts = homeGroupAbsentCounts(groups, excludedIds);
+    const absentOf = new Map(groups.map((g, i) => [g, absentCounts[i]]));
+    const countFree = (g) => g.members.reduce((sum, m) => sum + (freeIds.has(memberId(m)) ? 1 : 0), 0)
+        + (absentOf.get(g) || 0);
 
     // Alle frie elever fordeles, også en, der ikke står i nogen stamgruppe
     // (tilføjet efter dannelsen). Motoren deler dem alle ud på grupperne.
@@ -77,6 +84,8 @@ export function fullMatrixInfo({ groups, data, idCol, repType, storedTopic, lock
         fresh = Math.min(...groups.map(g => countFree(g)));
     }
 
+    // Som motoren: aldrig flere nye grupper end frie elever (mange fraværende).
+    fresh = Math.min(fresh, totalStudents);
     const numGroups = fresh > 0 ? fresh + (lockedGroups || []).length : 0;
     const avgSize = fresh > 0 ? Math.round(totalStudents / fresh) : 0;
     const isExact = fresh > 0 && (totalStudents % fresh) === 0;

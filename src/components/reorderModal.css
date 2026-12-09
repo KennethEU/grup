@@ -68,18 +68,22 @@ h2 {
   gap: 4px;
 }
 
+/* Rækkerne er linjer med en hårlinje imellem, ikke kasser (den rolige stil) */
 .order-row {
   display: flex;
   align-items: center;
   gap: 8px;
   block-size: 34px;
-  padding-inline: 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-select-option);
+  padding-inline: 2px;
+  border: none;
+  border-block-end: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   transition: border-color 0.2s, opacity 0.2s;
 }
-.order-row:hover { border-color: var(--primary); }
+.order-row:last-child { border-block-end: none; }
+.order-row:hover { background: var(--paper-2); border-color: var(--rule); box-shadow: none; }
 .order-row.dragging { opacity: 0.4; }
 
 /* Rækkerne glider på plads, mens man trækker. Kun `transform` animeres, for

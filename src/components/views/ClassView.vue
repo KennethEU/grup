@@ -27,7 +27,10 @@ watch(() => reactiveState.currentClass, syncDisplayColumn, { immediate: true });
 </script>
 
 <template>
-    <div id="view-class" class="content-view">
+    <!-- content-view--flush: elevlisten går helt ned til vinduets bund
+         (style.css). En klasse, ikke `:has()`, som Firefox 115 ikke kender. -->
+    <div id="view-class" class="content-view"
+         :class="{ 'content-view--flush': reactiveState.currentClass && activeTab === 'students' }">
         <div v-if="reactiveState.currentClass">
             <!-- Fanernes indhold, med overgang -->
             <div class="tab-content-wrapper" style="position: relative;">

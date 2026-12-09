@@ -17,6 +17,12 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-08',
+        title: 'Fravær giver ikke færre matrixgrupper, og ens navne kan skilles ad på Vis for klassen',
+        type: 'feature',
+        body: 'Er en elev fraværende på matrixdagen, bliver der nu lige så mange matrixgrupper som uden fravær. Før gav 28 elever i 7 stamgrupper på 4 normalt 4 matrixgrupper, men kun 3 større grupper, hvis én manglede. Nu mangler én matrixgruppe bare en fra den stamgruppe i dag, og matrixopskriften siger det. Kommer eleven senere, sætter "Tilføj efternøler" eleven i netop den gruppe. Det gælder, både når du fjerner fluebenet i elevlisten, og når du melder eleven fraværende på gruppekortet.\nHar to elever samme navn, fx to "Emil Hansen", står deres stamgruppe nu med småt ved navnet på Vis for klassen i matrix-runden, fx "Grp 3". Så kan de se, hvilken matrixgruppe der er deres. De andre navne står, som de plejer.'
+    },
+    {
         date: '2026-12-07',
         title: 'Matrixgrupperne følger med, når stamgrupperne er nye',
         type: 'feature',

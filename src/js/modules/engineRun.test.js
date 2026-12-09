@@ -147,7 +147,8 @@ describe('buildEngineInput — kontraktens input', () => {
         expect(input.matrix).toEqual({
             source: 'topic',
             homeGroups: [
-                { id: 'Gruppe 1', members: ['r1', 'r2'], topic: 'Klima' },
+                // r6 er fraværende og tæller med i stamgruppens fulde størrelse (forslag 255).
+                { id: 'Gruppe 1', members: ['r1', 'r2'], topic: 'Klima', absent: 1 },
                 { id: 'Gruppe 2', members: ['r3', 'r4', 'r5'], topic: 'Migration' },
             ],
         });

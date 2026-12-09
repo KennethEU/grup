@@ -48,6 +48,7 @@ import { makeEngineWorker, ruleSources } from './engineInput.js';
 import { contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, fillMessageText, severityOf, issueKey, resultSlot, noteKeys, ruleAnchorFor } from './engineAnswer.js';
 import { ruleMarks } from './ruleMarks.js';
 import { nameLookup } from './students.js';
+import { messageName } from './lookups.js';
 import { checkForNewBuild } from './newBuild.js';
 
 /** Tre forsøg, fast frø: hurtig og altid den samme for samme opskrift. */
@@ -172,7 +173,10 @@ export function trialNoteText(note, studentName) {
 
 /**
  * Prøvekørslens noter for det, der står lige nu, med elevernes navne, som de
- * hedder NU: [{ key, text, type }]. Tom liste uden en prøvekørsel.
+ * hedder NU: [{ key, text, plain, type, anchor }]. Tom liste uden en
+ * prøvekørsel. `text` skiller ens navne ad (messageName: "Emil Hansen
+ * (Dreng, 4)"); `plain` har navnet alene og bruges til advarslens id, så
+ * en lukket advarsel ikke kommer igen, fordi læreren sorterer elevlisten.
  */
 export function trialNotes(isMatrix) {
     const got = trialFor(isMatrix);
@@ -180,7 +184,8 @@ export function trialNotes(isMatrix) {
     const data = state.currentClass?.data || [];
     // Ét opslagskort for alle noterne (nameLookup): en note kan nævne hele holdet.
     const studentName = nameLookup(data, state.displayColumn);
-    return got.notes.map(n => ({ key: n.key, type: n.type, text: trialNoteText(n, studentName), anchor: n.anchor }));
+    return got.notes.map(n => ({ key: n.key, type: n.type, text: trialNoteText(n, messageName),
+        plain: trialNoteText(n, studentName), anchor: n.anchor }));
 }
 
 /**

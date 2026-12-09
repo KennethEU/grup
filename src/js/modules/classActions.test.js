@@ -373,6 +373,17 @@ describe('handleTogetherAction', () => {
         expect(saveClassData).not.toHaveBeenCalled();
         expect(window.notifyError).toHaveBeenCalledWith(expect.stringContaining('undgåelse'));
     });
+
+    it('skiller to elever med samme navn ad i beskeden (290. gennemsyn)', async () => {
+        const { handleTogetherAction } = await import('./classActions.js');
+        state.currentClass.columns = ['Navn'];
+        state.currentClass.data[0].Navn = 'Emil Hansen';
+        state.currentClass.data[1].Navn = 'Emil Hansen';
+        state.currentClass.separations = [{ ids: ['r1', 'r2'] }];
+        handleTogetherAction();
+        expect(window.notifyError).toHaveBeenCalledWith(expect.stringContaining(
+            'Skal sammen blev ikke gemt: Emil Hansen (nr. 1 i elevlisten) og Emil Hansen (nr. 2 i elevlisten) har'));
+    });
 });
 
 // Vis-kolonnen sættes ved indlæsningen (AppTopbar) og i ClassView. Før

@@ -162,13 +162,17 @@ function prepareMatrix(matrix, ids) {
       key = `topic:${home.topic}`;
       label = home.topic;
     }
-    if (!sources.has(key)) sources.set(key, { key, label, ids: [] });
+    if (!sources.has(key)) sources.set(key, { key, label, ids: [], absent: 0 });
     for (const id of home.members || []) {
       if (!present.has(id) || sourceOf.has(id)) continue;
       sourceOf.set(id, key);
       sources.get(key).ids.push(id);
     }
+    // Dagens fraværende fra stamgruppen tæller med i kildens fulde størrelse
+    // (forslag 255, 8/12 2026).
+    if (Number.isInteger(home.absent) && home.absent > 0) sources.get(key).absent += home.absent;
   }
+  for (const source of sources.values()) source.full = source.ids.length + source.absent;
   return { source: bySource, sourceOf, sources };
 }
 

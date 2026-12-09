@@ -170,7 +170,14 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
 
         const open = state.currentClass;
         if (!open) return;
-        if (classList.some(c => c.filename === open.filename)) return;
+        if (classList.some(c => c.filename === open.filename)) {
+            // Klassen findes stadig. Men har den anden fane ændret, hvilke
+            // elever den har (en ny elev, en gendannet backup), skal læreren
+            // vide det, før hun retter noget her (storage.noticeForeignRoster).
+            const stored = classStore.getClasses().find(c => c.filename === open.filename);
+            storage.noticeForeignRoster(stored?.content?.data, classStore.restoredElsewhere(open.filename));
+            return;
+        }
 
         // Klassen er slettet i den anden fane. Den lukkes her frem for at lade
         // læreren arbejde videre i noget, der ikke kan gemmes: hvert gem ville

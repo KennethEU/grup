@@ -1,6 +1,6 @@
 // cells.js: cellerne. Samme stavemåde, tal (komma er to ting) og sortering.
 import { parseNumber } from '../../../motor/engine/values.js';
-import { isInternalField, teacherColumns } from './students.js';
+import { isInternalField, teacherColumns, ROW_ID, buildStudentIndex } from './students.js';
 
 /**
  * Den form, en celles tekst gemmes i.
@@ -265,4 +265,100 @@ export function columnNumericStats(rows, col) {
 export function columnIsNumeric(rows, col) {
     const { numeric, filled } = columnNumericStats(rows, col);
     return filled > 0 && numeric * 2 > filled;
+}
+
+/**
+ * Hvornår er to navne "det samme navn"? Samme tegnform, mellemrum foldet,
+ * store og små bogstaver ens. Ét sted, så noten ved importen (sameNameNote
+ * i importData.js) og "Vis for klassen" (ClassShow.vue, forslag 239) aldrig
+ * er uenige. Tomt navn: ''.
+ */
+export function sameNameShown(value) {
+    return nfc(value).replace(/\s+/g, ' ').trim();
+}
+export function sameNameKey(value) {
+    return sameNameShown(value).toLocaleLowerCase('da-DK');
+}
+
+/** Højst så mange celler i den tekst, der skiller to ens navne ad. */
+const MAX_DETAIL_CELLS = 3;
+
+/**
+ * Det, der skiller elever med samme navn ad, hvor læreren skal vælge eller
+ * genkende en af dem (Gendan, "Gerne med én af", Aftaler, efternølere).
+ *
+ * Elevens andre celler, som læreren kender fra elevlisten: "Dreng, 4, Lav",
+ * højst tre, i elevlistens kolonnerækkefølge. Skjulte kolonner (højreklik på
+ * en overskrift) tæller ikke med: læreren har skjult dem, fordi klassen kan se
+ * skærmen. Er cellerne ens eller tomme for én af eleverne, står pladsen i
+ * elevlisten i stedet: "nr. 3 i elevlisten", talt i den rækkefølge, læreren
+ * ser listen (`opts.order`, sorteret som i elevlisten). Uden `opts.order`
+ * tælles i klassens egen rækkefølge.
+ *
+ * @param {string[]} rowIds          eleverne, der skal skilles ad
+ * @param {object[]} data            klassens elevrækker
+ * @param {string}   displayColumn   navnekolonnen, som ikke er med i teksten
+ * @param {object}   [opts]
+ * @param {string[]} [opts.columns]        klassens kolonner (ellers rækkens egne felter)
+ * @param {string[]} [opts.hiddenColumns]  kolonner, hvis indhold er skjult
+ * @param {object[]} [opts.order]          elevrækkerne, som elevlisten viser dem
+ * @returns {string[]} én tekst pr. elev, i samme rækkefølge som rowIds
+ */
+export function sameNameDetailTexts(rowIds, data, displayColumn, opts = {}) {
+    const rows = Array.isArray(data) ? data : [];
+    const hidden = new Set(Array.isArray(opts.hiddenColumns) ? opts.hiddenColumns : []);
+    const position = new Map();
+    // Pladsen tælles, som læreren ser elevlisten: er den sorteret efter
+    // karakter, er "nr. 3" den tredje række på skærmen, ikke i importen.
+    const shown = Array.isArray(opts.order) ? opts.order : rows;
+    shown.forEach((r, i) => {
+        const id = String(r?.[ROW_ID] ?? '').trim();
+        if (id && !position.has(id)) position.set(id, i + 1);
+    });
+    const rowOf = opts.byId || buildStudentIndex(rows);
+    const cellsOf = (rowId) => {
+        const row = rowOf.get(rowId);
+        if (!row) return '';
+        const cols = Array.isArray(opts.columns) ? opts.columns : Object.keys(row);
+        return teacherColumns(cols)
+            .filter(c => c !== displayColumn && !hidden.has(c))
+            .map(c => String(row[c] ?? '').trim())
+            .filter(Boolean)
+            .slice(0, MAX_DETAIL_CELLS)
+            .join(', ');
+    };
+    const cells = rowIds.map(cellsOf);
+    // Kun brugbart, hvis hver elev får sin egen tekst.
+    const cellsDiffer = cells.every(c => c) && new Set(cells).size === cells.length;
+    return rowIds.map((id, i) => cellsDiffer ? cells[i] : `nr. ${position.get(id) ?? '?'} i elevlisten`);
+}
+
+/**
+ * Alle klassens elever, hvis navn går igen, med teksten, der skiller dem ad
+ * (se sameNameDetailTexts). Bygget over HELE klassen, ikke kun eleverne i et
+ * vindue: så står samme Emil Hansen med samme tekst overalt, også i en
+ * aftale, hvor den anden Emil ikke er med. Navne sammenlignes som i noten ved
+ * importen (sameNameKey).
+ *
+ * @returns {Map<string, string>} _rowId → tekst; tomt, når ingen navne går igen
+ */
+export function sameNameDetails(data, displayColumn, opts = {}) {
+    const rows = Array.isArray(data) ? data : [];
+    const result = new Map();
+    if (!displayColumn) return result;
+    const byKey = new Map();
+    for (const r of rows) {
+        const id = String(r?.[ROW_ID] ?? '').trim();
+        const key = sameNameKey(r?.[displayColumn]);
+        if (!id || !key) continue;
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push(id);
+    }
+    const byId = buildStudentIndex(rows);
+    for (const ids of byKey.values()) {
+        if (ids.length < 2) continue;
+        const texts = sameNameDetailTexts(ids, rows, displayColumn, { ...opts, byId });
+        ids.forEach((id, i) => result.set(id, texts[i]));
+    }
+    return result;
 }

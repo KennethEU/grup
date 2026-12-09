@@ -325,3 +325,51 @@ describe('getClass udleverer en kopi', () => {
         expect(classStore.getClass('findes-ikke.csv')).toBeUndefined();
     });
 });
+
+// 267. gennemsyn: en gendannelse oven i klassen i en anden fane skal kunne
+// ses, også når backuppen har de samme elever.
+describe('restoredElsewhere: gendannet i en anden fane', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        classStore._seenModified.clear();
+        classStore._seenContent.clear();
+        classStore._seenRestored.clear();
+        classStore._invalidateClassesCache();
+        window.notifyError = () => {};
+    });
+    afterEach(() => { delete window.notifyError; });
+
+    const content = { data: [{ Navn: 'Anna', _rowId: 'r_a' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} };
+
+    it('null, til en gendannelse skriver klassen; så stemplet, til fanen indlæser igen', () => {
+        const res = classStore.createClass('3gendan', 'Navn\nAnna\n', true);
+        classStore.getClass(res.filename, { track: true });
+        expect(classStore.restoredElsewhere(res.filename)).toBeNull();
+
+        // Et almindeligt gem (uden navn) er ikke en gendannelse.
+        classStore.updateClass(res.filename, { ...content, data: [{ Navn: 'Anna B', _rowId: 'r_a' }] });
+        expect(classStore.restoredElsewhere(res.filename)).toBeNull();
+
+        // Gendannelsen sender et navn med (restoreBackup → saveClassData).
+        classStore.updateClass(res.filename, content, { allowCreate: true, name: '3gendan' });
+        const stamp = classStore.getClasses().find(c => c.filename === res.filename).restored_at;
+        expect(typeof stamp).toBe('string');
+        expect(classStore.restoredElsewhere(res.filename)).toBe(stamp);
+
+        // Et omdøb bevarer stemplet, og indholdet bærer det ikke (backuppen).
+        classStore.renameClass(res.filename, 'Nyt navn');
+        const entry = classStore.getClasses().find(c => c.filename === res.filename);
+        expect(entry.restored_at).toBe(stamp);
+        expect(entry.content.restored_at).toBeUndefined();
+
+        // Indlæser fanen klassen igen (genindlæsning), kender den gendannelsen.
+        classStore.getClass(res.filename, { track: true });
+        expect(classStore.restoredElsewhere(res.filename)).toBeNull();
+    });
+
+    it('null for en klasse, fanen ikke har indlæst', () => {
+        const res = classStore.createClass('3uset', 'Navn\nAnna\n', true);
+        classStore.updateClass(res.filename, content, { allowCreate: true, name: '3uset' });
+        expect(classStore.restoredElsewhere(res.filename)).toBeNull();
+    });
+});

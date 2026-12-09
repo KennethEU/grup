@@ -7,6 +7,7 @@
 // hvad der sker. Den siger bare "historik" eller "kolonne" til
 // GroupResultsPanel, som kalder gem-funktionerne.
 import { ref } from 'vue';
+import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
 import { History, Columns3 } from 'lucide-vue-next';
@@ -40,7 +41,7 @@ function pick(kind) {
 </script>
 
 <template>
-  <div ref="rootRef" class="save-menu" data-popup-menu :style="menuStyle" role="menu" aria-label="Gem grupperne"
+  <div ref="rootRef" class="save-menu" v-popup-menu :style="menuStyle" role="menu" aria-label="Gem grupperne"
        tabindex="-1" @focusout="onRootFocusOut" @keydown="onKeydown">
 
     <button class="save-item" role="menuitem" @click="pick('history')">

@@ -48,7 +48,7 @@ vi.mock('./runHistory.js', () => ({ pushRun: vi.fn(), markClean: vi.fn() }));
 const {
     normalizeName, parseGroupValue, parseGroupsText, parseGroupsColumn,
     candidateColumns, bestCandidateColumn, buildNameIndex, nearestStudent,
-    resolveTextGroups, buildPlan, applyPlan,
+    resolveTextGroups, candidateDetails, buildPlan, applyPlan,
     MAX_PASTE_LINES, MAX_PASTE_LINE_CHARS
 } = await import('./restoreGroups.js');
 
@@ -165,6 +165,17 @@ describe('parseGroupsText', () => {
         expect(groups[0].topic).toBe('Klima');
     });
 
+    it('læser emnet efter kolon og i parentes, som en lærer selv skriver', () => {
+        // Før blev ingen af linjerne læst som overskrifter, og listen gav
+        // fejlen "Kunne ikke finde nogen gruppeoverskrifter".
+        const { groups, error } = parseGroupsText(
+            'Gruppe 1: Klima\nAnna\n\nGruppe 2 (Energi)\nBob\n\nGruppe 3:\nClara\n\nGruppe 4: - EU - og Danmark\nDan');
+        expect(error).toBeNull();
+        expect(groups.map(g => [g.number, g.topic, g.explicitTopic])).toEqual([
+            [1, 'Klima', true], [2, 'Energi', true], [3, null, false], [4, 'EU - og Danmark', true]]);
+        expect(groups.map(g => g.names.map(n => n.raw))).toEqual([['Anna'], ['Bob'], ['Clara'], ['Dan']]);
+    });
+
     it('skræller "(fraværende)" af og husker det', () => {
         const { groups } = parseGroupsText('Gruppe 1\nAnna Quist Fassov (fraværende)');
         expect(groups[0].names[0]).toEqual({ raw: 'Anna Quist Fassov', absent: true });
@@ -259,6 +270,34 @@ describe('resolveTextGroups', () => {
         expect(r.groups[0].items[0].status).toBe('ambiguous');
         expect(r.groups[0].items[0].rowId).toBeNull();
         expect(r.groups[0].items[0].candidates.map(c => c.rowId)).toEqual(['r1', 'r2']);
+    });
+
+    // Før stod det interne id i parentes ("Mads Hansen (r-745df85b…)"), og
+    // det kunne læreren ikke kende eleverne fra hinanden på.
+    it('skiller ens navne ad med elevens andre celler, ikke med id\'et', () => {
+        const data = [
+            student('r-aaa', 'Mads Hansen', { Køn: 'Dreng', Karakter: '4', Niveau: 'Lav', Sprog: 'Tysk', _excluded: true }),
+            student('r-bbb', 'Mads Hansen', { Køn: 'Dreng', Karakter: '10', Niveau: 'Høj', __MatrixSource__: 'Group 2' })
+        ];
+        const { groups } = parseGroupsText('Gruppe 1\nMads Hansen');
+        const r = resolveTextGroups(groups, data, 'Navn');
+        const details = r.groups[0].items[0].candidates.map(c => c.detail);
+        expect(details).toEqual(['Dreng, 4, Lav', 'Dreng, 10, Høj']);
+        details.forEach(d => expect(d).not.toMatch(/r-|Group|true/));
+    });
+
+    it('bruger pladsen i elevlisten, når cellerne ikke skiller eleverne ad', () => {
+        const data = [
+            student('r0', 'Anna Holm'),
+            student('r1', 'Mads Hansen', { Køn: 'Dreng' }),
+            student('r2', 'Mads Hansen', { Køn: 'Dreng' }),
+            student('r3', 'Mads Hansen')
+        ];
+        expect(candidateDetails([{ rowId: 'r1', label: 'Mads Hansen' }, { rowId: 'r2', label: 'Mads Hansen' }], data, 'Navn')
+            .map(c => c.detail)).toEqual(['nr. 2 i elevlisten', 'nr. 3 i elevlisten']);
+        // En elev uden andre celler: også pladsen, for alle.
+        expect(candidateDetails([{ rowId: 'r1', label: 'Mads Hansen' }, { rowId: 'r3', label: 'Mads Hansen' }], data, 'Navn')
+            .map(c => c.detail)).toEqual(['nr. 2 i elevlisten', 'nr. 4 i elevlisten']);
     });
 
     it('foreslår nærmeste elev og forvælger den', () => {
@@ -971,5 +1010,22 @@ describe('Gendan fra teksten på udskriften', () => {
         const { parsed } = read('MATRIXGRUPPER\nGruppe 1\nAnna Quist Fassov');
         expect(parsed.skippedMatrix).toBe(false);
         expect(parsed.groups).toHaveLength(1);
+    });
+});
+
+describe('candidateDetails med klassens kolonner', () => {
+    // Højreklik "Skjul indhold" på en kolonne: klassen kan se skærmen, så
+    // en skjult karakter må ikke stå i "Hvem er hvem?".
+    it('springer skjulte kolonner over', () => {
+        const data = [
+            { _rowId: 'r1', Navn: 'Mads Hansen', Karakter: '4', Køn: 'Dreng', Niveau: 'Lav' },
+            { _rowId: 'r2', Navn: 'Mads Hansen', Karakter: '10', Køn: 'Dreng', Niveau: 'Høj' },
+        ];
+        const hits = [{ rowId: 'r1', label: 'Mads Hansen' }, { rowId: 'r2', label: 'Mads Hansen' }];
+        const opts = { columns: ['Navn', 'Karakter', 'Køn', 'Niveau'], hiddenColumns: ['Karakter'] };
+        expect(candidateDetails(hits, data, 'Navn', opts).map(c => c.detail)).toEqual(['Dreng, Lav', 'Dreng, Høj']);
+        // Kolonnerækkefølgen er elevlistens, ikke rækkens.
+        expect(candidateDetails(hits, data, 'Navn', { columns: ['Navn', 'Niveau', 'Køn'] })
+            .map(c => c.detail)).toEqual(['Lav, Dreng', 'Høj, Dreng']);
     });
 });

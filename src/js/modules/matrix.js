@@ -97,6 +97,11 @@ export function matrixOriginDrift(snapshot, standardGroups, matrixGroups) {
  */
 export function matrixSourceById(sourceGroups, repType = 'topic', topicFor = null) {
     const out = new Map();
+    // Elever meldt fraværende med papirkurven står ikke i stamgruppen, men
+    // gruppen husker dem (absentIds, forslag 255). Kommer en af dem senere,
+    // skal efternøleren placeres efter sin egen stamgruppe. Står eleven i en
+    // stamgruppe nu, vinder den.
+    const remembered = [];
     for (const g of (sourceGroups || [])) {
         if (!g || !Array.isArray(g.members)) continue;
         let source;
@@ -115,6 +120,13 @@ export function matrixSourceById(sourceGroups, repType = 'topic', topicFor = nul
         for (const m of g.members) {
             const id = memberIdStr(m);
             if (id) out.set(id, source);
+        }
+        if (Array.isArray(g.absentIds)) remembered.push([g.absentIds, source]);
+    }
+    for (const [ids, source] of remembered) {
+        for (const raw of ids) {
+            const id = memberIdStr(raw);
+            if (id && !out.has(id)) out.set(id, source);
         }
     }
     return out;
@@ -224,4 +236,46 @@ export function extendMatrixOrigins(snapshot, standardGroups, matrixGroups, ids)
         if (id && now.has(id)) then.set(id, now.get(id));
     }
     return JSON.stringify([...then.keys()].sort().map(id => [id, then.get(id)]));
+}
+
+/**
+ * Hvor mange af dagens fraværende hører til hver stamgruppe?
+ *
+ * Forslag 255 (Kenneth 8/12 2026): "Én fra hver" danner så mange
+ * matrixgrupper, som den mindste stamgruppe har elever. Talte kun de
+ * tilstedeværende, gav én fraværende en matrixgruppe mindre (28 elever i 7
+ * stamgrupper på 4: 3 grupper på 9 i stedet for 4 på 7). Nu tæller de
+ * fraværende med i stamgruppens fulde størrelse, og motoren får tallet som
+ * `absent` på stamgruppen.
+ *
+ * To veje til fravær, og begge tælles:
+ *   - fluebenet i elevlisten: eleven står stadig i stamgruppen
+ *   - papirkurven: eleven tages ud af stamgruppen, men stamgruppen husker
+ *     eleven i `absentIds` (excludeMember i useDragDrop.js)
+ * En elev i `absentIds` tæller kun, mens eleven stadig er fraværende og ikke
+ * står i nogen stamgruppe. Kommer eleven igen, holder tællingen af sig selv
+ * op, uden at listen skal ryddes.
+ *
+ * @param homeGroups   stamgrupperne
+ * @param excludedIds  Set med id'erne på dagens fraværende
+ * @returns {number[]} ét tal pr. stamgruppe, i samme rækkefølge
+ */
+export function homeGroupAbsentCounts(homeGroups, excludedIds) {
+    const groups = homeGroups || [];
+    const inHome = new Set();
+    for (const g of groups) for (const m of (g && g.members) || []) { const id = memberIdStr(m); if (id) inHome.add(id); }
+    const counted = new Set();
+    return groups.map(g => {
+        if (!g) return 0;
+        let n = 0;
+        for (const m of g.members || []) {
+            const id = memberIdStr(m);
+            if (id && excludedIds.has(id) && !counted.has(id)) { counted.add(id); n++; }
+        }
+        for (const raw of Array.isArray(g.absentIds) ? g.absentIds : []) {
+            const id = memberIdStr(raw);
+            if (id && excludedIds.has(id) && !inHome.has(id) && !counted.has(id)) { counted.add(id); n++; }
+        }
+        return n;
+    });
 }

@@ -28,7 +28,9 @@ const matrixAvailable = computed(() => hasMatrix.value && !state.matrixGroupsSta
 onMounted(() => {
     const date = new Date().toLocaleDateString('da-DK', { day: 'numeric', month: 'long' });
     const className = state.currentClass ? state.currentClass.name : 'Session';
-    sessionName.value = `${className} - ${date}`;
+    // Komma, ikke " - ": UI-tekst har ingen tankestreger, og en bindestreg
+    // med mellemrum læses som én.
+    sessionName.value = `${className}, ${date}`;
     // Står læreren i Matrix, er det matrixen, hun kigger på og vil gemme.
     // "Matrixgrupper" gemmer stamgrupperne med, så intet går tabt ved at
     // vælge den. Kun når matrixen kan gemmes (matrixAvailable).
@@ -94,7 +96,11 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           >
       </div>
 
-      <div class="form-group">
+      <!-- Valget vises kun, når klassen HAR en matrix (også en forældet, så
+           læreren får forklaringen). Uden matrix er der kun stamgrupperne at
+           gemme, og en grå knap med "ingen matrixgrupper endnu" er bare støj
+           for den lærer, der aldrig bruger matrix. -->
+      <div v-if="hasMatrix" class="form-group">
           <!-- role=radiogroup + aria-labelledby: man hører spørgsmålet, når
                man lander på den første valgmulighed. En løs <label> uden en
                kontrol at pege på springes over. -->
@@ -119,10 +125,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                   >
                   <span class="radio-label">
                       <strong>Matrixgrupper</strong> (Runde 2)
-                      <span v-if="!matrixAvailable" id="gs-matrix-note" class="radio-note">
-                          {{ matrixStale
-                              ? `Matrixen er dannet ud fra dine forrige stamgrupper. Gå til ${UI_NAMES.matrix}, og tryk ${UI_NAMES.generateMatrix}.`
-                              : 'Der er ingen matrixgrupper endnu.' }}
+                      <span v-if="matrixStale" id="gs-matrix-note" class="radio-note">
+                          Matrixen er dannet ud fra dine forrige stamgrupper. Gå til {{ UI_NAMES.matrix }}, og tryk {{ UI_NAMES.generateMatrix }}.
                       </span>
                   </span>
               </label>
@@ -202,37 +206,41 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
     gap: 6px;
 }
 
+/* Valgene er linjer med en hårlinje imellem, ikke kasser (den rolige stil) */
 .radio-option {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
+    padding: 8px 2px;
+    background: transparent;
+    border: none;
+    border-block-end: 1px solid var(--rule);
+    border-radius: 0;
     cursor: pointer;
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
 }
+.radio-option:last-child { border-block-end: none; }
 
 .radio-option:hover {
-    background: var(--bg-select-option);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-float);
+    background: var(--paper-2);
+    border-color: var(--rule);
+    box-shadow: none;
 }
 
+/* Radioknappen i ink, ikke blå: blåt er forbeholdt hovedhandlingen */
 .radio-option input[type="radio"] {
-    accent-color: var(--primary);
+    accent-color: var(--ink);
     inline-size: 15px;
     block-size: 15px;
 }
 
-.radio-label { font-size: 12px; font-weight: 600; color: var(--text-main); }
+.radio-label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .radio-label strong { font-weight: 700; }
 
 /* Et valg, der ikke kan tages, skal se sådan ud og sige hvorfor lige under. */
 .radio-option.disabled { cursor: not-allowed; }
-.radio-option.disabled:hover { background: var(--bg-surface); border-color: var(--border-subtle); box-shadow: none; }
+.radio-option.disabled:hover { background: transparent; border-color: var(--rule); box-shadow: none; }
 .radio-option.disabled strong { opacity: 0.55; }
 /* Appens label-stil sætter versaler og spærring på alt i en label: fint til
    "STAMGRUPPER", ulæseligt til en hel sætning. Forklaringen skrives normalt. */
@@ -244,7 +252,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
     line-height: 1.4;
     text-transform: none;
     letter-spacing: normal;
-    color: var(--text-muted);
+    color: var(--ink-3);
 }
 
 .actions {

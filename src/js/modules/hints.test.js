@@ -261,7 +261,7 @@ describe('hints — aftalens pris på de øvrige regler', () => {
         state.currentClass.togetherGroups = [{ ids: ['r1', 'r2'] }];   // niveau 1 og 8
         const t = hintTexts();
         expect(t).toMatch(/Saml på "Niveau"/);
-        expect(t).toMatch(/Anna, Bob/);
+        expect(t).toMatch(/Anna og Bob skal sammen/);
         expect(t).toMatch(/forskellige værdier/);
         expect(t).toMatch(/kan begrænse fordelingen/);
         expect(t).not.toMatch(/kan ikke gå helt op|ikke en fejl/);
@@ -345,6 +345,18 @@ describe('hints — aftalens værdier måles som motorens', () => {
     it.each(['group_sort', 'minimizediff'])('samme tal med komma giver intet %s-hint', type => {
         state.currentClass.rules = [{ type, column: 'Value' }];
         expect(costHints()).toEqual([]);
+    });
+
+    it('et navn med komma ligner ikke to elever i opremsningen', () => {
+        // "Emil Hansen, Hansen, Bo skal sammen" læses som tre elever. Med
+        // semikolon står "Hansen, Bo" som ét navn (nameList.js).
+        state.currentClass.togetherGroups = [{ ids: ['r1', 'r2', 'r3'] }];
+        state.currentClass.data[1].Name = 'Hansen, Bo';
+        state.currentClass.data[1].Value = '1';
+        state.currentClass.rules = [{ type: 'distribute', column: 'Value' }];
+        expect(costHints()[0].text).toContain('Anna; Hansen, Bo og Clara skal sammen');
+        state.currentClass.data[1].Name = 'Bo';
+        expect(costHints()[0].text).toContain('Anna, Bo og Clara skal sammen');
     });
 
     it('Klyng kan opfyldes med flere værdier i aftalen', () => {

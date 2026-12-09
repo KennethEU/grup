@@ -255,14 +255,17 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 .format-section { margin-block-end: 16px; }
 .format-label { display: block; margin-block-start: 0; margin-block-end: 6px; font-weight: 700; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+/* Valgene er linjer med en hårlinje imellem, ikke kasser (den rolige stil) */
 .radio-option {
   display: flex; align-items: center; gap: 10px; margin-block-end: 6px; cursor: pointer;
-  padding: 8px 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;
+  padding: 8px 2px; background: transparent; border: none; border-block-end: 1px solid var(--rule); border-radius: 0;
   transition-property: var(--ctl-transition);
   transition-duration: 0.2s;
 }
-.radio-option:hover { background: var(--bg-select-option); border-color: var(--border-strong); box-shadow: var(--shadow-float); }
-.radio-option input[type="radio"] { accent-color: var(--primary); inline-size: 15px; block-size: 15px; }
+.radio-option:last-child { border-block-end: none; }
+.radio-option:hover { background: var(--paper-2); border-color: var(--rule); box-shadow: none; }
+/* Radioknappen i ink, ikke blå: blåt er forbeholdt hovedhandlingen */
+.radio-option input[type="radio"] { accent-color: var(--ink); inline-size: 15px; block-size: 15px; }
 .radio-option span { font-size: 12px; font-weight: 600; color: var(--text-main); }
 .btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
 .btn.primary { background: var(--primary); color: white; }

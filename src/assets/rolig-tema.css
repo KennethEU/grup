@@ -386,14 +386,6 @@ html[data-theme="rolig"] .content-view .icon {
     filter: none;
 }
 
-/* Faner inde i vinduer (Gendan grupper): samme dæmpede aktive
-   knap som de øvrige vælgere i stedet for solid blå. */
-html[data-theme="rolig"] .tabs button.active {
-    background: oklch(var(--primary-lch) / 11%);
-    border-color: oklch(var(--primary-lch) / 30%);
-    color: var(--primary);
-}
-
 /* Emner, Regler (uden regler), Vis: og de øvrige værktøjsknapper: samme bløde
    flade uden kant som vælgerne, så bjælken ikke blander streger og flader. */
 html[data-theme="rolig"] .id-drawer-btn {

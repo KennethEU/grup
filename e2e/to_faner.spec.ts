@@ -825,3 +825,40 @@ test('"Slet" på en klasse, der allerede er væk, siger det — og rører ikke d
         JSON.parse(localStorage.getItem('grupdk_classes') || '[]').map((c: any) => c.name));
     expect(names).toEqual(['3b Bliver']);
 });
+
+/**
+ * En lås i den anden fane (269. gennemsyn, 8/12 2026).
+ *
+ * Før talte kun eleverne, når fanen så efter, om grupperne var ændret i en
+ * anden fane. Låste læreren en gruppe i fane A uden at flytte nogen, sagde
+ * fane B intet. Næste lås i B skrev så B's låse (uden A's) over i lageret,
+ * og låsen fra A var væk uden en lyd.
+ */
+test('en lås i den anden fane siges højt og kan hentes', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a Laas');
+    await goToGroups(tabA);
+    await generateGroups(tabA);
+
+    const tabB = await context.newPage();
+    await gotoAppReady(tabB);
+    await expect(tabB.locator('.class-trigger')).toContainText('2a Laas', { timeout: 30000 });
+    await goToGroups(tabB);
+    const cardsB = tabB.locator('.group-card:not(.group-list-leave-active)');
+    await expect(cardsB.first()).toBeVisible();
+    await expect(cardsB.first()).toHaveAttribute('data-locked', 'false');
+
+    // A låser første gruppe. Ingen elev flyttes.
+    await tabA.bringToFront();
+    const firstA = tabA.locator('.group-card:not(.group-list-leave-active)').first();
+    await firstA.locator('.lock-btn').click();
+    await expect(firstA).toHaveAttribute('data-locked', 'true');
+
+    await tabB.bringToFront();
+    const toast = tabB.locator('.toast').filter({ hasText: 'ændret i en anden fane' });
+    await expect(toast).toBeVisible({ timeout: 10000 });
+    // Intet skiftes af sig selv
+    await expect(cardsB.first()).toHaveAttribute('data-locked', 'false');
+    await toast.getByRole('button', { name: 'Hent de nye grupper' }).click();
+    await expect(cardsB.first()).toHaveAttribute('data-locked', 'true');
+});

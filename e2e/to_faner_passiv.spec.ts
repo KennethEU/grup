@@ -131,3 +131,53 @@ test('den gamle fane skriver ikke sine grupper over den nye fanes kørsel', asyn
 
     expect(await standardGroups(tabA)).toBe(fresh);
 });
+
+const storedMatrix = (page: Page) => page.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.startsWith('grupdk_groups_'));
+    const saved = key ? JSON.parse(localStorage.getItem(key) || 'null') : null;
+    return JSON.stringify({ matrix: (saved?.matrix || []).map((g: any) => g.members), stale: !!saved?.matrixStale });
+});
+
+/**
+ * Siden 7/12 2026 dannes en FORÆLDET matrix på ny, så snart læreren går til
+ * Matrix-runde (setViewMode i groupActions.js). I en gammel fane er det et
+ * gem: fane B dannede stamgrupperne om (forældet matrix), fane A har siden
+ * dannet matrixen frisk. Et klik på "Matrix-runde" i fane B, bare for at se,
+ * dannede B's egen matrix og skrev den over fane A's (262. gennemsyn).
+ */
+test('et klik på Matrix-runde i den gamle fane danner ikke en matrix over den anden fanes', async ({ context }) => {
+    test.slow();
+    const tabB = await context.newPage();
+    await createClass(tabB, '2a To Faner');
+    await goToGroups(tabB);
+    await generateGroups(tabB);
+    await goToMatrix(tabB);
+    await generateGroups(tabB);
+    await goToStandard(tabB);
+    await generateGroups(tabB);
+    await expect.poll(() => tabB.evaluate(() => (window as any).appDebug.state.matrixGroupsStale), { timeout: 90000 }).toBe(true);
+    await expect.poll(() => storedMatrix(tabB), { timeout: 10000 }).toContain('"stale":true');
+
+    // Fane A åbnes bagefter og går til Matrix-runde: den forældede matrix dannes frisk.
+    const tabA = await openTabB(context);
+    await goToGroups(tabA);
+    await goToMatrix(tabA);
+    await expect.poll(() => storedMatrix(tabA), { timeout: 90000 }).toContain('"stale":false');
+    await tabA.waitForTimeout(1500);
+    const fresh = await storedMatrix(tabA);
+
+    // Fane B: kun et klik på Matrix-runde.
+    await tabB.bringToFront();
+    await goToMatrix(tabB);
+    await tabB.waitForTimeout(4000);
+
+    expect(await storedMatrix(tabA)).toBe(fresh);
+    // Beskeden siger hvorfor, og knappen henter fane A's matrix ind.
+    const note = tabB.locator('.toast', { hasText: 'dannes ikke på ny af sig selv' });
+    await expect(note).toBeVisible();
+    await note.getByRole('button', { name: 'Hent de nye grupper' }).click();
+    await expect.poll(() => tabB.evaluate(() => JSON.stringify({
+        matrix: (window as any).appDebug.state.storedMatrixGroups.map((g: any) => g.members),
+        stale: !!(window as any).appDebug.state.matrixGroupsStale,
+    })), { timeout: 10000 }).toBe(fresh);
+});

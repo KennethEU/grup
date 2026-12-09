@@ -73,7 +73,8 @@ export function fixedChecks(task, groups, answer, layout, feasibility) {
     for (const source of task.matrix.sources.values()) {
       if (!source.ids.length) continue;
       const counts = groups.map((members) => members.filter((id) => task.matrix.sourceOf.get(id) === source.key).length);
-      if (Math.min(...counts) < 1) fail('matrix', `En matrixgruppe har ingen fra kilden "${source.label}".`);
+      // En kilde med færre til stede end grupper (fravær) kan ikke nå alle.
+      if (Math.min(...counts) < 1 && source.ids.length >= groups.length) fail('matrix', `En matrixgruppe har ingen fra kilden "${source.label}".`);
       if (Math.max(...counts) - Math.min(...counts) > 1) {
         fail('matrix', `Kilden "${source.label}" er ikke spredt jævnt (${Math.min(...counts)}–${Math.max(...counts)} pr. gruppe).`);
       }

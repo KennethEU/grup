@@ -18,6 +18,7 @@ import { autoSave } from './classActions.js';
 import { pushRun, markClean } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
 import { ROW_ID, ensureRowIds, isInternalField, memberDisplayName, buildStudentIndex } from './students.js';
+import { sameNameDetailTexts } from './cells.js';
 import { groupDisplayName } from './groups.js';
 import { unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling, topicKey } from './topics.js';
@@ -103,8 +104,12 @@ export function parseGroupValue(raw) {
 // Fane 1: indsat tekst
 // ────────────────────────────────────────────────────────────────────────
 
-// "Gruppe 3", "Group 3", "Gruppe 3:", "Gruppe 1 - Klima"
-const HEADER_RE = /^(?:gruppe|group)\s*(\d+)\s*:?\s*(?:[-–—]\s*(.*))?$/i;
+// "Gruppe 3", "Group 3", "Gruppe 3:", "Gruppe 1 - Klima" (kopiens form), og
+// de former, en lærer selv skriver: "Gruppe 1: Klima" og "Gruppe 1 (Klima)"
+// (også Del-menuens Excel, se parseGroupValue). Før gav en liste med
+// "Gruppe 1: Klima" fejlen "Kunne ikke finde nogen gruppeoverskrifter".
+// Emnet står i gruppe 2 (efter kolon eller bindestreg) eller 3 (parentes).
+const HEADER_RE = /^(?:gruppe|group)\s*(\d+)\s*(?:[:\-–—]\s*(?:[-–—]\s*)?(.*)|\((.+)\))?$/i;
 
 // Bagerst på en linje: " (fraværende)", appens egen markering.
 const ABSENT_RE = /\s*\((?:fraværende|fravaerende|absent)\)\s*$/i;
@@ -232,7 +237,7 @@ export function parseGroupsText(text) {
 
         const h = t.match(HEADER_RE);
         if (h) {
-            const headingTopic = (h[2] || '').trim() || null;
+            const headingTopic = (h[2] || h[3] || '').trim() || null;
             current = {
                 number: parseInt(h[1], 10),
                 topic: headingTopic,
@@ -380,6 +385,25 @@ export function nearestStudent(rawName, index, takenIds = new Set()) {
 }
 
 /**
+ * Det, der skiller elever med samme navn ad i "Hvem er hvem?".
+ *
+ * Før stod elevens interne id i parentes ("Emil Hansen (r-745df85b…)"), og
+ * det kan læreren ikke bruge til noget. Nu står elevens andre celler, som
+ * læreren kender fra elevlisten: "Emil Hansen (Dreng, 4, Lav)". Er cellerne
+ * ens (eller tomme), står elevens plads i elevlisten i stedet: "nr. 3 i
+ * elevlisten". Selve teksten laves i cells.js (sameNameDetailTexts), så
+ * Gendan, aftalerne og efternølerne siger det samme.
+ *
+ * @param {Array<{rowId: string, label: string}>} hits  eleverne med navnet
+ * @param {object} [opts]  `columns` og `hiddenColumns` fra klassen
+ * @returns {Array<{rowId: string, label: string, detail: string}>}
+ */
+export function candidateDetails(hits, data, displayColumn, opts = {}) {
+    const texts = sameNameDetailTexts(hits.map(h => h.rowId), data, displayColumn, opts);
+    return hits.map((h, i) => ({ rowId: h.rowId, label: h.label, detail: texts[i] }));
+}
+
+/**
  * Slå de indsatte navne op i klassen.
  *
  * Gætter aldrig ved to elever med samme navn. Det er hele grunden til, at
@@ -387,10 +411,12 @@ export function nearestStudent(rawName, index, takenIds = new Set()) {
  * `ambiguous`, og læreren vælger.
  *
  * @param {string[]} [classTopics]  klassens emner, se emnelinjen herunder
+ * @param {object}   [opts]  `columns` og `hiddenColumns`, så ens navne skilles
+ *   ad med de kolonner, læreren ser (candidateDetails)
  * @returns {{ groups: Array }} hver gruppe med `items`, som brugerfladen
  *   redigerer direkte (`rowId` og `action`).
  */
-export function resolveTextGroups(parsed, data, displayColumn, classTopics = []) {
+export function resolveTextGroups(parsed, data, displayColumn, classTopics = [], opts = {}) {
     const index = buildNameIndex(data, displayColumn);
     const knownTopics = new Set(
         (Array.isArray(classTopics) ? classTopics : []).map(t => topicKey(t)).filter(Boolean));
@@ -432,7 +458,7 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [])
             } else if (hits.length > 1) {
                 it.status = 'ambiguous';
                 it.rowId = null;
-                it.candidates = hits.map(h => ({ rowId: h.rowId, label: h.label }));
+                it.candidates = candidateDetails(hits, data, displayColumn, opts);
             } else {
                 it.status = 'unmatched';
                 it.rowId = null;

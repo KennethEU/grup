@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { state } from './state.js';
-import { studentById, homeGroupOriginById } from './lookups.js';
+import { studentById, homeGroupOriginById, sameNameDetailById, messageName } from './lookups.js';
 import { saveTopic } from './storage.js';
 import { ROW_ID } from './students.js';
 
@@ -80,5 +80,65 @@ describe('homeGroupOriginById', () => {
     it('er tomt uden stamgrupper', () => {
         state.storedStandardGroups = null;
         expect(homeGroupOriginById.value.size).toBe(0);
+    });
+});
+
+// To elever med samme navn i aftalerne, "Gerne med én af" og efternøler-
+// vinduet. Teksten bygges over hele klassen, så samme Emil står ens overalt.
+describe('sameNameDetailById', () => {
+    beforeEach(() => {
+        state.displayColumn = 'Navn';
+        state.currentClass = {
+            filename: 'test.json',
+            columns: ['Navn', 'Karakter', 'Køn'],
+            hiddenColumns: [],
+            data: [
+                { [ROW_ID]: 'r1', Navn: 'Emil Hansen', Karakter: '4', Køn: 'Dreng' },
+                { [ROW_ID]: 'r2', Navn: 'Anna Holm', Karakter: '7', Køn: 'Pige' },
+                { [ROW_ID]: 'r3', Navn: 'emil  hansen', Karakter: '10', Køn: 'Dreng' },
+            ],
+        };
+    });
+
+    it('kun elever, hvis navn går igen, og i elevlistens kolonnerækkefølge', () => {
+        const map = sameNameDetailById.value;
+        expect([...map.keys()]).toEqual(['r1', 'r3']);
+        expect(map.get('r1')).toBe('4, Dreng');
+        expect(map.get('r3')).toBe('10, Dreng');
+    });
+
+    it('en skjult kolonne står aldrig i teksten', () => {
+        state.currentClass.hiddenColumns = ['Karakter'];
+        // Uden karakteren er cellerne ens, så pladsen i elevlisten står.
+        expect(sameNameDetailById.value.get('r1')).toBe('nr. 1 i elevlisten');
+        expect(sameNameDetailById.value.get('r3')).toBe('nr. 3 i elevlisten');
+    });
+
+    it('pladsen tælles, som elevlisten står sorteret', () => {
+        state.currentClass.hiddenColumns = ['Karakter'];
+        // Sorteret efter Køn står de to drenge øverst: r1, r3, r2. Læreren
+        // ser den anden Emil som række 2, ikke 3.
+        state.sortState = { col: 'Køn', dir: 'asc' };
+        try {
+            expect(sameNameDetailById.value.get('r1')).toBe('nr. 1 i elevlisten');
+            expect(sameNameDetailById.value.get('r3')).toBe('nr. 2 i elevlisten');
+            // Og tallet følger med, når sorteringen vendes: r2, r1, r3.
+            state.sortState = { col: 'Køn', dir: 'desc' };
+            expect(sameNameDetailById.value.get('r1')).toBe('nr. 2 i elevlisten');
+            expect(sameNameDetailById.value.get('r3')).toBe('nr. 3 i elevlisten');
+        } finally {
+            state.sortState = { col: null, dir: 'asc' };
+        }
+    });
+
+    it('messageName: detaljen kun ved ens navne', () => {
+        expect(messageName('r1')).toBe('Emil Hansen (4, Dreng)');
+        expect(messageName({ id: 'r3' })).toBe('emil  hansen (10, Dreng)');
+        expect(messageName('r2')).toBe('Anna Holm');
+    });
+
+    it('følger med, når en elev omdøbes', () => {
+        state.currentClass.data[2].Navn = 'Emil Holm';
+        expect(sameNameDetailById.value.size).toBe(0);
     });
 });

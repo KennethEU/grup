@@ -109,7 +109,7 @@ test('check(input) svarer med beskeder uden grupper', () => {
 });
 
 test('beskederne har kontraktens felter, og en kode fra listen', () => {
-  const CODES = new Set(['together-too-big', 'together-cannot-pack', 'together-vs-avoid', 'together-vs-separate', 'together-across-lock', 'together-across-pool', 'separate-unavoidable', 'avoid-unavoidable', 'rule-not-met', 'cluster-unavoidable', 'opposing-rules', 'duplicate-rule', 'split-empty-cells', 'small-pool', 'fewer-groups-than-pools', 'non-numeric-cells', 'text-only-column', 'unranked-values', 'fewer-groups-than-asked', 'more-groups-than-asked', 'more-topics-than-groups', 'topic-rounding', 'matrix-limited-by', 'matrix-empty-source', 'not-in-home-group', 'matrix-sources-spread', 'together-separate-pair']);
+  const CODES = new Set(['together-too-big', 'together-cannot-pack', 'together-vs-avoid', 'together-vs-separate', 'together-across-lock', 'together-across-pool', 'separate-unavoidable', 'avoid-unavoidable', 'rule-not-met', 'cluster-unavoidable', 'opposing-rules', 'duplicate-rule', 'split-empty-cells', 'small-pool', 'fewer-groups-than-pools', 'non-numeric-cells', 'text-only-column', 'unranked-values', 'fewer-groups-than-asked', 'more-groups-than-asked', 'more-topics-than-groups', 'topic-rounding', 'matrix-limited-by', 'matrix-empty-source', 'not-in-home-group', 'matrix-sources-spread', 'together-separate-pair', 'matrix-absent']);
   const seen = new Set();
   for (const file of files) {
     const result = check(load(file));
@@ -156,4 +156,67 @@ test('uden frø (som appen): budget efter tid, ingen fejl i de faste krav', asyn
     if (answer.status === 'ok') assert.ok(answer.stats.attempts >= 1, file);
     assert.deepEqual(judge(input, answer, { samples: 1 }).failures, [], file);
   }
+});
+
+// Forslag 255 (Kenneth 8/12 2026): én fraværende må ikke give færre og større
+// matrixgrupper. 28 elever i 7 stamgrupper på 4, én fraværende fra S1:
+// stadig 4 matrixgrupper, og én af dem har ingen fra S1 i dag.
+function absenceInput(absent) {
+  const students = [];
+  const homeGroups = [];
+  for (let h = 0; h < 7; h++) {
+    const members = [];
+    for (let k = 0; k < 4; k++) {
+      const id = `s${h * 4 + k}`;
+      if (h === 0 && k === 0 && absent) continue;
+      students.push({ _rowId: id });
+      members.push(id);
+    }
+    homeGroups.push({ id: `S${h + 1}`, members, topic: null, ...(absent && h === 0 ? { absent: 1 } : {}) });
+  }
+  return {
+    contractVersion: 3, view: 'matrix', students, rules: [], columnOrders: {},
+    agreements: { together: [], avoid: [] }, lockedGroups: [], size: { mode: 'full' }, topics: [],
+    matrix: { source: 'homeGroup', homeGroups }, seed: 1, budget: { maxSeconds: 1, maxAttempts: 2, minAttempts: 1 },
+  };
+}
+
+test('fravær i en stamgruppe giver ikke færre matrixgrupper (255)', async () => {
+  const input = absenceInput(true);
+  const answer = await run(input, {});
+  assert.equal(answer.status, 'ok');
+  assert.equal(answer.groups.length, 4);
+  // Én fra hver af de andre stamgrupper i hver gruppe; S1 mangler i én gruppe.
+  const fromS1 = answer.groups.map((g) => g.members.filter((id) => /^s[0-3]$/.test(id)).length);
+  assert.deepEqual([...fromS1].sort(), [0, 1, 1, 1]);
+  const note = answer.messages.find((m) => m.code === 'matrix-absent');
+  assert.ok(note, 'noten om fravær');
+  assert.deepEqual(note.values, ['S1']);
+  assert.match(note.text, /fravær i stamgruppen "S1"/);
+  assert.match(note.text, /1 matrixgruppe ingen fra "S1"/);
+  assert.ok(!answer.messages.some((m) => m.code === 'matrix-limited-by'), 'ingen besked om at danne stamgrupperne om');
+  assert.deepEqual(judge(input, answer, { samples: 1 }).failures, []);
+});
+
+test('uden fravær er det som før: samme input uden absent giver 3 grupper (255)', async () => {
+  const input = absenceInput(true);
+  for (const h of input.matrix.homeGroups) delete h.absent;
+  const answer = await run(input, {});
+  assert.equal(answer.groups.length, 3);
+  assert.ok(answer.messages.some((m) => m.code === 'matrix-limited-by'));
+  assert.ok(!answer.messages.some((m) => m.code === 'matrix-absent'));
+});
+
+test('en hel stamgruppe fraværende stopper ikke matrixen (255)', async () => {
+  const input = absenceInput(true);
+  // Alle fire fra S1 er væk i dag.
+  const gone = new Set(['s1', 's2', 's3']);
+  input.students = input.students.filter((s) => !gone.has(s._rowId));
+  input.matrix.homeGroups[0] = { id: 'S1', members: [], topic: null, absent: 4 };
+  const answer = await run(input, {});
+  assert.equal(answer.status, 'ok');
+  assert.equal(answer.groups.length, 4);
+  assert.ok(!answer.messages.some((m) => m.code === 'matrix-empty-source'));
+  assert.match(answer.messages.find((m) => m.code === 'matrix-absent').text, /4 matrixgrupper ingen fra "S1"/);
+  assert.deepEqual(judge(input, answer, { samples: 1 }).failures, []);
 });

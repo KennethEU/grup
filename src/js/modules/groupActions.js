@@ -147,6 +147,19 @@ export function setViewMode(mode) {
     if (state.activeView === 'matrix' && state.matrixGroupsStale && !state.isGenerating
         && Array.isArray(state.storedMatrixGroups) && state.storedMatrixGroups.length
         && Array.isArray(state.storedStandardGroups) && state.storedStandardGroups.length) {
+        // En gammel fane: en anden fane har gemt nyere grupper i klassen. En
+        // ny matrix her ville blive gemt oven i dem, og læreren har kun skiftet
+        // visning (262. gennemsyn). Så dannes intet; først hentes de nye
+        // grupper. Er den anden fanes matrix også forældet, dannes den på ny
+        // ved næste skift, eller med "Dan matrixen igen".
+        const filename = state.currentClass?.filename;
+        if (storage.foreignGroupsWaiting()) {
+            window.notifyError?.(
+                'Grupperne er ændret i en anden fane, så matrixgrupperne her dannes ikke på ny af sig selv. '
+                + 'Hent de nye grupper først.',
+                { label: 'Hent de nye grupper', run: () => storage.adoptForeignGroups(filename) });
+            return;
+        }
         window.notifyInfo?.('Stamgrupperne er nye, så matrixgrupperne dannes på ny ud fra dem.');
         generateMatrixGroups();
     }

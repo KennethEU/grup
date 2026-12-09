@@ -28,10 +28,11 @@ describe('Fuld matrix: antal og størrelse', () => {
     });
 
     it('låste matrixgrupper: deres elever fordeles ikke, og grupperne tæller med', () => {
-        // r4 er låst: Group 2 har to frie tilbage (r5, r6), så der dannes 2 nye + 1 låst.
+        // r4 er låst: Group 2 har to frie tilbage (r5, r6) og den fraværende r7,
+        // der tæller med (forslag 255), så der dannes 3 nye + 1 låst.
         const lockedGroups = [{ name: 'Group 1', locked: true, members: [{ id: 'r4' }] }];
         const info = fullMatrixInfo({ groups, data, idCol: '_rowId', repType: 'group', lockedGroups });
-        expect(info).toMatchObject({ numGroups: 3, totalStudents: 5, avgSize: 3 });
+        expect(info).toMatchObject({ numGroups: 4, totalStudents: 5, avgSize: 2 });
     });
 
     it('en kilde uden frie elever: ingen nye matrixgrupper, heller ikke når en er låst', () => {
@@ -54,5 +55,32 @@ describe('Fuld matrix: antal og størrelse', () => {
 
     it('uden stamgrupper er der intet at regne på', () => {
         expect(fullMatrixInfo({ groups: [], data, idCol: '_rowId', repType: 'group' })).toBeNull();
+    });
+
+    // Forslag 255 (Kenneth 8/12 2026): de fraværende tæller med i stamgruppens
+    // fulde størrelse, så én fraværende ikke giver en matrixgruppe mindre.
+    it('en fraværende tæller med: flueben i elevlisten', () => {
+        const d = [{ _rowId: 'a1' }, { _rowId: 'a2', _excluded: true }, { _rowId: 'b1' }, { _rowId: 'b2' }];
+        const g = [{ name: 'Group 1', members: ['a1', 'a2'] }, { name: 'Group 2', members: ['b1', 'b2'] }];
+        expect(fullMatrixInfo({ groups: g, data: d, idCol: '_rowId', repType: 'group' })).toMatchObject({ numGroups: 2, totalStudents: 3 });
+    });
+
+    it('en fraværende tæller med: papirkurven (stamgruppen husker eleven)', () => {
+        const d = [{ _rowId: 'a1' }, { _rowId: 'a2', _excluded: true }, { _rowId: 'b1' }, { _rowId: 'b2' }];
+        const g = [{ name: 'Group 1', members: ['a1'], absentIds: ['a2'] }, { name: 'Group 2', members: ['b1', 'b2'] }];
+        expect(fullMatrixInfo({ groups: g, data: d, idCol: '_rowId', repType: 'group' })).toMatchObject({ numGroups: 2 });
+    });
+
+    it('en husket elev, der er kommet igen, tæller ikke dobbelt', () => {
+        const d = [{ _rowId: 'a1' }, { _rowId: 'a2' }, { _rowId: 'b1' }, { _rowId: 'b2' }, { _rowId: 'b3' }];
+        // a2 er tilbage og står nu i Group 2; Group 1 må ikke stadig regne med eleven.
+        const g = [{ name: 'Group 1', members: ['a1'], absentIds: ['a2'] }, { name: 'Group 2', members: ['b1', 'b2', 'b3', 'a2'] }];
+        expect(fullMatrixInfo({ groups: g, data: d, idCol: '_rowId', repType: 'group' })).toMatchObject({ numGroups: 1 });
+    });
+
+    it('aldrig flere grupper end elever til stede', () => {
+        const d = [{ _rowId: 'a1' }, { _rowId: 'a2', _excluded: true }, { _rowId: 'a3', _excluded: true }];
+        const g = [{ name: 'Group 1', members: ['a1', 'a2', 'a3'] }];
+        expect(fullMatrixInfo({ groups: g, data: d, idCol: '_rowId', repType: 'group' })).toMatchObject({ numGroups: 1 });
     });
 });

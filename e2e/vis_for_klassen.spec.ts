@@ -181,3 +181,48 @@ test('Hovedet siger, at elevtallet er pr. gruppe', async ({ page }) => {
     expect(Math.min(...sizes)).toBe(lo);
     expect(Math.max(...sizes)).toBe(hi);
 });
+
+// Forslag 239 (Kenneth 8/12 2026): to elever med samme navn kan se, hvilken
+// matrixgruppe der er deres. Stamgruppen står med småt KUN ved de ens navne;
+// arket skal læses på afstand, så de andre navne står alene.
+test('matrix: stamgruppen står ved et navn, to elever har, og kun dér', async ({ page }) => {
+    test.setTimeout(120000);
+    const names = ['Emil Hansen', 'Emil  hansen', ...Array.from({ length: 10 }, (_, i) => `Elev ${i + 1}`)];
+    await createClass(page, 'Ens navne', 'Navn\n' + names.join('\n'));
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await page.getByRole('button', { name: /Matrix-runde/ }).click();
+    await page.getByRole('button', { name: /Dan matrixgrupper/ }).last().click();
+    await expect(page.locator('#matrix-display .group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    await expect(page.locator('.show')).toBeVisible();
+
+    const emil = page.locator('.show__names li', { hasText: /Emil/i });
+    await expect(emil).toHaveCount(2);
+    for (const li of await emil.all()) await expect(li.locator('.show__origin')).toHaveText(/^Grp \d+$/);
+    // De andre navne står alene.
+    await expect(page.locator('.show__origin')).toHaveCount(2);
+    // Hvert "Emil" får sin egen stamgruppe (de to stod i hver sin stamgruppe,
+    // eller i samme; mærket er stamgruppens, som på lærerens kort).
+    const origins = await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const id = (m: any) => String(typeof m === 'object' ? m.id : m);
+        const emils = s.currentClass.data.filter((r: any) => /emil/i.test(r.Navn)).map((r: any) => String(r._rowId));
+        return emils.map((e: string) => s.storedStandardGroups.findIndex((g: any) => g.members.map(id).includes(e)) + 1).sort();
+    });
+    const shown = (await page.locator('.show__origin').allInnerTexts()).map(t => Number(t.replace('Grp ', ''))).sort();
+    expect(shown).toEqual(origins);
+});
+
+test('stamgrupperne: intet mærke ved ens navne (der er stamgruppen selve gruppen)', async ({ page }) => {
+    test.setTimeout(120000);
+    await createClass(page, 'Ens navne stam', 'Navn\nEmil Hansen\nEmil Hansen\nAnna\nBo\nCarl\nDitte');
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    await expect(page.locator('.show')).toBeVisible();
+    await expect(page.locator('.show__origin')).toHaveCount(0);
+});

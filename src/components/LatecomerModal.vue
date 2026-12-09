@@ -13,6 +13,7 @@ import { namesText } from '../js/modules/recipe.js';
 import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
+import { sameNameDetailById, messageName } from '../js/modules/lookups.js';
 import { groupDisplayName } from '../js/modules/groups.js';
 import { matrixSourceById, extendMatrixOrigins } from '../js/modules/matrix.js';
 
@@ -36,7 +37,16 @@ onMounted(() => {
     if (eligibleStudents.value.length === 0) {
         window.notifyInfo?.('Alle elever er allerede i en gruppe.');
         emit('close');
+        return;
     }
+
+    // De elever, der er mødt, men står uden gruppe, er valgt fra start. Det
+    // er dem, beskeden over grupperne nævner ("… er mødt, men står ikke i
+    // nogen gruppe"), og læreren har trykket på knappen for at placere netop
+    // dem. Elever, der er meldt væk, vælges ikke: de er måske stadig væk.
+    selectedStudentIds.value = eligibleStudents.value
+        .filter(s => !isReturning(s))
+        .map(getId);
 });
 
 // Medlemmer bæres ALTID rundt som `_rowId`, og det er dét, `state.idColumn` er
@@ -71,6 +81,12 @@ const eligibleStudents = computed(() => {
 
 const isReturning = (s) => !!s._excluded;
 
+// Står mindst én fraværende elev på listen stadig i en gruppe? Så vises
+// linjen om, at hun bliver dér (se skabelonen).
+const hasReturningInGroup = computed(() =>
+    eligibleStudents.value.some(s => isReturning(s)
+        && assignedIds.value.has(String(s[idCol.value] ?? '').trim())));
+
 // De valgte elever, der STADIG står på listen. Valget er en liste af id'er og
 // følger ikke selv med, når listen ændrer sig under vinduet: henter læreren
 // den anden fanes grupper ind ("Hent de nye grupper" kan trykkes, mens
@@ -92,6 +108,17 @@ function getLabel(s) {
 }
 
 function getId(s) { return s[idCol.value]; }
+
+// To elever med samme navn skilles ad i listen: "Emil Hansen (Dreng, 4)".
+function sameNameDetail(s) {
+    return sameNameDetailById.value.get(String(s?.[ROW_ID] ?? '').trim()) || '';
+}
+
+// Navnet i beskederne efter "Tilføj", med detaljen ved ens navne. Ellers
+// står der "Emil Hansen → Gruppe 2" og "Emil Hansen → Gruppe 4", og læreren
+// kan ikke se, hvilken Emil der kom hvorhen.
+// messageName bor i lookups.js, så advarslerne over grupperne siger det samme.
+function messageLabel(s) { return messageName(String(s?.[ROW_ID] ?? '').trim()); }
 
 // Sammenhængen til placement.js. Emner gælder kun i den almindelige visning
 // (matrixgrupper har ingen emner).
@@ -145,7 +172,7 @@ function placementCtx(matrix = isMatrixMode.value, homeSets = state.storedStanda
 function separationConflictNames(student, group) {
     return separationConflictIds(student, group, placementCtx()).map(mIdStr => {
         const mate = state.currentClass.data.find(d => String(d[idCol.value]).trim() === mIdStr);
-        return mate ? getLabel(mate) : mIdStr;
+        return mate ? messageLabel(mate) : mIdStr;
     });
 }
 
@@ -197,12 +224,12 @@ function confirmAdd() {
             g.locked && g.members.some(m => memberIdStr(m) === idStr));
         if (lockedHome) {
             student._excluded = false;
-            results.push(`${getLabel(student)} står allerede i låst ${groupDisplayName(lockedHome.name)}`);
+            results.push(`${messageLabel(student)} står allerede i låst ${groupDisplayName(lockedHome.name)}`);
             return;
         }
 
         if (!groups.some(g => !g.locked)) {
-            errors.push(`Kunne ikke placere ${getLabel(student)}. Alle grupper er låst.`);
+            errors.push(`Kunne ikke placere ${messageLabel(student)}. Alle grupper er låst.`);
             return;
         }
 
@@ -238,16 +265,16 @@ function confirmAdd() {
             // Sig, om eleven blev, hvor den stod, eller blev flyttet, så
             // læreren kan se, at en tilbagevendende elev har skiftet gruppe.
             if (home && target === home) {
-                results.push(`${getLabel(student)} bliver i ${groupDisplayName(target.name)}`);
+                results.push(`${messageLabel(student)} bliver i ${groupDisplayName(target.name)}`);
             } else if (home) {
-                results.push(`${getLabel(student)} flyttet fra ${groupDisplayName(home.name)} til ${groupDisplayName(target.name)}`);
+                results.push(`${messageLabel(student)} flyttet fra ${groupDisplayName(home.name)} til ${groupDisplayName(target.name)}`);
             } else {
-                results.push(`${getLabel(student)} → ${groupDisplayName(target.name)}`);
+                results.push(`${messageLabel(student)} → ${groupDisplayName(target.name)}`);
             }
             placed.push({ student, target });
             if (conflictNames.length > 0) {
                 warnings.push(
-                    `${getLabel(student)} er sat sammen med ${namesText(conflictNames)} i ` +
+                    `${messageLabel(student)} er sat sammen med ${namesText(conflictNames)} i ` +
                     `${groupDisplayName(target.name)}, selvom de helst skal undgå hinanden. ` +
                     `Der var ingen bedre plads. Byt manuelt, hvis det er et problem.`
                 );
@@ -263,10 +290,10 @@ function confirmAdd() {
             // motoren kan ikke danne grupper med begge (together-across-pool),
             // så læreren skal vide, at det er aftalen, der har afgjort det.
             if (brokenSplit) {
-                const names = brokenSplit.ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
+                const names = brokenSplit.ids.map(id => messageName(id));
                 const byAgreement = partnersInGroup(student, target, ctx).length > 0;
                 warnings.push(
-                    `${getLabel(student)} er sat sammen med ${namesText(names)} i ` +
+                    `${messageLabel(student)} er sat sammen med ${namesText(names)} i ` +
                     `${groupDisplayName(target.name)}, selvom "Opdel" på "${brokenSplit.column}" ` +
                     `skal holde dem i hver sin gruppe. ` +
                     (byAgreement
@@ -281,9 +308,9 @@ function confirmAdd() {
             // matrix og uden emner er det kilderne, en aftale eller
             // gruppestørrelsen, der har afgjort det.
             brokenRules.forEach(({ column, strict, ids }) => {
-                const names = ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
+                const names = ids.map(id => messageName(id));
                 warnings.push(
-                    `${getLabel(student)} er sat sammen med ${namesText(names)} i ` +
+                    `${messageLabel(student)} er sat sammen med ${namesText(names)} i ` +
                     `${groupDisplayName(target.name)}, selvom "${strict ? 'Adskil altid' : 'Adskil'}" på ` +
                     `"${column}" skal holde dem fra hinanden. Der var ingen bedre plads. ` +
                     `Byt manuelt, hvis det er et problem.`
@@ -301,13 +328,13 @@ function confirmAdd() {
                     .some(g => g.members.some(m => memberIdStr(m) === idStr));
                 if (!inHomeGroup) {
                     notes.push(
-                        `${getLabel(student)} står nu i en matrixgruppe, men i ingen stamgruppe. ` +
+                        `${messageLabel(student)} står nu i en matrixgruppe, men i ingen stamgruppe. ` +
                         `Gå til Stamgrupperne og tilføj eleven dér også, hvis der skal være en.`
                     );
                 }
             }
         } else {
-            errors.push(`Kunne ikke placere ${getLabel(student)}.`);
+            errors.push(`Kunne ikke placere ${messageLabel(student)}.`);
         }
     });
 
@@ -342,24 +369,24 @@ function confirmAdd() {
                 const where = `matrixgruppe ${groupDisplayName(target.name)}`;
                 const conflictNames = separationConflictIds(student, target, matrixCtx).map(mIdStr => {
                     const mate = state.currentClass.data.find(d => String(d[idCol.value]).trim() === mIdStr);
-                    return mate ? getLabel(mate) : mIdStr;
+                    return mate ? messageLabel(mate) : mIdStr;
                 });
                 const brokenRules = brokenSeparateRules(student, target, matrixCtx);
                 target.members.push(String(studentId));
                 inMatrix.add(idStr);
                 matrixPlaced.push(idStr);
-                results.push(`${getLabel(student)} → ${where}`);
+                results.push(`${messageLabel(student)} → ${where}`);
                 if (conflictNames.length > 0) {
                     warnings.push(
-                        `${getLabel(student)} er sat sammen med ${namesText(conflictNames)} i ${where}, `
+                        `${messageLabel(student)} er sat sammen med ${namesText(conflictNames)} i ${where}, `
                         + `selvom de helst skal undgå hinanden. Der var ingen bedre plads. `
                         + `Byt manuelt i ${UI_NAMES.matrix}, hvis det er et problem.`
                     );
                 }
                 brokenRules.forEach(({ column, strict, ids }) => {
-                    const names = ids.map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
+                    const names = ids.map(id => messageName(id));
                     warnings.push(
-                        `${getLabel(student)} er sat sammen med ${namesText(names)} i ${where}, `
+                        `${messageLabel(student)} er sat sammen med ${namesText(names)} i ${where}, `
                         + `selvom "${strict ? 'Adskil altid' : 'Adskil'}" på "${column}" skal holde dem `
                         + `fra hinanden. Der var ingen bedre plads. `
                         + `Byt manuelt i ${UI_NAMES.matrix}, hvis det er et problem.`
@@ -367,7 +394,7 @@ function confirmAdd() {
                 });
             } else {
                 notes.push(
-                    `${getLabel(student)} står nu i en stamgruppe, men i ingen matrixgruppe, `
+                    `${messageLabel(student)} står nu i en stamgruppe, men i ingen matrixgruppe, `
                     + `fordi alle matrixgrupper er låst. Gå til ${UI_NAMES.matrix} og tilføj `
                     + `eleven dér også, hvis der skal være en.`
                 );
@@ -393,10 +420,10 @@ function confirmAdd() {
         placed.forEach(({ student, target }) => {
             const missingPartners = partnersOutside(student, target, ctx)
                 .filter(id => seated.has(id))
-                .map(id => memberDisplayName(id, state.currentClass.data, state.displayColumn));
+                .map(id => messageName(id));
             if (missingPartners.length > 0) {
                 warnings.push(
-                    `${getLabel(student)} skulle sammen med ${namesText(missingPartners)}, ` +
+                    `${messageLabel(student)} skulle sammen med ${namesText(missingPartners)}, ` +
                     `men er sat i ${groupDisplayName(target.name)}. De sidder i en anden ` +
                     `(eller låst) gruppe. Flyt manuelt, eller dan stamgrupper igen.`
                 );
@@ -454,12 +481,15 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       <button class="close-btn" aria-label="Luk" @click="$emit('close')">×</button>
 
       <h3 id="dlg-efternoeler">Tilføj efternøler</h3>
+      <!-- Kort forklaring. Linjen om fraværende, der stadig står i en gruppe,
+           vises kun, når listen har sådan en elev. -->
       <p class="subtitle">
-        Vælg én eller flere elever. Systemet finder den bedste gruppe automatisk
-        ud fra aftalerne og reglerne, og du får en advarsel, hvis en aftale, en
-        undgåelse, en Opdel- eller en Adskil-regel ikke kan overholdes. En elev,
-        der er meldt væk, bliver i sin gruppe, medmindre en aftale eller en regel
-        siger andet.
+        Hver elev kommer i den gruppe, der passer bedst til aftalerne og
+        reglerne. Du får besked, hvis noget ikke kan overholdes.
+        <template v-if="hasReturningInGroup">
+          En fraværende elev, der stadig står i en gruppe, bliver dér, medmindre
+          en aftale eller en regel siger andet.
+        </template>
       </p>
 
       <div class="student-list">
@@ -470,7 +500,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           :class="{ returning: isReturning(s) }"
         >
           <input type="checkbox" :value="getId(s)" v-model="selectedStudentIds" />
-          <span class="student-name">{{ getLabel(s) }}</span>
+          <span class="student-name">{{ getLabel(s) }}<span v-if="sameNameDetail(s)" class="name-detail"> ({{ sameNameDetail(s) }})</span></span>
           <span v-if="isReturning(s)" class="badge-returning">fraværende</span>
           <span v-else class="badge-new">ikke tildelt</span>
         </label>
@@ -531,16 +561,17 @@ h3 {
     color: var(--text-muted);
 }
 
+/* Listen er en række hårlinjer, og mærkerne er ren tekst i mono. */
 .student-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0;
     max-block-size: 220px;
     overflow-y: auto;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    padding: 6px;
-    background: var(--bg-surface);
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
     margin-block-end: 16px;
 }
 
@@ -548,15 +579,16 @@ h3 {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 7px 10px;
+    padding: 7px 2px;
     cursor: pointer;
-    border-radius: 6px;
+    border-radius: 0;
+    border-block-end: 1px solid var(--rule);
     font-size: 13px;
     font-weight: 500;
     color: var(--text-main);
     transition: background 0.15s;
 }
-.student-item:hover { background: var(--bg-surface-hover); }
+.student-item:hover { background: var(--paper-2); }
 
 .student-item input[type="checkbox"] {
     accent-color: var(--primary);
@@ -566,25 +598,20 @@ h3 {
 }
 
 .student-name { flex: 1; }
+.name-detail { color: var(--text-muted); font-weight: 400; }
 
 .badge-returning,
 .badge-new {
-    font-size: 10px;
-    font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 100px;
+    font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.1em;
     flex-shrink: 0;
 }
-.badge-returning {
-    background: oklch(0.94 0.06 75);
-    color: oklch(0.45 0.12 75);
-}
-.badge-new {
-    background: oklch(0.93 0.04 250);
-    color: oklch(0.45 0.12 250);
-}
+.badge-returning { color: var(--color-warning); }
+.badge-new { color: var(--primary); }
 
 .actions {
     display: flex;

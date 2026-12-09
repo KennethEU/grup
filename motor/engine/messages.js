@@ -222,10 +222,12 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
   if (task.view === 'matrix' && task.matrix) {
     const sources = task.matrix.sources;
     if (task.size.mode === 'full' && sources.length) {
-      const sizes = sources.map((s) => s.members.length);
+      // Den fulde størrelse (med dagens fraværende): det er den, der sætter
+      // antallet (computeLayout). Fravær giver sin egen note herunder.
+      const sizes = sources.map((s) => s.full);
       const min = Math.min(...sizes);
       if (min > 0 && sizes.some((x) => x > min)) {
-        const limiting = sources.filter((s) => s.members.length === min).map((s) => s.label);
+        const limiting = sources.filter((s) => s.full === min).map((s) => s.label);
         const w = sourceWords(task);
         // Hvor mange fra samme stamgruppe en matrixgruppe højst kan få
         const most = Math.ceil(Math.max(...sizes) / min);
@@ -237,6 +239,27 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
               `${limiting.length === 1 ? `${w.the} ${quote(limiting[0])}` : joinAnd(limiting.map(quote))} har kun ${min} ${min === 1 ? 'elev' : 'elever'}, så der bliver ${min} ${min === 1 ? 'matrixgruppe' : 'matrixgrupper'}. ` +
               `Eleverne til overs fra de større ${w.many} fordeles, så nogle matrixgrupper får ${most === 2 ? 'to' : `op til ${most}`} fra samme ${w.one}. ` +
               `Vil du have præcis én fra hver, skal ${w.theMany} være lige store${w.one === 'stamgruppe' ? ': dan dem fx igen med et andet antal grupper' : ''}.`,
+          ),
+        );
+      }
+      // Fravær (Kenneth 8/12 2026, forslag 255): en kilde med færre til stede,
+      // end der er matrixgrupper, giver nogle grupper uden en fra den i dag.
+      // Antallet af grupper er det samme som uden fravær.
+      const groupCount = Math.min(min, task.n);
+      const short = sources.filter((s) => s.absent > 0 && s.members.length < groupCount && groupCount > 0);
+      if (short.length) {
+        const w = sourceWords(task);
+        const parts = short.map((s) => {
+          const missing = groupCount - s.members.length;
+          return `${missing === 1 ? '1 matrixgruppe' : `${missing} matrixgrupper`} ingen fra ${quote(s.label)}`;
+        });
+        out.push(
+          message(
+            task,
+            { type: 'note', code: 'matrix-absent', values: short.map((s) => s.label) },
+            `Der er fravær i ${short.length === 1 ? `${w.the.toLowerCase()} ${quote(short[0].label)}` : `${w.theMany} ${joinAnd(short.map((s) => quote(s.label)))}`}, ` +
+              `så i dag får ${joinAnd(parts)}. Der bliver stadig ${groupCount} matrixgrupper, ` +
+              `så en elev, der kommer senere, kan sættes i en gruppe, der mangler en fra ${w.the.toLowerCase()}.`,
           ),
         );
       }

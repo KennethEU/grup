@@ -15,6 +15,7 @@
 // tilstand røres aldrig, før læreren har klikket og svaret.
 
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue';
+import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
@@ -283,7 +284,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="run-menu" data-popup-menu :style="menuStyle" @mouseleave="clearPreview" @focusout="onRootFocusOut">
+  <div ref="rootRef" class="run-menu" v-popup-menu :style="menuStyle" @mouseleave="clearPreview" @focusout="onRootFocusOut">
 
     <!-- Trin 2: spørgsmålet -->
     <div v-if="selectedIndex !== null" class="confirm-box">
@@ -366,6 +367,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* Samme ramme som Optag og afspil (ReplayMenu.vue) og Del-menuen
+   (ShareMenu.vue): papir, 1 px hårlinje, radius 12 og den samme lille
+   skygge som opskriftens menuer (.rtok__pop). Tallene og knapperne er bløde
+   flader uden ramme, og ikke blå. Reglerne stod før under html.grup i
+   app.css (261. gennemsyn). */
 .run-menu {
     position: absolute;
     /* Lige over knappen: 100 % af knappens højde plus lidt luft. */
@@ -384,6 +390,10 @@ onUnmounted(() => {
        smal skærm. Den står her, så menuen har en fornuftig bredde allerede i
        første billede, før målingen er kørt. */
     inline-size: 296px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px oklch(0 0 0 / 12%);
 }
 
 /* Den lille pil ned mod knappen */
@@ -395,9 +405,10 @@ onUnmounted(() => {
     inline-size: 12px;
     block-size: 6px;
     /* Samme dækkende baggrund som menuen, så pilen ikke skiller sig ud. */
-    background: linear-gradient(var(--bg-modal), var(--bg-modal)), var(--bg-body);
-    border-inline: 1px solid var(--border-strong);
-    border-block-end: 1px solid var(--border-strong);
+    background: var(--paper);
+    border-inline: 1px solid;
+    border-block-end: 1px solid;
+    border-color: var(--rule);
     /* Trekant via clip-path: ingen ekstra elementer, ingen border-tricks. */
     clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
@@ -417,7 +428,7 @@ onUnmounted(() => {
     min-inline-size: 34px;
     block-size: 34px;
     padding: 0 9px;
-    border-radius: 100px;
+    border-radius: 8px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-muted);
@@ -428,14 +439,14 @@ onUnmounted(() => {
 }
 .chip:hover,
 .chip:focus-visible {
-    background: var(--primary-light);
-    color: var(--primary);
-    border-color: var(--primary-border);
+    background: var(--paper-3);
+    color: var(--ink);
 }
+/* Den valgte: samme bløde flade, og tallet med fed */
 .chip.active {
-    background: var(--primary);
-    color: white;
-    border-color: var(--primary);
+    background: var(--paper-3);
+    color: var(--ink);
+    font-weight: 700;
 }
 .chip-now { font-size: 11px; }
 
@@ -457,7 +468,6 @@ onUnmounted(() => {
        Et mærke uden tekst skal have 3:1. Farven giver 5,8:1 (rolig-tema.css). */
     background: var(--color-warning-strong);
 }
-.chip.active .dot { background: white; }
 
 /* NB: `margin`, ikke `gap`, i denne stilblok (her, .run-delta,
    .chip-divider, .confirm-title, .confirm-warning og .confirm-text). `gap`
@@ -521,8 +531,8 @@ onUnmounted(() => {
        løsning som .share-note i Del-menuen. En fast lys farve ville give
        --text-main (lys i mørkt tema) på lys baggrund næsten uden kontrast.
        Det giver 12,9:1 på mørkt og 12,7:1 på lyst tema.
-       color-mix og ikke oklch(from …): den relative farvesyntaks kræver
-       Safari 18. color-mix virker fra Safari 16.2 og giver det samme. */
+       Gennemsigtigheden sættes på temaets lch-token: oklch(from …) kræver
+       Safari 18 og color-mix Safari 16.2, og appen skal virke fra 15.4. */
     background: oklch(var(--color-warning-lch) / 14%);
     border: 1px solid oklch(var(--color-warning-lch) / 35%);
     border-radius: 7px;
@@ -551,29 +561,28 @@ onUnmounted(() => {
     gap: 4px;
     block-size: 30px;
     padding: 0 10px;
-    border-radius: 6px;
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
-    border: 1px solid var(--border-medium);
+    border: 0;
+    border-radius: 8px;
     transition: background 0.15s, border-color 0.15s;
 }
 
 .k-back,
 .k-alt {
-    background: transparent;
-    color: var(--text-muted);
+    background: var(--paper-3);
+    color: var(--ink-2);
 }
 .k-back:hover,
 .k-alt:hover {
-    background: var(--bg-surface-hover);
-    color: var(--text-main);
-    border-color: var(--border-strong);
+    background: var(--rule);
+    color: var(--ink);
+    border-color: transparent;
 }
 
 .btn-primary-confirm {
     background: var(--primary);
-    border-color: var(--primary);
     color: white;
 }
 .btn-primary-confirm:hover { background: var(--primary-hover); }

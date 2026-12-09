@@ -57,7 +57,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 }
 
 // Pr. klasse: den fordeling (hvem står hvor), vi sidst har sagt til om, at
-// en anden fane har gemt. Filnavn → _memberLists(...) af den anden fanes grupper.
+// en anden fane har gemt. Filnavn → _memberLists(...) af den anden fanes grupper
+// (elever og låse).
 const _foreignGroupsWarned = new Map();
 
 /**
@@ -75,8 +76,8 @@ const _foreignGroupsWarned = new Map();
  * midt i en time. Hun får beskeden og en knap, "Hent de nye grupper".
  *
  * Beskeden kommer igen, når den anden fane gemmer en ANDEN fordeling end den,
- * der sidst blev sagt til om. Gemninger ved hvert emne og hver lås giver ikke
- * en ny besked. Står beskeden stadig på skærmen, springer notificationState
+ * der sidst blev sagt til om (hvem står hvor, og hvilke grupper er låst).
+ * Gemninger ved hvert emne giver ikke en ny besked. Står beskeden stadig på skærmen, springer notificationState
  * dubletten over.
  */
 function _noticeForeignGroups(e) {
@@ -166,9 +167,37 @@ export function checkStorageAfterRestore(e) {
     if (raw !== null && raw !== seen.raw) send({ key: seen.key, newValue: raw, oldValue: seen.raw });
 }
 
-// Hvem står i hvilken gruppe. Det eneste, der afgør, om grupperne er de samme.
+/**
+ * Venter en anden fanes grupper på at blive hentet i den åbne klasse?
+ *
+ * Sand, når beskeden "ændret i en anden fane" er givet (og hverken denne
+ * fane har gemt eller hentet siden), OG lageret stadig viser noget andet end
+ * skærmen. Bruges, før fanen gemmer noget, læreren ikke selv har bedt om:
+ * et skift til Matrix-runde danner en forældet matrix på ny (setViewMode i
+ * groupActions.js), og i en gammel fane ville det skrive den anden fanes
+ * grupper væk (262. gennemsyn).
+ *
+ * Kun en ANDEN fanes skrivning tæller. Har fanens eget gem fejlet (fuldt
+ * lager), viser lageret også noget andet end skærmen, men så har
+ * saveGroupsToStorage() glemt beskeden, og svaret er false.
+ */
+export function foreignGroupsWaiting() {
+    const filename = state.currentClass?.filename;
+    if (!filename || !_foreignGroupsWarned.has(filename)) return false;
+    let raw = null;
+    try { raw = localStorage.getItem(`${GROUPS_PREFIX}${filename}`); } catch { return false; }
+    return raw !== null && !_sameGroupsAsShown(raw);
+}
+
+// Hvem står i hvilken gruppe, og hvilke grupper er låst. Det, der afgør, om
+// grupperne er de samme. Låsen er med (269. gennemsyn, 8/12 2026): låste
+// læreren en gruppe i den anden fane uden at flytte nogen, sagde denne fane
+// intet, og næste lås eller emne her skrev låsen væk uden en lyd. Kun et
+// rigtigt `true` låser (som loadGroupsFromStorage), så false og en manglende
+// lås er det samme. Emner er ikke med: de ligger i emnekortet, som læses
+// frisk før hver skrivning.
 function _memberLists(groups) {
-    return JSON.stringify((groups || []).map(g => (g && g.members) || []));
+    return JSON.stringify((groups || []).map(g => [(g && g.members) || [], !!g && g.locked === true]));
 }
 
 // Stamgrupper og matrix under ét, så de kan sammenlignes som én tekst.
@@ -237,6 +266,15 @@ export function adoptForeignGroups(filename) {
     }
     const saved = loadGroupsFromStorage();
     if (!saved) return false;
+    // Peger de nye grupper på elever, fanen ikke kender, er klassen selv også
+    // ændret dér (en elev tilføjet, eller en backup gendannet oven i). Så ville
+    // gruppekortene vise elevens tekniske id i stedet for navnet, og næste gem
+    // her ville gemme grupper med elever, klassen ikke har (267. gennemsyn).
+    // Kun en genindlæsning henter både eleverne og grupperne.
+    if (groupsHaveUnknownMembers(saved, state.currentClass.data)) {
+        warnRosterChangedElsewhere(filename, state.currentClass.name);
+        return false;
+    }
 
     replay.stop();
     state.previewRunIndex = null;
@@ -261,6 +299,86 @@ export function adoptForeignGroups(filename) {
     populateDatalistFromStorage();
     notify('notifySuccess', 'De nye grupper er hentet.');
     return true;
+}
+
+/**
+ * Står der en elev i grupperne, som ikke findes i `rows`?
+ * `saved` er grupperne fra lageret ({ standard, matrix }).
+ */
+export function groupsHaveUnknownMembers(saved, rows) {
+    if (!saved || !Array.isArray(rows)) return false;
+    const known = new Set(rows.map(r => r && r._rowId));
+    for (const key of ['standard', 'matrix']) {
+        const groups = Array.isArray(saved[key]) ? saved[key] : [];
+        for (const g of groups) {
+            const members = Array.isArray(g && g.members) ? g.members : [];
+            if (members.some(id => !known.has(id))) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Elevsættet som én tekst: de sorterede `_rowId`'er. null, hvis en række
+ * mangler sit id (en klasse fra en ældre udgave, der ikke er gemt med id'er
+ * endnu). Så kan sættet ikke sammenlignes.
+ */
+export function rosterSignature(rows) {
+    if (!Array.isArray(rows)) return null;
+    const ids = [];
+    for (const r of rows) {
+        if (!r || typeof r._rowId !== 'string') return null;
+        ids.push(r._rowId);
+    }
+    return ids.sort().join('\n');
+}
+
+// Pr. klasse: det elevsæt i lageret, vi sidst har sagt til om.
+const _foreignRosterWarned = new Map();
+
+/**
+ * Har en anden fane ændret, HVILKE elever klassen på skærmen har?
+ *
+ * Kaldes af storage-lytteren i useClasses.js, når klasselisten er ændret i en
+ * anden fane. En rettet celle dér giver ingen besked her (gemmet advarer selv,
+ * se _checkForeignEdit i classStore.js). Men er der kommet elever til eller
+ * ud, eller er en backup gendannet oven i klassen, viser fanen her en gammel
+ * elevliste. Retter læreren så en celle her, skriver gemmet den gamle liste
+ * tilbage, og gendannelsen er væk, uden at noget sagde det før bagefter
+ * (267. gennemsyn). Derfor siges det nu, med en knap til at genindlæse.
+ */
+export function noticeForeignRoster(storedRows, restoredStamp = null) {
+    const open = state.currentClass;
+    if (!open || !open.filename) return;
+    // En gendannelse oven i klassen (restoredElsewhere i classStore.js) siges
+    // altid, også når backuppen har de samme elever.
+    if (restoredStamp) {
+        const key = `gendannet ${restoredStamp}`;
+        if (_foreignRosterWarned.get(open.filename) === key) return;
+        _foreignRosterWarned.set(open.filename, key);
+        warnRosterChangedElsewhere(open.filename, open.name, { restored: true });
+        return;
+    }
+    const stored = rosterSignature(storedRows);
+    const mine = rosterSignature(open.data);
+    if (stored === null || mine === null) return;
+    if (stored === mine) { _foreignRosterWarned.delete(open.filename); return; }
+    if (_foreignRosterWarned.get(open.filename) === stored) return;
+    _foreignRosterWarned.set(open.filename, stored);
+    warnRosterChangedElsewhere(open.filename, open.name);
+}
+
+/** Beskeden om, at klassens elever er ændret i en anden fane. */
+function warnRosterChangedElsewhere(filename, name, { restored = false } = {}) {
+    const what = restored
+        ? `"${name || filename}" er gendannet fra en backup i en anden fane.`
+        : `Eleverne i "${name || filename}" er ændret i en anden fane, fx en ny elev eller en gendannet backup.`;
+    const msg = what + '\n\n'
+        + 'Det du ser her, er en gammel udgave. Genindlæs siden, før du retter noget, '
+        + 'ellers skriver du den anden fanes udgave væk.';
+    const action = { label: 'Genindlæs siden', run: () => { if (typeof location !== 'undefined') location.reload(); } };
+    if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg, action);
+    else console.warn(msg);
 }
 
 let topicReadWarningKey = null;

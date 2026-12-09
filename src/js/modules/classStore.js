@@ -239,6 +239,11 @@ class ClassStore {
         // har noget nyt at gemme. Se _hasOwnChange().
         this._seenContent = new Map();
 
+        // filename -> klassens `restored_at` (sidste gendannelse fra backup),
+        // sådan som denne fane så det, da klassen blev indlæst. Se
+        // restoredElsewhere().
+        this._seenRestored = new Map();
+
         // Klasser, denne fane allerede har sagt fra om, fordi de var slettet
         // et andet sted. Én besked pr. klasse. Se warnClassDeletedElsewhere().
         this._deletedElsewhereWarned = new Set();
@@ -381,6 +386,7 @@ class ClassStore {
         if (track) {
             this._seenModified.set(filename, cls.last_modified || null);
             this._seenContent.set(filename, JSON.stringify(cls.content ?? null));
+            this._seenRestored.set(filename, cls.restored_at || null);
         }
         return viaJson(cls);
     }
@@ -447,6 +453,22 @@ class ClassStore {
             + 'ellers skriver den det her væk igen.';
         if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg);
         else console.warn(msg);
+    }
+
+    /**
+     * Er klassen gendannet fra en backup i en anden fane, siden denne fane
+     * indlæste den? Svarer gendannelsens tidsstempel, ellers null.
+     *
+     * En backup af samme klasse har de samme elever (samme _rowId), så
+     * elevsættet kan ikke se den (noticeForeignRoster i storage.js). Uden
+     * dette sagde fanen intet, og første rettede celle skrev den gamle udgave
+     * tilbage over gendannelsen (267. gennemsyn).
+     */
+    restoredElsewhere(filename) {
+        if (!this._seenRestored.has(filename)) return null;
+        const cls = this.getClasses().find(c => c.filename === filename);
+        const stamp = (cls && cls.restored_at) || null;
+        return stamp && stamp !== this._seenRestored.get(filename) ? stamp : null;
     }
 
     /**
@@ -613,6 +635,10 @@ class ClassStore {
             // derfor omdøbninger stå.
             if (typeof options.name === 'string' && options.name.trim()) {
                 classes[idx].name = options.name.trim();
+                // Et spor af gendannelsen, som en anden fane med klassen åben
+                // kan se (restoredElsewhere). Står ved siden af last_modified,
+                // ikke i content, så det ikke kommer med i en backup.
+                classes[idx].restored_at = stamp;
             }
             classes[idx].last_modified = stamp;
         }
@@ -645,6 +671,7 @@ class ClassStore {
         // Klassen findes ikke længere. Bær ikke dens tidsstempel med rundt.
         this._seenModified.delete(filename);
         this._seenContent.delete(filename);
+        this._seenRestored.delete(filename);
         this._foreignEditWarned.delete(filename);
         // …og glem, at der er advaret om den. Kommer den tilbage fra en backup
         // og bliver slettet igen, skal beskeden kunne komme igen.

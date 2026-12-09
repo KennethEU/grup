@@ -9,7 +9,11 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
+// Elevnavne med semikolon imellem, når et navn selv har et komma (nameList.js).
+import { joinNames } from '../js/modules/nameList.js';
 import * as rg from '../js/modules/restoreGroups.js';
+import { shownRows } from '../js/modules/columnOrders.js';
+import { sameNameDetailById } from '../js/modules/lookups.js';
 
 const props = defineProps({
     startTab: { type: String, default: 'text' }
@@ -54,8 +58,14 @@ const plan = computed(() => {
 
 // Ét opslagskort pr. elevliste: nameOf kaldes for hver elev i de tre lister
 // herunder, og uden kortet gennemløb hvert kald hele klassen.
+// Ved ens navne står det, der skiller dem ad, som i listen over usikre
+// navne: "Emil Hansen (Dreng, 4)" (sameNameDetailById i lookups.js).
 const studentIndex = computed(() => buildStudentIndex(data.value));
-const nameOf = (rowId) => memberDisplayName(rowId, data.value, displayColumn.value, studentIndex.value);
+const nameOf = (rowId) => {
+    const name = memberDisplayName(rowId, data.value, displayColumn.value, studentIndex.value);
+    const detail = sameNameDetailById.value.get(String(rowId ?? '').trim());
+    return detail ? `${name} (${detail})` : name;
+};
 
 const ambiguousItems = computed(() => flatten(it => it.status === 'ambiguous'));
 const unmatchedItems = computed(() => flatten(it => it.status === 'unmatched'));
@@ -93,7 +103,10 @@ function readText() {
     // Klassens emner: et emne på sin egen linje under overskriften (som i
     // udskriften) bliver gruppens emne og ikke en ny elev.
     resolution.value = rg.resolveTextGroups(res.groups, data.value, displayColumn.value,
-        state.currentClass?.topics || []);
+        state.currentClass?.topics || [],
+        { columns: state.currentClass?.columns, hiddenColumns: state.currentClass?.hiddenColumns,
+            // "nr. 3 i elevlisten" tælles, som elevlisten står (sorteret).
+            order: shownRows(state.currentClass, state.sortState) });
 }
 
 function readColumn() {
@@ -176,7 +189,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <label for="rg-col">Kolonne</label>
           <select v-if="candidates.length" id="rg-col" v-model="column" class="full-width">
             <option v-for="c in candidates" :key="c.column" :value="c.column">
-              {{ c.column }}: {{ c.groups }} {{ c.groups === 1 ? 'gruppe' : 'grupper' }}, {{ c.students }} {{ c.students === 1 ? 'elev' : 'elever' }} ({{ c.sample.join(', ') }} …)
+              {{ c.column }}: {{ c.groups }} {{ c.groups === 1 ? 'gruppe' : 'grupper' }}, {{ c.students }} {{ c.students === 1 ? 'elev' : 'elever' }} ({{ joinNames(c.sample) }} …)
             </option>
           </select>
           <p v-if="selectedCandidate && selectedCandidate.blank > 0" class="section-note">
@@ -239,7 +252,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <p v-if="orphans.length" class="note">
             {{ orphans.length }} {{ orphans.length === 1 ? 'linje stod' : 'linjer stod' }}
             før den første gruppeoverskrift og kom ikke med:
-            {{ orphans.slice(0, 3).join(', ') }}<span v-if="orphans.length > 3"> …</span>
+            {{ joinNames(orphans.slice(0, 3)) }}<span v-if="orphans.length > 3"> …</span>
           </p>
 
           <p v-if="skippedMatrix" class="note">
@@ -258,7 +271,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               <select v-model="row.it.rowId" class="full-width" :aria-label="`Hvilken elev er \u201d${row.it.raw}\u201d?`" :disabled="row.it.action === 'skip'">
                 <option :value="null">Vælg elev …</option>
                 <option v-for="c in row.it.candidates" :key="c.rowId" :value="c.rowId">
-                  {{ c.label }} ({{ c.rowId }})
+                  {{ c.label }} ({{ c.detail }})
                 </option>
               </select>
               <!-- Uden den her ville knappen være død, hvis ingen af de to
@@ -315,18 +328,18 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               </span>
             </label>
             <p v-if="markAbsent && absentNames.length" class="section-note">
-              {{ absentNames.join(', ') }}
+              {{ joinNames(absentNames) }}
             </p>
             <p v-if="markAbsent && presentNames.length" class="section-note">
               {{ presentNames.length }}
               {{ presentNames.length === 1 ? 'elev der stod fraværende, sættes' : 'elever der stod fraværende, sættes' }}
-              til stede: {{ presentNames.join(', ') }}
+              til stede: {{ joinNames(presentNames) }}
             </p>
             <p v-if="markAbsent && stayAbsentNames.length" class="section-note">
               {{ stayAbsentNames.length }}
               {{ stayAbsentNames.length === 1 ? 'elev står' : 'elever står' }}
               med "(fraværende)" på listen. {{ stayAbsentNames.length === 1 ? 'Eleven' : 'De' }} placeres i gruppen og markeres
-              fraværende: {{ stayAbsentNames.join(', ') }}
+              fraværende: {{ joinNames(stayAbsentNames) }}
             </p>
           </section>
 
@@ -377,14 +390,25 @@ h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
    skærm eller med 150 % zoom, mens listen ovenover har plads at rulle af. */
 .modal-content > :not(.scroll-body) { flex-shrink: 0; }
 
-.tabs { display: flex; gap: 6px; margin-block-end: 16px; }
-.tabs button {
-  flex: 1; block-size: 32px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
-  background: var(--bg-surface); color: var(--text-muted);
-  border: 1px solid var(--border-subtle); transition-property: var(--ctl-transition); transition-duration: 0.2s;
+/* Fanerne: tekst med understregning, som Aftalers faner. Ink, ikke blå:
+   blåt er forbeholdt hovedhandlingen og den øverste fane. (Stod før som
+   html.grup-regler i vinduer.css, 268. gennemsyn.) */
+.tabs {
+  display: flex; gap: 4px; margin-block-end: 16px;
+  padding-inline-start: 0; /* den globale .tabs har 16 px indrykning */
+  border-block-end: 1px solid var(--rule);
 }
-.tabs button:hover { border-color: var(--border-strong); color: var(--text-main); }
-.tabs button.active { background: var(--primary); border-color: var(--primary); color: var(--text-on-primary); }
+.tabs button {
+  flex: 0 0 auto; block-size: 36px; padding-inline: 12px; margin-block-end: -1px;
+  border: none; border-block-end: 2px solid transparent; border-radius: 0;
+  background: transparent; color: var(--ink-3);
+  cursor: pointer; font-size: 12px; font-weight: 600;
+  transition-property: var(--ctl-transition); transition-duration: 0.2s;
+}
+/* Første fane i flugt med resten af teksten */
+.tabs button:first-child { padding-inline-start: 0; }
+.tabs button:hover { color: var(--ink); }
+.tabs button.active { color: var(--ink); border-block-end-color: var(--ink); }
 
 .form-group { margin-block-end: 16px; }
 .form-group > label, .section > label,
@@ -409,23 +433,31 @@ h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
 }
 .paste-area:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 
+/* Opsummeringen og blokkene pr. elev er linjer med hårlinje, ikke kasser */
 .preview-head {
-  padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.6;
-  background: var(--bg-surface); border: 1px solid var(--border-subtle); margin-block-end: 12px;
+  padding: 10px 2px; font-size: 12px; line-height: 1.6;
+  border-block-end: 1px solid var(--rule); margin-block-end: 12px;
 }
 .section { margin-block-end: 16px; }
 .section-note { margin: 4px 0 8px 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
 
 .row {
-  padding: 10px 12px; border-radius: 8px; margin-block-end: 6px;
-  background: var(--bg-surface); border: 1px solid var(--border-subtle);
+  padding-block: 10px; margin-block-end: 6px;
+  border-block-end: 1px solid var(--rule);
 }
-.row-name { font-size: 12px; font-weight: 700; margin-block-end: 6px; }
+.row-name { font-size: 13px; font-weight: 700; margin-block-end: 6px; color: var(--ink); }
 .muted { color: var(--text-muted); font-weight: 500; }
 .choices { display: flex; flex-direction: column; gap: 4px; }
 .choice, .checkline {
   display: flex; align-items: center; gap: 8px; cursor: pointer;
   font-size: 12px; font-weight: 600; color: var(--text-main);
+}
+/* "Markér de elever …" i Fravær er en sætning ved et afkrydsningsfelt, ikke
+   en etiket. Vælgeren skal slå vinduer.css' etiket-regel for
+   `.section > label` (mono og versaler), derfor .modal-content foran. */
+.modal-content .section > label.checkline {
+  font-family: inherit; font-size: 13px; font-weight: 400;
+  letter-spacing: normal; text-transform: none; color: var(--ink-2);
 }
 .choice input, .checkline input { accent-color: var(--primary); inline-size: 15px; block-size: 15px; }
 .skip-line { margin-block-start: 6px; }
@@ -453,6 +485,8 @@ select:disabled { opacity: 0.5; }
   background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-subtle);
 }
 .btn.ghost:hover:not(:disabled) { border-color: var(--primary); }
+/* "Læs listen" er en sekundær handling: blød flade, ingen ramme */
+.btn.ghost.read-list-btn { background: var(--paper-3); border: none; color: var(--ink); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Annuller står ved siden af hovedknappen: lille og stille, mens hovedknappen
    tager resten af bredden. (vinduer.css overtager bunden.) */

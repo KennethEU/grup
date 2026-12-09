@@ -1,6 +1,6 @@
 import { parseCSV } from './csv.js';
 import { stripEmptyColumns } from './students.js';
-import { nfc, cellNumber } from './cells.js';
+import { nfc, cellNumber, sameNameShown, sameNameKey } from './cells.js';
 import { readLectio, extractLectioNames } from './lectio.js';
 import { HEADER_WORDS } from './headerWords.js';
 
@@ -233,9 +233,9 @@ const MAX_SAME_NAMES_IN_NOTE = 3;
 export function sameNameNote(rows, column) {
     const byKey = new Map();
     for (const row of rows || []) {
-        const shown = nfc(row?.[column]).replace(/\s+/g, ' ').trim();
+        const shown = sameNameShown(row?.[column]);
         if (!shown) continue;
-        const key = shown.toLocaleLowerCase('da-DK');
+        const key = sameNameKey(shown);
         const entry = byKey.get(key);
         if (entry) entry.count++;
         else byKey.set(key, { shown, count: 1 });

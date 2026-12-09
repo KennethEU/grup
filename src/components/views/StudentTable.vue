@@ -5,7 +5,7 @@ import { pushUndo, undo, redo, discardLastUndo, undoShortcut, clearUndoHistory, 
 import { renameColumn } from '../../js/modules/columnActions.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { debounce } from '../../js/modules/utils.js';
-import { sortRowsByColumn, rankSteps } from '../../js/modules/columnOrders.js';
+import { shownRows, rankSteps } from '../../js/modules/columnOrders.js';
 import { nfc, cellTextOf } from '../../js/modules/cells.js';
 import { autoSave, registerPendingWrite } from '../../js/modules/classActions.js';
 import { ClipboardList, ChartNoAxesColumnIncreasing } from 'lucide-vue-next';
@@ -146,14 +146,11 @@ const hiddenSet = computed(() => new Set(reactiveState.currentClass?.hiddenColum
 const displayData = computed(() => {
     const cls = reactiveState.currentClass;
     if (!cls || !cls.data) return [];
-    const { col, dir } = reactiveState.sortState;
-    if (!col) return cls.data;
-
-    // sortRowsByColumn() bor i columnOrders.js sammen med rankSteps() og
-    // bruger cellNumber() fra cells.js, fordi det er den læsning af en celle,
-    // hele appen deler. En kolonne med en rækkefølge (Lav, Middel, Høj)
-    // sorteres efter den. Se kommentaren dér og ved compareCellValues().
-    return sortRowsByColumn(cls.data, col, dir, (cls.columnOrders || {})[col]);
+    // shownRows() bor i columnOrders.js sammen med sortRowsByColumn() og
+    // rankSteps(). En kolonne med en rækkefølge (Lav, Middel, Høj) sorteres
+    // efter den. Se kommentaren dér og ved compareCellValues(). Samme
+    // rækkefølge tæller "nr. 3 i elevlisten" ved ens navne (lookups.js).
+    return shownRows(cls, reactiveState.sortState);
 });
 
 // "Indsæt fra Excel / Google Sheets" i den tomme liste: land direkte på

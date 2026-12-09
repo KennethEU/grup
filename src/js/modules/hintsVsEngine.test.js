@@ -552,3 +552,47 @@ describe('motorens besked med mange navne', () => {
         expect(reads).toBeLessThanOrEqual(20 * N);
     });
 });
+
+// To elever med samme navn i motorens besked: detaljen står med, som i
+// appens egne advarsler (messageName i lookups.js). Advarslens id bygges af
+// navnet alene, så en lukket advarsel ikke kommer igen, når læreren sorterer
+// elevlisten og "nr. 3 i elevlisten" skifter (290. gennemsyn).
+describe('motorens besked ved ens navne', () => {
+    function twoEmils() {
+        const data = [
+            { _rowId: 'r1', Navn: 'Emil Hansen', Hold: '' },
+            { _rowId: 'r2', Navn: 'Anna Holm', Hold: 'a' },
+            { _rowId: 'r3', Navn: 'Emil Hansen', Hold: '' },
+            { _rowId: 'r4', Navn: 'Bo Dahl', Hold: 'a' },
+            { _rowId: 'r5', Navn: 'Ida Lund', Hold: 'a' },
+            { _rowId: 'r6', Navn: 'Sara Berg', Hold: 'a' },
+        ];
+        return {
+            cls: {
+                filename: 'ens', columns: ['Navn', 'Hold'], hiddenColumns: [], data,
+                rules: [{ type: 'aggregate', column: 'Hold' }],
+                togetherGroups: [], separations: [], topics: [], columnOrders: {},
+                settings: { groupTarget: '2', groupMod: '+', groupMode: 'size' },
+            },
+            groupMode: 'size', locked: [],
+        };
+    }
+    const splitHint = (hints) => hints.find(h => /ikke udfyldt/.test(h.text || ''));
+
+    it('skiller de to ad, og id\'et er det samme efter en sortering', () => {
+        const { hints } = hintsWithCheck(twoEmils());
+        const before = splitHint(hints);
+        expect(before?.text).toContain('Emil Hansen (nr. 1 i elevlisten)');
+        expect(before?.text).toContain('Emil Hansen (nr. 3 i elevlisten)');
+        state.sortState = { col: 'Navn', dir: 'desc' };
+        try {
+            const after = splitHint(allHints.value);
+            // Sorteret Å→A står Emil Hansen som række 3 og 4.
+            expect(after?.text).toContain('Emil Hansen (nr. 4 i elevlisten)');
+            expect(after?.id).toBe(before.id);
+            expect(after?.id).not.toContain('nr.');
+        } finally {
+            state.sortState = { col: null, dir: 'asc' };
+        }
+    });
+});

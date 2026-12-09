@@ -5,12 +5,18 @@
 // størrelse, man kan læse bagerst i lokalet. Ingen knapper, ingen tal om køn
 // og niveau, for det er lærerens. Fraværende elever står ikke på arket.
 // Escape (eller et klik på "Luk") går tilbage.
+//
+// I matrix står stamgruppen med småt ved et navn, som to elever på arket har
+// (forslag 239, Kenneth 8/12 2026): så kan to "Emil Hansen" se, hvilken
+// matrixgruppe der er deres. Kun ved de ens navne, for arket skal læses på
+// afstand, og mere tekst gør navnene mindre.
 import { computed, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { useModalFocus } from '../../composables/useModalFocus.js';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
-import { groupDisplayName } from '../../js/modules/groups.js';
-import { memberDisplayName, isMemberAbsent } from '../../js/modules/students.js';
-import { studentById } from '../../js/modules/lookups.js';
+import { groupDisplayName, groupShortName } from '../../js/modules/groups.js';
+import { memberDisplayName, isMemberAbsent, memberIdStr } from '../../js/modules/students.js';
+import { studentById, homeGroupOriginById } from '../../js/modules/lookups.js';
+import { sameNameKey } from '../../js/modules/cells.js';
 import { getTopic } from '../../js/modules/storage.js';
 
 const emit = defineEmits(['close']);
@@ -27,6 +33,21 @@ const rows = computed(() => state.currentClass?.data || []);
 const groups = computed(() => {
     const list = (isMatrix.value ? state.storedMatrixGroups : state.storedStandardGroups) || [];
     const prefix = isMatrix.value ? 'M_' : 'S_';
+    const present = (g) => (g.members || []).filter(m => !isMemberAbsent(m, rows.value, studentById.value));
+    const nameOf = (m) => memberDisplayName(m, rows.value, state.displayColumn, studentById.value);
+    // Navne, som to eller flere elever på arket har (kun i matrix).
+    const twice = new Set();
+    if (isMatrix.value) {
+        const seen = new Set();
+        for (const g of list) {
+            for (const m of present(g)) {
+                const key = sameNameKey(nameOf(m));
+                if (!key) continue;
+                if (seen.has(key)) twice.add(key); else seen.add(key);
+            }
+        }
+    }
+    const origins = twice.size ? homeGroupOriginById.value : null;
     return list.map((g, i) => {
         const topic = (getTopic(g.name, prefix) || g.topic || '').trim();
         const label = groupDisplayName(g.name);
@@ -40,9 +61,11 @@ const groups = computed(() => {
             // To grupper kan have samme emne. Navnet står altid med, så de
             // kan skilles ad.
             title: topic ? `${label} · ${topic}` : label,
-            names: (g.members || [])
-                .filter(m => !isMemberAbsent(m, rows.value, studentById.value))
-                .map(m => memberDisplayName(m, rows.value, state.displayColumn, studentById.value)),
+            names: present(g).map(m => {
+                const text = nameOf(m);
+                const origin = twice.has(sameNameKey(text)) ? origins.get(memberIdStr(m)) : null;
+                return { text, origin: origin ? groupShortName(origin) : '' };
+            }),
         };
     }).filter(g => g.names.length > 0);
 });
@@ -189,7 +212,7 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
                     <!-- role="list": Safari (VoiceOver) regner en liste med
                          list-style: none for ikke at være en liste (som udskriften) -->
                     <ul class="show__names" role="list">
-                        <li v-for="(n, i) in g.names" :key="i">{{ n }}</li>
+                        <li v-for="(n, i) in g.names" :key="i">{{ n.text }}<span v-if="n.origin" class="show__origin">{{ n.origin }}</span></li>
                     </ul>
                 </section>
             </div>
@@ -291,6 +314,15 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
     line-height: 1.45;
 }
 .show__names li { overflow-wrap: anywhere; }
+/* Stamgruppen ved et navn, to elever har (forslag 239): lille og grå, så
+   navnet stadig er det, man ser. */
+.show__origin {
+    margin-inline-start: 0.5em;
+    font-size: 0.6em;
+    font-weight: 500;
+    color: var(--ink-3);
+    white-space: nowrap;
+}
 .show__foot {
     display: flex;
     justify-content: space-between;

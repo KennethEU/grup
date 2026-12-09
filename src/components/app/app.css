@@ -1,11 +1,11 @@
-/* app.css: appens fælles stil under html.grup, dvs. beskederne, menuerne
-   og bjælkerne. Indlæses i index.html efter rolig-tema.css, så
-   reglerne her vinder ved lige specificitet. Filen nedenfor dækker
+/* app.css: appens fælles stil under html.grup, dvs. beskederne, tags under
+   navnet og skriften i knapper og felter. Indlæses i index.html efter
+   rolig-tema.css, så reglerne her vinder ved lige specificitet. Filen nedenfor dækker
    vinduerne. Elevlistens, Historiks, Import & backups og infosidernes regler
    står i komponenterne selv (StudentTable, StudentToolbar, StudentsTab,
    HistoryTab, ImportExportTab, ImportSection, ExportSection, HelpView,
-   EduGuideView, GdprView), Nyheders står i NewsDialog.vue, og Del-menuens
-   står i ShareMenu.vue. */
+   EduGuideView, GdprView), Nyheders står i NewsDialog.vue, og de tre menuer
+   på bundbjælken står i ShareMenu.vue, ReplayMenu.vue og RunHistoryMenu.vue. */
 @import './screens/vinduer.css';
 
 /* ── Beskederne (NotificationManager.vue) ────────────────────────────
@@ -84,59 +84,3 @@ html.grup .group-members-list .student-tags {
    reglen svagere end enhver klasse, så de steder der med vilje er mono
    (stepperens tal, mærker) beholder det. */
 :where(html.grup) :where(button, input, select, textarea) { font-family: inherit; }
-
-/* ── Menuer der svæver (Optag og afspil, kørselshistorik) ─────────────────
-   Samme udseende som opskriftens menuer (.rtok__pop): papir, 1 px hårlinje,
-   radius 12 og den samme lille skygge. Ikoner i ink-3, ikke blå, og ingen
-   knapper med ramme inde i dem. Menuernes egen stil er scoped (0,2,0); disse
-   har en prik mere. Del-menuens står i ShareMenu.vue selv. */
-html.grup .replay-menu,
-html.grup .run-menu {
-    background: var(--paper);
-    border: 1px solid var(--rule);
-    border-radius: 12px;
-    box-shadow: 0 12px 32px oklch(0 0 0 / 12%);
-}
-html.grup .replay-menu .arrow,
-html.grup .run-menu .arrow {
-    background: var(--paper);
-    border-color: var(--rule);
-}
-/* Optag og afspil: knapperne er bløde flader uden ramme */
-html.grup .replay-menu .start,
-html.grup .replay-menu .btn {
-    border: 0;
-    border-radius: 8px;
-    background: var(--paper-3);
-    color: var(--ink);
-}
-html.grup .replay-menu .start:hover:not(:disabled),
-html.grup .replay-menu .btn:hover:not(:disabled) { background: var(--rule); }
-/* Kørselshistorik: tallene er bløde felter, den valgte har en let tone */
-html.grup .run-menu .chip {
-    border-radius: 8px;
-    border-color: transparent;
-}
-html.grup .run-menu .chip:hover,
-html.grup .run-menu .chip:focus-visible {
-    background: var(--paper-3);
-    border-color: transparent;
-    color: var(--ink);
-}
-html.grup .run-menu .chip.active {
-    background: var(--paper-3);
-    border-color: transparent;
-    color: var(--ink);
-    font-weight: 700;
-}
-html.grup .run-menu .chip.active .dot { background: var(--color-warning-strong); }
-html.grup .run-menu .k-back,
-html.grup .run-menu .k-alt {
-    border: 0;
-    border-radius: 8px;
-    background: var(--paper-3);
-    color: var(--ink-2);
-}
-html.grup .run-menu .k-back:hover,
-html.grup .run-menu .k-alt:hover { background: var(--rule); color: var(--ink); border-color: transparent; }
-html.grup .run-menu .btn-primary-confirm { border: 0; border-radius: 8px; }

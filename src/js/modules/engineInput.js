@@ -10,6 +10,7 @@ import { ROW_ID, memberIdStr } from './students.js';
 import { RULE_TYPES } from './ruleTypes.js';
 import { nfc, ownCell, valueKey } from './cells.js';
 import { groupDisplayName } from './groups.js';
+import { homeGroupAbsentCounts } from './matrix.js';
 import { topicKey, findTopicIndex } from './topics.js';
 import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
 
@@ -244,13 +245,21 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
             if (!spelling.has(key)) spelling.set(key, topic);
             return spelling.get(key);
         };
+        // Dagens fraværende pr. stamgruppe (forslag 255): de tæller med i
+        // stamgruppens fulde størrelse, så én fraværende ikke giver en
+        // matrixgruppe mindre. `absent` sendes kun, når den er over 0, så
+        // inputtet (og dets aftryk) uden fravær er præcis som før.
+        const excludedIds = new Set(cls.data.filter(r => r._excluded).map(idOf).filter(Boolean));
+        const absent = homeGroupAbsentCounts(homeGroups, excludedIds);
         matrix = {
             source: repType === 'group' ? 'homeGroup' : 'topic',
             homeGroups: homeGroups.map((g, i) => {
                 const stored = topicFor(g.name);
                 const topic = (stored && stored.trim()) ? stored.trim()
                     : (g.topic && String(g.topic).trim()) ? String(g.topic).trim() : null;
-                return { id: unique ? shown[i] : String(g.name), members: presentMembers(g.members), topic: topic === null ? null : oneSpelling(topic) };
+                const home = { id: unique ? shown[i] : String(g.name), members: presentMembers(g.members), topic: topic === null ? null : oneSpelling(topic) };
+                if (absent[i] > 0) home.absent = absent[i];
+                return home;
             }),
         };
     }

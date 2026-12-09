@@ -103,6 +103,53 @@ describe('parseCSV: kommaer i navne og decimaltal', () => {
     });
 });
 
+// 266. gennemsyn: en navnekolonne kopieret fra Excel med "Efternavn, Fornavn"
+// blev delt i to kolonner. Reglen er snæver; en rigtig CSV deles stadig.
+describe('detectDelimiter: én kolonne med "Efternavn, Fornavn"', () => {
+    const names = 'Hansen, Anne\nJensen, Bo\nBerg, Carl\nDahl, Dea\nHolm, Emil\nKrag, Frida';
+
+    it('deler ikke en liste med "Efternavn, Fornavn"', () => {
+        expect(detectDelimiter(names)).toBe(null);
+        expect(parseCSV(names)).toEqual([['Hansen, Anne'], ['Jensen, Bo'], ['Berg, Carl'], ['Dahl, Dea'], ['Holm, Emil'], ['Krag, Frida']]);
+    });
+
+    it('tåler "Navn" øverst, en titel, dobbelte navne og to ens fornavne', () => {
+        expect(detectDelimiter('Navn\n' + names)).toBe(null);
+        expect(detectDelimiter('2bx\n' + names + '\nDue Hansen, Anne Sofie\nLund, Bo')).toBe(null);
+    });
+
+    it('en kort liste deles som før', () => {
+        expect(detectDelimiter('Hansen, Anne\nJensen, Bo\nBerg, Carl')).toBe(',');
+    });
+
+    it('kendte kolonnenavne øverst: to kolonner', () => {
+        expect(detectDelimiter('Efternavn, Fornavn\n' + names)).toBe(',');
+        expect(detectDelimiter('Navn, Køn\nAnna, Pige\nBo, Dreng\nCarl, Dreng\nDea, Pige\nEmil, Dreng\nFrida, Pige')).toBe(',');
+    });
+
+    it('værdier, der går igen, er en kolonne', () => {
+        expect(detectDelimiter('Anna, Spansk\nBo, Tysk\nCarl, Fransk\nDea, Spansk\nEmil, Tysk\nFrida, Spansk')).toBe(',');
+    });
+
+    it('en almindelig CSV uden mellemrum, med tal eller flere kommaer deles', () => {
+        expect(detectDelimiter(names.replace(/, /g, ','))).toBe(',');
+        expect(detectDelimiter(names.replace(/\n/g, ', 7\n'))).toBe(',');
+        expect(detectDelimiter(names.replace(/\n/g, ', x\n'))).toBe(',');
+        expect(detectDelimiter('Anna, 12\nBo, 10\nCarl, 7\nDea, 4\nEmil, 02\nFrida, 00')).toBe(',');
+    });
+
+    it('anførselstegn, tabulator og semikolon følger de gamle regler', () => {
+        expect(detectDelimiter('"Hansen, Anne"\n' + names)).toBe(',');
+        const withEach = end => names.split('\n').map(l => l + end).join('\n');
+        expect(detectDelimiter(withEach('\tP'))).toBe('\t');
+        expect(detectDelimiter(withEach(';P'))).toBe(';');
+    });
+
+    it('linjer uden komma må ikke være flertallet', () => {
+        expect(detectDelimiter(names + '\nA\nB\nC\nD\nE\nF\nG')).toBe(',');
+    });
+});
+
 describe('parseCSV: én linje', () => {
     it('læser en simpel linje med komma', () => {
         expect(parseCSV('a,b,c')).toEqual([['a', 'b', 'c']]);

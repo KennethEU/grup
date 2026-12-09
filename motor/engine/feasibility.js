@@ -26,7 +26,9 @@ export function checkFeasibility(task, layout) {
   if (task.view === 'matrix') {
     if (task.size.mode === 'full' && task.matrix) {
       for (const source of task.matrix.sources) {
-        if (source.members.length === 0) reasons.push({ code: 'matrix-empty-source', source: source.label, students: [] });
+        // En kilde, hvor alle er fraværende i dag, er ikke tom: matrixgrupperne
+        // dannes, og ingen af dem får en fra den i dag.
+        if (source.full === 0) reasons.push({ code: 'matrix-empty-source', source: source.label, students: [] });
       }
       if (task.matrix.sources.length === 0) reasons.push({ code: 'matrix-empty-source', source: null, students: [] });
     }

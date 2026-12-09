@@ -8,7 +8,9 @@ import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { modalState } from '../js/modules/modalState.js';
 import { memberDisplayName } from '../js/modules/students.js';
+import { namesText } from '../js/modules/nameList.js';
 import { handlePreferAction } from '../js/modules/classActions.js';
+import { sameNameDetailById } from '../js/modules/lookups.js';
 
 const emit = defineEmits(['close']);
 
@@ -16,15 +18,23 @@ const emit = defineEmits(['close']);
 const students = computed(() => (modalState.preferChoiceIds || []).map(id => ({
     id,
     name: memberDisplayName(id, state.currentClass?.data || [], state.displayColumn),
+    // To elever med samme navn skal kunne skilles ad i valget.
+    detail: sameNameDetailById.value.get(id) || '',
 })));
 
 const main = ref('');
 
-const others = computed(() => students.value.filter(s => s.id !== main.value).map(s => s.name));
+// I sætningen under valget står detaljen med, så "Emil Hansen kommer helst i
+// gruppe med Emil Hansen" ikke kan læses på to måder.
+const withDetail = (s) => (s.detail ? `${s.name} (${s.detail})` : s.name);
+const others = computed(() => students.value.filter(s => s.id !== main.value).map(withDetail));
+const mainLabel = computed(() => {
+    const s = students.value.find(x => x.id === main.value);
+    return s ? withDetail(s) : '';
+});
 
 function orList(names) {
-    if (names.length <= 1) return names[0] || '';
-    return `${names.slice(0, -1).join(', ')} eller ${names[names.length - 1]}`;
+    return namesText(names, 'eller');
 }
 
 function save() {
@@ -51,12 +61,12 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       <div class="choice-list" role="radiogroup" aria-labelledby="dlg-gerne">
         <label v-for="s in students" :key="s.id" class="radio-option">
           <input type="radio" name="gerne-hovedperson" :value="s.id" v-model="main">
-          <span>{{ s.name }}</span>
+          <span>{{ s.name }}<span v-if="s.detail" class="name-detail"> ({{ s.detail }})</span></span>
         </label>
       </div>
 
       <p v-if="main" class="preview">
-        <strong>{{ students.find(s => s.id === main)?.name }}</strong>
+        <strong>{{ mainLabel }}</strong>
         kommer helst i gruppe med {{ orList(others) }}.
       </p>
 
@@ -77,15 +87,20 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .subtitle { margin: 0 0 14px 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .choice-list { max-block-size: 300px; overflow-y: auto; margin-block-end: 12px; }
+/* Valgene er linjer med en hårlinje imellem, ikke kasser (den rolige stil) */
 .radio-option {
   display: flex; align-items: center; gap: 10px; margin-block-end: 6px; cursor: pointer;
-  padding: 8px 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;
+  padding: 8px 2px; background: transparent; border: none; border-block-end: 1px solid var(--rule); border-radius: 0;
   transition-property: var(--ctl-transition);
   transition-duration: 0.2s;
 }
-.radio-option:hover { background: var(--bg-select-option); border-color: var(--border-strong); }
-.radio-option input[type="radio"] { accent-color: var(--primary); inline-size: 15px; block-size: 15px; }
+.radio-option:last-child { border-block-end: none; }
+.radio-option:hover { background: var(--paper-2); border-color: var(--rule); box-shadow: none; }
+/* Radioknappen i ink, ikke blå: blåt er forbeholdt hovedhandlingen */
+.radio-option input[type="radio"] { accent-color: var(--ink); inline-size: 15px; block-size: 15px; }
 .radio-option span { font-size: 12px; font-weight: 600; color: var(--text-main); }
+/* Det, der skiller to ens navne ad: "(Dreng, 4, Lav)" */
+.radio-option .name-detail { font-weight: 400; color: var(--text-muted); }
 .preview { margin: 0 0 14px 0; font-size: 12px; line-height: 1.5; color: var(--text-main); }
 .modal-single-action { display: flex; align-items: center; gap: 8px; }
 .modal-single-action .btn.primary { flex: 1; inline-size: auto; }

@@ -501,10 +501,11 @@ body.has-modal .notification-container[data-modal-room="under"] {
    øverst, hvis stakken går UNDER bjælkerne, så længe menuen står åben. 99
    er stadig over alt andet på siden. Beskederne bliver stående og kan læses
    ved siden af menuen; når den lukker, er de øverst igen.
-   Menuerne bærer selv mærket `data-popup-menu` (Gem, Del, kørselshistorik,
-   afspilning og "Lav aftale"). Et åbent vindue går forud: dér skal stakken
-   stå over vinduet. */
-body:not(.has-modal):has([data-popup-menu]) .notification-container {
+   Menuerne bærer selv direktivet `v-popup-menu` (Gem, Del, kørselshistorik,
+   afspilning og "Lav aftale"), som sætter `popup-menu-open` på <body>, mens
+   de står åbne (vPopupMenu.js; ikke `:has()`, som Firefox 115 ikke kender).
+   Et åbent vindue går forud: dér skal stakken stå over vinduet. */
+body.popup-menu-open:not(.has-modal) .notification-container {
     z-index: 99;
 }
 

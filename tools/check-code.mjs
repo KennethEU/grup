@@ -18,7 +18,8 @@
 //   4. imports       — navngivne imports uden en tilsvarende eksport
 //   5. CSS-tokens    — var(--x) uden fallback, hvor --x aldrig er defineret
 //   6. skrift-tokens — var(--x, …) på en font-linje, hvor fallbacken altid vinder
-//   7. farve-syntaks — oklch(from …) og color-mix(), som ældre Safari smider væk
+//   7. farve-syntaks — oklch(from …) og color-mix(), som ældre Safari smider væk,
+//      og :has(), som Firefox 115 ESR smider væk
 //   8. falske tokens — var(--x, …), hvor --x aldrig er defineret (fallbacken vinder altid)
 //   9. døde tokens   — --x defineres, men læses ingen steder
 //  10. fysiske egenskaber — margin-top, width, left … i stedet for de logiske
@@ -222,6 +223,31 @@ function colorSyntaxProblems(file, src) {
         }
         if (/\bcolor-mix\(/i.test(line)) {
             problems.push(`${rel(file)}:${i + 1}: color-mix() virker først i Safari 16.2. Brug oklch(var(--x-lch) / 10%) (rolig-tema.css)`);
+        }
+    });
+    hasSelectorProblems(file, src);
+}
+
+// Tjek 7b: `:has()` kom først i Firefox 121, og appen skal virke i Firefox
+// 115 ESR. Dér er hele reglen ugyldig og falder væk, tavst (også de andre
+// selektorer i samme komma-liste), og i JavaScript kaster querySelector.
+// Før 269. gennemsyn stod 12 regler med `:has()`; i Firefox 115 lå en
+// fejlbesked over en åben Gem-menu og tog klikket, og opskriftens tomme
+// talkolonne rykkede teksten 30 px ind. Sæt i stedet en klasse fra Vue (fx
+// v-popup-menu, v-numbered-lines eller :class).
+// Undtaget: `:has(…:focus-visible)`, en fokusring kun for tastaturet. Den
+// har ingen afløser uden `:has()` (`:focus-within` viser også ringen ved et
+// museklik), og i Firefox 115 falder kun ringen væk.
+function hasSelectorProblems(file, src) {
+    // Kommentarer må nævne den. Fjern /* … */ og <!-- … --> og behold
+    // linjeskiftene, så linjenumrene passer.
+    const blank = m => m.replace(/[^\n]/g, ' ');
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/<!--[\s\S]*?-->/g, blank);
+    code.split('\n').forEach((line, i) => {
+        if (/^\s*\/\//.test(line)) return;
+        for (const m of line.matchAll(/:has\(([^{]*)/g)) {
+            if (/^[^)]*:focus-visible\)/.test(m[1])) continue;
+            problems.push(`${rel(file)}:${i + 1}: :has() virker først i Firefox 121, og appen skal virke i Firefox 115 ESR. Sæt en klasse fra Vue i stedet`);
         }
     });
 }

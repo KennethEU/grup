@@ -10,6 +10,7 @@
 // buildGroupTable() i groupExport.js, som "Kopiér" også bruger, så Excel og
 // den kopierede liste ikke kan komme til at vise noget forskelligt.
 import { ref, computed, watch } from 'vue';
+import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
@@ -87,7 +88,7 @@ async function onExcel(layout) {
 </script>
 
 <template>
-  <div ref="rootRef" class="share-menu" data-popup-menu :style="menuStyle" role="group" aria-label="Del grupperne"
+  <div ref="rootRef" class="share-menu" v-popup-menu :style="menuStyle" role="group" aria-label="Del grupperne"
        tabindex="-1" @focusout="onRootFocusOut">
 
     <button class="share-item" @click="onPrint">

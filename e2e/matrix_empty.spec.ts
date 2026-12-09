@@ -10,11 +10,13 @@ test('matrixens tomme felt nævner ikke stamgrupper, der allerede findes', async
     const empty = page.locator('#matrix-display .empty-state');
 
     await generateGroups(page);
-    // Hele første stamgruppe meldes fraværende → "Fuld repræsentation" giver 0.
+    // Første stamgruppe tømmes (eleverne flyttes til gruppe 2) → "Én fra
+    // hver" giver 0. En stamgruppe, hvor alle er FRAVÆRENDE, er ikke tom
+    // længere: de fraværende tæller med i dens fulde størrelse (forslag 255),
+    // og matrixen dannes (matrix_fravaer.spec.ts).
     await page.evaluate(() => {
         const s = (window as any).appDebug.state;
-        const ids = new Set(s.storedStandardGroups[0].members.map((m: any) => typeof m === 'object' ? m.id : m));
-        s.currentClass.data.forEach((r: any) => { r._excluded = ids.has(r._rowId); });
+        s.storedStandardGroups[1].members.push(...s.storedStandardGroups[0].members.splice(0));
     });
     await goToMatrix(page);
     // Matrix-runden danner intet af sig selv: læreren trykker "Dan matrixgrupper"

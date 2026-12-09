@@ -238,6 +238,20 @@ export function dropOnGroup(targetGroup, insertIndex = -1) {
 }
 
 /**
+ * En stamgruppe husker en elev, der er meldt fraværende med papirkurven
+ * (forslag 255, Kenneth 8/12 2026). Eleven står ikke længere i gruppen, men
+ * tæller med i stamgruppens fulde størrelse, når matrixen dannes, så én
+ * fraværende ikke giver en matrixgruppe mindre (homeGroupAbsentCounts i
+ * matrix.js). Listen ryddes ikke, når eleven kommer igen: den tæller kun,
+ * mens eleven stadig er fraværende og ikke står i nogen stamgruppe.
+ */
+function rememberAbsent(homeGroup, memberId) {
+    const id = String(memberId);
+    if (!Array.isArray(homeGroup.absentIds)) homeGroup.absentIds = [];
+    if (!homeGroup.absentIds.includes(id)) homeGroup.absentIds.push(id);
+}
+
+/**
  * Meld én elev fraværende og tag eleven ud af grupperne.
  *
  * Én funktion for både papirkurven og markeringen, af samme grund som
@@ -255,6 +269,7 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
     const idx = sourceGroup.members.findIndex(m => resolveMemberId(m) === String(memberId));
     if (idx > -1) {
         sourceGroup.members.splice(idx, 1);
+        if (reactiveState.activeView !== 'matrix') rememberAbsent(sourceGroup, memberId);
     }
 
     // Markér eleven som fraværende i klassens data.
@@ -289,7 +304,10 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
             // anden visning ikke stille mister eleven.
             if (g.locked) return;
             const i = g.members.findIndex(m => resolveMemberId(m) === String(memberId));
-            if (i > -1) g.members.splice(i, 1);
+            if (i > -1) {
+                g.members.splice(i, 1);
+                if (reactiveState.activeView === 'matrix') rememberAbsent(g, memberId);
+            }
         });
     }
 

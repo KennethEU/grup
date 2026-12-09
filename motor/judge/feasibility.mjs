@@ -13,7 +13,7 @@ export function stopReasons(task, layout) {
 
   if (task.view === 'matrix' && task.size.mode === 'full' && task.matrix) {
     for (const source of task.matrix.sources.values()) {
-      if (source.ids.length === 0) {
+      if (source.full === 0) {
         reasons.push({ code: 'matrix-empty-source', students: [], text: `Kilden "${source.label}" har ingen elever.` });
       }
     }

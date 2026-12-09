@@ -1,5 +1,7 @@
 // csv.js: læsning af indsat tekst og CSV, skilletegn og felter.
 
+import { HEADER_WORDS } from './headerWords.js';
+
 /** Så mange linjer læses for at gætte skilletegnet. */
 const SAMPLE_LINES = 20;
 
@@ -18,6 +20,9 @@ const SAMPLE_LINES = 20;
  * en liste fra Excel har intet skilletegn, så rækkerne under titlen skal
  * bestemme. Tegn inde i en citeret celle tæller ikke, og en citeret celle
  * over flere linjer er én linje.
+ *
+ * Giver null (intet skilletegn), når teksten er én kolonne med navne skrevet
+ * "Efternavn, Fornavn" (isSurnameFirstList).
  */
 export function detectDelimiter(text) {
     const linesWith = { '\t': 0, ';': 0, ',': 0 };
@@ -49,7 +54,62 @@ export function detectDelimiter(text) {
 
     if (linesWith['\t'] > 0 && linesWith['\t'] >= linesWith[';'] && linesWith['\t'] >= linesWith[',']) return '\t';
     if (linesWith[';'] > 0 && linesWith[';'] >= linesWith[',']) return ';';
+    // Kommaet ville vinde. Men er det en enkelt kolonne med navne skrevet
+    // "Efternavn, Fornavn", er der intet skilletegn (266. gennemsyn).
+    if (linesWith['\t'] === 0 && linesWith[';'] === 0 && isSurnameFirstList(text)) return null;
     return ',';
+}
+
+/** Mindst så mange linjer med "Efternavn, Fornavn", før kommaet ikke deler. */
+const MIN_NAME_LINES = 6;
+
+/**
+ * Er teksten én kolonne med navne skrevet "Efternavn, Fornavn"?
+ *
+ * Kopierer læreren en navnekolonne fra Excel ("Hansen, Anne" på hver linje),
+ * står der kun ét komma pr. linje, og listen blev før til to kolonner:
+ * Navn "Hansen" og Info 1 "Anne". Et regneark sætter ikke anførselstegn om
+ * kommaet på udklipsholderen, så kommaet ligner et skilletegn.
+ *
+ * Reglen er snæver, for en rigtig CSV med to kolonner skal stadig deles.
+ * Alle linjer med indhold i de første SAMPLE_LINES skal opfylde:
+ *  - højst ét komma, og efter kommaet et mellemrum (en CSV-fil skriver
+ *    "Anna,Pige"; et navn skrives "Hansen, Anne")
+ *  - ingen cifre (en linje uden komma, fx titlen "2bx", må gerne) og
+ *    ingen anførselstegn
+ *  - ingen celle er et kendt kolonnenavn ("Efternavn, Fornavn" øverst er en
+ *    rigtig liste med to kolonner; "Navn" alene øverst er fint)
+ * Og der skal være mindst MIN_NAME_LINES linjer med komma, og de fleste
+ * linjer skal have et. Værdierne efter kommaet må ikke gå igen: står der
+ * "Spansk", "Tysk" og "Fransk" igen og igen, er det en kolonne og ikke
+ * fornavne (mindst tre fjerdedele forskellige). En kort liste (under
+ * MIN_NAME_LINES) deles som før; dér kan reglen ikke se forskel.
+ *
+ * Gælder både indsæt og en .csv-fil (begge går gennem parseCSV). En Excel-fil
+ * går gennem SheetJS, som selv citerer "Hansen, Anne", så den rammes aldrig.
+ */
+export function isSurnameFirstList(text) {
+    const lines = [];
+    for (const raw of String(text ?? '').split('\n')) {
+        const line = raw.trim();
+        if (line === '') continue;
+        lines.push(line);
+        if (lines.length >= SAMPLE_LINES) break;
+    }
+    const after = [];
+    for (const line of lines) {
+        if (line.includes('"')) return false;
+        const parts = line.split(',');
+        if (parts.length > 2) return false;
+        if (parts.length === 1) continue; // fx "Navn" eller en titel ("2bx") alene
+        if (/[0-9]/.test(line)) return false;
+        if (parts.some(p => HEADER_WORDS.has(p.trim().toLowerCase()))) return false;
+        const [surname, first] = parts;
+        if (!/^\s/.test(first) || surname.trim() === '' || first.trim() === '') return false;
+        after.push(first.trim().toLowerCase());
+    }
+    if (after.length < MIN_NAME_LINES || after.length * 2 < lines.length) return false;
+    return new Set(after).size * 4 >= after.length * 3;
 }
 
 /**
@@ -62,6 +122,7 @@ export function detectDelimiter(text) {
 export function parseCSV(text) {
     if (!text || !text.trim()) return [];
 
+    // null: én kolonne uden skilletegn ("Efternavn, Fornavn"); intet tegn er lig null.
     const delimiter = detectDelimiter(text);
 
     // Gennemløb så hele teksten.

@@ -129,9 +129,13 @@ export function computeLayout(task) {
   const poolSizes = task.pools.map((pool) => pool.members.length);
 
   if (task.view === 'matrix' && task.size.mode === 'full') {
-    // "Fuld": antal matrixgrupper = antal elever i den mindste kilde (spec. 9.2).
-    const sourceSizes = task.matrix ? task.matrix.sources.map((s) => s.members.length) : [];
-    const g = sourceSizes.length ? Math.min(...sourceSizes) : 0;
+    // "Fuld": antal matrixgrupper = antal elever i den mindste kilde (spec. 9.2),
+    // regnet med kildens fraværende (`full`): én fraværende må ikke give en
+    // matrixgruppe mindre (Kenneth 8/12 2026, forslag 255).
+    const sourceSizes = task.matrix ? task.matrix.sources.map((s) => s.full) : [];
+    // Aldrig flere grupper end elever til stede: så ville nogle stå tomme
+    // (kun muligt, når mange er fraværende).
+    const g = sourceSizes.length ? Math.min(Math.min(...sourceSizes), task.n) : 0;
     const sizes = splitEven(task.n, g);
     return finish(task, [{ index: 0, n: task.n, groups: g, sizes }], true, []);
   }

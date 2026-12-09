@@ -1,7 +1,9 @@
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
-import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex } from './students.js';
+import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex, teacherColumns } from './students.js';
+import { joinNames } from './nameList.js';
+import { messageName } from './lookups.js';
 import { matrixOrigins } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling } from './topics.js';
 import { pushRun, markClean, markCleanWithInputs } from './runHistory.js';
@@ -481,12 +483,20 @@ export function restoreSession(sessionId) {
     // Kun regler med en form, appen kan regne på (isRuleShape i
     // classShape.js). En regel, der er `null`, må ikke kaste her, EFTER at
     // grupperne er skrevet.
+    //
+    // Og kun regler på kolonner, klassen har NU. Sessionens kopi af reglerne
+    // følger ikke med, når en kolonne omdøbes eller slettes (det gør kun
+    // kørselshistorikkens, se forEachRunRuleList i columnActions.js). Kom en
+    // regel på en kolonne, der er væk, med herind, lagde næste "Dan grupper"
+    // den i kørselsmenuen, og "Ja, tag alt med" satte den tilbage i
+    // opskriften (286. gennemsyn).
+    const knownColumns = new Set(teacherColumns(state.currentClass.columns));
     const sessionRules = Array.isArray(session.activeRules)
         ? session.activeRules.filter(isRuleShape).map(r => ({
             type: r.name || r.type || 'distribute',
             column: r.attribute || r.column || '',
             value: r.values ?? r.value ?? '',
-        }))
+        })).filter(r => knownColumns.has(r.column))
         : null;
     if (sessionRules) markCleanWithInputs({ rules: sessionRules });
     else markClean();
@@ -522,9 +532,10 @@ export function restoreSession(sessionId) {
     // matrix-advarslen i generation.js.
     if (latecomers.length > 0 && window.notifyInfo) {
         const n = latecomers.length;
-        const names = latecomers.slice(0, 3)
-            .map(s => memberDisplayName(s[ROW_ID], currentStudents, state.displayColumn))
-            .filter(Boolean).join(', ');
+        // Ved ens navne står det, der skiller dem ad (messageName).
+        const names = joinNames(latecomers.slice(0, 3)
+            .map(s => messageName(s[ROW_ID]))
+            .filter(Boolean));
         window.notifyInfo(
             `${n} ${n === 1 ? 'elev' : 'elever'} fra klassen står ikke i nogen gruppe i sessionen`
             + (names ? ` (${names}${n > 3 ? ' m.fl.' : ''})` : '')

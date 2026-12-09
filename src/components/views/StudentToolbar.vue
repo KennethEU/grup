@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, clearUndoHistory, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
 import { teacherColumns } from '../../js/modules/students.js';
@@ -266,7 +267,7 @@ function onColumnLayout() {
                             <span>Lav aftale</span>
                             <ChevronDown :size="13" :class="{ 'menu-chevron-open': showAgreementMenu }" />
                         </button>
-                        <div v-if="showAgreementMenu && hasSelection" class="agreement-menu" data-popup-menu role="menu"
+                        <div v-if="showAgreementMenu && hasSelection" class="agreement-menu" v-popup-menu role="menu"
                              @keydown.down.prevent="moveAgreementMenu(1)" @keydown.up.prevent="moveAgreementMenu(-1)">
                             <button ref="preferItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('prefer')">
                                 <Shuffle :size="15" />

@@ -88,9 +88,11 @@ export function expectedLayout(task) {
 
   if (task.view === 'matrix' && size.mode === 'full') {
     // "Fuld": antal matrixgrupper = antal elever i den mindste kilde (spec. 9.2).
-    const sourceSizes = task.matrix ? [...task.matrix.sources.values()].map((s) => s.ids.length) : [];
-    const g = sourceSizes.length ? Math.min(...sourceSizes) : 0;
+    // Med dagens fraværende (forslag 255).
+    const sourceSizes = task.matrix ? [...task.matrix.sources.values()].map((s) => s.full) : [];
     const n = task.ids.length;
+    // Aldrig flere grupper end elever til stede.
+    const g = sourceSizes.length ? Math.min(Math.min(...sourceSizes), n) : 0;
     return {
       pools: [{ key: null, n, groups: g, sizes: splitEven(n, g) }],
       total: g,

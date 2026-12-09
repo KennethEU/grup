@@ -213,8 +213,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 .step:hover:not(:disabled) { background: var(--bg-surface-hover); color: var(--text-main); }
 
-/* Den låste VIS-kolonne: samme række som de andre, men den kan ikke flyttes */
-.pinned-row:hover { border-color: var(--border-subtle); }
+/* Den låste VIS-kolonne: samme række som de andre (også ved hover), men den
+   kan ikke flyttes */
 .pin-icon {
   display: flex;
   align-items: center;

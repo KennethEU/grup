@@ -24,9 +24,10 @@ import { memberDisplayName, memberIdStr, ROW_ID } from './students.js';
 import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
 import { MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
 import { ruleTypeLabel, namesText } from './recipe.js';
+import { joinNames } from './nameList.js';
 import { setupNotices } from './setupNotices.js';
 import { trialNotes } from './trialRun.js';
-import { studentById } from './lookups.js';
+import { studentById, messageName } from './lookups.js';
 import { generateMatrixGroups, generateWithoutTogether } from './generation.js';
 import { autoSave } from './classActions.js';
 import { dismissedIds, dismiss } from './dismissedHints.js';
@@ -531,9 +532,10 @@ const unplacedHint = computed(() => {
 
     // Kun de tre, der vises, får et navn: id'et bygges af id'erne, og resten
     // tælles bare. Navnene slås op i det fælles kort (studentById).
-    const names = missing.slice(0, 3).map(id => memberDisplayName(id, cls.data, state.displayColumn, studentById.value));
+    // Ved ens navne står det, der skiller dem ad (messageName).
+    const names = missing.slice(0, 3).map(messageName);
     const shown = missing.length > 3
-        ? `${names.join(', ')} og ${missing.length - 3} mere`
+        ? `${joinNames(names)} og ${missing.length - 3} mere`
         : namesText(names);
     const one = missing.length === 1;
     const where = isMatrix.value ? 'matrixgruppe' : 'gruppe';
@@ -713,8 +715,8 @@ const brokenAvoidHint = computed(() => {
     const brokenList = brokenSeparations(groups, state.currentClass.separations, byId);
     if (!brokenList.length) return null;
 
-    const data = state.currentClass.data;
-    const nameOf = (id) => memberDisplayName(id, data, state.displayColumn, byId);
+    // Ved ens navne står det, der skiller dem ad (messageName).
+    const nameOf = messageName;
     // "Anna og Bo", "Anna, Bo og Cecilie": dansk opremsning (namesText).
     // groupDisplayName, ikke b.groupName: internt hedder gruppen "Group 1",
     // og advarslen skal sige det samme som kortet ("Gruppe 1").
@@ -753,10 +755,8 @@ const brokenTogetherHint = computed(() => {
     const broken = brokenTogether(groups, cls.togetherGroups, cls.data || []);
     if (!broken.length) return null;
 
-    const nameOf = (id) => memberDisplayName(id, cls.data, state.displayColumn, studentById.value);
-    const listNames = (list) => list.length <= 1
-        ? (list[0] || '')
-        : `${list.slice(0, -1).join(', ')} og ${list[list.length - 1]}`;
+    const nameOf = messageName;
+    const listNames = (list) => namesText(list);
     const where = new Map();
     groups.forEach(g => (g.members || []).forEach(m => where.set(memberIdStr(m), g)));
     const describe = (ids) => {
@@ -823,9 +823,12 @@ const engineTogetherHint = computed(() => {
 const engineCheckHints = computed(() => {
     const chk = engineCheck.value;
     if (!chk) return null;
-    const cls = state.currentClass;
-    const data = cls?.data || [];
-    const fill = {
+    const data = state.currentClass?.data || [];
+    // Teksten har detaljen ved ens navne (messageName: "Emil Hansen (Dreng,
+    // 4)"). Id'et bygges af navnet alene: "nr. 3 i elevlisten" skifter, når
+    // læreren sorterer, og så kom en lukket advarsel ellers igen.
+    const fill = { studentName: messageName, groupName: () => null };
+    const plainFill = {
         // Det fælles opslagskort: motorens besked kan nævne hele holdet, og
         // tjekket regnes om ved hver ændring af opskriften.
         studentName: (id) => memberDisplayName(id, data, state.displayColumn, studentById.value),
@@ -867,7 +870,7 @@ const engineCheckHints = computed(() => {
         const text = fillMessageText(m, fill);
         const red = severityOf(m, chk.status) === 'error';
         out.push({
-            id: `engine:${key}|${text}`,
+            id: `engine:${key}|${fillMessageText(m, plainFill)}`,
             kind: red ? 'conflict' : 'info',
             text,
             anchor: red ? undefined : ruleAnchorFor(m, sources),
@@ -882,7 +885,7 @@ const engineCheckHints = computed(() => {
 // de kommer fra. Derfor samme id-forstavelse ("engine:", se
 // isRecipeHint i recipe.js) og samme farver som tjekkets.
 const trialHints = computed(() => trialNotes(isMatrix.value).map(n => ({
-    id: `engine:trial:${n.key}|${n.text}`,
+    id: `engine:trial:${n.key}|${n.plain}`,
     kind: n.type === 'error' ? 'conflict' : 'info',
     text: n.text,
     // En uundgåelig note om én regel står ved reglen (ruleAnchorFor)
@@ -986,7 +989,7 @@ const togetherRuleCostHint = computed(() => {
             const distinct = new Set(values);
             const sharesValue = values.some((value, index) => values.indexOf(value) !== index);
             if (spreading ? !sharesValue : distinct.size < 2) continue;
-            const names = ids.map(id => memberDisplayName(id, cls.data, state.displayColumn, studentById.value)).join(', ');
+            const names = namesText(ids.map(messageName));
             notes.push(`${ruleTypeLabel(type)} på "${attr}": ${names} skal sammen, og `
                 + (spreading ? 'mindst to deler samme værdi' : 'de har forskellige værdier')
                 + ' i kolonnen.');

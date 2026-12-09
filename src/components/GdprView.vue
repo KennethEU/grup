@@ -140,7 +140,10 @@ import { UI_NAMES } from '../js/modules/page.js';
 }
 
 .feature-box__title {
-    margin-block-start: 0;
+    /* Stod før som ".card h3" i style.css (265. gennemsyn) */
+    margin-block: 0 16px;
+    font-size: 15px;
+    font-weight: 600;
     display: flex;
     align-items: center;
     gap: 6px;

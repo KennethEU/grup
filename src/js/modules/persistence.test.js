@@ -560,7 +560,7 @@ describe('grupperne — to faner', () => {
         fromOtherTab('grupdk_groups_fane-1a.csv', JSON.stringify({ standard: [], matrix: null }));
 
         // Grupper skrives ved hvert træk, hvert emne og hver lås. Én besked
-        // pr. fordeling — ellers dækker de skærmen og bliver klikket væk.
+        // pr. fordeling (elever og låse) — ellers dækker de skærmen og bliver klikket væk.
         expect(warnings).toHaveLength(1);
         expect(warnings[0]).toContain('ændret i en anden fane');
     });
@@ -712,6 +712,9 @@ describe('grupperne — to faner', () => {
     // genindlæsning ville give — ellers lyver det om de hentede grupper.
     it('"Hent de nye grupper" rydder det, der beskrev fanens egne grupper', () => {
         openClass('fane-4a.csv');
+        // Grupperne peger på elever, klassen har. Ellers henter knappen dem
+        // ikke: så er klassen selv ændret i den anden fane (267. gennemsyn).
+        state.currentClass.data = ['r1', 'r2', 'r3', 'r4'].map(id => ({ Navn: id, _rowId: id }));
         const mine = [{ name: 'Gruppe 1', members: ['r1', 'r2'] }, { name: 'Gruppe 2', members: ['r3', 'r4'] }];
         const theirs = [{ name: 'Gruppe 1', members: ['r1', 'r3'] }, { name: 'Gruppe 2', members: ['r2', 'r4'] }];
         const theirMatrix = [{ name: 'Matrix 1', members: ['r1', 'r2'] }];
@@ -771,6 +774,48 @@ describe('grupperne — to faner', () => {
         expect(ok).toHaveLength(0);
         expect(info[0]).toContain('ingen nyere grupper');
         expect(state.storedStandardGroups.map(g => g.members)).toEqual([['r1', 'r2']]);
+    });
+
+    // 269. gennemsyn (8/12 2026): en lås er en del af det, der gemmes. Låste
+    // læreren en gruppe i den anden fane uden at flytte nogen, sagde denne fane
+    // intet, og næste lås eller emne her skrev låsen væk uden en lyd.
+    it('en lås i den anden fane siges højt, også når eleverne står de samme steder', () => {
+        openClass('fane-8a.csv');
+        state.currentClass.data = ['r1', 'r2', 'r3', 'r4'].map(id => ({ Navn: id, _rowId: id }));
+        state.storedStandardGroups = [
+            { name: 'Gruppe 1', members: ['r1', 'r2'], locked: false },
+            { name: 'Gruppe 2', members: ['r3', 'r4'] },
+        ];
+        state.storedMatrixGroups = null;
+        let action = null;
+        const warnings = [];
+        window.notifyError = (m, a) => { warnings.push(m); action = a; };
+
+        const theirs = JSON.stringify({ standard: [
+            { name: 'Gruppe 1', members: ['r1', 'r2'], locked: false },
+            { name: 'Gruppe 2', members: ['r3', 'r4'], locked: true },
+        ], matrix: null, matrixStale: false });
+        localStorage.setItem('grupdk_groups_fane-8a.csv', theirs);
+        fromOtherTab('grupdk_groups_fane-8a.csv', theirs);
+        expect(warnings).toHaveLength(1);
+        expect(storage.foreignGroupsWaiting()).toBe(true);
+
+        // Knappen henter låsen ind, i stedet for at sige "ingen nyere grupper"
+        window.notifySuccess = () => {};
+        window.notifyInfo = () => {};
+        expect(action.run()).toBe(true);
+        expect(state.storedStandardGroups.map(g => g.locked === true)).toEqual([false, true]);
+    });
+
+    it('false og en manglende lås er det samme: ingen falsk besked', () => {
+        openClass('fane-9a.csv');
+        state.storedStandardGroups = [{ name: 'Gruppe 1', members: ['r1', 'r2'] }];
+        state.storedMatrixGroups = null;
+        const warnings = [];
+        window.notifyError = (m) => warnings.push(m);
+        fromOtherTab('grupdk_groups_fane-9a.csv',
+            JSON.stringify({ standard: [{ name: 'Gruppe 1', members: ['r1', 'r2'], locked: false }], matrix: null }));
+        expect(warnings).toHaveLength(0);
     });
 });
 

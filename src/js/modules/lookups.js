@@ -15,12 +15,40 @@
 
 import { computed } from 'vue';
 import { state } from './state.js';
-import { buildStudentIndex, memberIdStr } from './students.js';
+import { buildStudentIndex, memberIdStr, memberDisplayName } from './students.js';
 import { brokenSeparations } from './groups.js';
 import { getTopic } from './storage.js';
+import { sameNameDetails } from './cells.js';
+import { shownRows } from './columnOrders.js';
 
 /** _rowId → elevrække for den klasse, der er åben. */
 export const studentById = computed(() => buildStudentIndex(state.currentClass?.data));
+
+/**
+ * _rowId → det, der skiller eleven fra en anden med samme navn ("Dreng, 4,
+ * Lav" eller "nr. 3 i elevlisten"). Kun elever, hvis navn går igen i klassen.
+ * Bruges i "Gerne med én af", Aftaler og efternøler-vinduet, så to Emil
+ * Hansen kan kendes fra hinanden. Se sameNameDetails i cells.js.
+ */
+export const sameNameDetailById = computed(() => sameNameDetails(
+    state.currentClass?.data, state.displayColumn,
+    { columns: state.currentClass?.columns, hiddenColumns: state.currentClass?.hiddenColumns,
+        // "nr. 3 i elevlisten" tælles, som listen står på skærmen (sorteret).
+        order: shownRows(state.currentClass, state.sortState) }));
+
+/**
+ * Elevens navn i en besked (advarsler, kvitteringer): navnet, og ved ens
+ * navne det, der skiller dem ad: "Emil Hansen (Dreng, 4)". Uden detaljen kan
+ * "Emil Hansen mangler en gruppe" handle om to elever.
+ *
+ * @param {string|object} m  medlemmet (_rowId eller gruppemedlem)
+ */
+export function messageName(m) {
+    const id = memberIdStr(m);
+    const name = memberDisplayName(m, state.currentClass?.data, state.displayColumn, studentById.value);
+    const detail = sameNameDetailById.value.get(id);
+    return detail ? `${name} (${detail})` : name;
+}
 
 /**
  * _rowId → hvad eleven skal have stemplet som oprindelse i Matrix-visningen:

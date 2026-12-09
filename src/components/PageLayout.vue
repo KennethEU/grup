@@ -64,15 +64,9 @@
 }
 :deep(.content-link:hover) { text-decoration: underline; }
 
-/* Kortet forsvinder: ingen kasse, ingen skygge. Reglen skal stå her, fordi
-   style.css giver .card en kasse med kant og skygge. */
+/* Sidens indhold: ingen kasse, kun lidt luft over. (style.css gav før .card
+   en kasse med kant og skygge, som blev nulstillet her, 265. gennemsyn.) */
 :deep(.card) {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    backdrop-filter: none;
     padding: 8px 0 0;
-    margin-block-end: 0;
 }
 </style>

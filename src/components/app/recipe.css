@@ -59,9 +59,11 @@
 /* Margenen med tal fylder kun, når mindst én linje har et tal (rækkefølgen er
    en prioritering). Ellers ville de tomme spans skubbe teksten 30 px væk fra
    etiketten, advarslerne og "Luk". Er der tal, beholder de tomme linjer
-   pladsen, så al tekst står i samme kolonne. */
-.recipe__lines:not(:has(.recipe__no:not(:empty))) .recipe__no { display: none; }
-.recipe__lines:has(.recipe__no:not(:empty)) .recipe__hints { margin-inline-start: 36px; }
+   pladsen, så al tekst står i samme kolonne.
+   Klassen `recipe__lines--numbered` sættes af v-numbered-lines
+   (vNumberedLines.js), ikke med `:has()`, som Firefox 115 ikke kender. */
+.recipe__lines:not(.recipe__lines--numbered) .recipe__no { display: none; }
+.recipe__lines.recipe__lines--numbered .recipe__hints { margin-inline-start: 36px; }
 .recipe__no {
     position: relative;
     inline-size: 18px;
@@ -574,7 +576,7 @@
 /* Forklaringen under målene hører til dem: tæt på, uden luft eller streg */
 .recipe-dialog .recipe__line--quiet { padding-block: 2px 6px; }
 .recipe-dialog .recipe__no { inline-size: 16px; font-size: 11px; }
-.recipe-dialog .recipe__lines:has(.recipe__no:not(:empty)) .recipe__hints { margin-inline-start: 30px; }
+.recipe-dialog .recipe__lines.recipe__lines--numbered .recipe__hints { margin-inline-start: 30px; }
 /* "Luk" står i flugt med etiketten og linjerne (knappens egen polstring er 8 px) */
 .recipe-dialog__foot .recipe__textbtn:first-child { margin-inline-start: -8px; }
 .recipe-dialog .recipe__empty { font-size: 15px; }
@@ -653,8 +655,10 @@
     /* Handlingerne fylder hele rækken, og "Dan grupper" er den brede */
     .recipe-bar__actions { flex: 1 1 100%; gap: 8px; }
     .recipe-bar .recipe__go { flex: 1; justify-content: center; }
-    /* Matrix-runde og Vis for klassen: kun ikonet (teksten læses stadig op) */
-    .recipe-bar .recipe__soft:has(svg) {
+    /* Matrix-runde og Vis for klassen: kun ikonet (teksten læses stadig op).
+       Alle .recipe__soft har et ikon. `button` holder vægten som det gamle
+       `:has(svg)`, som Firefox 115 ikke kender. */
+    .recipe-bar button.recipe__soft {
         font-size: 0;
         gap: 0;
         padding-inline: 11px;

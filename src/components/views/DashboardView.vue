@@ -1,15 +1,16 @@
 <script setup>
 import { ref } from 'vue';
-import { Users, Lock, FlaskConical, ClipboardPaste } from 'lucide-vue-next';
+import { Users, Lock, FlaskConical, ClipboardPaste, ArchiveRestore } from 'lucide-vue-next';
 import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import ConfirmModal from '../ConfirmModal.vue';
 
-function goToImport() {
-    // Genvejen siger "Indsæt", så læreren skal lande på fanen Importér, hvor
-    // man indsætter, også hvis hun sidst stod på Eksportér.
+// mode: 'paste' (Indsæt tekst / Excel) eller 'drop' (Upload fil eller gendan backup).
+function goToImport(mode = 'paste') {
+    // Genvejene skal lande på fanen Importér, også hvis læreren sidst stod
+    // på Eksportér.
     state.importViewTab = 'import';
-    state.importModeRequest = 'paste';
+    state.importModeRequest = mode;
     state.navView = 'import';
 }
 
@@ -110,7 +111,7 @@ async function writeTestData() {
     <p>
       Vælg en klasse i klassemenuen øverst til højre, eller opret en ny for at komme i gang.
     </p>
-    <button class="import-shortcut-btn" @click="goToImport">
+    <button class="import-shortcut-btn" @click="goToImport('paste')">
       <ClipboardPaste :size="15" />
       Indsæt klasseliste fra Excel / Sheets
     </button>
@@ -118,6 +119,13 @@ async function writeTestData() {
     <button class="test-data-btn" @click="loadTestData" :disabled="loading">
       <FlaskConical :size="16" />
       {{ loading ? 'Opretter...' : 'Prøv med testdata' }}
+    </button>
+    <!-- Forsiden er det første, læreren ser i en ny browser eller efter en
+         rydning af browserdata. Det er netop dér, backup-filen skal bruges,
+         så vejen til den står her og ikke kun under Import & backup. -->
+    <button class="restore-link" @click="goToImport('drop')">
+      <ArchiveRestore :size="15" />
+      Har du en backup-fil? Gendan den her
     </button>
     <span class="privacy-badge"><Lock :size="14" style="margin-inline-end:6px; vertical-align:-2px;" /> Data gemmes kun lokalt i din browser</span>
 
@@ -230,6 +238,25 @@ p {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none;
+}
+
+.restore-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 0 18px;
+  padding-block: 4px;
+  padding-inline: 6px;
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.9rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.restore-link:hover {
+  text-decoration: underline;
 }
 
 .privacy-badge {

@@ -2,6 +2,7 @@
 // beskederne i det vises, sorteres og slås sammen.
 
 import { ROW_ID } from './students.js';
+import { joinNames, namesText } from './nameList.js';
 
 /**
  * Kan en besked fra motoren ikke læses? Beskederne læses af issueKey
@@ -91,14 +92,13 @@ export function fillMessageText(msg, { studentName, groupName }) {
 const NAMES_ALL = 10;
 const NAMES_SHOWN = 8;
 function shortNameList(names) {
-    if (names.length <= NAMES_ALL) return names.join(', ');
-    return `${names.slice(0, NAMES_SHOWN).join(', ')} og ${names.length - NAMES_SHOWN} mere`;
+    if (names.length <= NAMES_ALL) return joinNames(names);
+    return `${joinNames(names.slice(0, NAMES_SHOWN))} og ${names.length - NAMES_SHOWN} mere`;
 }
 
 /** "Bo", "Bo eller Sara", "Bo, Sara eller Ali". */
 function orList(names) {
-    if (names.length <= 1) return names[0] || '';
-    return `${names.slice(0, -1).join(', ')} eller ${names[names.length - 1]}`;
+    return namesText(names, 'eller');
 }
 
 /**

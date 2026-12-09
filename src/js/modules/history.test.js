@@ -62,7 +62,8 @@ import { saveCurrentSession, deleteSession, deleteSessions, restoreSession, rena
 // Det mockede storage-modul — flere tests måler HVOR MANGE skrivninger en
 // handling koster, ikke kun hvad der står i lageret bagefter.
 import * as storageMock from './storage.js';
-import { listRuns, clearRuns, hasManualChanges, markClean, pushRun } from './runHistory.js';
+import { listRuns, clearRuns, hasManualChanges, markClean, pushRun, restoreRun } from './runHistory.js';
+import { deleteColumn } from './columnActions.js';
 import { setupNotices, beginRun, announce, commitRun, clearSetupNotices } from './setupNotices.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -503,6 +504,23 @@ describe('restoreSession', () => {
         );
     });
 
+    it('skiller to elever med samme navn ad (290. gennemsyn)', () => {
+        state.storedStandardGroups = [{ name: 'G1', members: ['r1'] }];
+        const meta = saveCurrentSession('Ens navne', false);
+        state.currentClass.data = [
+            { Navn: 'Anna', Køn: 'K', _rowId: 'r1' },
+            { Navn: 'Emil Hansen', Køn: 'M', _rowId: 'r2' },
+            { Navn: 'Emil Hansen', Køn: 'K', _rowId: 'r3' },
+        ];
+
+        restoreSession(meta.id);
+
+        expect(window.notifyInfo).toHaveBeenCalledWith(
+            '2 elever fra klassen står ikke i nogen gruppe i sessionen '
+            + '(Emil Hansen (M), Emil Hansen (K)). Sæt dem ind med "Tilføj efternøler".'
+        );
+    });
+
     it('laver spøgelseselever for fjernede elever', () => {
         // David er med i klassen når sessionen gemmes — navnet fryses i
         // snapshottet — og slettes derefter, så han kun findes som spøgelse.
@@ -940,5 +958,59 @@ describe('gemte sessioner — fejlede skrivninger', () => {
         const meta = saveCurrentSession('Normal', false);
         expect(renameSession(meta.id, 'Nyt navn')).toBe(true);
         expect(deleteSession(meta.id)).toBe(true);
+    });
+});
+
+// En gemt session har sine egne regler (activeRules). Dem retter et omdøb
+// eller en sletning af en kolonne ikke (kun kørselshistorikken, se
+// forEachRunRuleList i columnActions.js). Kom de med ind i inputtet ved en
+// gendannelse, lagde næste "Dan grupper" dem i kørselsmenuen, og "Ja, tag
+// alt med" hentede en regel på en kolonne, der ikke findes, tilbage i
+// opskriften (286. gennemsyn).
+describe('restoreSession: regler på en kolonne, der er væk', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        clearRuns();
+        state.currentClass = {
+            filename: 'test-class',
+            data: [
+                { Navn: 'Anna', Karakter: '7', _rowId: 'r1' },
+                { Navn: 'Bob', Karakter: '10', _rowId: 'r2' },
+            ],
+            columns: ['Navn', 'Karakter'],
+            id_column: 'Navn',
+            rules: [{ type: 'distribute', column: 'Karakter', value: '' }],
+        };
+        state.displayColumn = 'Navn';
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1', 'r2'] }];
+        state.storedMatrixGroups = null;
+        window.notifyInfo = vi.fn();
+    });
+
+    it('henter ikke en regel på en slettet kolonne tilbage med "Ja, tag alt med"', () => {
+        const meta = saveCurrentSession('Uge 1', false);
+        deleteColumn(state.currentClass, state, 'Karakter');
+        expect(state.currentClass.rules).toEqual([]);
+
+        restoreSession(meta.id);
+        // Næste "Dan grupper" lægger den gendannede fordeling i menuen.
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r2', 'r1'] }];
+        pushRun();
+        expect(restoreRun(0, true)).toMatchObject({ restored: true });
+
+        expect(state.currentClass.rules.map(r => r.column)).not.toContain('Karakter');
+    });
+
+    it('siger ikke "reglerne er ændret" om en regel, kun den slettede kolonne havde', () => {
+        const meta = saveCurrentSession('Uge 1', false);
+        deleteColumn(state.currentClass, state, 'Karakter');
+        restoreSession(meta.id);
+        expect(state._lastRunInputs.rules).toEqual([]);
+    });
+
+    it('beholder reglerne på kolonner, der stadig findes', () => {
+        const meta = saveCurrentSession('Uge 1', false);
+        restoreSession(meta.id);
+        expect(state._lastRunInputs.rules.map(r => r.column)).toEqual(['Karakter']);
     });
 });

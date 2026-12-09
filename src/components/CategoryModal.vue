@@ -438,7 +438,9 @@ h2 {
 
 /* ── Værdivælgeren ──
    Ruller, når kolonnen har mange værdier: en klasseliste kan have 28
-   forskellige navne, og de må ikke skubbe knapperne ud af vinduet. */
+   forskellige navne, og de må ikke skubbe knapperne ud af vinduet.
+   Ingen ramme og ingen flade: værdierne står direkte på papiret som tynde
+   mærker. (Stod før som html.grup-regler i vinduer.css, 264. gennemsyn.) */
 .value-picker {
     flex: 2;
     display: flex;
@@ -448,16 +450,16 @@ h2 {
     min-block-size: 34px;
     max-block-size: 96px;
     overflow-y: auto;
-    padding: 4px;
-    border: 1px solid var(--border-subtle);
+    padding: 0;
+    border: none;
     border-radius: 8px;
-    background: var(--bg-select-option);
+    background: transparent;
 }
 
 .value-chip {
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-surface);
-    color: var(--text-main);
+    border: 1px solid var(--rule-2);
+    background: transparent;
+    color: var(--ink-2);
     border-radius: 999px;
     padding: 3px 10px;
     font-size: 11px;
@@ -470,11 +472,13 @@ h2 {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.value-chip:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+/* Hover er grå, ikke blå: blåt betyder valgt */
+.value-chip:hover:not(:disabled) { border-color: var(--ink-4); color: var(--ink); }
+/* Valgt = blå tekst på en svag blå tone (ikke fyldt blå) */
 .value-chip.picked {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: white;
+    background: oklch(var(--primary-lch) / 10%);
+    border-color: transparent;
+    color: var(--primary);
 }
 .value-chip:disabled { opacity: 0.35; cursor: not-allowed; }
 .value-chip:focus-visible {

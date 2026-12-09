@@ -153,12 +153,9 @@ export function recipeHintText(text) {
         .replace(/ for ligelig fordeling\./, ', så hvert emne får lige mange.');
 }
 
-/** Navne på eleverne i en aftale, som "Emma og Noah" / "Emma, Ida og Noah". */
-export function namesText(names) {
-    const list = names.filter(Boolean);
-    if (list.length <= 1) return list[0] || '';
-    return list.slice(0, -1).join(', ') + ' og ' + list[list.length - 1];
-}
+// Navne på eleverne i en aftale, som "Emma og Noah" / "Emma, Ida og Noah".
+// Bor i nameList.js (semikolon, når et navn selv har et komma).
+export { namesText } from './nameList.js';
 
 /**
  * Den korte udgave, når opskriften er klappet sammen:

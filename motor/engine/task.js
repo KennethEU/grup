@@ -226,7 +226,7 @@ function prepareMatrix(matrix, indexOf, n) {
     }
     let source = byKey.get(key);
     if (!source) {
-      source = { index: sources.length, key, label, members: [] };
+      source = { index: sources.length, key, label, members: [], absent: 0 };
       byKey.set(key, source);
       sources.push(source);
     }
@@ -236,7 +236,12 @@ function prepareMatrix(matrix, indexOf, n) {
       sourceOf[i] = source.index;
       source.members.push(i);
     }
+    // Fraværende fra stamgruppen i dag (Kenneth 8/12 2026, forslag 255).
+    // De tæller med i kildens fulde størrelse, så én fraværende ikke giver
+    // færre og større matrixgrupper på selve matrixdagen.
+    if (Number.isInteger(home.absent) && home.absent > 0) source.absent += home.absent;
   }
+  for (const source of sources) source.full = source.members.length + source.absent;
   const outside = [];
   for (let i = 0; i < n; i++) if (sourceOf[i] === -1) outside.push(i);
   return { source: bySource, sourceOf, sources, outside };

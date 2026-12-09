@@ -18,6 +18,7 @@
 //
 // Selve logikken ligger i replay.js. Herinde er der kun knapper.
 import { ref, computed, watch, nextTick } from 'vue';
+import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
@@ -152,7 +153,7 @@ watch(() => !!rp.value, (running) => {
        "Se kørslen" er slået fra og kan ikke fokuseres). Med en rigtig rolle
        bliver navnet læst op, og aria-describedby sørger for, at forklaringen
        følger med. -->
-  <div ref="rootRef" class="replay-menu" data-popup-menu :style="menuStyle" @focusout="onRootFocusOut"
+  <div ref="rootRef" class="replay-menu" v-popup-menu :style="menuStyle" @focusout="onRootFocusOut"
        tabindex="-1" role="group" aria-label="Se kørslen"
        :aria-describedby="rp ? null : 'replay-menu-intro'">
     <div class="arrow" :style="arrowStyle"></div>
@@ -227,8 +228,10 @@ watch(() => !!rp.value, (running) => {
 </template>
 
 <style scoped>
-/* Flade, ramme, skygge og knappernes udseende står i app.css (samme
-   som de andre menuer, der svæver), som vinder over de scoped regler. */
+/* Samme ramme som kørselshistorikken (RunHistoryMenu.vue) og Del-menuen
+   (ShareMenu.vue): papir, 1 px hårlinje, radius 12 og den samme lille
+   skygge som opskriftens menuer (.rtok__pop). Knapperne er bløde flader
+   uden ramme. Reglerne stod før under html.grup i app.css (261. gennemsyn). */
 .replay-menu {
     position: absolute;
     /* Lige over knappen, samme mål som kørselshistorikken. */
@@ -244,16 +247,22 @@ watch(() => !!rp.value, (running) => {
     flex-direction: column;
     gap: 8px;
     text-align: start;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px oklch(0 0 0 / 12%);
 }
 
-/* Den lille pil ned mod knappen */
+/* Den lille pil ned mod knappen, i menuens papir og hårlinje */
 .arrow {
     position: absolute;
     inset-block-start: 100%;
     inline-size: 12px;
     block-size: 6px;
+    background: var(--paper);
     border-inline: 1px solid;
     border-block-end: 1px solid;
+    border-color: var(--rule);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -276,10 +285,15 @@ watch(() => !!rp.value, (running) => {
     justify-content: center;
     gap: 6px;
     min-block-size: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--paper-3);
+    color: var(--ink);
     font-size: 12px;
     cursor: pointer;
 }
 
+.start:hover:not(:disabled) { background: var(--rule); }
 .start:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .btn {
@@ -290,9 +304,14 @@ watch(() => !!rp.value, (running) => {
        den bærer resten. */
     min-inline-size: 34px;
     min-block-size: 30px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--paper-3);
+    color: var(--ink);
     cursor: pointer;
 }
 
+.btn:hover:not(:disabled) { background: var(--rule); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .scrubber {

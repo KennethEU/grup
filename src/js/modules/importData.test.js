@@ -558,6 +558,24 @@ describe('flettede celler i en Excel-fil', () => {
 });
 
 // (248) Kenneth 6/12 2026: to elever med samme navn kan ikke skelnes bagefter.
+describe('readClassText: en kolonne med "Efternavn, Fornavn" (266. gennemsyn)', () => {
+    it('bliver én navnekolonne, også under "Navn"', () => {
+        const text = 'Hansen, Anne\nJensen, Bo\nBerg, Carl\nDahl, Dea\nHolm, Emil\nKrag, Frida\nLund, Gry';
+        const r = readClassText(text, 'auto', 500);
+        expect(r.headers).toEqual(['Navn']);
+        expect(r.data.map(d => d.Navn)).toEqual(['Hansen, Anne', 'Jensen, Bo', 'Berg, Carl', 'Dahl, Dea', 'Holm, Emil', 'Krag, Frida', 'Lund, Gry']);
+        const h = readClassText('Navn\n' + text, 'auto', 500);
+        expect(h.headers).toEqual(['Navn']);
+        expect(h.data).toHaveLength(7);
+    });
+
+    it('"Efternavn, Fornavn" øverst giver to kolonner', () => {
+        const r = readClassText('Efternavn, Fornavn\nHansen, Anne\nJensen, Bo\nBerg, Carl\nDahl, Dea\nHolm, Emil\nKrag, Frida', 'auto', 500);
+        expect(r.headers).toEqual(['Efternavn', 'Fornavn']);
+        expect(r.data[0]).toEqual({ Efternavn: 'Hansen', Fornavn: 'Anne' });
+    });
+});
+
 describe('sameNameNote: en stille note, når to elever har samme navn', () => {
     it('intet, når alle navne er forskellige, og tomme navne tæller ikke', () => {
         expect(sameNameNote([{ Navn: 'Anna Berg' }, { Navn: 'Bo Dahl' }, { Navn: '' }, { Navn: ' ' }], 'Navn')).toBe('');

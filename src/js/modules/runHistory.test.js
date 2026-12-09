@@ -111,6 +111,24 @@ describe('pushRun — hvad der overhovedet kommer i stakken', () => {
         }
     });
 
+    // Den ældste kørsel i en fuld liste skubbes ud af stakken, når restoreRun()
+    // lægger den forladte tilstand øverst (pushRun). Den skal alligevel komme
+    // frem på skærmen, og den forladte tilstand skal stå øverst i listen.
+    it('den ældste kørsel i en fuld liste kan stadig hentes', () => {
+        for (let i = 0; i < MAX_RUNS; i++) {
+            state.storedStandardGroups = [{ name: `Group ${i}`, members: ['r1'] }];
+            pushRun();
+        }
+        state.storedStandardGroups = [{ name: 'Nu', members: ['r2'] }];
+        expect(listRuns()).toHaveLength(MAX_RUNS);
+
+        expect(restoreRun(MAX_RUNS - 1)).toMatchObject({ restored: true });
+        expect(state.storedStandardGroups.map(g => [g.name, g.members])).toEqual([['Group 0', ['r1']]]);
+        const runs = listRuns();
+        expect(runs).toHaveLength(MAX_RUNS);
+        expect(previewRunGroups(0).map(g => [g.name, g.members])).toEqual([['Nu', ['r2']]]);
+    });
+
     it('tæller kun elever der er til stede', () => {
         state.currentClass.data[1]._excluded = true;
         state.storedStandardGroups = [{ name: 'Group 1', members: ['r1'] }];

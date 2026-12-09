@@ -3,7 +3,8 @@ import { modalActions } from './modalState.js';
 import * as api from './api.js';
 import { togetherComponents, togetherConflict, togetherPath } from './together.js';
 import { namesText } from './recipe.js';
-import { ensureRowIds, ROW_ID, memberDisplayName, orderIdsByRow, teacherColumns } from './students.js';
+import { ensureRowIds, ROW_ID, orderIdsByRow, teacherColumns } from './students.js';
+import { messageName } from './lookups.js';
 
 // Ting, der venter på at blive skrevet ind i klassen, når fanen lukkes.
 //
@@ -270,7 +271,8 @@ export function handleSeparateAction() {
         if (conflict) {
             // Siger tydeligt, at intet blev gemt, og hvem det gælder.
             const [a, b] = conflict.pair || conflict.ids;
-            const nameOf = (id) => memberDisplayName(id, cls.data, state.displayColumn);
+            // Ved ens navne står det, der skiller dem ad (messageName).
+            const nameOf = messageName;
             const via = togetherPath(togetherGroups, a, b);
             window.notifyError?.(`Undgå hinanden blev ikke gemt: ${nameOf(a)} og ${nameOf(b)} skal sammen`
                 + `${via && via.length ? ` via ${namesText(via.map(nameOf))}` : ''}. `
@@ -318,7 +320,7 @@ export function handleTogetherAction() {
     const conflict = togetherConflict(togetherComponents(next, allStudents), cls.separations);
     if (conflict) {
         const [a, b] = conflict.pair || conflict.ids;
-        const nameOf = (id) => memberDisplayName(id, cls.data, state.displayColumn);
+        const nameOf = messageName;
         const via = togetherPath(next, a, b);
         window.notifyError?.(`Skal sammen blev ikke gemt: ${nameOf(a)} og ${nameOf(b)} har en Undgå hinanden-aftale, `
             + `men ville komme til at stå sammen${via && via.length ? ` via ${namesText(via.map(nameOf))}` : ''}. `
@@ -365,7 +367,7 @@ export function handlePreferAction(main, ids) {
     }
     // En makker, hovedpersonen skal undgå, giver ingen mening: Undgå hinanden
     // vejer tungere og vinder altid. Siges tydeligt, og intet gemmes.
-    const nameOf = (id) => memberDisplayName(id, cls.data, state.displayColumn);
+    const nameOf = messageName;
     const avoided = partners.filter(id => (cls.separations || []).some(sep =>
         Array.isArray(sep?.ids) && sep.ids.map(x => String(x).trim()).includes(mainId)
         && sep.ids.map(x => String(x).trim()).includes(id)));

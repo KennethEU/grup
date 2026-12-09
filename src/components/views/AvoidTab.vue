@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { studentById } from '../../js/modules/lookups.js';
+import { studentById, sameNameDetailById } from '../../js/modules/lookups.js';
 import { UNNAMED_STUDENT } from '../../js/modules/students.js';
 import { mergeTogether, deadTogetherIndexes } from '../../js/modules/together.js';
 import { autoSave, coveredSeparationIndexes } from '../../js/modules/classActions.js';
@@ -38,6 +38,7 @@ const separations = computed(() => {
     if (!Array.isArray(agreements)) return [];
 
     const byId = studentById.value;
+    const sameNameDetails = sameNameDetailById.value;
     const col = reactiveState.displayColumn;
     const connected = props.together ? mergeTogether(agreements) : [];
     // En større undgåelse dækker sine delmængder. Rækken bliver stående,
@@ -61,6 +62,10 @@ const separations = computed(() => {
             return {
                 name: val || UNNAMED_STUDENT,
                 status: student._excluded ? 'absent' : 'ok',
+                // Har en anden elev samme navn, står det, der skiller dem ad:
+                // "Emil Hansen (Dreng, 4)". Ellers kan læreren ikke se, hvilken
+                // Emil aftalen handler om.
+                detail: sameNameDetails.get(String(rawId ?? '').trim()) || '',
             };
         });
 
@@ -226,7 +231,7 @@ function removeSeparation(index) {
                         <template v-for="(m, ni) in sep.members" :key="ni">
                             <span v-if="ni === 1" class="separator"> gerne med én af </span><span v-else-if="ni === sep.members.length - 1 && ni > 1" class="separator"> eller </span><span v-else-if="ni > 1" class="separator separator--comma">, </span><span class="member-name"
                                 :class="{ 'name--gone': m.status === 'gone', 'name--absent': m.status === 'absent', 'name--main': ni === 0 }"
-                            >{{ m.name }}</span><span v-if="m.status === 'absent'" class="name-note"> (fraværende)</span>
+                            >{{ m.name }}</span><span v-if="m.detail" class="name-note"> ({{ m.detail }})</span><span v-if="m.status === 'absent'" class="name-note"> (fraværende)</span>
                         </template>
                     </div>
                     <div v-else class="student-names">
@@ -236,7 +241,7 @@ function removeSeparation(index) {
                                  først eller sidst i et element. -->
                             <span v-if="ni > 0" class="separator"><span aria-hidden="true">{{ together ? ' + ' : ' × ' }}</span><span class="sr-text">og</span></span><span class="member-name"
                                 :class="{ 'name--gone': m.status === 'gone', 'name--absent': m.status === 'absent' }"
-                            >{{ m.name }}</span><span v-if="m.status === 'absent'" class="name-note"> (fraværende)</span>
+                            >{{ m.name }}</span><span v-if="m.detail" class="name-note"> ({{ m.detail }})</span><span v-if="m.status === 'absent'" class="name-note"> (fraværende)</span>
                         </template>
                     </div>
                     <p v-if="sep.highlighted" class="avoid-note avoid-note--highlight">

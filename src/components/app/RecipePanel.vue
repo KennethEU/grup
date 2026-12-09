@@ -9,6 +9,7 @@
 // rulesChanged, switchView), som gemmer og danner grupperne. Selve reglerne
 // ændres på klassens egen `rules`-liste via recipe.js (kun én Opdel, øverst).
 import { computed, ref, watch, onUnmounted, onBeforeUnmount, nextTick } from 'vue';
+import { vNumberedLines } from '../../composables/vNumberedLines.js';
 import { Users, Shuffle } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
@@ -243,7 +244,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
 
         <template #side>
             <HintsStack :filter="isRecipeHint" />
-            <ol class="recipe__lines">
+            <ol class="recipe__lines" v-numbered-lines>
                 <!-- 1. Størrelse -->
                 <li class="recipe__line">
                     <span class="recipe__no"></span>

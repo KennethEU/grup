@@ -323,5 +323,71 @@ describe('storage', () => {
                 delete window.notifyInfo;
             }
         });
+
+        // 267. gennemsyn: en ny elev i den anden fane gav et id på gruppekortet.
+        it('henter ikke grupper med en elev, fanen ikke kender, og siger hvorfor', () => {
+            state.currentClass.data = [{ Navn: 'Anna', _rowId: 'r_a' }, { Navn: 'Bob', _rowId: 'r_b' }];
+            state.storedStandardGroups = [{ name: 'Gruppe 1', members: ['r_a', 'r_b'] }];
+            localStorage.setItem('grupdk_groups_test-class', JSON.stringify({
+                standard: [{ name: 'Gruppe 1', members: ['r_b', 'r_ny'] }, { name: 'Gruppe 2', members: ['r_a'] }],
+            }));
+            const error = vi.fn();
+            window.notifyError = error;
+            try {
+                expect(storage.adoptForeignGroups('test-class')).toBe(false);
+                expect(state.storedStandardGroups).toEqual([{ name: 'Gruppe 1', members: ['r_a', 'r_b'] }]);
+                expect(error).toHaveBeenCalledTimes(1);
+                expect(error.mock.calls[0][0]).toMatch(/Eleverne i "Test Class" er ændret i en anden fane/);
+                expect(error.mock.calls[0][1].label).toBe('Genindlæs siden');
+            } finally {
+                delete window.notifyError;
+            }
+        });
+    });
+
+    describe('elevsættet ændret i en anden fane (267. gennemsyn)', () => {
+        it('groupsHaveUnknownMembers ser både stamgrupper og matrix', () => {
+            const rows = [{ _rowId: 'a' }, { _rowId: 'b' }];
+            expect(storage.groupsHaveUnknownMembers({ standard: [{ members: ['a', 'b'] }] }, rows)).toBe(false);
+            expect(storage.groupsHaveUnknownMembers({ standard: [{ members: ['a'] }], matrix: [{ members: ['c'] }] }, rows)).toBe(true);
+            expect(storage.groupsHaveUnknownMembers({ standard: [{ members: ['x'] }] }, rows)).toBe(true);
+            expect(storage.groupsHaveUnknownMembers(null, rows)).toBe(false);
+        });
+
+        it('rosterSignature er uafhængig af rækkefølgen og null uden id', () => {
+            expect(storage.rosterSignature([{ _rowId: 'b' }, { _rowId: 'a' }]))
+                .toBe(storage.rosterSignature([{ _rowId: 'a' }, { _rowId: 'b' }]));
+            expect(storage.rosterSignature([{ _rowId: 'a' }, { Navn: 'Uden id' }])).toBeNull();
+            expect(storage.rosterSignature(undefined)).toBeNull();
+        });
+
+        it('noticeForeignRoster siger det én gang pr. nyt elevsæt, og intet om en rettet celle', () => {
+            state.currentClass.data = [{ Navn: 'Anna', _rowId: 'r_a' }, { Navn: 'Bob', _rowId: 'r_b' }];
+            const error = vi.fn();
+            window.notifyError = error;
+            try {
+                // Samme elever, en rettet celle: ingen besked.
+                storage.noticeForeignRoster([{ Navn: 'Anna X', _rowId: 'r_a' }, { Navn: 'Bob', _rowId: 'r_b' }]);
+                expect(error).not.toHaveBeenCalled();
+                // En ny elev: én besked, også når samme sæt gemmes igen.
+                const withNew = [...state.currentClass.data, { Navn: 'Ny', _rowId: 'r_ny' }];
+                storage.noticeForeignRoster(withNew);
+                storage.noticeForeignRoster(withNew);
+                expect(error).toHaveBeenCalledTimes(1);
+                // Et andet sæt igen: ny besked.
+                storage.noticeForeignRoster([{ Navn: 'Anna', _rowId: 'r_a' }]);
+                expect(error).toHaveBeenCalledTimes(2);
+                // En klasse fra en ældre udgave uden id'er sammenlignes ikke.
+                storage.noticeForeignRoster([{ Navn: 'Anna' }]);
+                expect(error).toHaveBeenCalledTimes(2);
+                // En gendannelse siges, også med de samme elever, én gang pr. gendannelse.
+                storage.noticeForeignRoster(state.currentClass.data, '2026-12-08T10:00:00.000Z');
+                storage.noticeForeignRoster(state.currentClass.data, '2026-12-08T10:00:00.000Z');
+                expect(error).toHaveBeenCalledTimes(3);
+                expect(error.mock.calls[2][0]).toMatch(/"Test Class" er gendannet fra en backup i en anden fane/);
+            } finally {
+                delete window.notifyError;
+            }
+        });
     });
 });

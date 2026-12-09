@@ -203,7 +203,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
       <div v-else class="order-section">
         <!-- Advarsel OVER listen, ikke i stedet for den: "Gem rækkefølge" er
              stadig aktiv, så læreren skal kunne se den rækkefølge, der gemmes. -->
-        <p v-if="columnHasNumbers && !hasSavedRanking" class="note">
+        <p v-if="columnHasNumbers && !hasSavedRanking" class="note note--warning">
           "{{ selectedColumn }}" indeholder allerede tal. <strong>Ensartede</strong>,
           <strong>Balancér</strong> og <strong>Saml</strong> kan bruge kolonnen som
           den er. Du behøver ikke rangere den. Gør du det alligevel, regner
