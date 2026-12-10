@@ -184,6 +184,82 @@ describe('restoreBackup', () => {
         expect(res.emptied).toEqual([]);
     });
 
+    // En backup i nyt format bærer klassens gemte sessioner, som de var, da
+    // den blev taget. "Overskriv mine" rydder klassens Historik og lægger
+    // backuppens ind. Sessioner, læreren har gemt EFTER backuppen, er derfor
+    // væk bagefter. Før 292. gennemsyn sagde hverken vinduet eller
+    // kvitteringen det; `emptied` gælder kun backups helt uden felterne.
+    const sessionMeta = (id, date, name) => ({ id, date, name, type: 'STANDARD_ONLY' });
+    const storeSessions = (file, metas) => {
+        localStorage.setItem(`grupdk_history_${file}`, JSON.stringify(metas));
+        metas.forEach(m => localStorage.setItem(`grupdk_session_${m.id}`, JSON.stringify({ ...m, groups: [] })));
+    };
+    const backupWith = (file, metas) => {
+        const [entry] = BACKUP(file, 'Bo');
+        return [{
+            ...entry, groups: null, groupTopics: {}, history: metas,
+            sessions: Object.fromEntries(metas.map(m => [m.id, { ...m, groups: [] }])),
+        }];
+    };
+
+    it('sessioner gemt efter backuppen siges både før og efter "Overskriv mine"', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const old = sessionMeta('s1', '2026-12-01T10:00:00.000Z', 'Uge 1');
+        storeSessions(file, [old,
+            sessionMeta('s2', '2026-12-03T10:00:00.000Z', 'Uge 2'),
+            sessionMeta('s3', '2026-12-05T10:00:00.000Z', 'Uge 3')]);
+        const backup = backupWith(file, [old]);
+
+        const inspected = await inspectBackup(backup);
+        expect(inspected.sessionsAtRisk).toEqual([{ filename: file, count: 2 }]);
+
+        const res = await restoreBackup(backup, { collisionMode: 'overwrite' });
+        expect(res.lostSessions).toEqual([{ filename: file, count: 2 }]);
+        expect(res.emptied).toEqual([]);
+    });
+
+    it('en klasse, der allerede er gendannet fra samme backup, mister intet (nye id\'er)', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const metas = [sessionMeta('s1', '2026-12-01T10:00:00.000Z', 'Uge 1'),
+            sessionMeta('s2', '2026-12-03T10:00:00.000Z', 'Uge 2')];
+        const backup = backupWith(file, metas);
+        // Første gendannelse giver sessionerne nye id'er (writeClassExtras).
+        await restoreBackup(backup, { collisionMode: 'overwrite' });
+        const stored = JSON.parse(localStorage.getItem(`grupdk_history_${file}`));
+        expect(stored.map(m => m.id)).not.toContain('s1');
+        // Læreren omdøber en af dem i Historik. Det er stadig samme session.
+        stored[0].name = 'Uge 1 (rettet)';
+        localStorage.setItem(`grupdk_history_${file}`, JSON.stringify(stored));
+
+        expect((await inspectBackup(backup)).sessionsAtRisk).toEqual([]);
+        const res = await restoreBackup(backup, { collisionMode: 'overwrite' });
+        expect(res.lostSessions).toEqual([]);
+    });
+
+    it('en gammel backup uden felterne siges kun én gang (emptied, ikke også lostSessions)', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        storeSessions(file, [sessionMeta('s9', '2026-12-05T10:00:00.000Z', 'Uge 3')]);
+
+        const res = await restoreBackup(BACKUP(file, 'Bo'), { collisionMode: 'overwrite' });
+
+        expect(res.emptied).toEqual([{ filename: file, hadGroups: false, hadSessions: true }]);
+        expect(res.lostSessions).toEqual([]);
+    });
+
+    it('"Importér som kopi" og "Spring over" melder ingen tabte sessioner', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        storeSessions(file, [sessionMeta('s9', '2026-12-05T10:00:00.000Z', 'Uge 3')]);
+        for (const collisionMode of ['rename', 'skip']) {
+            const res = await restoreBackup(backupWith(file, []), { collisionMode });
+            expect(res.lostSessions).toEqual([]);
+        }
+        expect(JSON.parse(localStorage.getItem(`grupdk_history_${file}`))).toHaveLength(1);
+    });
+
     it('omdøbning ved sammenstød rører ikke den eksisterende klasses grupper', async () => {
         classStore.createClass('3a', 'Navn\nAnna\n', true);
         const file = classStore.getClasses()[0].filename;

@@ -7,7 +7,7 @@ import { createClass, goToGroups, addRecipeRule, generateGroups, openRecipe, add
 // Grupperne fra prøvekørslen bruges aldrig: skærmen står uden grupper, til
 // læreren selv danner dem, og så viger prøvekørslen for det rigtige resultat.
 //
-// Advarslerne fra prøvekørslen står i SAMME stak øverst i opskriften som alle
+// Advarslerne fra prøvekørslen står i SAMME stak i opskriften som alle
 // andre advarsler og ser ud som dem (Kenneth 12/11: ét sted, ingen forskel).
 // Kun mærkerne ved reglerne er dæmpede.
 
@@ -38,7 +38,7 @@ test('Opskriften prøves i baggrunden: dæmpede mærker, advarslen i den fælles
     await addRecipeRule(page, { type: 'Saml', column: 'Køn' });
     await expect(dialog.locator('.rule-mark--trial')).toHaveCount(2, { timeout: 15000 });
     // Fordel og Saml på samme kolonne kan ikke begge holdes: prøvekørslen
-    // siger det som en almindelig advarsel i stakken øverst — uden gruppenavne
+    // siger det som en almindelig advarsel i stakken, uden gruppenavne
     // og uden "Prøv at danne igen" (der er ikke dannet noget).
     const warning = stack.getByText('Saml på "Køn" er ikke helt opfyldt.');
     await expect(warning).toBeVisible();

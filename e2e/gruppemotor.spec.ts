@@ -654,7 +654,7 @@ test('"kan ikke gå helt lige op" står som et i ved reglen — ikke over opskri
     const note = kon.locator('.recipe__rulenote');
     await expect(note).toHaveAttribute('aria-label', /^Fordel på "Køn" kan ikke gå helt lige op: /);
     // Hver note ved sin egen regel (Køn og Aktivitetsniveau går ikke op i 7
-    // grupper) — og ikke også i stakken øverst.
+    // grupper) — og ikke også i stakken.
     await expect(dialog.locator('.recipe__rulenote')).toHaveCount(2);
     await expect(dialog.locator('.recipe__line--rule').filter({ hasText: 'Aktivitetsniveau' }).locator('.recipe__rulenote'))
         .toHaveAttribute('aria-label', /^Fordel på "Aktivitetsniveau" kan ikke gå helt lige op: /);

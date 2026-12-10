@@ -19,8 +19,8 @@
 //     den fulde kørsel nåede, docs/grupper.md). Derfor står den som
 //     "Prøvekørsel" med dæmpede mærker, ikke som et resultat.
 //
-// Hvor det står: advarslerne fra prøvekørslen står i den SAMME stak øverst i
-// opskriften som alle andre advarsler og ser ud som dem (hints.js,
+// Hvor det står: advarslerne fra prøvekørslen står i den SAMME stak under
+// opskriftens linjer som alle andre advarsler og ser ud som dem (hints.js,
 // trialHints). Kun mærkerne ved reglerne er dæmpede, fordi de ellers betyder
 // "sådan gik det i grupperne på skærmen".
 //

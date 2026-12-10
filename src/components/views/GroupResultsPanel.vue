@@ -510,7 +510,7 @@ function onTrashDrop(e) {
                  class="group-grid"
                  :inert="isPreviewing || isReplaying || holdUntilRelease"
                  :style="gridDuration"
-                 :class="{ 'hide-tags': !showTags, isPreviewing }">
+                 :class="{ 'hide-tags': !showTags, isPreviewing, 'is-empty': shownGroups.length === 0 }">
                 <!-- Tælles på de grupper, der tegnes, ikke på den rigtige
                      tilstand: under en forhåndsvisning af en kørsel uden
                      grupper i denne visning er gitteret tomt, og så skal
@@ -948,6 +948,12 @@ function onTrashDrop(e) {
     column-gap: 36px;
     row-gap: 28px;
     padding-block: 12px 100px;
+}
+/* Uden grupper er der én kolonne (pickColumns i GroupsTab), og den er højst
+   640 px. Så stod "Ingen grupper endnu" i venstre side af en bred skærm.
+   Den tomme tilstand får hele bredden og står midt på siden. */
+.group-grid.is-empty {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 /* ── Tom tilstand i Grupper ─────────────────────────────────────────────────

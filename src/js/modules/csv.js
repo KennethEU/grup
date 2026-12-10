@@ -23,6 +23,9 @@ const SAMPLE_LINES = 20;
  *
  * Giver null (intet skilletegn), når teksten er én kolonne med navne skrevet
  * "Efternavn, Fornavn" (isSurnameFirstList).
+ *
+ * Linjerne skal være skilt med '\n'. parseCSV gør '\r\n' og '\r' til '\n',
+ * før den spørger her.
  */
 export function detectDelimiter(text) {
     const linesWith = { '\t': 0, ';': 0, ',': 0 };
@@ -113,6 +116,14 @@ export function isSurnameFirstList(text) {
 }
 
 /**
+ * Excels "sep=X"-linje øverst i en CSV: X er skilletegnet. Et byte-mærke
+ * (BOM) foran og anførselstegn om linjen ("sep=,") tillades, og store
+ * bogstaver også. X er ét tegn, men aldrig et mellemrum, et linjeskift eller
+ * et anførselstegn. Linjen skal stå alene (mellemrum bagefter er i orden).
+ */
+const SEP_LINE = /^﻿?[ \t]*"?sep=([^\n "])"?[ \t]*(?:\n|$)/i;
+
+/**
  * Læs en hel CSV-tekst til en liste af rækker (lister af celler).
  *
  * Går teksten igennem tegn for tegn, så linjeskift inde i citerede felter
@@ -122,8 +133,27 @@ export function isSurnameFirstList(text) {
 export function parseCSV(text) {
     if (!text || !text.trim()) return [];
 
+    // Alle linjeskift bliver til '\n' før alt andet. Windows skriver '\r\n',
+    // og Excel til Mac gemmer "CSV (Macintosh)" med '\r' alene. Uden denne
+    // linje blev sådan en fil til ÉN elev med sammenklistrede celler
+    // ("KønAnna"), fordi '\r' blev sprunget over og aldrig delte linjerne
+    // (305. gennemsyn). Også gættet på skilletegnet læser linjer.
+    text = text.replace(/\r\n?/g, '\n');
+
+    // Excel forstår en første linje "sep=;" (eller "sep=," eller "sep=" og en
+    // tabulator) som "filens skilletegn er dette tegn", og nogle programmer
+    // skriver den øverst i en CSV, så Excel åbner filen rigtigt. Linjen er
+    // ikke en del af listen. Før blev den til en elev, der hed "sep=", eller
+    // en titel-advarsel om en linje, læreren aldrig har set i Excel
+    // (307. gennemsyn). Nu bestemmer den skilletegnet og forsvinder stille.
+    const sepLine = SEP_LINE.exec(text);
+    if (sepLine) {
+        text = text.slice(sepLine[0].length);
+        if (!text.trim()) return [];
+    }
+
     // null: én kolonne uden skilletegn ("Efternavn, Fornavn"); intet tegn er lig null.
-    const delimiter = detectDelimiter(text);
+    const delimiter = sepLine ? sepLine[1] : detectDelimiter(text);
 
     // Gennemløb så hele teksten.
     const rows = [];
@@ -175,8 +205,6 @@ export function parseCSV(text) {
                 pushCell();
             } else if (ch === '\n') {
                 pushRow();
-            } else if (ch === '\r') {
-                // ignoreres, linjeskift håndteres af '\n'-grenen
             } else {
                 current += ch;
             }
@@ -191,4 +219,66 @@ export function parseCSV(text) {
     // læreren.
     Object.defineProperty(rows, 'unclosedQuote', { value: inQuotes, enumerable: false });
     return rows;
+}
+
+/**
+ * Afkod en tekstfil (en .csv) med det tegnsæt, den faktisk er gemt i.
+ *
+ * `file.text()` afkoder altid som UTF-8. Det er rigtigt for de fleste filer,
+ * men Excel på Windows gemmer "CSV (kommasepareret)" i ANSI (windows-1252),
+ * og dér er æ, ø og å enkelte bytes, der ikke findes i UTF-8. Så ville
+ * "Søren Kjærgård" stå som "S?ren Kj?rg?rd" hele vejen til gruppekortene og
+ * udskriften.
+ *
+ * Fremgangsmåden er sikker, fordi UTF-8 er selvkontrollerende: er filen
+ * gyldig UTF-8, vinder den altid (streng afkodning uden fejl). Først når den
+ * strenge afkodning fejler, ved vi, at filen ikke er UTF-8. Så er
+ * windows-1252 det oplagte gæt for en dansk Excel-fil, MED én undtagelse:
+ *
+ * Excel til Mac gemmer "CSV (Macintosh)" med '\r' alene som linjeskift og i
+ * Mac-tegnsættet (Mac Roman). Dér er æ, ø og å bytes, windows-1252 læser som
+ * "¾", "¿" og "Œ" ("Ida Krøll" blev "Ida Kr¿ll"). En fil, der har '\r' og
+ * slet ingen '\n', kommer fra en Mac (Windows skriver altid '\r\n'), så
+ * den læses som Mac-tekst (305. gennemsyn). Bygget ud fra formatets
+ * beskrivelse; ikke prøvet med en fil fra en rigtig Excel til Mac.
+ *
+ * @param {ArrayBuffer|Uint8Array} buf
+ * @returns {{ text: string, note: string|null }}
+ */
+export function decodeTextFile(buf) {
+    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+
+    // UTF-16 har et byte-mærke forrest. Excels "Unicode-tekst" gemmer sådan,
+    // og den ville ellers blive læst som windows-1252 og give volapyk.
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE) {
+        return { text: new TextDecoder('utf-16le').decode(bytes), note: null };
+    }
+    if (bytes[0] === 0xFE && bytes[1] === 0xFF) {
+        return { text: new TextDecoder('utf-16be').decode(bytes), note: null };
+    }
+
+    try {
+        // fatal: true → kaster i stedet for at sætte "?" ind.
+        // (ignoreBOM er som standard false, så et UTF-8-BOM fjernes selv.)
+        return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), note: null };
+    } catch (e) {
+        if (bytes.includes(0x0D) && !bytes.includes(0x0A)) {
+            try {
+                return {
+                    text: new TextDecoder('macintosh').decode(bytes),
+                    note: 'Filen var ikke gemt som UTF-8. Den blev læst som Mac-tekst, ' +
+                        'som Excel til Mac bruger til "CSV (Macintosh)". Tjek lige at æ, ø og å ' +
+                        'ser rigtige ud i elevlisten.',
+                };
+            } catch (e2) {
+                // En browser uden Mac-tegnsættet læser den som windows-1252 nedenfor.
+            }
+        }
+        return {
+            text: new TextDecoder('windows-1252').decode(bytes),
+            note: 'Filen var ikke gemt som UTF-8. Den blev læst som Windows-ANSI, ' +
+                'som Excel bruger til "CSV (kommasepareret)". Tjek lige at æ, ø og å ' +
+                'ser rigtige ud i elevlisten.',
+        };
+    }
 }

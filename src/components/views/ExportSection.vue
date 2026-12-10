@@ -370,7 +370,9 @@ async function exportSelected(format = 'json') {
             <div class="action-group">
                 <h4>System-backup</h4>
                 <p>Elever, regler, grupper, emner og gemte sessioner i én fil.</p>
-                <button class="btn secondary full-width" @click="exportSelected('json')" :disabled="isLoading">
+                <!-- Backuppen er den blå hovedknap: den er den eneste kopi af
+                     klasserne og den, læreren skal tage jævnligt (forslag 291). -->
+                <button class="btn primary full-width" @click="exportSelected('json')" :disabled="isLoading">
                     <Package :size="16" class="btn-icon-lead" /> Download backup (.json)
                 </button>
             </div>
@@ -380,7 +382,7 @@ async function exportSelected(format = 'json') {
             <div class="action-group">
                 <h4>Dataeksport</h4>
                 <p>Hver klasse som sin egen Excel-fil, med gruppe­kolonner, hvis du har dannet grupper.</p>
-                <button class="btn primary full-width" @click="exportSelected('zip')" :disabled="isLoading">
+                <button class="btn secondary full-width" @click="exportSelected('zip')" :disabled="isLoading">
                     <FileSpreadsheet :size="16" class="btn-icon-lead" /> Download Excel-filer (.zip)
                 </button>
             </div>

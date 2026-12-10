@@ -289,6 +289,16 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // ("Klasse 2bx elevliste" over "Navn  Køn  Niveau") springes over først,
     // men kun når linjen under den tydeligt er
     // kolonnenavne (isTitleLine), så en elev aldrig forsvinder.
+    // Kun kolonnenavne og ingen elever (fx en tom skabelon, eller kun
+    // overskriftslinjen er kopieret): før blev "Navn" en elev, der hed
+    // "Navn", i stilhed, og med en titel over blev det to falske elever.
+    if (hasHeaders === 'auto') {
+        const onlyHeaders = headerRowsOnly(rows);
+        if (onlyHeaders) {
+            return { error: `Listen har kun kolonnenavne (${onlyHeaders}) og ingen elever. Sæt eleverne ind under kolonnenavnene.` };
+        }
+    }
+
     let titleLine = null;
     // Første linje er kolonnenavne ud fra et gæt (tal under tekst, værdier
     // der går igen) og ikke et kendt kolonnenavn: så kan det være en elev,
@@ -522,6 +532,29 @@ function repeatedHeaderRow(header, title, row, next) {
     const filled = (row || []).map(norm).filter(Boolean);
     const withoutDigits = t => t.replace(/\d+/g, '#');
     return filled.length === 1 && withoutDigits(filled[0]) === withoutDigits(norm(title));
+}
+
+/**
+ * Er listen KUN kolonnenavne, evt. med en titel over? Så er der ingen elever.
+ * Kolonnenavnene er den sidste linje, og dens første udfyldte celle skal være
+ * et kendt kolonnenavn (HEADER_WORDS: "Navn", "Elev", "Nr" …). Navnekolonnen
+ * står først, og en elev hedder aldrig "Navn", så en klasse med én elev
+ * ("Anna Holm  Student") rammes ikke. En titel er én udfyldt celle, der ikke
+ * selv er et kolonnenavn.
+ *
+ * @param {string[][]} rows rækkerne (tomme kolonner fjernet)
+ * @returns {string|null} kolonnenavnene til beskeden, eller null
+ */
+function headerRowsOnly(rows) {
+    const filled = (r) => (r || []).map(c => String(c ?? '').trim()).filter(Boolean);
+    if (rows.length === 0 || rows.length > 2) return null;
+    if (rows.length === 2) {
+        const top = filled(rows[0]);
+        if (top.length !== 1 || HEADER_WORDS.has(top[0].toLowerCase())) return null;
+    }
+    const header = filled(rows[rows.length - 1]);
+    if (!header.length || !HEADER_WORDS.has(header[0].toLowerCase())) return null;
+    return header.slice(0, 3).join(', ') + (header.length > 3 ? ' …' : '');
 }
 
 /**

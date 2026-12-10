@@ -36,7 +36,7 @@ const hasAgreements = computed(() => !props.isMatrix
         + (state.currentClass?.preferGroups || []).length) > 0);
 const hasAggregate = computed(() => props.rules.some(r => r?.type === RULE_TYPES.AGGREGATE));
 // En gemt "Opdel" i matrix-runden gør ingenting (motoren får den aldrig).
-// Advarslen øverst i opskriften siger det og har "Fjern reglen". Linjen selv
+// Advarslen under opskriftens linjer siger det og har "Fjern reglen". Linjen selv
 // står dæmpet og gennemstreget, så den ikke ligner en regel, der virker.
 const isIgnored = (rule) => props.isMatrix && MATRIX_EXCLUDED_RULES.includes(rule?.type);
 

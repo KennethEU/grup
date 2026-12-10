@@ -243,7 +243,6 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
         </template>
 
         <template #side>
-            <HintsStack :filter="isRecipeHint" />
             <ol class="recipe__lines" v-numbered-lines>
                 <!-- 1. Størrelse -->
                 <li class="recipe__line">
@@ -305,8 +304,12 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
                 </li>
             </ol>
 
-            <!-- Det, motoren sagde ved sidste dannelse, står i stakken øverst
+            <!-- Det, motoren sagde ved sidste dannelse, står også i stakken
                  (lastRunHints i hints.js). -->
+            <!-- Advarslerne står under linjerne, lige over "Luk" og "Dan grupper"
+                 (forslag 276). Øverst skubbede en ny advarsel alle linjer og
+                 knappen ned, lige når læreren gik efter den. -->
+            <HintsStack :filter="isRecipeHint" />
         </template>
 
         <template #footer="{ close }">

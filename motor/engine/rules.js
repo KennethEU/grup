@@ -13,6 +13,7 @@
 // skal altid give de samme tal som målingerne her (det tjekker testene).
 
 import { makeRandom, shuffleInPlace } from './random.js';
+import { canPack } from './feasibility.js';
 
 // Antal par blandt n elever: 2 → 1, 3 → 3, 4 → 6.
 export function pairs(n) {
@@ -139,7 +140,9 @@ export function avoidListBest(ctx, list) {
 
 // Gerne med én af: antal aftaler, hvor hovedpersonen IKKE står i gruppe med
 // nogen af sine makkere. Tallet står på hovedpersonens gruppe.
-export function measurePrefer(ctx) {
+// blocks er Skal sammen-blokkene (fra checkFeasibility); de afgør, om
+// aftalen overhovedet kan opfyldes (se preferBest).
+export function measurePrefer(ctx, blocks = []) {
   const { task, groups } = ctx;
   const groupOf = groupIndex(task, groups);
   const perGroup = groups.map(() => ({ met: true, value: 0 }));
@@ -151,7 +154,7 @@ export function measurePrefer(ctx) {
       perGroup[g].value++;
       perGroup[g].met = false;
     }
-    best += preferBest(ctx, agreement);
+    best += preferBest(ctx, agreement, blocks);
   }
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   return { value, best, met: value === 0, groups: perGroup };
@@ -160,12 +163,13 @@ export function measurePrefer(ctx) {
 // 1, når aftalen ikke kan opfyldes med denne opdeling: ingen af makkerne er
 // til at nå (se reachablePartners), eller ingen gruppe i hovedpersonens pulje
 // har plads til to. Ellers 0.
-export function preferBest(ctx, agreement) {
+export function preferBest(ctx, agreement, blocks = []) {
   const { task } = ctx;
   const p = task.poolOf[agreement.main];
-  if (!reachablePartners(task, agreement, ctx.groups.length).length) return 1;
-  const room = (ctx.groupsInPool[p] || []).some((g) => ctx.groups[g].length >= 2);
-  return room ? 0 : 1;
+  const capacities = (ctx.groupsInPool[p] || []).map((g) => ctx.groups[g].length);
+  const biggest = capacities.length ? Math.max(...capacities) : 0;
+  if (!reachablePartners(task, agreement, ctx.groups.length, blocks, capacities).length) return 1;
+  return biggest >= 2 ? 0 : 1;
 }
 
 // De makkere, hovedpersonen overhovedet kan komme i gruppe med: i samme
@@ -176,12 +180,49 @@ export function preferBest(ctx, agreement) {
 // grupper. Så ville de to stå i samme gruppe på blandingens bekostning, og
 // den vejer tungere. Er kilden for stor til det, må nogle fra den stå
 // sammen alligevel, og så kan det lige så godt være de to.
-export function reachablePartners(task, agreement, groupCount) {
+// Og til sidst: Skal sammen-blokkene skal kunne være der (se fitsWithBlocks).
+// capacities er pladserne i grupperne i hovedpersonens pulje; uden dem
+// regnes der, som om der altid er plads.
+export function reachablePartners(task, agreement, groupCount, blocks = [], capacities = null) {
   const p = task.poolOf[agreement.main];
   return agreement.partners.filter((s) => task.poolOf[s] === p
     && !task.avoid.some((list) => list.includes(s) && list.includes(agreement.main))
-    && !sameSpreadSource(task, agreement.main, s, groupCount));
+    && !sameSpreadSource(task, agreement.main, s, groupCount)
+    && fitsWithBlocks(task, blocks, agreement.main, s, capacities));
 }
+
+// Kan a og b stå i samme gruppe, når Skal sammen-blokkene flyttes samlet?
+// Står de i samme blok, er de altid sammen. Ellers lægges begges blokke (eller
+// dem selv, uden blok) sammen til én blok, og så skal puljens blokke kunne
+// pakkes i gruppernes pladser (canPack). Enkelte elever fylder ud bagefter.
+// Eksempel: to grupper på 4, blokkene {a, c}, {d, e} og {f, g, h}, og b uden
+// blok. {a, c, b} på 3 kan ikke stå med {f, g, h} og heller ikke med {d, e}
+// (5 > 4), så a og b kan aldrig stå sammen, selv om 3 ≤ 4.
+// Når pakningen rammer loftet (null), tæller det som "kan": så er det bedst
+// mulige stadig en sikker nedre grænse.
+export function fitsWithBlocks(task, blocks, a, b, capacities) {
+  const blockA = blocks.find((block) => block.includes(a));
+  const blockB = blocks.find((block) => block.includes(b));
+  if (blockA && blockA === blockB) return true;
+  if (!capacities) return true;
+  const merged = (blockA ? blockA.length : 1) + (blockB ? blockB.length : 1);
+  if (merged > Math.max(0, ...capacities)) return false;
+  const p = task.poolOf[a];
+  const others = [];
+  for (const block of blocks) {
+    if (block !== blockA && block !== blockB && task.poolOf[block[0]] === p) others.push(block.length);
+  }
+  if (!others.length) return true;
+  // Svaret afhænger kun af blokkene og pladserne, ikke af grupperne. Gem det
+  // pr. blokliste (én pr. kørsel), fordi evaluate kører i hver søgning.
+  let cache = packCache.get(blocks);
+  if (!cache) packCache.set(blocks, (cache = new Map()));
+  const key = `${p}|${blocks.indexOf(blockA)}|${blocks.indexOf(blockB)}|${capacities.slice().sort((x, y) => x - y).join(',')}`;
+  if (!cache.has(key)) cache.set(key, canPack([merged, ...others], capacities) !== false);
+  return cache.get(key);
+}
+
+const packCache = new WeakMap();
 
 // Matrix: står a og b i samme kilde, og kan kilden spredes med højst én i
 // hver gruppe? Uden matrix altid nej.
@@ -636,7 +677,7 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
   const ctx = makeContext(task, groups, groupPool);
   const results = task.rules.map((rule) => measureRule(ctx, rule, blocks));
   const avoid = measureAvoid(ctx);
-  const prefer = measurePrefer(ctx);
+  const prefer = measurePrefer(ctx, blocks);
   const sources = task.view === 'matrix' && task.matrix ? measureMatrixSources(ctx) : null;
   const weights = goalWeights(task);
   const vector = [];

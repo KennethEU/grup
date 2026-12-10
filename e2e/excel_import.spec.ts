@@ -147,6 +147,40 @@ test('CSV gemt i ANSI fra Excel: æ, ø og å overlever importen', async ({ page
     await expect(page.locator('tbody')).not.toContainText('\uFFFD');
 });
 
+// 305. gennemsyn: Excel til Mac gemmer "CSV (Macintosh)" med CR alene som
+// linjeskift og i Mac-tegnsættet (Mac Roman). Før blev hele filen til ÉN elev
+// med sammenklistrede celler, og æ, ø og å blev "¾", "¿" og "Œ".
+function buildMacCsv(): Buffer {
+    const macRoman: Record<string, number> = { 'æ': 0xBE, 'ø': 0xBF, 'å': 0x8C, 'Æ': 0xAE, 'Ø': 0xAF, 'Å': 0x81 };
+    const text = 'Navn;Køn\rSøren Kjærgård;M\rÅse Bøgh;K\rCæcilie Ø. Åberg;K\r';
+    return Buffer.from(Uint8Array.from([...text].map(ch => macRoman[ch] ?? ch.charCodeAt(0))));
+}
+
+test('CSV fra Excel til Mac (CR og Mac-tegnsæt): tre elever med æ, ø og å', async ({ page }) => {
+    await importFile(page, 'klasse_mac.csv', buildMacCsv(), 'text/csv');
+
+    const table = page.locator('tbody');
+    await expect(table.getByText('Søren Kjærgård')).toBeVisible({ timeout: 30000 });
+    await expect(table.getByText('Åse Bøgh')).toBeVisible();
+    await expect(table.getByText('Cæcilie Ø. Åberg')).toBeVisible();
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(page.locator('th').filter({ hasText: 'Køn' })).toBeVisible();
+});
+
+// 307. gennemsyn: nogle programmer skriver "sep=;" øverst i en CSV, så Excel
+// åbner den rigtigt. Uden kolonnenavne blev linjen før til en elev, der hed
+// "sep=". Filen har også et UTF-8-byte-mærke og Windows-linjeskift.
+test('CSV med "sep=;" øverst: linjen er ingen elev, og decimaltallene bevares', async ({ page }) => {
+    const text = '﻿sep=;\r\nAnna Holm;Pige;7,5\r\nBo Ek;Dreng;10\r\nCe Lund;Pige;4\r\n';
+    await importFile(page, 'sep_linje.csv', Buffer.from(text, 'utf8'), 'text/csv');
+    const table = page.locator('tbody');
+    await expect(table.getByText('Anna Holm')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(table).not.toContainText('sep=');
+    const rows = await page.evaluate(() => (window as any).appDebug.state.currentClass.data.map((r: any) => r['Info 2']));
+    expect(rows).toEqual(['7,5', '10', '4']);
+});
+
 // 152. gennemsyn: en fil uden kolonnenavne, hvor første elev har den eneste
 // "Spansk". Før blev hun til kolonnenavnene og forsvandt — og en fil har
 // intet udsnit, så det skete i stilhed. "Pige" går igen nedenunder, så linjen

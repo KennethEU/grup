@@ -8,6 +8,7 @@
 // Alt måles inden for hver pulje og lægges sammen.
 
 import { poolOfGroup } from './task.mjs';
+import { canPack } from './feasibility.mjs';
 
 // Antal par blandt n elever: 2 → 1, 3 → 3, 4 → 6.
 export function pairs(n) {
@@ -121,8 +122,9 @@ export function measureAvoid(ctx) {
 // Gerne med én af: antal aftaler, hvor hovedpersonen (listens første) ikke
 // står i gruppe med nogen af de andre på listen. Elever uden for dannelsen
 // tæller ikke. Bedst mulige: 1 for en aftale, hvor ingen makker er i
-// hovedpersonens pulje uden en Undgå hinanden-aftale med hovedpersonen, eller
-// ingen gruppe i puljen har plads til to. I matrix kan en makker heller ikke
+// hovedpersonens pulje uden en Undgå hinanden-aftale med hovedpersonen (og
+// med plads til begges Skal sammen-blokke, se blocksAllow), eller ingen
+// gruppe i puljen har plads til to. I matrix kan en makker heller ikke
 // nås, når den står i samme kilde som hovedpersonen, og kilden kan spredes
 // med højst én i hver gruppe (kilderne vejer tungere).
 export function measurePrefer(ctx) {
@@ -130,6 +132,49 @@ export function measurePrefer(ctx) {
   const groupOf = new Map();
   groups.forEach((members, i) => members.forEach((id) => groupOf.set(id, i)));
   const perGroup = groups.map(() => ({ met: true, value: 0 }));
+  // Skal sammen-blokkene (kun uden matrix), lagt sammen, når to aftaler deler
+  // en elev, også en fraværende (som motoren: først sammen, så filtreret).
+  // En bloks størrelse tæller kun elever, der står i grupperne og ikke er låst.
+  const blockOf = new Map();
+  const members = [];
+  if (task.view !== 'matrix') {
+    for (const list of task.together) {
+      const joined = new Set(list);
+      for (const id of list) {
+        if (!blockOf.has(id)) continue;
+        for (const other of members[blockOf.get(id)]) joined.add(other);
+      }
+      const b = members.length;
+      members.push(joined);
+      for (const id of joined) blockOf.set(id, b);
+    }
+  }
+  const blockSize = (id) => {
+    if (!blockOf.has(id)) return 1;
+    let size = 0;
+    for (const other of members[blockOf.get(id)]) if (groupOf.has(other) && !task.lockedIds.has(other)) size++;
+    return Math.max(1, size);
+  };
+  // Kan main og id stå i samme gruppe, når blokkene flyttes samlet? Samme
+  // blok: altid. Ellers lægges deres blokke sammen til én, og puljens blokke
+  // skal kunne pakkes i gruppernes frie pladser (låste elever tæller ikke).
+  // Loftet (null) tæller som "kan", så det bedst mulige er en nedre grænse.
+  const blocksAllow = (main, id, key) => {
+    const bm = blockOf.get(main);
+    const bi = blockOf.get(id);
+    if (bm !== undefined && bm === bi) return true;
+    const capacities = (ctx.groupsInPool.get(key) || [])
+      .map((i) => groups[i].filter((x) => !task.lockedIds.has(x)).length);
+    const merged = blockSize(main) + blockSize(id);
+    if (merged > Math.max(0, ...capacities)) return false;
+    const others = [];
+    for (const b of new Set(blockOf.values())) {
+      if (b === bm || b === bi) continue;
+      const present = [...members[b]].filter((x) => groupOf.has(x) && !task.lockedIds.has(x));
+      if (present.length >= 2 && task.poolKeyOf.get(present[0]) === key) others.push(present.length);
+    }
+    return !others.length || canPack([merged, ...others], capacities) !== false;
+  };
   let best = 0;
   for (const list of task.prefer) {
     const [main, ...rest] = list;
@@ -142,11 +187,14 @@ export function measurePrefer(ctx) {
       perGroup[g].met = false;
     }
     const key = task.poolKeyOf.get(main);
-    // Til at nå: samme pulje og ingen Undgå hinanden-aftale med hovedpersonen.
+    const biggest = maxSizeInPool(ctx, key);
+    // Til at nå: samme pulje, ingen Undgå hinanden-aftale med hovedpersonen,
+    // og plads til begges Skal sammen-blokke (se blocksAllow).
     const reachable = partners.some((id) => task.poolKeyOf.get(id) === key
       && !task.avoid.some((list) => list.includes(id) && list.includes(main))
-      && !spreadSameSource(task, main, id, groups.length));
-    if (!reachable || maxSizeInPool(ctx, key) < 2) best++;
+      && !spreadSameSource(task, main, id, groups.length)
+      && blocksAllow(main, id, key));
+    if (!reachable || biggest < 2) best++;
   }
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   return { value, best, met: value === 0, groups: perGroup };

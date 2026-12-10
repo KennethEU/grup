@@ -91,35 +91,7 @@ body {
     gap: 16px;
 }
 
-.history-item-row {
-    display: flex;
-    align-items: center;
-    background: var(--glass-bg);
-    border: var(--glass-border);
-    border-radius: var(--radius-sm);
-    backdrop-filter: var(--glass-blur);
-    padding: 6px 16px;
-    transition: background 0.15s;
-    gap: 16px;
-    block-size: 40px;
-}
-
-.history-item-row:hover {
-    background: var(--glass-bg-elevated);
-}
-
-.history-item-row:last-child {
-    border-block-end: none;
-}
-
-.history-item-row .btn-icon {
-    opacity: 0.6;
-    transition: opacity 0.2s;
-}
-
-.history-item-row:hover .btn-icon {
-    opacity: 1;
-}
+/* Historiks rækker står i HistoryTab.vue (301. gennemsyn). */
 
 .hidden {
     display: none !important;

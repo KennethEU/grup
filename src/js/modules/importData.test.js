@@ -103,8 +103,10 @@ describe('looksLikeHeaderRow og readClassText med "auto"', () => {
         expect(auto('Anna\t7\nBo\t10\nCarla\t4').usedHeaders).toBe(false);
     });
 
+    // En linje, der kun er kolonnenavne ("Navn"), giver siden 309. gennemsyn
+    // en fejl i readClassText (se "kun kolonnenavne og ingen elever").
     it('én linje alene er en elev', () => {
-        expect(auto('Navn').usedHeaders).toBe(false);
+        expect(auto('Anna Holm').usedHeaders).toBe(false);
         expect(looksLikeHeaderRow([['Navn']])).toBe(false);
     });
 
@@ -595,5 +597,56 @@ describe('sameNameNote: en stille note, når to elever har samme navn', () => {
     });
     it('kun navnekolonnen: ens værdier i andre kolonner tæller ikke', () => {
         expect(sameNameNote([{ Navn: 'Anna', Køn: 'K' }, { Navn: 'Bo', Køn: 'K' }], 'Navn')).toBe('');
+    });
+});
+
+describe('readClassText: Excels "sep="-linje (307. gennemsyn)', () => {
+    it('bliver hverken en elev eller en titel-advarsel', () => {
+        const noHeaders = readClassText('sep=;\nAnna;Pige;7,5\nBo;Dreng;10\nCarl;Dreng;4\n', 'auto', 500);
+        expect(noHeaders.data.map(r => r.Navn)).toEqual(['Anna', 'Bo', 'Carl']);
+        expect(noHeaders.warnings).toEqual([]);
+
+        const withHeaders = readClassText('sep=;\nNavn;Køn;Karakter\nAnna;Pige;7,5\nBo;Dreng;10\n', 'auto', 500);
+        expect(withHeaders.headers).toEqual(['Navn', 'Køn', 'Karakter']);
+        expect(withHeaders.data.map(r => r.Karakter)).toEqual(['7,5', '10']);
+        expect(withHeaders.warnings).toEqual([]);
+
+        const onlyNames = readClassText('sep=;\nAnna\nBo\nCarl\n', 'auto', 500);
+        expect(onlyNames.data.map(r => r.Navn)).toEqual(['Anna', 'Bo', 'Carl']);
+        expect(onlyNames.warnings).toEqual([]);
+    });
+});
+
+describe('readClassText: kun kolonnenavne og ingen elever (309. gennemsyn)', () => {
+    // Før blev "Navn" en elev, der hed "Navn", i stilhed, og med en titel
+    // over blev det to falske elever. En fil har intet udsnit.
+    it('afviser en liste med kun kolonnenavne', () => {
+        const read = readClassText('Navn;Køn;Karakter\n', 'auto', 40);
+        expect(read.error).toMatch(/kun kolonnenavne \(Navn, Køn, Karakter\) og ingen elever/);
+    });
+
+    it('afviser en titel over kolonnenavnene uden elever', () => {
+        expect(readClassText('Klasse 2bx\nNavn;Køn\n', 'auto', 40).error).toMatch(/ingen elever/);
+    });
+
+    it('afviser kolonnenavne over tomme rækker (en tom skabelon fra Excel)', () => {
+        expect(readClassText('Nr;Navn;Køn\n;;\n;;\n', 'auto', 40).error).toMatch(/\(Nr, Navn, Køn\)/);
+    });
+
+    it('rammer ikke en klasse med én elev, heller ikke med et kolonneord som værdi', () => {
+        const one = readClassText('Anna Holm;Student\n', 'auto', 40);
+        expect(one.error).toBeUndefined();
+        expect(one.data.map(r => r.Navn)).toEqual(['Anna Holm']);
+        const two = readClassText('Anna Holm\nBo Berg\n', 'auto', 40);
+        expect(two.data.map(r => r.Navn)).toEqual(['Anna Holm', 'Bo Berg']);
+    });
+
+    it('rammer ikke kolonnenavne med én elev under', () => {
+        const read = readClassText('Navn;Køn\nAnna Holm;Pige\n', 'auto', 40);
+        expect(read.data).toEqual([{ Navn: 'Anna Holm', Køn: 'Pige' }]);
+    });
+
+    it('gælder kun "auto": Lectio-navnene (hasHeaders false) læses som før', () => {
+        expect(readClassText('Navn\n', false, 40).data).toEqual([{ Navn: 'Navn' }]);
     });
 });

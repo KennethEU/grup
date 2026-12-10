@@ -88,9 +88,12 @@ h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
 }
 .option-box:hover { background: var(--paper-2); border-color: var(--rule); box-shadow: none; }
 .checkbox-label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.checkbox-label input[type="checkbox"] { inline-size: 15px; block-size: 15px; accent-color: var(--primary); }
-.checkbox-text { font-weight: 600; font-size: 12px; color: var(--text-main); }
-.option-hint { margin-inline-start: 25px; margin-block-start: 4px; font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+/* Fluebenets farve (ink) kommer fra vinduer.css' fælles regel for alle vinduer. */
+.checkbox-label input[type="checkbox"] { inline-size: 15px; block-size: 15px; }
+/* Teksten og hjælpelinjen stod før som overtrumfninger under html.grup i
+   vinduer.css; de bruges kun her (298. gennemsyn). */
+.checkbox-text { font-weight: 600; font-size: 13px; color: var(--ink); }
+.option-hint { margin-inline-start: 25px; margin-block-start: 4px; font-size: 11px; color: var(--ink-3); line-height: 1.4; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
 .btn.primary { background: var(--primary); color: white; }

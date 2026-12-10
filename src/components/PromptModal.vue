@@ -84,16 +84,18 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
 
 h2 { margin: 0 0 8px 0; font-size: 16px; font-weight: 700; color: var(--text-heading); }
 .message { margin: 0 0 12px 0; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+/* Feltet stod før som overtrumfning under html.grup i vinduer.css; det
+   bruges kun her (300. gennemsyn). Hover ændrer intet (overtrumfningen slog
+   den gamle blå hover-kant ihjel), fokus er den blå kant. */
 .input-field {
   inline-size: 100%; block-size: 34px; padding: 0 12px; margin-block-end: 16px;
-  border: 1px solid var(--border-subtle); border-radius: 8px;
-  font-size: 13px; font-weight: 600; background: var(--bg-surface); color: var(--text-main);
+  border: 1px solid var(--rule-2); border-radius: 8px;
+  font-size: 13px; font-weight: 500; background: var(--paper); color: var(--ink);
   box-sizing: border-box; transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
-.input-field:hover { border-color: var(--primary); background: var(--bg-surface); }
 .input-field:focus {
   outline: none; border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-light);
+  box-shadow: 0 0 0 3px oklch(var(--primary-lch) / 14%);
 }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .btn {

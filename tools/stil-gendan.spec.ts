@@ -81,6 +81,15 @@ test('gendan', async ({ page, browserName }) => {
     await calm();
     await snap(page, dir, '01-tekst-tom');
 
+    // Tekstfeltet med hover og med fokus (300. gennemsyn: .paste-area flyttede)
+    await dialog.locator('#rg-text').hover();
+    await page.waitForTimeout(250);
+    await snap(page, dir, '01b-felt-hover');
+    await dialog.locator('#rg-text').focus();
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(250);
+    await snap(page, dir, '01c-felt-fokus');
+
     await dialog.getByRole('button', { name: 'Fra kolonne' }).hover();
     await page.waitForTimeout(250);
     await snap(page, dir, '02-fane-hover');

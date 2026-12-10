@@ -3,7 +3,7 @@
 // Det meste, gruppedannelsen fortæller, handler om klassen og reglerne
 // ('Fordel på "Køn" kan ikke gå helt op …', "Matrix begrænses af emnet …").
 // Som beskeder (toasts) ville de komme ved hvert tryk på Dan grupper. Derfor
-// står de i stakken øverst i opskriften sammen med de andre advarsler
+// står de i stakken under opskriftens linjer sammen med de andre advarsler
 // (lastRunHints i hints.js) og tælles med i bjælkens "N advarsler". De står
 // der, mens det, der skal dannes, er det samme som sidst (lastRunApplies i
 // engineRun.js).

@@ -17,7 +17,10 @@ const lines = [];
 for (const row of rows) {
   const d = deep[row.file];
   if (!d || row.noise) continue; // noise: målenes tal er regnestøj (se analyse-run.mjs)
-  const t = (tally[sizeClass(row.n)] ||= { answers: 0, heavy: 0, goals: 0, collect: 0, today: 0, same: 0, engineBetter: 0, inputs: 0, inputsLost: 0 });
+  const t = (tally[sizeClass(row.n)] ||= { answers: 0, heavy: 0, prefer: 0, goals: 0, collect: 0, today: 0, same: 0, engineBetter: 0, inputs: 0, inputsLost: 0 });
+  // Gerne med én af er blød, men står før målene i rangordenen. Den tælles
+  // for sig, så et tab dér ikke ligner et tab på de tunge regler.
+  const preferAt = (row.plan || []).indexOf('prefer');
   t.inputs++;
   const hasToday = row.types.includes('distribute');
   const core = hasToday ? d.vector.slice(0, -1) : d.vector;
@@ -29,10 +32,12 @@ for (const row of rows) {
     const misses = s.rules.reduce((sum, r) => sum + r.misses, 0);
     const cmp = (from, to) => compareVectors(core.slice(from, to), s.vector.slice(from, to), 1e-6);
     let where;
-    const h = cmp(0, g);
+    let h = 0;
+    let hAt = -1;
+    for (let i = 0; i < g && !h; i++) if ((h = cmp(i, i + 1))) hAt = i;
     const go = cmp(g, g + 1);
     const co = cmp(g + 1, g + 2);
-    if (h) where = h < 0 ? 'heavy' : 'engineBetter';
+    if (h) where = h > 0 ? 'engineBetter' : hAt === preferAt ? 'prefer' : 'heavy';
     else if (go) where = go < 0 ? 'goals' : 'engineBetter';
     else if (co) where = co < 0 ? 'collect' : 'engineBetter';
     else if (deepMisses !== misses) where = deepMisses < misses ? 'today' : 'engineBetter';
@@ -46,10 +51,10 @@ for (const row of rows) {
   if (lost) t.inputsLost++;
 }
 console.log('Den dybe søgning fandt noget bedre end motorens svar (antal svar; fem frø pr. input):');
-console.log('  elever   input  svar | tunge   mål  Saml  kun dagens test | ens | motoren bedst | input med tab');
+console.log('  elever   input  svar | tunge gerne   mål  Saml  kun dagens test | ens | motoren bedst | input med tab');
 for (const k of ['8-19', '20-32', '33-60', '61-100', '100+']) {
   const t = tally[k];
   if (!t) continue;
-  console.log(`  ${k.padEnd(8)} ${String(t.inputs).padStart(5)} ${String(t.answers).padStart(5)} | ${String(t.heavy).padStart(5)} ${String(t.goals).padStart(5)} ${String(t.collect).padStart(5)} ${String(t.today).padStart(16)} | ${String(t.same).padStart(4)} | ${String(t.engineBetter).padStart(6)} | ${t.inputsLost}`);
+  console.log(`  ${k.padEnd(8)} ${String(t.inputs).padStart(5)} ${String(t.answers).padStart(5)} | ${String(t.heavy).padStart(5)} ${String(t.prefer).padStart(5)} ${String(t.goals).padStart(5)} ${String(t.collect).padStart(5)} ${String(t.today).padStart(16)} | ${String(t.same).padStart(4)} | ${String(t.engineBetter).padStart(6)} | ${t.inputsLost}`);
 }
 for (const line of lines) console.log(line);

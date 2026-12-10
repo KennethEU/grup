@@ -893,7 +893,7 @@ const trialHints = computed(() => trialNotes(isMatrix.value).map(n => ({
 })));
 
 // Noterne fra sidste dannelse: hvad motoren sagde om opsætningen og om de
-// grupper, kørslen gav. De står i stakken øverst, så alt, læreren skal være
+// grupper, kørslen gav. De står i stakken under opskriftens linjer, så alt, læreren skal være
 // opmærksom på, står ét sted, før og efter Dan grupper. Kun mens sidste
 // kørsel stadig gælder (shownLastNotes). Står aldrig samtidig med prøvekørslens (trialHints): den holder pause netop dér.
 //

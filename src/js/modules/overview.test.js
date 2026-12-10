@@ -325,3 +325,44 @@ describe('openOverview — elevlisten læses kun én gang', () => {
         expect(reads).toBeLessThanOrEqual(3 * N);
     });
 });
+
+// Udskriften skrives med document.write i et vindue med grup.dk's adresse.
+// Al tekst, læreren selv har tastet eller indsat (navne, emner, gruppenavne,
+// også navne gemt i ældre grupper), skal ind som TEKST. Ellers kunne en
+// celle med "<img onerror=…>" fra en indsat liste køre kode på grup.dk med
+// adgang til alle klasser i lageret. Klassens navn er dækket ovenfor.
+describe('openOverview — bruger-tekst bliver aldrig til HTML', () => {
+    const evil = '<img src=x onerror="alert(1)">';
+
+    it('escaper elevnavne, emner, gruppenavne og matrixens oprindelse', () => {
+        state.currentClass.data[0].Navn = `Anna ${evil}`;
+        state.currentClass.data[1].Navn = 'Bo & Co';
+        state.storedStandardGroups = [
+            { name: `Group 1 ${evil}`, members: ['r1', 'r2'] },
+            // En elev, der ikke længere står i elevlisten: navnet kommer fra
+            // gruppen selv (memberDisplayName).
+            { name: 'Group 2', members: [{ _rowId: 'gammel', name: `Gammel ${evil}` }] },
+        ];
+        state.storedMatrixGroups = [{ name: 'Group 1', members: ['r1', 'r2'] }];
+        topics[`S_Group 1 ${evil}`] = `Klima ${evil}`;
+        topics['M_Group 1'] = `Matrix ${evil}`;
+
+        openOverview();
+
+        // Ingen <img> i dokumentet, og teksten står der stadig. Skriftens
+        // <link> tages ud først, ellers prøver happy-dom at hente den.
+        const html = written.replace(/<link[^>]*>/g, '');
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        expect(doc.querySelectorAll('img').length).toBe(0);
+        expect(doc.querySelectorAll('[onerror]').length).toBe(0);
+        const text = doc.body.textContent;
+        expect(text).toContain(`Anna ${evil}`);
+        expect(text).toContain('Bo & Co');
+        expect(text).toContain(`Gammel ${evil}`);
+        expect(text).toContain(`Klima ${evil}`);
+        expect(text).toContain(`Matrix ${evil}`);
+        // Oprindelsen i matrixen er stamgruppens emne, også escapet.
+        expect(doc.querySelector('.mtx .origin').textContent).toContain(`Klima ${evil}`);
+        expect(written).toContain('Bo &amp; Co');
+    });
+});

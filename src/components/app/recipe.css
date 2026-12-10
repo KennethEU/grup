@@ -603,7 +603,7 @@
    bagkant har sin egen polstring, så punktummet rykkes helt ind til den. */
 .recipe__punct { margin-inline-start: -3px; }
 
-/* Noterne fra sidste dannelse står i stakken øverst (lastRunHints i
+/* Noterne fra sidste dannelse står i stakken under linjerne (lastRunHints i
    hints.js). Motorens tekster kan have linjeskift, så de bevares her. */
 .recipe-dialog .gh-hint--last .gh-hint-text { white-space: pre-line; }
 

@@ -425,13 +425,16 @@ h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
 .full-width:hover { border-color: var(--primary); background: var(--bg-surface); }
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 
+/* Tekstfeltet stod før som overtrumfning under html.grup i vinduer.css; det
+   bruges kun her (300. gennemsyn). Fokus er den blå kant. */
 .paste-area {
   inline-size: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px;
-  border: 1px solid var(--border-subtle); background: var(--bg-select-option);
-  color: var(--text-main); font-size: 12px; line-height: 1.5; resize: vertical;
+  border: 1px solid var(--rule-2); background: var(--paper);
+  color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.5; resize: vertical;
   margin-block-end: 8px; font-family: inherit;
 }
-.paste-area:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
+.paste-area:hover { border-color: var(--ink-4); background: var(--paper); }
+.paste-area:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px oklch(var(--primary-lch) / 14%); }
 
 /* Opsummeringen og blokkene pr. elev er linjer med hårlinje, ikke kasser */
 .preview-head {
@@ -439,7 +442,7 @@ h2 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
   border-block-end: 1px solid var(--rule); margin-block-end: 12px;
 }
 .section { margin-block-end: 16px; }
-.section-note { margin: 4px 0 8px 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
+.section-note { margin: 4px 0 8px 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
 
 .row {
   padding-block: 10px; margin-block-end: 6px;
@@ -468,11 +471,13 @@ select:disabled { opacity: 0.5; }
   background: var(--color-warning-bg); border: 1px solid var(--color-warning-border);
   color: var(--text-main);
 }
+/* Fejlen er en linje med en rød stribe til venstre, ingen flade, som noterne
+   i de andre vinduer (stod før under html.grup i vinduer.css; 300. gennemsyn) */
 .error-box {
-  margin: 0 0 12px 0; padding: 10px 12px; border-radius: 8px;
+  margin: 0 0 12px 0; padding-block: 2px; padding-inline: 12px 0;
   font-size: 12px; line-height: 1.5; white-space: pre-line;
-  background: var(--color-error-bg); border: 1px solid var(--color-error-border);
-  color: var(--text-main);
+  background: transparent; border: none; border-inline-start: 2px solid var(--color-error);
+  border-radius: 0; color: var(--ink-2);
 }
 
 .btn {

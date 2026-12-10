@@ -474,20 +474,25 @@ function ruleLimitMessages(task, layout, blocks, poolCount) {
   // er en note, ikke en rød besked: aftalen er blød og stopper intet.
   for (const agreement of task.prefer) {
     const p = task.poolOf[agreement.main];
-    const reachable = reachablePartners(task, agreement, layout.total).length > 0;
     const sameSide = agreement.partners.some((s) => task.poolOf[s] === p);
     const sizes = layout.wholeTask ? layout.pools[0]?.sizes || [] : layout.pools[p]?.sizes || [];
-    const room = sizes.some((size) => size >= 2);
+    const biggest = sizes.length ? Math.max(...sizes) : 0;
+    const reachable = reachablePartners(task, agreement, layout.total, blocks, sizes).length > 0;
+    const room = biggest >= 2;
     if (reachable && room) continue;
     // Matrix: står alle makkerne, der ellers kunne nås, i samme kilde som
     // hovedpersonen? Så er det blandingen af stamgrupperne, der skiller dem.
     const avoided = (s) => task.avoid.some((list) => list.includes(s) && list.includes(agreement.main));
     const bySource = agreement.partners.some((s) => task.poolOf[s] === p && !avoided(s)
       && sameSpreadSource(task, agreement.main, s, layout.total));
+    // Skal sammen: er der en makker, som kun blokkene skiller fra hovedpersonen?
+    const byBlock = agreement.partners.some((s) => task.poolOf[s] === p && !avoided(s)
+      && !sameSpreadSource(task, agreement.main, s, layout.total));
     let reason;
     if (!sameSide) reason = 'fordi Opdel deler dem i hver sin pulje';
     else if (!room) reason = 'fordi ingen gruppe har plads til to';
     else if (bySource) reason = `fordi matrixen tager højst én fra ${sourceWords(task).each}, og de står i samme ${sourceWords(task).one}`;
+    else if (byBlock) reason = 'fordi Skal sammen-aftalerne fylder grupperne';
     else reason = 'fordi en Undgå hinanden-aftale holder dem adskilt';
     out.push(
       message(
@@ -578,7 +583,7 @@ function selectedSpellings(rule) {
 // Adskil, Adskil altid, Klyng og Fordel får én besked pr. pulje (med Opdel),
 // og Undgå hinanden én pr. aftale og pulje, så nøglen er den samme som
 // advarslen før kørslen (spørgsmål 47). De andre regler får én besked i alt.
-// info: { layout, bounds (fra bounds.js), likelyBest }.
+// info: { layout, blocks (Skal sammen, fra checkFeasibility), bounds (fra bounds.js), likelyBest }.
 export function postRunMessages(task, groups, evaluation, info = {}) {
   const bounds = info.bounds || new Map();
   const likelyBest = Boolean(info.likelyBest);
@@ -726,9 +731,13 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
       const g = groupOf[agreement.main];
       if (g < 0 || agreement.partners.some((s) => groupOf[s] === g)) continue;
       const p = task.poolOf[agreement.main];
-      const reachable = reachablePartners(task, agreement, groups.length).length > 0;
-      const room = groups.some((members, h) => (wholeTask || groupPool[h] === p) && members.length >= 2);
-      const unavoidable = !reachable || !room;
+      const capacities = [];
+      groups.forEach((members, h) => {
+        if (wholeTask || groupPool[h] === p) capacities.push(members.length);
+      });
+      const biggest = capacities.length ? Math.max(...capacities) : 0;
+      const reachable = reachablePartners(task, agreement, groups.length, info.blocks || [], capacities).length > 0;
+      const unavoidable = !reachable || biggest < 2;
       out.push(
         note(
           { pool: p, students: [agreement.main, ...agreement.partners], unavoidable },

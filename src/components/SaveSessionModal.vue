@@ -51,11 +51,9 @@ const save = () => {
         return;
     }
 
-    // Gå til historik-fanen, så læreren kan se den gemte session. FØR
-    // kvitteringen: et faneskift rydder de beskeder, der allerede står
-    // (NotificationManager.vue), så kom kvitteringen først, ville den
-    // forsvinde i samme øjeblik.
-    state.classViewTab = 'history';
+    // Læreren bliver på Grupper (forslag 285). Efter et gem vil hun typisk
+    // vise grupperne for klassen eller skrive dem ud, og kvitteringen siger,
+    // hvor sessionen ligger. Før skiftede vi selv til Historik.
 
     // `saved.name`, ikke det skrevne navn: findes navnet i forvejen, får
     // sessionen et tal bag ("Uge 34 (2)"), og kvitteringen skal nævne det

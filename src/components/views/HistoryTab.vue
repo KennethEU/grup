@@ -593,7 +593,12 @@ async function confirmDelete() {
     border: 0;
     box-shadow: none;
     color: var(--ink-3);
+    /* Ikonerne er svage, til musen er over rækken. Stod før som
+       .history-item-row .btn-icon i style.css (301. gennemsyn). */
+    opacity: 0.6;
+    transition: opacity 0.2s;
 }
+.history-wrapper .history-item-row:hover .cell-actions .btn-icon { opacity: 1; }
 .history-wrapper .cell-actions .btn-icon:hover { background: var(--paper-3); color: var(--ink); }
 .history-wrapper .cell-actions .btn-icon.danger { color: var(--ink-3); }
 .history-wrapper .cell-actions .btn-icon.danger:hover {

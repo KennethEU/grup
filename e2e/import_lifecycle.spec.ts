@@ -45,6 +45,34 @@ for (const mode of ['copy', 'skip', 'overwrite', 'escape']) {
     });
 }
 
+// "Overskriv mine" lægger backuppens Historik ind i stedet for klassens. To
+// sessioner gemt efter backuppen forsvinder; vinduet siger det før klikket,
+// og kvitteringen siger det bagefter (292. gennemsyn).
+test('sessioner, der ikke er i backuppen, siges i vinduet og i kvitteringen', async ({ page }) => {
+    await openImport(page, true);
+    await page.evaluate(() => {
+        const metas = [
+            { id: 'e2e-s1', date: '2026-12-03T10:00:00.000Z', name: 'Uge 2', type: 'STANDARD_ONLY' },
+            { id: 'e2e-s2', date: '2026-12-05T10:00:00.000Z', name: 'Uge 3', type: 'STANDARD_ONLY' },
+        ];
+        localStorage.setItem('grupdk_history_existing.csv', JSON.stringify(metas));
+        metas.forEach(m => localStorage.setItem(`grupdk_session_${m.id}`, JSON.stringify({ ...m, groups: [] })));
+    });
+    await page.locator('input[type=file]').setInputFiles({
+        name: 'gammel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([{
+            filename: 'existing.csv', name: 'Existing', columns: ['Name'], data: [{ Name: 'Replacement' }],
+            rules: [], id_column: 'Name', groups: null, groupTopics: {}, history: [], sessions: {},
+        }])),
+    });
+    await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog.locator('.collision-list li')).toContainText(
+        '2 gemte sessioner i Historik er ikke i backup-filen og forsvinder ved Overskriv mine.');
+    await dialog.getByRole('button', { name: 'Overskriv mine' }).click();
+    await expect(page.getByText('2 gemte sessioner i Existing var ikke i backup-filen', { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('grupdk_history_existing.csv'))).toBeNull();
+});
+
 test('en backup uden sammenstød lukker ikke importen før næste fil er valgt', async ({ page }) => {
     await openImport(page);
     const wb = XLSX.utils.book_new();

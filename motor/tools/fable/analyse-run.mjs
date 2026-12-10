@@ -59,9 +59,10 @@ for (const file of readdirSync(inputDir).filter((f) => f.endsWith('.json') && !f
       rules: task.rules.map((r) => ({ type: r.type, value: ev.results[r.index].value, best: bounds.get(r.index)?.value ?? ev.results[r.index].best, misses: ev.results[r.index].misses ?? 0, met: ev.results[r.index].met })),
       avoid: [ev.avoid.value, ev.avoid.best],
       sources: ev.sources ? [ev.sources.value, ev.sources.best] : null,
+      prefer: ev.prefer ? [ev.prefer.value, ev.prefer.best] : null,
       seconds: t?.seconds ?? null,
       attempts: t?.attempts ?? null,
-      unavoidable: (answer.messages || []).filter((m) => m.code === 'rule-not-met').map((m) => ({ rule: m.rule, unavoidable: m.unavoidable, likelyBest: m.likelyBest })),
+      unavoidable: (answer.messages || []).filter((m) => m.code === 'rule-not-met').map((m) => ({ rule: m.rule, unavoidable: m.unavoidable, likelyBest: m.likelyBest, text: m.text })),
     });
   }
   if (!seeds.length) continue;

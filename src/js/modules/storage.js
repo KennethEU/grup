@@ -53,7 +53,59 @@ if (typeof window !== 'undefined' && window.addEventListener) {
         // e.key er null når en anden fane har kaldt localStorage.clear().
         if (!e.key || e.key.startsWith(TOPICS_PREFIX)) _invalidateTopicCache();
         _noticeForeignGroups(e);
+        _adoptForeignTopics(e);
     });
+}
+
+/**
+ * Har den ANDEN fane rettet et emne i den klasse, vi står i?
+ *
+ * Emnekortet læses frisk overalt, hvor emnerne skrives ud (Vis for klassen,
+ * eksporten), men gruppekortene og en ny dannelse bruger gruppernes egen
+ * kopi (`g.topic`). Uden det her viste fanen det gamle emne, og en ny
+ * dannelse sendte det gamle emne med for en låst gruppe og skrev den anden
+ * fanes valg væk i lageret (296. gennemsyn, 9/12 2026).
+ *
+ * Grupperne får derfor emnerne fra kortet, ligesom ved en genindlæsning.
+ * Intet af lærerens arbejde her går tabt: et emne gemmes, mens hun skriver,
+ * og feltet, hun står i, røres ikke (topicEditing i useGroupTopic.js).
+ *
+ * KUN når fanen viser de samme grupper som lageret. Gruppenavnene ("Group 1")
+ * genbruges ved hver dannelse, og den anden fane skriver emnekortet FØR
+ * grupperne. Har den dannet nye grupper, hører emnerne til dem, og så venter
+ * de på "Hent de nye grupper" (adoptForeignGroups henter også emnerne).
+ *
+ * Skriver aldrig selv: et gem her ville sende en hændelse tilbage til den
+ * anden fane og så fremdeles.
+ */
+let _adoptTopicsTimer = null;
+
+function _adoptForeignTopics(e) {
+    const filename = state.currentClass?.filename;
+    if (!filename) return;
+    // e.key er null efter localStorage.clear() og efter Tilbage fra
+    // hurtig-cachen (checkStorageAfterRestore): alt kan være ændret.
+    if (e.key !== null && e.key !== `${TOPICS_PREFIX}${filename}`) return;
+    // Vent lidt, før der ses efter. Den anden fane skriver emnekortet og
+    // grupperne lige efter hinanden, men hændelserne kommer hver for sig, og
+    // Chromium viser denne fane den nye gruppenøgle først, når dens hændelse
+    // er kommet. Uden pausen lignede nye grupper de gamle, og de gamle kort
+    // fik de nye gruppers emner (målt i to_faner_emner.spec.ts).
+    clearTimeout(_adoptTopicsTimer);
+    _adoptTopicsTimer = setTimeout(() => {
+        _adoptTopicsTimer = null;
+        _adoptTopicsNow(filename);
+    }, 150);
+}
+
+function _adoptTopicsNow(filename) {
+    if (state.currentClass?.filename !== filename) return;
+    let raw = null;
+    try { raw = localStorage.getItem(`${GROUPS_PREFIX}${filename}`); } catch { return; }
+    if (raw === null || !_sameGroupsAsShown(raw)) return;
+    if (state.storedStandardGroups) hydrateGroupTopics(state.storedStandardGroups, 'S_');
+    if (state.storedMatrixGroups) hydrateGroupTopics(state.storedMatrixGroups, 'M_');
+    schedulePopulateDatalist();
 }
 
 // Pr. klasse: den fordeling (hvem står hvor), vi sidst har sagt til om, at
@@ -194,8 +246,8 @@ export function foreignGroupsWaiting() {
 // læreren en gruppe i den anden fane uden at flytte nogen, sagde denne fane
 // intet, og næste lås eller emne her skrev låsen væk uden en lyd. Kun et
 // rigtigt `true` låser (som loadGroupsFromStorage), så false og en manglende
-// lås er det samme. Emner er ikke med: de ligger i emnekortet, som læses
-// frisk før hver skrivning.
+// lås er det samme. Emner er ikke med: de ligger i emnekortet, og en anden
+// fanes emner hentes ind uden en besked (_adoptForeignTopics).
 function _memberLists(groups) {
     return JSON.stringify((groups || []).map(g => [(g && g.members) || [], !!g && g.locked === true]));
 }

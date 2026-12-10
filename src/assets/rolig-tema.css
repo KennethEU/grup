@@ -85,9 +85,6 @@
     --border-strong: var(--rule-2);
 
     /* Ingen sløring */
-    --glass-bg: var(--paper);
-    --glass-bg-elevated: var(--paper);
-    --glass-border: 1px solid var(--rule);
     --glass-blur: none;
     --glass-blur-heavy: none;
     --glass-inset: none;

@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import * as api from '../../js/modules/api.js';
 import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
+import { decodeTextFile } from '../../js/modules/csv.js';
 import { planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
@@ -54,6 +55,7 @@ const collisionDialog = ref({
     valid: [],
     invalid: [],
     collisions: [],
+    sessionsAtRisk: [],
 });
 const collisionDialogEl = ref(null);
 
@@ -322,6 +324,14 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
             + ` så klassens ${what} her er fjernet sammen med den gamle udgave af klassen.`;
     }
 
+    // "Overskriv mine" har fjernet gemte sessioner, som backuppen ikke havde
+    // med, typisk gemt efter backuppen (se `lostSessions` i restoreBackup).
+    const lostSessions = Array.isArray(res.lostSessions) ? res.lostSessions : [];
+    for (const l of lostSessions) {
+        msg += ` ${plural(l.count, 'gemt session', 'gemte sessioner')} i ${nameOf(l.filename)} var ikke i backup-filen`
+            + ' og er fjernet fra Historik sammen med den gamle udgave af klassen.';
+    }
+
     // Nogle klasser kunne ikke skrives (typisk fyldt lagerplads). Det må ikke
     // kvitteres som en succes, for læreren gendanner netop en backup, fordi
     // hen ikke har dataene andre steder.
@@ -352,7 +362,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
         // klikkes væk, som advarslen ved opstart. Den kræver en handling.
         if (window.notifyError) window.notifyError(msg);
     } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0
-        || repeated.length > 0) {
+        || repeated.length > 0 || lostSessions.length > 0) {
         // Grøn kvittering ville skjule, at noget mangler, også når det
         // manglende er de sessioner, lofterne lugede væk. notifyInfo bliver
         // stående længe nok til at blive læst.
@@ -365,59 +375,29 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
 
 // Sammenstødene vises med klassens navn. Filnøglen ("2_c_samfundsfag.csv")
 // er intern og siger læreren ingenting.
+// `lost`: så mange af klassens gemte sessioner er ikke i backup-filen og
+// forsvinder ved "Overskriv mine" (sessionsAtRisk i inspectBackup).
 const collisionNames = computed(() => (collisionDialog.value.collisions || []).map(filename => ({
     filename,
     name: (collisionDialog.value.valid || []).find(e => e.filename === filename)?.name || filename,
+    lost: (collisionDialog.value.sessionsAtRisk || []).find(r => r.filename === filename)?.count || 0,
 })));
 
 function resolveCollision(mode) {
     const done = collisionDialog.value.resolve;
-    collisionDialog.value = { open: false, valid: [], invalid: [], collisions: [] };
+    collisionDialog.value = { open: false, valid: [], invalid: [], collisions: [], sessionsAtRisk: [] };
     if (done) done(mode);
 }
 
 /**
- * Læs en tekstfil med det tegnsæt, den faktisk er gemt i.
+ * Læs en tekstfil med det tegnsæt, den faktisk er gemt i. `file.text()`
+ * afkoder altid som UTF-8; selve valget af tegnsæt står i `decodeTextFile`
+ * (csv.js), så det kan testes med rigtige bytes.
  *
- * `file.text()` afkoder altid som UTF-8. Det er rigtigt for de fleste filer,
- * men Excel på Windows gemmer "CSV (kommasepareret)" i ANSI (windows-1252),
- * og dér er æ, ø og å enkelte bytes, der ikke findes i UTF-8. Så ville
- * "Søren Kjærgård" stå som "S?ren Kj?rg?rd" hele vejen til gruppekortene og
- * udskriften.
- *
- * Fremgangsmåden er sikker, fordi UTF-8 er selvkontrollerende: er filen
- * gyldig UTF-8, vinder den altid (streng afkodning uden fejl). Først når den
- * strenge afkodning fejler, ved vi, at filen ikke er UTF-8, og så er
- * windows-1252 det oplagte gæt for en dansk Excel-fil.
- *
- * @returns {{ text: string, note: string|null }}
- * @returns {{ text: string, note: string|null }}
+ * @returns {Promise<{ text: string, note: string|null }>}
  */
 async function readTextFile(file) {
-    const buf = await file.arrayBuffer();
-    const head = new Uint8Array(buf.slice(0, 2));
-
-    // UTF-16 har et byte-mærke forrest. Excels "Unicode-tekst" gemmer sådan,
-    // og den ville ellers blive læst som windows-1252 og give volapyk.
-    if (head[0] === 0xFF && head[1] === 0xFE) {
-        return { text: new TextDecoder('utf-16le').decode(buf), note: null };
-    }
-    if (head[0] === 0xFE && head[1] === 0xFF) {
-        return { text: new TextDecoder('utf-16be').decode(buf), note: null };
-    }
-
-    try {
-        // fatal: true → kaster i stedet for at sætte "?" ind.
-        // (ignoreBOM er som standard false, så et UTF-8-BOM fjernes selv.)
-        return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), note: null };
-    } catch (e) {
-        return {
-            text: new TextDecoder('windows-1252').decode(buf),
-            note: 'Filen var ikke gemt som UTF-8. Den blev læst som Windows-ANSI, ' +
-                'som Excel bruger til "CSV (kommasepareret)". Tjek lige at æ, ø og å ' +
-                'ser rigtige ud i elevlisten.',
-        };
-    }
+    return decodeTextFile(await file.arrayBuffer());
 }
 
 
@@ -759,7 +739,13 @@ async function downloadTemplate() {
                 Klasserne findes allerede i browseren, eller de står flere gange i backup-filen:
             </p>
             <ul class="collision-list">
-                <li v-for="c in collisionNames" :key="c.filename">{{ c.name }}</li>
+                <li v-for="c in collisionNames" :key="c.filename">
+                    {{ c.name }}
+                    <span v-if="c.lost > 0" class="collision-risk">
+                        {{ plural(c.lost, 'gemt session', 'gemte sessioner') }} i Historik er ikke i backup-filen
+                        og forsvinder ved Overskriv mine.
+                    </span>
+                </li>
             </ul>
             <p>Hvad skal der ske med dem?</p>
             <div class="collision-actions">
@@ -1152,6 +1138,12 @@ code {
 }
 .collision-list li {
     padding: 2px 0;
+}
+/* Sessioner, der går tabt ved "Overskriv mine" (inspectBackup → sessionsAtRisk). */
+.collision-risk {
+    display: block;
+    font-size: 0.85em;
+    color: var(--text-muted);
 }
 .collision-actions {
     display: flex;

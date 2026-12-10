@@ -8,7 +8,7 @@ import { cellIsNumber, cellNumber, compareCellValues, columnNumericStats, column
 import { sortRowsByColumn } from './columnOrders.js';
 import { splitByLockedGroups, groupSetFingerprint, brokenSeparations, groupDisplayName, groupShortName } from './groups.js';
 import { escapeHtml, getColorForString, clearColorRegistry, debounce } from './utils.js';
-import { detectDelimiter, parseCSV } from './csv.js';
+import { detectDelimiter, parseCSV, decodeTextFile } from './csv.js';
 import { RULE_TYPES, RULE_OPTIONS, RULE_DESCRIPTIONS, RULES_WITHOUT_VALUES, MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -150,6 +150,39 @@ describe('detectDelimiter: én kolonne med "Efternavn, Fornavn"', () => {
     });
 });
 
+describe('parseCSV: Excels "sep="-linje øverst (307. gennemsyn)', () => {
+    it('bruger tegnet som skilletegn og fjerner linjen', () => {
+        expect(parseCSV('sep=;\nNavn;Karakter\nAnna;7,5')).toEqual([['Navn', 'Karakter'], ['Anna', '7,5']]);
+        expect(parseCSV('sep=,\r\nAnna,Pige\r\nBo,Dreng\r\n')).toEqual([['Anna', 'Pige'], ['Bo', 'Dreng']]);
+        expect(parseCSV('sep=\t\nAnna\tPige')).toEqual([['Anna', 'Pige']]);
+    });
+
+    it('vinder over gættet, også med et tegn, gættet ikke kender', () => {
+        // Uden linjen ville kommaet i "7,5" ikke blive delt, men "|" heller ikke.
+        expect(parseCSV('sep=|\nNavn|Karakter\nAnna|7,5')).toEqual([['Navn', 'Karakter'], ['Anna', '7,5']]);
+        // Uden linjen ville navnene blive én kolonne ("Efternavn, Fornavn").
+        const names = 'Hansen, Anne\nJensen, Bo\nBerg, Carl\nDahl, Dea\nHolm, Emil\nKrag, Frida';
+        expect(parseCSV('sep=,\n' + names)[0]).toEqual(['Hansen', 'Anne']);
+    });
+
+    it('tillader byte-mærke, anførselstegn, store bogstaver og mellemrum bagefter', () => {
+        expect(parseCSV('\uFEFFsep=;\nAnna;Pige')).toEqual([['Anna', 'Pige']]);
+        expect(parseCSV('"sep=,"\nAnna,Pige')).toEqual([['Anna', 'Pige']]);
+        expect(parseCSV('SEP=; \nAnna;Pige')).toEqual([['Anna', 'Pige']]);
+    });
+
+    it('en fil med kun linjen er tom', () => {
+        expect(parseCSV('sep=;')).toEqual([]);
+        expect(parseCSV('sep=;\n\n')).toEqual([]);
+    });
+
+    it('rører kun en linje, der står alene øverst', () => {
+        expect(parseCSV('Anna\nsep=;')).toEqual([['Anna'], ['sep=', '']]);
+        expect(parseCSV('sep=;x\nAnna')).toEqual([['sep=', 'x'], ['Anna']]);
+        expect(parseCSV('sep=\nAnna')).toEqual([['sep='], ['Anna']]);
+    });
+});
+
 describe('parseCSV: én linje', () => {
     it('læser en simpel linje med komma', () => {
         expect(parseCSV('a,b,c')).toEqual([['a', 'b', 'c']]);
@@ -236,6 +269,21 @@ describe('parseCSV', () => {
     it('klarer CRLF-linjeskift', () => {
         const result = parseCSV('a,b\r\n1,2\r\n3,4');
         expect(result).toEqual([['a', 'b'], ['1', '2'], ['3', '4']]);
+    });
+
+    // Excel til Mac gemmer "CSV (Macintosh)" med '\r' alene som linjeskift.
+    // Før blev hele filen til én række med sammenklistrede celler
+    // (["Navn", "KønAnna", "PigeBo", "Dreng"]) (305. gennemsyn).
+    it('klarer linjeskift med CR alene (Excel til Mac)', () => {
+        expect(parseCSV('Navn;Køn\rAnna;Pige\rBo;Dreng'))
+            .toEqual([['Navn', 'Køn'], ['Anna', 'Pige'], ['Bo', 'Dreng']]);
+    });
+
+    it('et linjeskift i en citeret celle bliver til \\n, uanset filens slags', () => {
+        expect(parseCSV('Navn;Info\r"Anna";"a\rb"\rBo;x'))
+            .toEqual([['Navn', 'Info'], ['Anna', 'a\nb'], ['Bo', 'x']]);
+        expect(parseCSV('Navn;Info\r\n"Anna";"a\r\nb"'))
+            .toEqual([['Navn', 'Info'], ['Anna', 'a\nb']]);
     });
 
     it('klarer escapede anførselstegn i felter over flere linjer', () => {
@@ -1904,5 +1952,43 @@ describe('nameLookup', () => {
         expect(reads).toBe(0);
         for (let i = 0; i < 50; i++) nameOf('r9');
         expect(reads).toBe(rows.length);
+    });
+});
+
+// Tegnsættet i en .csv (305. gennemsyn). Bytes som filerne faktisk har dem.
+describe('decodeTextFile', () => {
+    const bytes = (...parts) => new Uint8Array(parts.flatMap(p =>
+        typeof p === 'string' ? [...p].map(c => c.charCodeAt(0)) : p));
+
+    it('UTF-8 vinder altid, også med CR alene', () => {
+        const buf = new TextEncoder().encode('Navn;Køn\rIda Krøll;Pige');
+        expect(decodeTextFile(buf)).toEqual({ text: 'Navn;Køn\rIda Krøll;Pige', note: null });
+    });
+
+    it('Excel på Windows (CRLF, ANSI) læses som windows-1252', () => {
+        // ø = 0xF8, æ = 0xE6 i windows-1252
+        const r = decodeTextFile(bytes('Navn;K', [0xF8], 'n\r\nS', [0xF8], 'ren Kj', [0xE6], 'rg\r\n'));
+        expect(r.text).toBe('Navn;Køn\r\nSøren Kjærg\r\n');
+        expect(r.note).toContain('Windows-ANSI');
+    });
+
+    // Før blev "Krøll" til "Kr¿ll" og "Læbåk" til "L¾bŒk".
+    it('Excel til Mac ("CSV (Macintosh)": CR alene, Mac Roman) læses som Mac-tekst', () => {
+        // Mac Roman: æ = 0xBE, ø = 0xBF, å = 0x8C, Å = 0x81
+        const r = decodeTextFile(bytes('Navn;K', [0xBF], 'n\rIda Kr', [0xBF], 'll;Pige\r',
+            [0x81], 'se L', [0xBE], 'b', [0x8C], 'k;Pige'));
+        expect(r.text).toBe('Navn;Køn\rIda Krøll;Pige\rÅse Læbåk;Pige');
+        expect(r.note).toContain('Mac');
+        expect(r.note).not.toContain('Windows');
+    });
+
+    it('en fil med både CR og LF er ikke en Mac-fil', () => {
+        const r = decodeTextFile(bytes('Kr', [0xF8], 'll\r\nBo'));
+        expect(r.text).toBe('Krøll\r\nBo');
+        expect(r.note).toContain('Windows-ANSI');
+    });
+
+    it('UTF-16 med byte-mærke', () => {
+        expect(decodeTextFile(new Uint8Array([0xFF, 0xFE, 0x41, 0x00, 0xF8, 0x00])).text).toBe('Aø');
     });
 });

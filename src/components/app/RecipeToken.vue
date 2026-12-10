@@ -95,7 +95,7 @@ async function toggle(viaHover = false) {
     }
 }
 // Menuen følger ordet, mens den står åben. Ordet kan flytte sig, uden at
-// noget ruller: en advarsel øverst i opskriften kommer eller går, mens
+// noget ruller: en note eller linje over ordet kommer eller går, mens
 // læreren taster i størrelsesfeltet (fx "Adskil på Køn: … kun 2 grupper",
 // som tjekket først svarer på lidt efter). Én gang pr. billede ses der efter,
 // om ordet står et nyt sted, kun mens en menu er åben.

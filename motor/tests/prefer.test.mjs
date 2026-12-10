@@ -387,3 +387,202 @@ test('Undgå hinanden med alle makkerne: blå note før, og "kunne ikke undgås"
   assert.equal(result.unavoidable, true);
   assert.ok(!answer.messages.some((m) => m.code === 'prefer-unavoidable'), 'advarslen står også efter kørslen');
 });
+
+// Skal sammen-blokke flyttes samlet. Fylder hovedpersonens blok (eller
+// makkerens) gruppen, er der aldrig plads til den anden (303. gennemsyn).
+function nine(together, prefer = [['X', 'A', 'B']]) {
+  return small({
+    students: ['X', 'A', 'B', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ _rowId: id })),
+    agreements: { avoid: [], together, prefer },
+    size: { mode: 'count', count: 3 },
+  });
+}
+
+test('Skal sammen fylder gruppen: blå note før, "kunne ikke undgås" bagefter, og dommeren er enig', async () => {
+  for (const together of [[['X', 'c', 'd']], [['A', 'c', 'd'], ['B', 'e', 'f']], [['X', 'c'], ['c', 'd']]]) {
+    const input = nine(together);
+    const note = check(input).messages.find((m) => m.code === 'prefer-unavoidable');
+    assert.ok(note, JSON.stringify(together));
+    assert.match(note.text, /fordi Skal sammen-aftalerne fylder grupperne/);
+    const answer = await run(input);
+    const result = answer.messages.find((m) => m.code === 'rule-not-met' && m.students[0] === 'X');
+    assert.equal(result.unavoidable, true, JSON.stringify(together));
+    const grade = judge(input, answer);
+    assert.equal(grade.prefer.best, 1);
+    assert.equal(grade.prefer.distance, 0);
+  }
+});
+
+test('Skal sammen med plads til makkeren: ingen note, og aftalen holder', async () => {
+  // Blok på 2 og grupper på 3: én plads til A eller B. Står A i X's blok,
+  // er aftalen altid opfyldt.
+  for (const together of [[['X', 'c']], [['X', 'A', 'c']], [['A', 'c']]]) {
+    const input = nine(together);
+    assert.ok(!check(input).messages.some((m) => m.code === 'prefer-unavoidable'), JSON.stringify(together));
+    const answer = await run(input);
+    const mine = groupWith(answer, 'X');
+    assert.ok(mine.includes('A') || mine.includes('B'), `${JSON.stringify(together)}: X står med ${mine}`);
+  }
+});
+
+test('preferBest med blokke: motorens og dommerens bedste er ens', () => {
+  for (const together of [[['X', 'c', 'd']], [['X', 'c']], [['A', 'c', 'd']], [['A', 'c', 'd'], ['B', 'e', 'f']], [['X', 'A', 'c']]]) {
+    const built = attemptFor(nine(together));
+    const { attempt, task, feas, groupPool, baselines } = built;
+    const groups = attempt.state.groupsAsLists();
+    const answer = { status: 'ok', groups: groups.map((m) => ({ members: m.map((s) => task.ids[s]), topic: null })) };
+    const mine = evaluate(task, groups, groupPool, feas.blocks, baselines, { tieBreak: false });
+    assert.equal(mine.prefer.best, judge(nine(together), answer).prefer.best, JSON.stringify(together));
+  }
+});
+
+test('Skal sammen gennem en fraværende: motoren og dommeren lægger blokkene ens sammen', async () => {
+  // z står ikke i klassen i dag, men binder [X, c, z] og [z, d] til én blok
+  // [X, c, d], der fylder en gruppe på 3.
+  const input = nine([['X', 'c', 'z'], ['z', 'd']]);
+  const answer = await run(input);
+  const mine = groupWith(answer, 'X');
+  assert.ok(mine.includes('c') && mine.includes('d'), `X står med ${mine}`);
+  const grade = judge(input, answer);
+  assert.equal(grade.prefer.best, 1);
+  assert.equal(grade.prefer.distance, 0);
+});
+
+// 312. gennemsyn: blokkene skal pakkes SAMMEN, ikke parvis. To grupper på 4,
+// blokkene {X, c}, {A, d}, {e, f, g} og B alene. {X, c, B} på 3 kan hverken
+// stå med {e, f, g} eller med {A, d} (5 > 4), så X og B står aldrig sammen,
+// selv om 2 + 1 ≤ 4.
+function eight(together, prefer, extra = {}) {
+  return small({
+    students: ['X', 'A', 'B', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ _rowId: id })),
+    agreements: { avoid: [], together, prefer },
+    size: { mode: 'count', count: 2 },
+    ...extra,
+  });
+}
+
+test('Skal sammen pakkes samlet: blokkene fylder grupperne, selv om parret ville passe', async () => {
+  const input = eight([['X', 'c'], ['A', 'd'], ['e', 'f', 'g']], [['X', 'B']]);
+  const note = check(input).messages.find((m) => m.code === 'prefer-unavoidable');
+  assert.ok(note, 'ingen blå note før kørslen');
+  assert.match(note.text, /fordi Skal sammen-aftalerne fylder grupperne/);
+  const answer = await run(input);
+  const result = answer.messages.find((m) => m.code === 'rule-not-met' && m.students[0] === 'X');
+  assert.equal(result.unavoidable, true);
+  const grade = judge(input, answer);
+  assert.equal(grade.prefer.best, 1);
+  assert.equal(grade.prefer.distance, 0);
+  const { attempt, task, feas, groupPool, baselines } = attemptFor(input);
+  assert.equal(evaluate(task, attempt.state.groupsAsLists(), groupPool, feas.blocks, baselines).prefer.best, 1);
+});
+
+test('Skal sammen pakkes samlet: kan blokkene pakkes med parret, holder aftalen', async () => {
+  // Grupper på 4 og 4: {X, c, B} på 3 kan stå med en løs elev, og de andre
+  // blokke fylder den anden gruppe.
+  for (const together of [[['X', 'c'], ['A', 'd'], ['e', 'f']], [['X', 'c'], ['A', 'd', 'e']]]) {
+    const input = eight(together, [['X', 'B']]);
+    assert.ok(!check(input).messages.some((m) => m.code === 'prefer-unavoidable'), JSON.stringify(together));
+    const answer = await run(input);
+    const mine = groupWith(answer, 'X');
+    assert.ok(mine.includes('B'), `${JSON.stringify(together)}: X står med ${mine}`);
+    assert.equal(judge(input, answer).prefer.best, 0);
+  }
+});
+
+// Orakel: findes der en fordeling i grupper med disse størrelser, hvor alle
+// blokke står samlet, og a og b står sammen? Rå optælling.
+function bruteTogether(n, sizes, blocks, a, b) {
+  const groupOf = new Array(n).fill(-1);
+  const free = sizes.slice();
+  function place(s) {
+    if (s === n) return groupOf[a] === groupOf[b];
+    for (let g = 0; g < free.length; g++) {
+      if (!free[g]) continue;
+      const block = blocks.find((bl) => bl.includes(s));
+      if (block && block[0] !== s) {
+        if (groupOf[block[0]] !== g) continue;
+      }
+      free[g]--;
+      groupOf[s] = g;
+      if (place(s + 1)) return true;
+      free[g]++;
+      groupOf[s] = -1;
+    }
+    return false;
+  }
+  return place(0);
+}
+
+test('preferBest med blokke = rå optælling, og dommeren er enig (tilfældige små klasser)', () => {
+  const random = makeRandom(312);
+  const names = ['X', 'A', 'B', 'c', 'd', 'e', 'f', 'g', 'h'];
+  let checked = 0;
+  let impossible = 0;
+  for (let round = 0; round < 400; round++) {
+    const n = 6 + randomInt(random, 4);
+    const count = 2 + randomInt(random, 2);
+    // Tilfældige blokke: hver elev får et blok-nummer (0 = ingen blok).
+    const label = names.slice(0, n).map(() => randomInt(random, 4));
+    const together = [];
+    for (let k = 1; k < 4; k++) {
+      const list = names.slice(0, n).filter((_, i) => label[i] === k);
+      if (list.length >= 2) together.push(list);
+    }
+    const partner = names[1 + randomInt(random, n - 1)];
+    const input = small({
+      students: names.slice(0, n).map((id) => ({ _rowId: id })),
+      agreements: { avoid: [], together, prefer: [['X', partner]] },
+      size: { mode: 'count', count },
+    });
+    const task = buildTask(input);
+    const layout = computeLayout(task);
+    const feas = checkFeasibility(task, layout);
+    if (feas.reasons.length) continue;
+    const built = attemptFor(input);
+    const groups = built.attempt.state.groupsAsLists();
+    const sizes = groups.map((m) => m.length);
+    const ev = evaluate(task, groups, built.groupPool, feas.blocks, built.baselines);
+    const can = bruteTogether(task.n, sizes, feas.blocks, task.indexOf.get('X'), task.indexOf.get(partner));
+    const expected = can && Math.max(...sizes) >= 2 ? 0 : 1;
+    const label2 = `${JSON.stringify(together)} X+${partner} ${sizes}`;
+    assert.equal(ev.prefer.best, expected, label2);
+    const answer = { status: 'ok', groups: groups.map((m) => ({ members: m.map((s) => task.ids[s]), topic: null })) };
+    assert.equal(judge(input, answer).prefer.best, expected, label2);
+    checked++;
+    if (!can) impossible++;
+  }
+  assert.ok(checked > 200, `kun ${checked} klasser kunne dannes`);
+  assert.ok(impossible > 5, `kun ${impossible} umulige aftaler: testen tjekker ikke nok`);
+});
+
+test('Skal sammen pakkes samlet med en låst gruppe: dens pladser tæller ikke', async () => {
+  const locked = ['L1', 'L2', 'L3', 'L4'];
+  const input = eight([['X', 'c'], ['A', 'd'], ['e', 'f', 'g']], [['X', 'B']], {
+    lockedGroups: [{ id: 'l', members: locked }],
+    size: { mode: 'count', count: 3 },
+  });
+  assert.ok(check(input).messages.some((m) => m.code === 'prefer-unavoidable'), 'ingen blå note før kørslen');
+  const answer = await run(input);
+  const grade = judge(input, answer);
+  assert.equal(grade.prefer.best, 1);
+  assert.equal(grade.prefer.distance, 0);
+  // Også når den låste gruppe står i svaret: dens fire pladser er optaget.
+  const withLocked = { ...answer, groups: [...answer.groups, { members: locked, topic: null }] };
+  assert.equal(judge(input, withLocked).prefer.best, 1);
+});
+
+test('Skal sammen pakkes samlet: kun blokkene i hovedpersonens pulje tæller', async () => {
+  // Hold 1: X, c, B, y i én gruppe på 4, så {X, c} og B kan stå sammen.
+  // Hold 2: to blokke på 3 i to grupper på 4. Talte de med, var der ikke plads.
+  const hold1 = ['X', 'c', 'B', 'y'];
+  const input = small({
+    rules: [{ type: 'aggregate', column: 'Hold' }],
+    students: [...hold1, 'p', 'q', 'r', 's', 't', 'u', 'v', 'w'].map((id) => ({ _rowId: id, Hold: hold1.includes(id) ? '1' : '2' })),
+    agreements: { avoid: [], together: [['X', 'c'], ['p', 'q', 'r'], ['s', 't', 'u']], prefer: [['X', 'B']] },
+    size: { mode: 'count', count: 3 },
+  });
+  assert.ok(!check(input).messages.some((m) => m.code === 'prefer-unavoidable'));
+  const answer = await run(input);
+  assert.ok(groupWith(answer, 'X').includes('B'));
+  assert.equal(judge(input, answer).prefer.best, 0);
+});

@@ -49,8 +49,14 @@ async function mountSelectedClass(cls) {
     await nextTick();
 }
 
+// Knapperne findes på teksten, ikke på farven: backuppen og Excel byttede
+// farve 9/12 2026 (forslag 291).
+function buttonWithText(text) {
+    return [...host.querySelectorAll('button')].find(b => b.textContent.includes(text));
+}
+
 async function downloadWorkbook() {
-    host.querySelector('button.primary').click();
+    buttonWithText('Download Excel-filer').click();
     await vi.waitFor(() => expect(saveAs).toHaveBeenCalledOnce());
     await nextTick();
     expect(window.notifyError).not.toHaveBeenCalled();
@@ -192,7 +198,7 @@ describe('Excel-eksporten følger gruppernes aktuelle tilstand', () => {
         const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:export-review');
         vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
         vi.spyOn(globalThis.HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-        host.querySelector('button.secondary').click();
+        buttonWithText('Download backup').click();
         await vi.waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
         const backup = JSON.parse(await createUrl.mock.calls[0][0].text());
         expect(backup).toEqual([JSON.parse(original)]);

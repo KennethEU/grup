@@ -10,6 +10,7 @@ import { cleanupClassStorage, readClassExtras, writeClassExtras } from './storag
 import { classStore, MAX_ROWS_PER_CLASS } from './classStore.js';
 import { keepShaped, isRuleShape, isSeparationShape } from './classShape.js';
 import { fetchClass, saveClassData } from './api.js';
+import { HISTORY_PREFIX } from './storageKeys.js';
 
 /**
  * Hent de valgte klasser i den form, backup-filen skal have.
@@ -128,12 +129,51 @@ async function existingFilenames() {
 }
 
 /**
+ * Klassens liste over gemte sessioner, som den står i lageret nu. Kun
+ * listen (id, dato, navn), ikke de tunge sessioner. En liste, der ikke kan
+ * læses, giver en tom liste: så er der intet at sammenligne med.
+ */
+function storedHistory(filename) {
+    try {
+        const list = JSON.parse(localStorage.getItem(`${HISTORY_PREFIX}${filename}`) || '[]');
+        return Array.isArray(list) ? list.filter(e => e && typeof e === 'object') : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Hvor mange af klassens gemte sessioner er IKKE i backuppen?
+ *
+ * "Overskriv mine" rydder klassens Historik og lægger backuppens sessioner
+ * ind (cleanupClassStorage, writeClassExtras). En session, læreren har gemt
+ * efter backuppen, er derfor væk bagefter (292. gennemsyn).
+ *
+ * En session tæller som "med", hvis backuppen har samme id ELLER samme
+ * tidspunkt (`date`, med millisekunder). Id alene duer ikke: en gendannelse
+ * giver sessionerne nye id'er, så en klasse, der selv er gendannet fra samme
+ * fil, ville ellers se ud, som om den mistede alt. Navnet bruges ikke, for
+ * læreren kan have omdøbt sessionen i Historik; den er stadig den samme.
+ */
+function sessionsNotInBackup(stored, backupHistory) {
+    const list = Array.isArray(backupHistory) ? backupHistory.filter(e => e && typeof e === 'object') : [];
+    const ids = new Set(list.map(e => e.id).filter(id => id != null).map(String));
+    const dates = new Set(list.map(e => e.date).filter(d => typeof d === 'string' && d));
+    return stored.filter(e => !(e.id != null && ids.has(String(e.id)))
+        && !(typeof e.date === 'string' && dates.has(e.date))).length;
+}
+
+/**
  * Gennemgår en backup uden at skrive noget. Svarer { valid, invalid,
- * collisions }, så siden kan vise en bekræftelse, før restoreBackup() skriver.
+ * collisions, sessionsAtRisk }, så siden kan vise en bekræftelse, før
+ * restoreBackup() skriver.
  *
  *  - valid:      rensede indgange klar til at blive skrevet
  *  - invalid:    indgange, der springes over, med en begrundelse
  *  - collisions: filnavne, der findes lokalt eller flere gange i backuppen
+ *  - sessionsAtRisk: [{ filename, count }] for de klasser i `collisions`,
+ *                hvor "Overskriv mine" ville fjerne gemte sessioner, som
+ *                backuppen ikke har med (se sessionsNotInBackup)
  */
 export async function inspectBackup(data) {
     if (!Array.isArray(data)) {
@@ -160,12 +200,20 @@ export async function inspectBackup(data) {
     // Også to indgange i samme fil kan få samme navn efter normalisering.
     // Læreren skal vælge, før nogen af dem skrives, selv i en tom browser.
     const collisions = new Set();
+    const localNames = new Set(existingNames);
+    const sessionsAtRisk = [];
     for (const entry of valid) {
         if (existingNames.has(entry.filename)) collisions.add(entry.filename);
+        // Kun den første indgang med et filnavn kan overskrive lærerens klasse;
+        // de næste gendannes altid som kopi (repeatedInFile i restoreBackup).
+        if (localNames.has(entry.filename) && !sessionsAtRisk.some(r => r.filename === entry.filename)) {
+            const count = sessionsNotInBackup(storedHistory(entry.filename), entry.history);
+            if (count > 0) sessionsAtRisk.push({ filename: entry.filename, count });
+        }
         existingNames.add(entry.filename);
     }
 
-    return { valid, invalid, collisions: [...collisions] };
+    return { valid, invalid, collisions: [...collisions], sessionsAtRisk };
 }
 
 /**
@@ -230,6 +278,9 @@ export async function restoreBackup(entries, opts = {}) {
     // Klasser, hvor en backup uden grupper og sessioner er skrevet oven i en
     // klasse, der havde nogle. Se `emptied` nedenfor.
     const emptied = [];
+    // Klasser, hvor "Overskriv" fjernede gemte sessioner, som backuppen ikke
+    // havde med (typisk gemt efter backuppen). Se sessionsNotInBackup.
+    const lostSessions = [];
 
     try {
         for (const cls of entries) {
@@ -344,6 +395,13 @@ export async function restoreBackup(entries, opts = {}) {
                         .some(key => Array.isArray(before.groups[key]) && before.groups[key].length > 0);
                     const hadSessions = before.history.length > 0;
                     if (oldFormat && (hadGroups || hadSessions)) emptied.push({ filename: target, hadGroups, hadSessions });
+                    // En backup i nyt format siges af `emptied` ovenfor kun,
+                    // når felterne mangler helt. Her tælles de sessioner, der
+                    // går tabt, også når backuppen har nogle med.
+                    if (!oldFormat) {
+                        const count = sessionsNotInBackup(storedHistory(target), cls.history);
+                        if (count > 0) lostSessions.push({ filename: target, count });
+                    }
                 } catch (e) { console.error(e); }
                 try { cleanupClassStorage(target); } catch (e) { console.error(e); }
             }
@@ -392,7 +450,7 @@ export async function restoreBackup(entries, opts = {}) {
             if (keptCopy) keptBoth.push(cls.filename);
             written++;
         }
-        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, keptBoth, repeatedInFile };
+        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, lostSessions, keptBoth, repeatedInFile };
     } catch (e) {
         return { error: e.message };
     }

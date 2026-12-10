@@ -5,6 +5,10 @@
 // flyttes uden at læreren må kunne se det: kør før og efter (og før igen),
 // og sammenlign med tools/compare-styles.mjs. Brugt, da værdivælgerens
 // regler flyttede fra vinduer.css ind i CategoryModal.vue (264. gennemsyn).
+// Tilstand 8 og 9 (hover på "+ Tilføj regel" og på krydset) kom til i 291.
+// gennemsyn, da .btn.dashed og .btn-icon.delete flyttede samme vej.
+// Tilstand 10 og 11 (hover og fokus i feltet "ny kategori") kom til i 295.
+// gennemsyn, da .map-input og .field-hint flyttede samme vej.
 //
 //   STIL_OUT=/en/mappe E2E_BASE_URL=http://localhost:5211 \
 //     npx playwright test -c tools/stil.config.ts stil-kategoriser
@@ -105,4 +109,27 @@ test('kategorisér', async ({ page, browserName }) => {
     await second.nth(4).focus();
     await page.waitForTimeout(250);
     await snap(page, dir, '07-fokus');
+
+    // "+ Tilføj regel" og krydset med musen over (291. gennemsyn, da
+    // .btn.dashed og .btn-icon.delete flyttede ind i komponenten)
+    await dialog.locator('h2').focus();
+    await dialog.locator('.btn.dashed').hover();
+    await page.waitForTimeout(250);
+    await snap(page, dir, '08-tilfoej-hover');
+
+    await dialog.locator('.mapping-row').nth(1).locator('.btn-icon.delete').hover();
+    await page.waitForTimeout(250);
+    await snap(page, dir, '09-kryds-hover');
+
+    // Feltet "ny kategori" med musen over og med fokus (295. gennemsyn, da
+    // .map-input flyttede ind i komponenten)
+    await dialog.locator('h2').focus();
+    await dialog.locator('.mapping-row').first().locator('.map-input').hover();
+    await page.waitForTimeout(250);
+    await snap(page, dir, '10-felt-hover');
+
+    await page.mouse.move(2, 2);
+    await dialog.locator('.mapping-row').first().locator('.map-input').focus();
+    await page.waitForTimeout(250);
+    await snap(page, dir, '11-felt-fokus');
 });

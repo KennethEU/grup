@@ -131,6 +131,8 @@ test('"Gem session" uden matrix har intet valg og gemmer stamgrupperne', async (
     await expect(dialog).not.toContainText('Matrixgrupper');
     await dialog.getByRole('button', { name: 'Gem session', exact: true }).click();
     await expect(page.locator('.toast.success').filter({ hasText: 'gemt i historikken' })).toBeVisible();
+    // Gem bliver på Grupper (forslag 285, 9/12 2026); typen ses i Historik.
+    await page.locator('.nav-tab').filter({ hasText: 'Historik' }).click();
     await expect(page.locator('.cell-type').first()).toHaveText('Stamgrupper');
 });
 

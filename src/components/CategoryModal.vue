@@ -399,14 +399,11 @@ h2 {
     overflow-y: auto;
     flex: 1;
 }
+/* Skrift, farve og versaler kommer fra vinduer.css' fælles etiket-regel
+   (.field-heading), som alle vinduer deler. */
 .mappings-section > .field-heading {
     display: block;
-    font-weight: 700;
     margin: 0 0 8px 0;
-    color: var(--text-muted);
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
 }
 
 .mapping-row {
@@ -416,23 +413,25 @@ h2 {
     margin-block-end: 6px;
 }
 
+/* Feltet "ny kategori": én hårlinje, grå kant under musen, blå ved fokus.
+   Stod før som en overtrumfning under html.grup i vinduer.css (295. gennemsyn). */
 .map-input {
-    block-size: 34px;
+    block-size: 36px;
     padding: 0 10px;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--rule-2);
     border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    background: var(--bg-select-option);
-    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 500;
+    background: var(--paper);
+    color: var(--ink);
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
 }
-.map-input:hover { border-color: var(--primary); background: var(--bg-surface); }
+.map-input:hover { border-color: var(--ink-4); background: var(--paper); }
 .map-input:focus {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 2px var(--primary-light);
+    box-shadow: 0 0 0 3px oklch(var(--primary-lch) / 14%);
 }
 .map-input.label { flex: 1; }
 
@@ -496,7 +495,7 @@ h2 {
 .field-hint {
     margin: -4px 0 8px 0;
     font-size: 11px;
-    color: var(--text-muted);
+    color: var(--ink-3);
 }
 
 .arrow {
@@ -509,10 +508,12 @@ h2 {
     user-select: none;
 }
 
+/* Krydset, der fjerner en regel: gråt i ro, rødt ved hover uden flade.
+   Stod før som en overtrumfning under html.grup i vinduer.css (291. gennemsyn). */
 .btn-icon.delete {
     background: transparent;
     border: none;
-    color: var(--text-subtle);
+    color: var(--ink-4);
     font-size: 1rem;
     cursor: pointer;
     inline-size: 24px;
@@ -526,26 +527,34 @@ h2 {
     transition-duration: 0.2s;
 }
 .btn-icon.delete:hover {
-    background: oklch(var(--color-error-lch) / 10%);
+    background: transparent;
     color: var(--color-error);
 }
 
-.btn.dashed {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    inline-size: 100%;
+/* "+ Tilføj regel" ligner opskriftens (.recipe__textbtn--accent): en blå
+   tekstknap til venstre, ingen kasse i fuld bredde. `.modal-content` foran,
+   så reglen slår vinduer.css' fælles `html.grup .modal-content .btn`
+   (højde 36 px). Stod før under html.grup i vinduer.css (291. gennemsyn). */
+.modal-content .btn.dashed {
+    display: inline-flex;
+    align-items: center;
+    inline-size: auto;
+    block-size: auto;
     margin-block-start: 2px;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 6px;
-    border-radius: 8px;
+    margin-inline-start: -8px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 500;
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
 }
-.btn.dashed:hover {
+.modal-content .btn.dashed:hover:not(:disabled) {
+    background: var(--paper-3);
     color: var(--primary);
-    background: var(--primary-light);
 }
 
 /* ── Knapperne ── */

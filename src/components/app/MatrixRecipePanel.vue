@@ -250,7 +250,6 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
         </template>
 
         <template #side>
-            <HintsStack :filter="isRecipeHint" />
             <p v-if="!hasHomeGroups" class="recipe__empty">
                 En matrix blander stamgrupperne. Dan stamgrupperne først. Så kan de blandes her.
             </p>
@@ -320,6 +319,10 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
                     </li>
                 </ol>
             </template>
+            <!-- Advarslerne står under linjerne, lige over "Luk" og "Dan grupper"
+                 (forslag 276). Øverst skubbede en ny advarsel alle linjer og
+                 knappen ned, lige når læreren gik efter den. -->
+            <HintsStack :filter="isRecipeHint" />
         </template>
 
         <template #footer="{ close }">

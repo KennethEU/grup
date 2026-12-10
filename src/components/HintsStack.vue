@@ -79,8 +79,9 @@ function firstFocusable(root) {
 // Krydset forsvinder med advarslen, og ved den sidste forsvinder hele stakken
 // (v-if). Uden hjælp ender fokus på <body>. Fokus går derfor til krydset på
 // advarslen, der rykker op (eller den ovenover), og efter den sidste til det,
-// Tab ville have ramt efter stakken (opskriftens første linje, det første
-// gruppekort).
+// Tab ville have ramt efter stakken (i opskriftens vindue står stakken under
+// linjerne siden forslag 276, så det er knappen under den; på Grupper det
+// første gruppekort).
 // Fokus flyttes FØR advarslen fjernes: kun Chromium sender blur, når et
 // element med fokus fjernes.
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

@@ -97,7 +97,7 @@ test('Et tomt felt rettes også, når menuen lukkes uden at feltet forlades', as
 
 test('Menuen følger ordet, når en advarsel over det kommer og går', async ({ page }) => {
     // (148), 141. gennemsyn: menuen blev placeret én gang, da den åbnede.
-    // Advarslerne øverst i opskriften skifter, mens læreren taster (her
+    // Advarslerne i opskriften skifter, mens læreren taster (her
     // Adskil og emnerne mod antallet af grupper), og så rykkede ordet 25 px
     // ned under menuen — eller 48 px op, væk fra den.
     await createClassAndGoToGroups(page, 'Maaltal Foelg E2E');

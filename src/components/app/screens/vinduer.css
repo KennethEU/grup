@@ -218,15 +218,12 @@ html.grup .modal-content .modal-single-action {
 html.grup .modal-content .modal-single-action .btn { inline-size: auto; flex: none; }
 html.grup .modal-content .modal-single-action { gap: 12px; align-items: center; }
 
-/* ---------- Indholdet: etiketter i mono, felter med én hårlinje ---------- */
+/* ---------- Indholdet: etiketter i mono, felter med én hårlinje ----------
+   Gem som kolonnes .format-label står i SaveColumnModal.vue (300. gennemsyn). */
 
 html.grup .modal-content .form-group > label,
 html.grup .modal-content .field-heading,
-html.grup .modal-content .format-label,
-html.grup .modal-content .mappings-section > .field-heading,
-html.grup .modal-content .section > label,
-html.grup .modal-content .section > .field-heading,
-html.grup .modal-content .form-group > .field-heading {
+html.grup .modal-content .section > label {
     font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -234,11 +231,11 @@ html.grup .modal-content .form-group > .field-heading {
 }
 
 /* Felter man skriver i har en kant (det yderste lag og det man taster i).
-   Fokus er den blå kant */
-html.grup .modal-content .full-width:not(.btn),
-html.grup .modal-content .map-input,
-html.grup .modal-content .paste-area,
-html.grup .modal-content .input-field {
+   Fokus er den blå kant. Kategorisérs regelfelt (.map-input) står i
+   CategoryModal.vue (295. gennemsyn). Gendans tekstfelt (.paste-area) står i
+   RestoreGroupsModal.vue og tekstvinduets felt (.input-field) i
+   PromptModal.vue (300.). */
+html.grup .modal-content .full-width:not(.btn) {
     border: 1px solid var(--rule-2);
     border-radius: 8px;
     background: var(--paper);
@@ -246,15 +243,9 @@ html.grup .modal-content .input-field {
     font-size: 13px;
     font-weight: 500;
 }
-html.grup .modal-content .full-width:not(.btn),
-html.grup .modal-content .map-input { block-size: 36px; }
-html.grup .modal-content .full-width:not(.btn):hover,
-html.grup .modal-content .map-input:hover,
-html.grup .modal-content .paste-area:hover { border-color: var(--ink-4); background: var(--paper); }
-html.grup .modal-content .full-width:not(.btn):focus,
-html.grup .modal-content .map-input:focus,
-html.grup .modal-content .paste-area:focus,
-html.grup .modal-content .input-field:focus {
+html.grup .modal-content .full-width:not(.btn) { block-size: 36px; }
+html.grup .modal-content .full-width:not(.btn):hover { border-color: var(--ink-4); background: var(--paper); }
+html.grup .modal-content .full-width:not(.btn):focus {
     border-color: var(--primary);
     box-shadow: 0 0 0 3px oklch(var(--primary-lch) / 14%);
     outline: none;
@@ -268,20 +259,19 @@ html.grup .modal-content ::placeholder { color: var(--ink-4); opacity: 1; }
    Radioknappernes .radio-option står i SaveSessionModal, SaveColumnModal og
    PreferModal (280. gennemsyn), .option-box i CopyOptionsModal og .order-row
    i reorderModal.css (283.). Gendans .preview-head, .row og .row-name står
-   i RestoreGroupsModal.vue (289.). */
-html.grup .modal-content .checkbox-text { color: var(--ink); font-size: 13px; }
-html.grup .modal-content .option-hint,
-html.grup .modal-content .section-note,
-html.grup .modal-content .field-hint,
+   i RestoreGroupsModal.vue (289.). Kategorisérs .field-hint står i
+   CategoryModal.vue (295.). Kopiérs .checkbox-text og .option-hint står i
+   CopyOptionsModal.vue (298.). Gendans .section-note står i
+   RestoreGroupsModal.vue (300.). */
 html.grup .modal-content .hint-line { color: var(--ink-3); }
 /* Radioknap og afkrydsning i ink, ikke blå: blåt er forbeholdt hovedhandlingen */
 html.grup .modal-content input[type="radio"],
 html.grup .modal-content input[type="checkbox"] { accent-color: var(--ink); }
 
-/* Noter og advarsler: en linje med en 2 px stribe til venstre, ingen flade */
+/* Noter og advarsler: en linje med en 2 px stribe til venstre, ingen flade.
+   Gendans .error-box står i RestoreGroupsModal.vue (300. gennemsyn). */
 html.grup .modal-content .note,
-html.grup .modal-content .overwrite-warning,
-html.grup .modal-content .error-box {
+html.grup .modal-content .overwrite-warning {
     background: transparent;
     border: none;
     border-inline-start: 2px solid var(--rule-2);
@@ -294,27 +284,6 @@ html.grup .modal-content .error-box {
    reglen væk, også .overwrite-warning. */
 html.grup .modal-content .overwrite-warning,
 html.grup .modal-content .note.note--warning { border-inline-start-color: var(--color-warning); }
-html.grup .modal-content .error-box { border-inline-start-color: var(--color-error); }
-
-/* "+ Tilføj regel" ligner opskriftens (.recipe__textbtn--accent): en blå
-   tekstknap til venstre, ingen stiplet kasse i fuld bredde */
-html.grup .modal-content .btn.dashed {
-    display: inline-flex;
-    align-items: center;
-    inline-size: auto;
-    block-size: auto;
-    margin-inline-start: -8px;
-    padding: 6px 8px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--primary);
-    font-size: 13px;
-    font-weight: 500;
-}
-html.grup .modal-content .btn.dashed:hover:not(:disabled) { background: var(--paper-3); color: var(--primary); }
-html.grup .modal-content .btn-icon.delete { color: var(--ink-4); }
-html.grup .modal-content .btn-icon.delete:hover { background: transparent; color: var(--color-error); }
 
 /* ---------- Aftaler ----------
    Aftalers eget skelet (hovedet, fanerne, brødteksten) står i AvoidModal.vue

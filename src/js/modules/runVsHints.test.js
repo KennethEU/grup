@@ -312,7 +312,7 @@ describe('et gammelt resultat skjuler ikke en ny advarsel', () => {
         expect(shownLastNotes(false)).toEqual([]);
     });
 
-    // Siden 13/11 2026 står noterne i stakken øverst i opskriften, ikke under
+    // Siden 13/11 2026 står noterne i stakken i opskriften, ikke under
     // "Sidste dannelse" nederst (Kenneths ja).
     it('noterne står i stakken; et lukket kryds gælder kun den kørsel', async () => {
         const setup = makeSetup();

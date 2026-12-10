@@ -254,7 +254,13 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .full-width:hover { border-color: var(--primary); background: var(--bg-surface); }
 .full-width:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 .format-section { margin-block-end: 16px; }
-.format-label { display: block; margin-block-start: 0; margin-block-end: 6px; font-weight: 700; color: var(--text-muted); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+/* Etiketten i mono og versaler, som vinduernes andre etiketter (stod før
+   under html.grup i vinduer.css; 300. gennemsyn) */
+.format-label {
+  display: block; margin-block-start: 0; margin-block-end: 6px;
+  font: 500 10px var(--mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3);
+}
 /* Valgene er linjer med en hårlinje imellem, ikke kasser (den rolige stil) */
 .radio-option {
   display: flex; align-items: center; gap: 10px; margin-block-end: 6px; cursor: pointer;

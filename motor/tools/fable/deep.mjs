@@ -123,7 +123,7 @@ if (isMainThread) {
       const state = attempt.state;
       const levels = attempt.model.levels;
       const w = new Float64Array(levels.length);
-      let heavyBelow = levels.filter((l) => l.kind === 'heavy' || l.kind === 'avoid' || l.kind === 'sources').length;
+      let heavyBelow = levels.filter((l) => l.kind === 'heavy' || l.kind === 'avoid' || l.kind === 'prefer' || l.kind === 'sources').length;
       levels.forEach((l, i) => {
         if (l.kind === 'goals') w[i] = 1;
         else if (l.kind === 'collect') w[i] = 0.05;
