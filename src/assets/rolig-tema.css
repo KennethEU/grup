@@ -315,12 +315,6 @@ html[data-theme="rolig"] .toggle-mode button.active {
     box-shadow: inset 0 0 0 1px oklch(var(--primary-lch) / 22%);
 }
 
-/* Beskeder: Rolig-skyggen (lille og tæt på). Beholderen har kun 10 px luft og
-   skærer en større skygge over, så der ville stå et gråt rektangel bag beskeden. */
-html[data-theme="rolig"] .toast {
-    box-shadow: 0 2px 8px oklch(0 0 0 / 6%);
-}
-
 /* === Man skal kunne SE, hvad der er en knap, uden rammer ===
    Uden flade ligner en inaktiv knap ren tekst. En knap er derfor en blød,
    lysegrå flade (--paper-3, Rolig-tonen til "trykket") uden kant. Ved hover

@@ -167,6 +167,49 @@ describe('klasselisten — to faner', () => {
             expect(warnings.join(' ')).toContain('også åben i en anden fane');
         });
 
+        // 315. gennemsyn: omdøbet rørte ikke indholdet, men advarede (med en
+        // tekst, der sagde, at den ANDEN fane var forældet) og flyttede
+        // fanens tidsstempel frem. Næste gem i den forældede fane skrev så
+        // den anden fanes rettelse væk uden en lyd.
+        it('et omdøb i en forældet fane gemmer ikke advarslen væk til næste gem', () => {
+            const warnings = [];
+            window.notifyError = (m) => warnings.push(m);
+            const file = createSaved('Navn\nAnna\nBo\n');
+            const mine = classStore.getClass(file, { track: true });
+            const data = structuredClone(mine.content.data);
+            otherTabRenames(file, 'Annika');
+
+            // Omdøbet sker senere end oprettelsen. Ellers kan dets stempel
+            // falde i samme millisekund som det, fanen kender.
+            vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5000 });
+            try {
+                expect(classStore.renameClass(file, '3x').success).toBe(true);
+            } finally {
+                vi.useRealTimers();
+            }
+            expect(warnings).toEqual([]);
+            expect(stored(file).content.data[0].Navn).toBe('Annika');
+
+            data[1].Navn = 'Bodil';
+            classStore.updateClass(file, { data: data, rules: mine.content.rules, id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+            expect(warnings.join(' ')).toContain('også åben i en anden fane');
+            expect(stored(file).name).toBe('3x');
+        });
+
+        it('et omdøb i en fane, der kender den nyeste udgave, giver ingen advarsel bagefter', () => {
+            const warnings = [];
+            window.notifyError = (m) => warnings.push(m);
+            const file = createSaved('Navn\nAnna\nBo\n');
+            const mine = classStore.getClass(file, { track: true });
+            const data = structuredClone(mine.content.data);
+
+            classStore.renameClass(file, '3x');
+            data[1].Navn = 'Bodil';
+            classStore.updateClass(file, { data: data, rules: mine.content.rules, id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+            expect(warnings).toEqual([]);
+            expect(stored(file).content.data[1].Navn).toBe('Bodil');
+        });
+
         it('efter et gem er DET den udgave, fanen kender — fortryd tilbage gemmes', () => {
             const file = createSaved('Navn\nAnna\n');
             const mine = classStore.getClass(file, { track: true });
@@ -1248,5 +1291,71 @@ describe('gamle sessioner i klasser, der ikke bliver åbnet', () => {
         }
         expect(JSON.parse(localStorage.getItem('grupdk_history_aug.csv'))).toHaveLength(1);
         expect(localStorage.getItem('grupdk_session_gl')).toBeTruthy();
+    });
+});
+
+// 319. gennemsyn: ved fuldt lager fik læreren to røde beskeder (safeStorageSets
+// generelle og den præcise fra Historik), og et omdøb, der kun kom halvt
+// igennem, lod det nye navn stå, mens beskeden sagde, at det ikke var gemt.
+describe('historik — fuldt lager giver én besked, og et halvt omdøb rulles tilbage', () => {
+    let errors;
+    beforeEach(() => {
+        localStorage.clear();
+        state.currentClass = { filename: '3a.csv', name: '3a', data: [{ Navn: 'Anna', _rowId: 'r_a' }], columns: ['Navn'] };
+        state.storedStandardGroups = [{ name: 'Gruppe 1', members: ['r_a'] }];
+        state.storedMatrixGroups = null;
+        errors = [];
+        window.notifyError = (msg) => errors.push(msg);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('Gem session med fuldt lager: én rød besked, ingen linje i listen', async () => {
+        const history = await import('./history.js');
+        blockWrites();
+        expect(history.saveCurrentSession('Mandag', false)).toBeNull();
+        vi.restoreAllMocks();
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/Kunne ikke gemme sessionen/);
+        expect(storage.getHistory()).toEqual([]);
+    });
+
+    it('Gem session, hvor kun listen afvises: én besked, og payloaden ryddes', async () => {
+        const history = await import('./history.js');
+        const original = localStorage.setItem.bind(localStorage);
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key === 'grupdk_history_3a.csv') { const e = new Error('fuld'); e.name = 'QuotaExceededError'; throw e; }
+            return original(key, value);
+        });
+        expect(history.saveCurrentSession('Mandag', false)).toBeNull();
+        vi.restoreAllMocks();
+        expect(errors).toHaveLength(1);
+        const payloads = Object.keys(localStorage).filter(k => k.startsWith('grupdk_session_'));
+        expect(payloads).toEqual([]);
+    });
+
+    it('omdøb, hvor payloaden afvises: listen beholder det gamle navn, og lageret tier', async () => {
+        const history = await import('./history.js');
+        const meta = history.saveCurrentSession('Mandag', false);
+        const original = localStorage.setItem.bind(localStorage);
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key.startsWith('grupdk_session_')) { const e = new Error('fuld'); e.name = 'QuotaExceededError'; throw e; }
+            return original(key, value);
+        });
+        expect(history.renameSession(meta.id, 'Mandag med et meget længere navn')).toBe(false);
+        vi.restoreAllMocks();
+        // HistoryTab.vue siger selv "Kunne ikke gemme det nye navn".
+        expect(errors).toEqual([]);
+        expect(storage.getHistory().find(e => e.id === meta.id).name).toBe('Mandag');
+        expect(storage.loadSessionPayload(meta.id).name).toBe('Mandag');
+    });
+
+    it('slet med fuldt lager: lageret tier, og sessionen står', async () => {
+        const history = await import('./history.js');
+        const meta = history.saveCurrentSession('Mandag', false);
+        blockWrites();
+        expect(history.deleteSessions([meta.id])).toBe(false);
+        vi.restoreAllMocks();
+        expect(errors).toEqual([]);
+        expect(storage.getHistory().map(e => e.id)).toEqual([meta.id]);
     });
 });

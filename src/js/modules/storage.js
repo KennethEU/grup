@@ -704,18 +704,22 @@ export function pruneHistoryMeta(historyMetaArray) {
  * Gem listen over gemte sessioner for den aktuelle klasse.
  * Luger automatisk ud ud over de to lofter (se pruneHistoryMeta).
  *
+ * @param {Array} historyMetaArray
+ * @param {{ quiet?: boolean }} [options] `quiet: true`, når kalderen selv
+ *   siger, hvad der ikke blev gemt (se safeStorageSet). Ellers fik læreren
+ *   to røde beskeder om det samme (319. gennemsyn).
  * @returns {boolean} false hvis skrivningen blev afvist (fuld lagerplads).
  *   Kaldstederne SKAL forgrene sig på svaret, så en fejlet skrivning ikke
  *   ser ud som en succes.
  */
-export function saveHistory(historyMetaArray) {
+export function saveHistory(historyMetaArray, { quiet = false } = {}) {
     if (!state.currentClass || !state.currentClass.filename) return false;
 
     const { kept, dropped } = pruneHistoryMeta(historyMetaArray);
 
     // Listen FØRST. Afvises skrivningen (fuldt lager), står den gamle liste
     // og alle dens sessioner urørt.
-    if (safeSave(`${HISTORY_PREFIX}${state.currentClass.filename}`, JSON.stringify(kept)) === false) {
+    if (safeSave(`${HISTORY_PREFIX}${state.currentClass.filename}`, JSON.stringify(kept), { quiet }) === false) {
         return false;
     }
 
@@ -771,11 +775,12 @@ export function getHistory() {
 }
 
 // Payload (den tunge del af en session gemmes for sig)
-export function saveSessionPayload(sessionObj) {
+export function saveSessionPayload(sessionObj, { quiet = false } = {}) {
     if (!sessionObj.id) return false;
     // Svaret sendes videre, så kaldstedet kan undgå en "spøgelses"-linje i
     // historikken (listen gemt, men indholdet tabt), når lageret er fuldt.
-    return safeSave(`${SESSION_PREFIX}${sessionObj.id}`, JSON.stringify(sessionObj));
+    // `quiet` som i saveHistory: kalderen siger selv, hvad der ikke blev gemt.
+    return safeSave(`${SESSION_PREFIX}${sessionObj.id}`, JSON.stringify(sessionObj), { quiet });
 }
 
 export function loadSessionPayload(sessionId) {

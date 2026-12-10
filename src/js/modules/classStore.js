@@ -687,7 +687,12 @@ class ClassStore {
         // slettet i en anden fane. Derfor dansk.
         if (idx === -1) return { error: CLASS_GONE };
 
-        this._checkForeignEdit(filename, classes[idx]);
+        // Omdøbet skriver kun navnet, ikke indholdet. Det skriver altså ikke
+        // en anden fanes rettelse væk, og der er intet at advare om her. Men
+        // kendte fanen ikke den nyeste udgave, må den heller ikke lade som om
+        // bagefter (se nedenfor), ellers tier advarslen ved næste gem.
+        const prevModified = classes[idx].last_modified || null;
+        const seen = this._seenModified.get(filename);
         const stamp = new Date().toISOString();
         classes[idx].name = newName;
         classes[idx].last_modified = stamp;
@@ -702,7 +707,15 @@ class ClassStore {
         // et omdøb udløse advarslen ved næste gem. Står efter skrivningen,
         // ligesom i updateClass(): afviste browseren omdøbet, står det gamle
         // stempel stadig i lageret.
-        this._seenModified.set(filename, stamp);
+        //
+        // Men kun hvis fanen kendte udgaven før omdøbet. Har en anden fane
+        // rettet klassen imellem, viser fanen her stadig den gamle udgave.
+        // Rykkede stemplet frem, ville næste gem her skrive den anden fanes
+        // rettelse væk uden advarsel (315. gennemsyn). Så bliver det gamle
+        // stempel stående, og gemmet advarer som altid.
+        if (seen === undefined || seen === prevModified) {
+            this._seenModified.set(filename, stamp);
+        }
         this._invalidateClassesCache();
         return { success: true, name: newName };
     }

@@ -9,10 +9,18 @@ export function useClassMenu() {
     const isClassMenuOpen = ref(false);
     const classSelectorRef = ref(null);
 
+    // Et klik ved siden af menuen lukker den. Men ikke et klik i et vindue,
+    // menuen selv har åbnet (Slet klasse, Omdøb, Ny klasse): så kan læreren
+    // slette flere klasser i træk uden at åbne menuen igen (Kenneth 10/12
+    // 2026). Vinduet er stadig åbent, når klikket når document (Vue fjerner
+    // det først ved næste tegning), og knappen kan være fjernet allerede;
+    // derfor tjekkes alle tre ting.
     const closeMenu = (e) => {
-        if (classSelectorRef.value && !classSelectorRef.value.contains(e.target)) {
-            isClassMenuOpen.value = false;
-        }
+        const root = classSelectorRef.value;
+        if (!root || root.contains(e.target)) return;
+        const t = e.target;
+        if (isModalOpen() || !t?.isConnected || t.closest?.('[role="dialog"], .modal-overlay')) return;
+        isClassMenuOpen.value = false;
     };
 
     /**
@@ -35,8 +43,8 @@ export function useClassMenu() {
      *
      * Knapperne i menuen forsvinder med menuen. Uden dette ender fokus på
      * <body>, og med tastatur eller skærmlæser starter læreren forfra øverst
-     * på siden. Det sker fx ved Slet klasse, Omdøb og Ny klasse: vinduet giver
-     * fokus tilbage til knappen i menuen, og klikket lukker menuen.
+     * på siden. Det sker fx, når Ny klasse vælger den nye klasse. (Et klik i
+     * et vindue fra menuen lukker den ikke længere, se closeMenu.)
      *
      * To trin. Ved lukningen (flush 'sync') noteres, om fokus var i menuen eller
      * i et åbent vindue. Selve rettelsen venter til næste opgave (setTimeout):

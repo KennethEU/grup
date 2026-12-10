@@ -127,6 +127,12 @@ function makeSessionResolver(groups, currentStudents) {
 const SESSION_STORAGE_FULL = 'Kunne ikke gemme sessionen. Browserens lagerplads er fuld. '
     + 'Slet en gammel session eller klasse og prøv igen.';
 
+// Alle skrivninger i Historik er stille i lageret (`quiet`): kalderen
+// (her eller i HistoryTab.vue) siger selv præcist, hvad der ikke blev gemt.
+// Før fik læreren to røde beskeder ved fuldt lager, safeStorageSets
+// generelle og den præcise (319. gennemsyn).
+const QUIET = { quiet: true };
+
 export function saveCurrentSession(baseName, includeMatrix) {
     const historyMeta = storage.getHistory();
     const id = newUuid();
@@ -185,7 +191,7 @@ export function saveCurrentSession(baseName, includeMatrix) {
     // 2. Gem payloaden for sig, og afbryd, hvis lageret er fuldt. Ellers ville vi
     // gemme metadata uden payload og efterlade en "spøgelses-session" i listen
     // der ikke kan gendannes ("Kunne ikke hente session data!").
-    const payloadOk = storage.saveSessionPayload(fullSession);
+    const payloadOk = storage.saveSessionPayload(fullSession, QUIET);
     if (payloadOk === false) {
         if (window.notifyError) window.notifyError(SESSION_STORAGE_FULL);
         return null;
@@ -208,7 +214,7 @@ export function saveCurrentSession(baseName, includeMatrix) {
     // findes sessionen ikke for nogen: Historik-fanen læser listen, ikke
     // payloadsene. Så må læreren ikke få kvitteringen "Session gemt". Payloaden
     // ryddes med det samme, så den ikke fylder netop den plads, der slap op.
-    if (storage.saveHistory(historyMeta) === false) {
+    if (storage.saveHistory(historyMeta, QUIET) === false) {
         storage.deleteSessionPayload(id);
         if (window.notifyError) window.notifyError(SESSION_STORAGE_FULL);
         return null;
@@ -244,7 +250,7 @@ export function deleteSessions(sessionIds) {
     const doomed = new Set(sessionIds);
     // 1. Fjern fra listen.
     const history = storage.getHistory().filter(s => !doomed.has(s.id));
-    if (storage.saveHistory(history) === false) return false;
+    if (storage.saveHistory(history, QUIET) === false) return false;
 
     // 2. Slet datafilerne, men ikke dem, en anden klasse (fx en kopi) har i
     // sin liste.
@@ -260,6 +266,13 @@ export function deleteSessions(sessionIds) {
  * andet. Lykkes den ene skrivning ikke, meldes hele omdøbningen som fejlet.
  * En halv omdøbning må ikke kvitteres som en hel.
  *
+ * Afvises payloaden, efter at listen er skrevet, skrives listen tilbage med
+ * det gamle navn. Ellers stod det nye navn i Historik (også efter en
+ * genindlæsning), mens beskeden sagde "Kunne ikke gemme det nye navn"
+ * (319. gennemsyn). Et længere navn gør payloaden længere, så den kan
+ * afvises, selv om listen lige gik igennem. Den gamle liste fyldte det,
+ * den fyldte før, så den kan altid skrives tilbage.
+ *
  * @returns {boolean} false hvis navnet er tomt, sessionen ikke findes,
  *   eller en af de to skrivninger blev afvist
  */
@@ -271,8 +284,9 @@ export function renameSession(sessionId, newName) {
     const history = storage.getHistory();
     const entry = history.find(s => s.id === sessionId);
     if (!entry) return false;
+    const oldName = entry.name;
     entry.name = trimmed;
-    if (storage.saveHistory(history) === false) return false;
+    if (storage.saveHistory(history, QUIET) === false) return false;
 
     // 2. Opdater payload. Deler en anden klasse sessionen (se
     // storage.sessionUsedElsewhere), røres den ikke, ellers får sessionen
@@ -280,7 +294,11 @@ export function renameSession(sessionId, newName) {
     const payload = storage.sessionUsedElsewhere(sessionId) ? null : storage.loadSessionPayload(sessionId);
     if (payload) {
         payload.name = trimmed;
-        if (storage.saveSessionPayload(payload) === false) return false;
+        if (storage.saveSessionPayload(payload, QUIET) === false) {
+            entry.name = oldName;
+            storage.saveHistory(history, QUIET);
+            return false;
+        }
     }
 
     return true;

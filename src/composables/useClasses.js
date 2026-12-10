@@ -175,6 +175,15 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // elever den har (en ny elev, en gendannet backup), skal læreren
             // vide det, før hun retter noget her (storage.noticeForeignRoster).
             const stored = classStore.getClasses().find(c => c.filename === open.filename);
+            // Er klassen omdøbt i den anden fane, skal den også hedde det her.
+            // Før stod det gamle navn i topbjælken, i "Vis for klassen", i
+            // Excel-filens navn og som forslag i "Gem session", mens menuen
+            // viste det nye (317. gennemsyn). Kun navnet: samme objekt, så
+            // intet, der venter på at blive gemt, tabes (se confirmRename).
+            const storedName = classList.find(c => c.filename === open.filename)?.name;
+            if (typeof storedName === 'string' && storedName && storedName !== open.name) {
+                open.name = storedName;
+            }
             storage.noticeForeignRoster(stored?.content?.data, classStore.restoredElsewhere(open.filename));
             return;
         }

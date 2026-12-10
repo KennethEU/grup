@@ -55,7 +55,11 @@ async function switchToClass(page: Page, name: string) {
 async function deleteClassByName(page: Page, name: string) {
     // Uden grupper står opskriftens vindue åbent og dækker klassemenuen
     await closeRecipe(page);
-    await page.locator('.class-trigger').click();
+    // Menuen bliver åben efter en sletning (10/12 2026); et klik på pillen
+    // ville så lukke den.
+    const trigger = page.locator('.class-trigger');
+    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+    await expect(page.locator('.class-context .glass-dropdown')).toBeVisible();
     const row = page.locator('.class-list .class-item').filter({ hasText: name }).first();
     await row.locator('.delete-btn').click();
     // Scopet til dialogen: rækkens egen slette-knap hedder også "Slet klasse".

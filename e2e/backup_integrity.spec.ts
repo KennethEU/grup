@@ -23,7 +23,11 @@ async function createSecondClass(page: Page, name: string) {
 
 /** Slet en klasse via klassemenuen i topbjælken, den vej læreren bruger. */
 async function deleteViaClassMenu(page: Page, name: string) {
-    await page.locator('.class-trigger').click();
+    // Menuen bliver åben efter en sletning (10/12 2026); et klik på pillen
+    // ville så lukke den.
+    const trigger = page.locator('.class-trigger');
+    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+    await expect(page.locator('.class-context .glass-dropdown')).toBeVisible();
     // Rækken med en slette-knap: eksportlisten har også .class-list .class-item.
     const row = page.locator('.class-list .class-item').filter({ hasText: name })
         .filter({ has: page.locator('.delete-btn') }).first();

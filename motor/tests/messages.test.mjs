@@ -204,6 +204,58 @@ test('ingen matrix-besked siger "kilde"', async () => {
   assert.match(spread.text, /skal der være mindst 7 matrixgrupper\.$/);
 });
 
+// 318. gennemsyn: et stort hold med mange stamgrupper. Beskederne remsede
+// hver stamgruppe op ("Gruppe 4", "Gruppe 5" … "Gruppe 33"); over fem tælles
+// de i stedet.
+function bigMatrix(sizes, size, absentAt = []) {
+  let at = 0;
+  const students = [];
+  const homeGroups = sizes.map((n, i) => {
+    const absent = absentAt.includes(i) ? 1 : 0;
+    const members = Array.from({ length: n - absent }, () => `r${at++}`);
+    students.push(...members);
+    return { id: `Gruppe ${i + 1}`, members, topic: null, ...(absent ? { absent } : {}) };
+  });
+  return {
+    contractVersion: 3, view: 'matrix', students: students.map((id) => ({ _rowId: id })), rules: [], columnOrders: {},
+    agreements: { together: [], avoid: [] }, lockedGroups: [], size, topics: [],
+    matrix: { source: 'homeGroup', homeGroups }, budget: { maxSeconds: 2, maxAttempts: 3 }, seed: 1,
+  };
+}
+const sizes30x4and4x5 = [...Array(30).fill(4), ...Array(4).fill(5)];
+
+test('matrix "Fuld" med 34 stamgrupper: "30 af de 34 stamgrupper", ingen remse (318)', async () => {
+  const input = bigMatrix(sizes30x4and4x5, { mode: 'full' });
+  const [m] = check(input).messages.filter((x) => x.code === 'matrix-limited-by');
+  assert.match(m.text, /^Hver matrixgruppe får én elev fra hver stamgruppe\. 30 af de 34 stamgrupper har kun 4 elever, så der bliver 4 matrixgrupper\. /);
+  assert.ok(!m.text.includes('"Gruppe'), m.text);
+  assert.equal(m.values.length, 3);   // message() sender højst 3
+  const after = (await run(input, {})).messages.find((x) => x.code === 'matrix-limited-by');
+  assert.equal(after.text, m.text);
+});
+
+test('fravær i mange stamgrupper: én kort sætning (318)', async () => {
+  const input = bigMatrix(sizes30x4and4x5, { mode: 'full' }, [0, 1, 2, 3, 4, 5]);
+  const answer = await run(input, {});
+  assert.equal(answer.status, 'ok');
+  const m = answer.messages.find((x) => x.code === 'matrix-absent');
+  assert.equal(m.text, 'Der er fravær i 6 af de 34 stamgrupper, så i dag mangler nogle matrixgrupper en fra én af dem. ' +
+    'Der bliver stadig 4 matrixgrupper, så en elev, der kommer senere, kan sættes i en gruppe, der mangler en fra stamgruppen.');
+  assert.equal(m.values.length, 3);
+});
+
+test('"Antal" med mange store stamgrupper: ét led pr. spænd (318)', async () => {
+  const mixed = bigMatrix([...Array(30).fill(4), ...Array(4).fill(6)], { mode: 'count', count: 3 });
+  const [m] = check(mixed).messages.filter((x) => x.code === 'matrix-sources-spread');
+  assert.match(m.text, /Hver gruppe får 1–2 fra hver af 30 stamgrupper og 2 fra hver af 4 stamgrupper, så jævnt som det kan blive\. Vil du/);
+  assert.equal(m.values.length, 3);
+  const same = bigMatrix(Array(34).fill(4), { mode: 'count', count: 3 });
+  const [n] = check(same).messages.filter((x) => x.code === 'matrix-sources-spread');
+  assert.match(n.text, /Hver gruppe får 1–2 fra hver stamgruppe, så jævnt som det kan blive\. Vil du/);
+  const after = (await run(same, {})).messages.find((x) => x.code === 'matrix-sources-spread');
+  assert.equal(after.text, n.text);
+});
+
 // 213. og 250. gennemsyn: 9 A, 5 B og 1 C i tre grupper på 5. Det retfærdige
 // antal er 3 A i hver gruppe, og dagens grænse er 2 (⌈5/3⌉). Har alle grupper
 // det retfærdige antal, kan ingen af dem bestå dagens test, men grupperne er

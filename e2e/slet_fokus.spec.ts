@@ -91,6 +91,12 @@ test('klassemenuen: efter Slet, Annuller og valg står fokus på klassepillen', 
     await page.locator('.class-list .class-item').filter({ hasText: '7n' }).locator('.delete-btn').focus();
     await page.keyboard.press('Enter');
     await confirmIn(page, 'Slet klasse', 'Annuller');
+    // Menuen står stadig åben (Kenneth 10/12 2026), og fokus er tilbage på
+    // Slet-krydset, der åbnede vinduet. Escape lukker menuen.
+    await expect(page.locator('.glass-dropdown')).toBeVisible();
+    await expect.poll(() => focused(page)).toMatch(/^Slet klasse\|/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.glass-dropdown')).toHaveCount(0);
     await expect.poll(() => focused(page)).toContain('class-trigger');
 
     // Vælg klassen med Enter: menuen lukker, fokus på pillen.
@@ -106,6 +112,7 @@ test('klassemenuen: efter Slet, Annuller og valg står fokus på klassepillen', 
     await page.keyboard.press('Enter');
     await confirmIn(page, 'Slet klasse', 'Slet');
     await expect.poll(() => focused(page)).toContain('class-trigger');
+    await expect(page.locator('.glass-dropdown')).toBeVisible();
 });
 
 test('Kategoriser: Fjern regel giver fokus til næste regels kryds, ikke <body>', async ({ page }) => {
@@ -144,6 +151,45 @@ test('klassemenuen: Slet en ANDEN klasse — fokus på pillen, læreren bliver i
     await confirmIn(page, 'Slet klasse', 'Slet');
     await expect.poll(() => focused(page)).toContain('class-trigger');
     await expect(trigger).toContainText('7r');
+});
+
+// Kenneth 10/12 2026: menuen lukkede efter hver sletning, så det at rydde
+// gamle klasser krævede, at menuen blev åbnet igen hver gang. Nu bliver den
+// stående, og et klik ved siden af lukker den stadig.
+test('klassemenuen: bliver åben efter Slet med musen, så flere kan slettes i træk', async ({ page }) => {
+    await createClass(page, '8a', CSV);
+    await closeRecipe(page);
+    const trigger = page.locator('.class-trigger');
+    for (const name of ['8b', '8c']) {
+        await trigger.click();
+        await page.locator('.glass-dropdown .add-btn').click();
+        await page.locator('.modal-overlay input[type="text"]').first().fill(name);
+        await page.getByRole('button', { name: /^Opret$/ }).click();
+        await expect(trigger).toContainText(name);
+        // Ny klasse vælger den nye klasse og lukker menuen.
+        await expect(page.locator('.glass-dropdown')).toHaveCount(0);
+        await closeRecipe(page);
+    }
+
+    await trigger.click();
+    const menu = page.locator('.glass-dropdown');
+    for (const name of ['8a', '8b']) {
+        await menu.locator('.class-item').filter({ hasText: name }).locator('.delete-btn').click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Slet', exact: true }).click();
+        await expect(menu.locator('.class-item').filter({ hasText: name })).toHaveCount(0);
+        await expect(menu).toBeVisible();
+    }
+    await expect(menu.locator('.class-item')).toHaveCount(1);
+    await expect(trigger).toContainText('8c');
+
+    // Annuller med musen lader også menuen stå.
+    await menu.locator('.class-item').filter({ hasText: '8c' }).locator('.delete-btn').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Annuller', exact: true }).click();
+    await expect(menu).toBeVisible();
+
+    // Et klik ved siden af lukker den stadig.
+    await page.mouse.click(5, 500);
+    await expect(menu).toHaveCount(0);
 });
 
 test('Import & backup: Slet den gemte kopi — fokus til den valgte fane', async ({ page }) => {

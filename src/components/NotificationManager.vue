@@ -174,7 +174,7 @@ function chooseModalRoom(el) {
 }
 
 // ─── En lang besked: kan læses til ende ─────────────────────────────────────
-// En besked ruller efter ca. seks linjer (`.toast-message` i app.css), og
+// En besked ruller efter ca. seks linjer (`.toast-message` i stilen herunder), og
 // nogle beskeder er længere (importens fulde besked, motorens stop-fejl).
 // Rullebjælken ses ikke på macOS, og i Safari kan tastaturet ikke rulle et
 // felt, der ikke kan få fokus.
@@ -473,6 +473,65 @@ function runAction(note) {
     pointer-events: auto;
 }
 
+/* ── Beskedernes udseende ──────────────────────────────────────────────
+   Stod til 10/12 2026 under html.grup i app.css (320. gennemsyn).
+   Beskederne er smalle og stille, og en lang besked ruller efter ca. seks linjer (9em, se `.toast-message`).
+   Rullebjælken ses ikke altid på macOS, så det vigtigste skal stå først i en
+   lang besked. Se importens fileNotes i ImportSection.vue. */
+.notification-container { max-inline-size: min(92vw, 400px); }
+/* Nederst til højre, lige over bundlinjen (52 px), så beskeden ikke dækker
+   gruppekortenes titler eller knapperne i bjælken. Stakken vokser nedefra.
+   `--toast-top` (bjælkens bund + 2 px, målt af NotificationManager) er dens
+   loft, så mange fejlbeskeder ikke dækker bjælken over grupperne.
+   Regnestykket: 62 px bundlinje + 20 px polstring (kassen er content-box),
+   så kassens top står præcis på `--toast-top`. */
+.notification-container {
+    inset-block-start: auto;
+    inset-block-end: 62px;
+    max-block-size: calc(100dvh - var(--toast-top, calc(var(--header-height, 64px) + 2px)) - 82px);
+}
+.toast {
+    padding: 10px 10px 10px 12px;
+    border: 1px solid var(--rule);
+    border-inline-start: 2px solid var(--ink-4);
+    border-radius: 8px;
+    background: var(--paper);
+    backdrop-filter: none;
+    box-shadow: 0 6px 18px oklch(0 0 0 / 8%);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--ink-2);
+}
+.toast.success { border-inline-start-color: var(--color-success); }
+.toast.error { border-inline-start-color: var(--color-error); }
+.toast.info { border-inline-start-color: var(--primary); }
+.toast.info .toast-icon { color: var(--ink-3); }
+/* En lang besked ruller i stedet for at blive klippet med "…". En fejl skal
+   kunne læses i sin helhed. */
+.toast .toast-message {
+    display: block;
+    max-block-size: 9em;
+    overflow-y: auto;
+    /* Rullebjælken ses ikke på macOS. Derfor en skygge i kanten, så længe der
+       er mere at rulle: nederst før rulningen, øverst efter, begge midt i.
+       Kun CSS: de to dækflader (`local`) ruller med teksten og dækker
+       skyggerne (`scroll`), når kanten er nået. Uden rulning dækker de altid.
+       Baggrunden er beskedens egen. */
+    background:
+        linear-gradient(var(--paper) 30%, oklch(var(--paper-lch) / 0%)) center top / 100% 28px no-repeat local,
+        linear-gradient(oklch(var(--paper-lch) / 0%), var(--paper) 70%) center bottom / 100% 28px no-repeat local,
+        radial-gradient(farthest-side at 50% 0, oklch(var(--ink-lch) / 22%), transparent) center top / 100% 10px no-repeat scroll,
+        radial-gradient(farthest-side at 50% 100%, oklch(var(--ink-lch) / 22%), transparent) center bottom / 100% 10px no-repeat scroll;
+    background-color: var(--paper);
+}
+/* Kun en besked, der ruller, kan få fokus (tabindex i NotificationManager):
+   så kan tastaturet rulle den, også i Safari. */
+.toast .toast-message:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
 /* Er der et vindue åbent, flytter stakken ned. Ellers ligger den præcis hen
    over vinduets titel, faner og luk-knap, og en fejlbesked bliver stående,
    til den klikkes væk. Klassen sættes ét sted: useModalFocus' stak. */
@@ -485,7 +544,7 @@ body.has-modal .notification-container {
 /* Ved siden af eller under vinduets panel, når der er plads (målt i
    measureModalRoom; `data-modal-room` og de to mål sættes derfra). Uden
    plads gælder reglen ovenfor uændret. Attribut-vælgeren gør reglen tungere
-   end bredden i app.css (html.grup). */
+   end bredden øverst. */
 body.has-modal .notification-container[data-modal-room="beside"] {
     max-inline-size: var(--toast-modal-inline, min(92vw, 400px));
 }
@@ -513,7 +572,7 @@ body.popup-menu-open:not(.has-modal) .notification-container {
    andre vinduer. z-index 1, ikke 10000: inde i vinduet er det vinduets egne
    lag, stakken skal under (opskriftens ordvælger (60) og guiden), mens den
    stadig står over vinduets almindelige indhold. `dialog[open] >` gør reglen
-   tungere end body.has-modal og reglen i app.css. */
+   tungere end body.has-modal og placeringen øverst. */
 dialog[open] > .notification-container.in-dialog {
     z-index: 1;
     inset-block-start: auto;

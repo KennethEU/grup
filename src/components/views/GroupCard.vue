@@ -670,6 +670,15 @@ function memberTitle(m) {
     flex: 0 1 auto;
 }
 
+/* Tags står altid under navnet, venstrestillet, uanset hvor meget plads der
+   er. Ellers skifter de tilfældigt mellem ved siden af og nedenunder.
+   (Stod til 10/12 2026 under html.grup i app.css; 320. gennemsyn.) */
+.group-members-list li:not(.picked) .member-name { flex: 1 1 100%; }
+.group-members-list .student-tags {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+}
+
 /* Knapperne er 30px høje og ikke 44px som et touch-mål. Det er et bevidst
    bytte: rækken er 24px, og to 44px-knapper ville gøre den markerede elev
    dobbelt så høj som de andre og skubbe resten af gruppen ned. 30×~120px er

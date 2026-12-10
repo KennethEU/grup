@@ -28,8 +28,19 @@ function quote(text) {
 function sourceWords(task) {
   const topics = task.matrix?.source === 'topic' && task.matrix.sources.some((s) => s.key.startsWith('topic:'));
   return topics
-    ? { each: 'hvert emne', one: 'emne', the: 'Emnet', theMany: 'emnerne', many: 'emner' }
-    : { each: 'hver stamgruppe', one: 'stamgruppe', the: 'Stamgruppen', theMany: 'stamgrupperne', many: 'stamgrupper' };
+    ? { each: 'hvert emne', one: 'emne', an: 'ét emne', the: 'Emnet', theMany: 'emnerne', many: 'emner' }
+    : { each: 'hver stamgruppe', one: 'stamgruppe', an: 'én stamgruppe', the: 'Stamgruppen', theMany: 'stamgrupperne', many: 'stamgrupper' };
+}
+
+// Hvilke kilder en besked handler om: "Stamgruppen "X"", ""X" og "Y"" eller,
+// når der er mange (et stort hold med 30 stamgrupper), "30 af de 34
+// stamgrupper". En remse med 30 gruppenavne fyldte hele opskriftens vindue
+// (målt 10/12 2026, 318. gennemsyn, 135 elever i grupper på 4).
+const MAX_SOURCES_IN_TEXT = 5;
+function sourcesText(task, labels, w) {
+  if (labels.length === 1) return `${w.the} ${quote(labels[0])}`;
+  if (labels.length <= MAX_SOURCES_IN_TEXT) return joinAnd(labels.map(quote));
+  return `${labels.length} af de ${task.matrix.sources.length} ${w.many}`;
 }
 
 // "1 gruppe" / "3 grupper": "kun 1 grupper" stod i beskeden om emnerne, når
@@ -236,7 +247,7 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
             task,
             { type: 'note', code: 'matrix-limited-by', values: limiting },
             `Hver matrixgruppe får én elev fra ${w.each}. ` +
-              `${limiting.length === 1 ? `${w.the} ${quote(limiting[0])}` : joinAnd(limiting.map(quote))} har kun ${min} ${min === 1 ? 'elev' : 'elever'}, så der bliver ${min} ${min === 1 ? 'matrixgruppe' : 'matrixgrupper'}. ` +
+              `${sourcesText(task, limiting, w)} har kun ${min} ${min === 1 ? 'elev' : 'elever'}, så der bliver ${min} ${min === 1 ? 'matrixgruppe' : 'matrixgrupper'}. ` +
               `Eleverne til overs fra de større ${w.many} fordeles, så nogle matrixgrupper får ${most === 2 ? 'to' : `op til ${most}`} fra samme ${w.one}. ` +
               `Vil du have præcis én fra hver, skal ${w.theMany} være lige store${w.one === 'stamgruppe' ? ': dan dem fx igen med et andet antal grupper' : ''}.`,
           ),
@@ -257,8 +268,11 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
           message(
             task,
             { type: 'note', code: 'matrix-absent', values: short.map((s) => s.label) },
-            `Der er fravær i ${short.length === 1 ? `${w.the.toLowerCase()} ${quote(short[0].label)}` : `${w.theMany} ${joinAnd(short.map((s) => quote(s.label)))}`}, ` +
-              `så i dag får ${joinAnd(parts)}. Der bliver stadig ${groupCount} matrixgrupper, ` +
+            (short.length > MAX_SOURCES_IN_TEXT
+              ? `Der er fravær i ${sourcesText(task, short.map((s) => s.label), w)}, så i dag mangler nogle matrixgrupper en fra én af dem. `
+              : `Der er fravær i ${short.length === 1 ? `${w.the.toLowerCase()} ${quote(short[0].label)}` : `${w.theMany} ${joinAnd(short.map((s) => quote(s.label)))}`}, ` +
+                `så i dag får ${joinAnd(parts)}. `) +
+              `Der bliver stadig ${groupCount} matrixgrupper, ` +
               `så en elev, der kommer senere, kan sættes i en gruppe, der mangler en fra ${w.the.toLowerCase()}.`,
           ),
         );
@@ -518,12 +532,23 @@ function sourceSpreadMessage(task, groupCount) {
   if (task.view !== 'matrix' || !task.matrix || task.size.mode === 'full' || groupCount <= 0) return null;
   const big = task.matrix.sources.filter((source) => source.members.length > groupCount);
   if (!big.length) return null;
-  const parts = big.map((source) => {
+  const range = (source) => {
     const low = Math.floor(source.members.length / groupCount);
     const high = Math.ceil(source.members.length / groupCount);
-    return `${low === high ? low : `${low}–${high}`} fra ${quote(source.label)}`;
-  });
+    return low === high ? String(low) : `${low}–${high}`;
+  };
   const w = sourceWords(task);
+  let parts = big.map((source) => `${range(source)} fra ${quote(source.label)}`);
+  // Mange store kilder (et stort hold med få matrixgrupper): ét led pr.
+  // spænd i stedet for ét pr. stamgruppe, fx "1–2 fra hver stamgruppe" eller
+  // "1–2 fra hver af 30 stamgrupper og 2 fra hver af 4 stamgrupper".
+  if (big.length > MAX_SOURCES_IN_TEXT) {
+    const byRange = new Map();
+    for (const source of big) byRange.set(range(source), (byRange.get(range(source)) || 0) + 1);
+    parts = byRange.size === 1 && big.length === task.matrix.sources.length
+      ? [`${[...byRange.keys()][0]} fra ${w.each}`]
+      : [...byRange].map(([r, count]) => (count === 1 ? `${r} fra ${w.an}` : `${r} fra hver af ${count} ${w.many}`));
+  }
   const others = task.matrix.sources.length > big.length ? ` De andre ${w.many} har højst én i hver gruppe.` : '';
   // Så mange matrixgrupper skal der til, før hver kan nøjes med én fra hver
   const needed = Math.max(...big.map((source) => source.members.length));

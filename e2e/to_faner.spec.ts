@@ -258,6 +258,83 @@ test('et klik i en celle i den anden fane skriver ikke en rettelse væk', async 
 });
 
 /**
+ * Et omdøb i den gamle fane må ikke tie advarslen ihjel (315. gennemsyn).
+ *
+ * Omdøbet skriver kun navnet. Før advarede det selv, med en tekst der kaldte
+ * den ANDEN fane forældet, og flyttede fanens stempel frem. Rettede læreren
+ * bagefter en celle i den gamle fane, skrev gemmet den anden fanes rettelse
+ * væk uden en lyd. Nu tier omdøbet, og gemmet advarer.
+ */
+test('et omdøb i den gamle fane tier ikke advarslen, når den bagefter gemmer', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a To Faner');
+    const tabB = await context.newPage();
+    await gotoAppReady(tabB);
+    await expect(tabB.locator('#table-container tbody tr')).toHaveCount(12);
+    const stored = (page: Page) => page.evaluate(() =>
+        JSON.stringify(JSON.parse(localStorage.getItem('grupdk_classes') || '[]')[0] ?? null));
+    const warning = (page: Page) => page.locator('.toast, .notification')
+        .filter({ hasText: 'også åben i en anden fane' });
+
+    // Fane A retter Anna til Annaka.
+    await tabA.bringToFront();
+    const cellA = tabA.locator('#table-container tbody tr').first().locator('td.cell-data').first();
+    await cellA.click();
+    await tabA.keyboard.press('End');
+    await tabA.keyboard.type('ka');
+    await tabA.keyboard.press('Tab');
+    await expect.poll(() => stored(tabA), { timeout: 10000 }).toContain('Annaka');
+
+    // Fane B (som stadig viser Anna) omdøber klassen gennem klassemenuen.
+    await tabB.bringToFront();
+    await tabB.locator('.class-trigger').click();
+    const row = tabB.locator('.class-list .class-item').filter({ hasText: '2a To Faner' }).first();
+    await row.locator('.rename-btn, button[title*="Omdøb"]').first().click();
+    const input = tabB.locator('.modal-overlay input[type="text"]').first();
+    await expect(input).toBeVisible({ timeout: 5000 });
+    await input.fill('2a Omdøbt');
+    await tabB.getByRole('dialog').getByRole('button', { name: /^(Gem|OK|Omdøb)$/ }).first().click();
+    await expect.poll(() => stored(tabB), { timeout: 10000 }).toContain('2a Omdøbt');
+    await tabB.keyboard.press('Escape');
+    expect(await stored(tabB)).toContain('Annaka');
+    await expect(warning(tabB)).toHaveCount(0);
+
+    // Fane B retter en anden elev. Gemmet skriver Annaka væk, men nu siger det det.
+    const cellB = tabB.locator('#table-container tbody tr').nth(3).locator('td.cell-data').first();
+    await cellB.click();
+    await tabB.keyboard.press('End');
+    await tabB.keyboard.type('x');
+    await tabB.keyboard.press('Tab');
+    await expect(warning(tabB)).toBeVisible({ timeout: 10000 });
+});
+
+/**
+ * Et omdøb i den ene fane skal også stå i den anden (317. gennemsyn).
+ *
+ * Menuen fik det nye navn, men topbjælken, "Vis for klassen", Excel-filens
+ * navn og forslaget i "Gem session" bar det gamle, til fanen blev genindlæst.
+ */
+test('et omdøb i den ene fane står i den andens topbjælke', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a To Faner');
+    const tabB = await context.newPage();
+    await gotoAppReady(tabB);
+    await expect(tabB.locator('.class-trigger .class-name')).toHaveText('2a To Faner');
+
+    await tabA.bringToFront();
+    await tabA.locator('.class-trigger').click();
+    const row = tabA.locator('.class-list .class-item').filter({ hasText: '2a To Faner' }).first();
+    await row.locator('.rename-btn, button[title*="Omdøb"]').first().click();
+    const input = tabA.locator('.modal-overlay input[type="text"]').first();
+    await expect(input).toBeVisible({ timeout: 5000 });
+    await input.fill('2a Omdøbt');
+    await tabA.getByRole('dialog').getByRole('button', { name: /^(Gem|OK|Omdøb)$/ }).first().click();
+
+    await tabB.bringToFront();
+    await expect(tabB.locator('.class-trigger .class-name')).toHaveText('2a Omdøbt', { timeout: 10000 });
+});
+
+/**
  * Samme fejl, større: at LUKKE den gamle fane.
  *
  * `flushPendingWrites()` gemmer en sidste gang, når en fane lukkes — for at
