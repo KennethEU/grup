@@ -17,6 +17,18 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-11',
+        title: 'Erstat elevlisten i en klasse, der findes',
+        type: 'feature',
+        body: 'Har du fået en ny klasseliste fra Lectio, fordi der er kommet nye elever, eller nogle er udmeldt, så gå til Import & backup → Indsæt tekst, og vælg "Erstat elevlisten i" klassen. Før du trykker, ser du, hvem der er nye, og hvem der forsvinder.\nDe elever, der bliver, beholder deres celler, grupper og aftaler. Opskriften, emnerne og Historik bliver, som de er. Før kunne en ny liste kun blive en ny klasse, og så skulle det hele sættes op igen. Er et navn stavet anderledes i den nye liste, står eleven både som ny og som en, der forsvinder, så ret stavemåden først. Du kan fortryde med Ctrl+Z i elevlisten.'
+    },
+    {
+        date: '2026-12-11',
+        title: 'Sæt en liste med emner ind på én gang, og efternølere kommer helst i gruppe med deres egne',
+        type: 'feature',
+        body: 'Har du emnerne i et dokument, i Excel eller på Lectio, så kopiér listen og sæt den ind i emnefeltet i opskriften. Hver linje bliver sit eget emne, og et emne, der allerede står der, springes over. Før blev hele listen til ét langt emne.\nHar du Klyng i opskriften, fx på Sprog, kommer en efternøler nu helst i en gruppe, hvor en anden har samme værdi, også selvom en anden gruppe er mindre. Gruppen bliver dog aldrig større, end opskriften tillader. Er der ikke plads nogen steder, får du en besked som før.'
+    },
+    {
         date: '2026-12-08',
         title: 'Fravær giver ikke færre matrixgrupper, og ens navne kan skilles ad på Vis for klassen',
         type: 'feature',

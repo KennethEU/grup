@@ -15,6 +15,8 @@ const savedTopics = new Map();
 let storageRejects = false;
 
 vi.mock('./storage.js', () => ({
+    // Som den rigtige: beskeden går til window.notifyError (326. gennemsyn).
+    notifyGroupsNotSaved: vi.fn((msg) => window.notifyError?.(msg)),
     saveTopic: vi.fn((id, topic, prefix) => {
         if (storageRejects) return false;
         if (topic) savedTopics.set(`${prefix}${id}`, topic);

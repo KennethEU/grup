@@ -683,6 +683,34 @@ function onTrashDrop(e) {
 /* Den tomme tilstands tekst: ligeligt fordelte linjer i stedet for et enkelt
    ord alene på den sidste ("… du har brugt før") */
 .empty-state strong, .empty-state span { text-wrap: balance; }
+
+/* ─── Gruppekortene glider på plads (TransitionGroup "group-list") ─────────
+   Virker, selv om stilen er scoped: Vue giver kortets yderste element
+   (GroupCard) også denne komponents data-v-attribut. Flyttet hertil fra
+   style.css 11/12 2026 (335. gennemsyn). Sløringen (blur) er væk: rolig-temaet,
+   det eneste tema, slog den altid fra. */
+.group-list-move,
+.group-list-enter-active,
+.group-list-leave-active {
+    /* Varigheden følger afspilningens hastighed, når en kørsel afspilles.
+       Se `gridDuration` ovenfor. Ved 60 ms pr. elev ville et halvt sekund
+       betyde, at kortet stadig var på vej ind, længe efter at otte flere
+       elever var lagt i det. */
+    transition: all var(--group-list-dur, 0.5s) cubic-bezier(0.2, 0, 0.2, 1);
+    transform-origin: center top;
+}
+
+.group-list-enter-from,
+.group-list-leave-to {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+}
+
+.group-list-leave-active {
+    position: absolute;
+    inline-size: 100%;
+    z-index: 0;
+}
 /* ─── Status for markeret elev ────────────────────────────────────────────
    Kassen er altid i DOM'en (også tom), så aria-live kan nå at annoncere
    teksten. Et element, der først indsættes samtidig med sit indhold, bliver

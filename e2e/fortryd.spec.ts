@@ -303,3 +303,43 @@ test('Fortryd- og Gentag-knapperne i elevlisten', async ({ page }) => {
     await page.reload();
     await expect(cell(page, 0, 0)).toHaveText(original, { timeout: 30000 });
 });
+
+test('en rettelse, der ender med det samme som før, bruger ikke et Fortryd', async ({ page }) => {
+    // Et bogstav skrevet og slettet igen tog et snapshot ved første tastetryk.
+    // Det var en kopi af klassen, som den var, så næste klik på Fortryd gjorde
+    // ingenting synligt, og læreren måtte klikke to gange (337. gennemsyn).
+    await createClass(page, 'Fortryd Uaendret');
+    const original = (await cell(page, 0, 0).innerText()).trim();
+    await typeInCell(page, 0, 0, 'Rettet Navn');
+
+    await cell(page, 1, 0).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('x');
+    await page.keyboard.press('Backspace');
+    await leaveCell(page);
+
+    await page.locator('#undo-btn').click();
+    await expect(cell(page, 0, 0)).toHaveText(original);
+    await expect(page.locator('#undo-btn')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('et klik og et bogstav, der slettes igen, tømmer ikke Gentag', async ({ page }) => {
+    // Første tastetryk i en celle tager et billede til Fortryd og tømte
+    // Gentag. Endte rettelsen uændret, blev billedet smidt væk, men Gentag
+    // var stadig tom, så det fortrudte kunne ikke gentages (339. gennemsyn).
+    await createClass(page, 'Fortryd Gentag Uaendret');
+    const original = (await cell(page, 0, 0).innerText()).trim();
+    await typeInCell(page, 0, 0, 'Rettet Navn');
+    await page.locator('#undo-btn').click();
+    await expect(cell(page, 0, 0)).toHaveText(original);
+
+    await cell(page, 1, 0).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('x');
+    await page.keyboard.press('Backspace');
+    await leaveCell(page);
+
+    await expect(page.locator('#redo-btn')).toHaveAttribute('aria-disabled', 'false');
+    await page.locator('#redo-btn').click();
+    await expect(cell(page, 0, 0)).toHaveText('Rettet Navn');
+});

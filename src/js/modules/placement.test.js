@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor } from './placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules } from './placement.js';
 import { matrixSourceById } from './matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -7,7 +7,8 @@ import { matrixSourceById } from './matrix.js';
 //
 // Kernesemantik der låses fast her: niveauerne sammenlignes ét ad gangen
 // (aftaler > Opdel > emne > "Adskil altid" > stamgrupper > undgåelser og
-// Adskil > elevens egen gruppe > Gerne med én af > størrelse > de bløde
+// Adskil > elevens egen gruppe > Gerne med én af > Klyng med plads >
+// størrelse > de bløde
 // regler — se toppen af
 // placement.js; ved helt lige score trækkes der lod); en
 // undgåelse brydes KUN når et højere hensyn tvinger det — og kun dér
@@ -1055,5 +1056,120 @@ describe('partnersInGroup', () => {
     it('svarer tomt uden aftale eller uden partnere i gruppen', () => {
         expect(partnersInGroup(student('Dina'), group('G1', ['Bob']), ctx)).toEqual([]);
         expect(partnersInGroup(student('Anna'), group('G1', ['Dina']), ctx)).toEqual([]);
+    });
+});
+
+describe('aloneInClusterRules — en brudt Klyng siges højt (338. gennemsyn)', () => {
+    // Situationen fra lærerturen: grupperne med "Fransk" er fulde, så den
+    // nye med "Fransk" lander i den mindste gruppe, hvor alle har "Tysk".
+    const rules = [{ type: 'cluster', column: 'Sprog' }];
+    const rows = [
+        student('T1', { Sprog: 'Tysk' }), student('T2', { Sprog: 'Tysk' }),
+        student('F1', { Sprog: 'Fransk' }), student('F2', { Sprog: 'Fransk' }),
+        student('F3', { Sprog: 'Fransk' }),
+        student('S1', { Sprog: 'Spansk' }),
+    ];
+    const ctx = { idCol: 'Navn', rules, allStudents: rows };
+
+    it('eleven står alene med sin værdi, og en anden i klassen har den', () => {
+        const ny = student('Ny', { Sprog: ' fransk' });
+        expect(aloneInClusterRules(ny, group('G1', ['T1', 'T2']), ctx))
+            .toEqual([{ column: 'Sprog', value: 'fransk' }]);
+    });
+
+    it('holder, når en anden i gruppen har samme værdi (store/små bogstaver er ét)', () => {
+        const ny = student('Ny', { Sprog: 'FRANSK' });
+        expect(aloneInClusterRules(ny, group('G2', ['T1', 'F1']), ctx)).toEqual([]);
+    });
+
+    it('en fraværende i gruppen tæller ikke som selskab', () => {
+        const away = rows.map(r => r.Navn === 'F1' ? { ...r, _excluded: true } : r);
+        const ny = student('Ny', { Sprog: 'Fransk' });
+        expect(aloneInClusterRules(ny, group('G2', ['T1', 'F1']), { ...ctx, allStudents: away }))
+            .toEqual([{ column: 'Sprog', value: 'Fransk' }]);
+    });
+
+    it('ingen advarsel, når ingen anden i klassen i dag har værdien', () => {
+        // S1 er den eneste med Spansk; en ny med Italiensk har ingen at klynge med.
+        expect(aloneInClusterRules(student('S1', { Sprog: 'Spansk' }), group('G1', ['T1']), ctx)).toEqual([]);
+        expect(aloneInClusterRules(student('Ny', { Sprog: 'Italiensk' }), group('G1', ['T1']), ctx)).toEqual([]);
+        // Den eneste anden med værdien er fraværende.
+        const away = [...rows, student('I1', { Sprog: 'Italiensk', _excluded: true })];
+        expect(aloneInClusterRules(student('Ny', { Sprog: 'Italiensk' }), group('G1', ['T1']),
+            { ...ctx, allStudents: away })).toEqual([]);
+    });
+
+    it('ingen advarsel uden Klyng, uden værdi eller for andre regeltyper', () => {
+        const ny = student('Ny', { Sprog: 'Fransk' });
+        const g = group('G1', ['T1', 'T2']);
+        expect(aloneInClusterRules(ny, g, { ...ctx, rules: [] })).toEqual([]);
+        expect(aloneInClusterRules(ny, g, { ...ctx, rules: [{ type: 'distribute', column: 'Sprog' }] })).toEqual([]);
+        expect(aloneInClusterRules(student('Ny', { Sprog: '' }), g, ctx)).toEqual([]);
+    });
+
+    it('findBestGroup vælger den mindste gruppe, når Fransk-gruppen er den største, og bruddet kan siges', () => {
+        // Uden opskriftens loft må Klyng ikke gøre den største gruppe større (clusterRoom).
+        const groups = [
+            group('G1', ['F1', 'F2', 'F3']),
+            group('G2', ['T1', 'T2']),
+        ];
+        const ny = student('Ny', { Sprog: 'Fransk' });
+        const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows }));
+        expect(found.name).toBe('G2');
+        expect(aloneInClusterRules(ny, found, ctx)).toEqual([{ column: 'Sprog', value: 'Fransk' }]);
+    });
+});
+
+describe('Klyng før mindste gruppe, så længe der er plads (forslag 338)', () => {
+    const rules = [{ type: 'cluster', column: 'Sprog' }];
+    const rows = [
+        ...['F1', 'F2', 'F3', 'F4'].map(id => student(id, { Sprog: 'Fransk' })),
+        ...['T1', 'T2', 'T3', 'T4'].map(id => student(id, { Sprog: 'Tysk' })),
+    ];
+    const ny = student('Ny', { Sprog: 'Fransk' });
+
+    it('Kenneths eksempel: Fransk på fire og Tysk på tre, "4 elever, én elev ekstra"', () => {
+        const groups = [group('Tysk', ['T1', 'T2', 'T3']), group('Fransk', ['F1', 'F2', 'F3', 'F4'])];
+        const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows, maxGroupSize: 5 }));
+        expect(found.name).toBe('Fransk');
+        expect(aloneInClusterRules(ny, found, { idCol: 'Navn', rules, allStudents: rows })).toEqual([]);
+    });
+
+    it('opskriftens loft holder: ved "én elev mindre" (højst 4) går eleven til den mindste', () => {
+        const groups = [group('Tysk', ['T1', 'T2', 'T3']), group('Fransk', ['F1', 'F2', 'F3', 'F4'])];
+        const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows, maxGroupSize: 4 }));
+        expect(found.name).toBe('Tysk');
+    });
+
+    it('uden loft må Klyng fylde en mindre gruppe op til den største', () => {
+        const groups = [
+            group('Tysk', ['T1', 'T2']),
+            group('Fransk', ['F1', 'F2', 'F3']),
+            group('Blandet', ['T3', 'T4', 'F4', 'X'].slice(0, 4)),
+        ];
+        const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows }));
+        expect(found.name).toBe('Fransk');
+    });
+
+    it('fraværende tæller ikke som selskab, men heller ikke i størrelsen', () => {
+        const away = rows.map(r => ['F1', 'F2', 'F3', 'F4'].includes(r.Navn) && r.Navn !== 'F1' ? { ...r, _excluded: true } : r);
+        // Fransk-gruppen har kun F1 til stede i dag: plads nok, og F1 er selskab.
+        const groups = [group('Tysk', ['T1']), group('Fransk', ['F1', 'F2', 'F3', 'F4'])];
+        const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: away, maxGroupSize: 3 }));
+        expect(found.name).toBe('Fransk');
+    });
+
+    it('emnet og elevens egen gruppe vejer stadig over Klyng', () => {
+        const groups = [
+            group('Tysk', ['T1', 'T2', 'T3'], { topic: 'A' }),
+            group('Fransk', ['F1', 'F2', 'F3'], { topic: 'B' }),
+            group('Fransk2', ['F4'], { topic: 'B' }),
+        ];
+        // Emne A har færrest elever: Tysk vinder trods Klyng.
+        const byTopic = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows, maxGroupSize: 5, classTopics: ['A', 'B'] }));
+        expect(byTopic.name).toBe('Tysk');
+        const plain = [group('Tysk', ['T1', 'T2']), group('Fransk', ['F1', 'F2'])];
+        const home = findBestGroup(ny, plain, baseCtx({ rules, allStudents: rows, maxGroupSize: 5, homeGroup: plain[0] }));
+        expect(home.name).toBe('Tysk');
     });
 });

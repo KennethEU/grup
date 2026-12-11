@@ -939,3 +939,52 @@ test('en lås i den anden fane siges højt og kan hentes', async ({ context }) =
     await toast.getByRole('button', { name: 'Hent de nye grupper' }).click();
     await expect(cardsB.first()).toHaveAttribute('data-locked', 'true');
 });
+
+/**
+ * Et kolonneomdøb i den ene fane (335. gennemsyn).
+ *
+ * Omdøbet skriver det nye navn i hver elevrække, i reglerne og i rangeringen.
+ * Den anden fane har stadig det gamle navn i hukommelsen. Lukkes den urørt,
+ * må den ikke skrive kolonnen tilbage under det gamle navn. Retter læreren
+ * en celle dér, skriver gemmet omdøbet væk, men så skal det siges.
+ * Grupperne gemmes som elev-id'er og rører ikke kolonnenavnene.
+ */
+test('et kolonneomdøb i den ene fane: den anden skriver ikke det gamle navn tilbage uden at sige det', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a To Faner');
+    const tabB = await context.newPage();
+    await gotoAppReady(tabB);
+    await expect(tabB.locator('#table-container tbody tr')).toHaveCount(12);
+    const tabC = await context.newPage();
+    await gotoAppReady(tabC);
+    await expect(tabC.locator('#table-container tbody tr')).toHaveCount(12);
+    const columns = (page: Page) => page.evaluate(() =>
+        JSON.stringify(JSON.parse(localStorage.getItem('grupdk_classes') || '[]')[0]?.content?.columns ?? null));
+    const warning = (page: Page) => page.locator('.toast, .notification')
+        .filter({ hasText: 'også åben i en anden fane' });
+
+    // Fane A omdøber Karakter til Niveau.
+    await tabA.bringToFront();
+    await tabA.locator('th').filter({ hasText: 'Karakter' }).first().dblclick();
+    const input = tabA.locator('.modal-content input[type="text"]');
+    await expect(input).toBeVisible();
+    await input.fill('Niveau');
+    await tabA.getByRole('button', { name: 'Omdøb', exact: true }).click();
+    await expect.poll(() => columns(tabA), { timeout: 10000 }).toContain('Niveau');
+
+    // Den urørte fane C lukkes og gemmer en sidste gang: intet skrives.
+    await tabC.close({ runBeforeUnload: true });
+    await tabA.waitForTimeout(1500);
+    expect(await columns(tabA)).toContain('Niveau');
+    expect(await columns(tabA)).not.toContain('Karakter');
+
+    // Fane B (som stadig viser Karakter) retter en celle: gemmet advarer.
+    await tabB.bringToFront();
+    await expect(tabB.locator('th').filter({ hasText: 'Karakter' })).toHaveCount(1);
+    const cellB = tabB.locator('#table-container tbody tr').nth(3).locator('td.cell-data').first();
+    await cellB.click();
+    await tabB.keyboard.press('End');
+    await tabB.keyboard.type('x');
+    await tabB.keyboard.press('Tab');
+    await expect(warning(tabB)).toBeVisible({ timeout: 10000 });
+});

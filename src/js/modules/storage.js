@@ -18,6 +18,7 @@ import {
 import { pushRun } from './runHistory.js';
 import * as replay from './replay.js';
 import { forgetRunResults } from './setupNotices.js';
+import { notificationState, notificationActions } from './notificationState.js';
 
 /** Højst så mange gemte sessioner beholdes pr. klasse */
 const MAX_HISTORY_SESSIONS = 50;
@@ -502,11 +503,38 @@ export function getTopic(id, typePrefix) {
 }
 
 /**
+ * Beskeden, når lageret afviser et emne, læreren har skrevet på et
+ * gruppekort. Emnet står så hverken i lageret eller på gruppen, og feltet
+ * viser det gemte igen (useGroupTopic.js). Der er altså intet, der venter
+ * på at blive gemt: læreren skal skrive emnet igen.
+ *
+ * Før kom den almene "lagerplads er fuld" (STORAGE_FULL_GENERAL). Den fjernes
+ * kun, når noget faktisk bliver gemt bagefter (retryFailedSave), og et
+ * afvist emne venter ikke. Så blev den stående efter oprydningen, også når
+ * emnet var skrevet igen og gemt, og kunne få læreren til at slette mere
+ * (328. og 330. gennemsyn). Denne besked fjernes, når et afvist emne er
+ * skrevet igen og gemt.
+ */
+export const TOPIC_NOT_SAVED = 'Browserens lagerplads er fuld, så emnet kunne ikke gemmes. '
+    + 'Slet gamle sessioner i Historik-fanen eller klasser, du ikke bruger længere '
+    + '(gem en backup først), og skriv emnet igen.';
+
+// De emner (nøglen i lageret + gruppen), som lageret har afvist fra et kort.
+// Beskeden fjernes først, når ét af dem er skrevet igen og gemt. Et tømt
+// emne eller en anden gruppes emne kan gå igennem, selv om lageret stadig er
+// fuldt (et mindre kort fylder mindre), og må ikke fjerne den.
+const _rejectedCardTopics = new Set();
+
+/**
  * Gem ét gruppeemne, eller slet det hvis værdien er tom.
  * Returnerer false ved læse- eller skrivefejl. Kalderen må først opdatere
  * gruppens kopi af emnet efter et vellykket gem.
+ *
+ * `fromCard: true`: læreren har selv skrevet eller valgt emnet på et
+ * gruppekort. Et afvist gem giver så TOPIC_NOT_SAVED i stedet for den almene
+ * besked, og beskeden fjernes, når et afvist emne er skrevet igen og gemt.
  */
-export function saveTopic(id, topic, typePrefix) {
+export function saveTopic(id, topic, typePrefix, { fromCard = false } = {}) {
     const key = _topicStorageKey();
     if (!key) return false;
 
@@ -520,8 +548,24 @@ export function saveTopic(id, topic, typePrefix) {
         delete map[mapKey];
     }
 
-    const ok = safeSave(key, JSON.stringify(map));
+    const ok = safeSave(key, JSON.stringify(map), { quiet: fromCard });
     _invalidateTopicCache();
+    if (fromCard) {
+        const rejectedKey = `${key}|${mapKey}`;
+        if (ok === false) {
+            _rejectedCardTopics.add(rejectedKey);
+            if (typeof window !== 'undefined' && window.notifyError) window.notifyError(TOPIC_NOT_SAVED);
+            else console.error(TOPIC_NOT_SAVED);
+        } else if (topic && _rejectedCardTopics.has(rejectedKey)) {
+            // Et afvist emne er skrevet igen og gemt: der er plads, og
+            // læreren har gjort, hvad beskeden bad om. De andre kort viser
+            // selv, om deres emne står der.
+            _rejectedCardTopics.clear();
+            for (const n of [...notificationState.notifications]) {
+                if (n.type === 'error' && n.message === TOPIC_NOT_SAVED) notificationActions.remove(n.id);
+            }
+        }
+    }
 
     // Saml opdateringen af emneforslag, mens læreren taster.
     schedulePopulateDatalist();
@@ -595,13 +639,67 @@ export function saveGroupsToStorage({ quiet = false } = {}) {
         // (useClasses.js).
         matrixStale: !!state.matrixGroupsStale,
     };
+    const filename = state.currentClass.filename;
     // Nu står DENNE fanes grupper i lageret. Gemmer den anden fane bagefter
     // den fordeling, der sidst blev sagt til om, skal beskeden kunne komme igen.
-    _foreignGroupsWarned.delete(state.currentClass.filename);
-    return safeSave(`${GROUPS_PREFIX}${state.currentClass.filename}`, JSON.stringify(data), { quiet }) !== false;
+    _foreignGroupsWarned.delete(filename);
+    const ok = safeSave(`${GROUPS_PREFIX}${filename}`, JSON.stringify(data), { quiet }) !== false;
+    if (ok) _unsavedGroups = null;
+    else if (_unsavedGroups?.filename !== filename) _unsavedGroups = { filename, messages: new Set() };
+    return ok;
+}
+
+// --- GRUPPER, DER IKKE KUNNE GEMMES (fuldt lager) ---
+//
+// Afviser lageret grupperne, står de kun på skærmen. Gør læreren plads
+// (sletter en klasse eller sessioner i Historik), gemmes de igen af
+// retryFailedSave() i classActions.js. Før gemte den kun klassen: grupperne
+// fra Dan grupper eller et træk var væk ved næste genindlæsning, og den
+// grønne kvittering sagde alligevel "gemt nu" (326. gennemsyn).
+//
+// `messages`: de røde beskeder, der siger, at netop disse grupper ikke er
+// gemt ("… dan grupperne igen"). De fjernes, når grupperne ER gemt, ellers
+// beder de læreren gøre noget om, der allerede er i orden.
+
+/** { filename, messages: Set } eller null. */
+let _unsavedGroups = null;
+
+/**
+ * Sig, at grupperne ikke kunne gemmes. Som window.notifyError, men beskeden
+ * huskes, så den kan fjernes, når grupperne bliver gemt (retryUnsavedGroups).
+ * Kald den lige efter et saveGroupsToStorage(), der svarede false.
+ */
+export function notifyGroupsNotSaved(message) {
+    if (_unsavedGroups) _unsavedGroups.messages.add(message);
+    if (typeof window !== 'undefined' && window.notifyError) window.notifyError(message);
+    else console.error(message);
+}
+
+/**
+ * Prøv at gemme grupper, som lageret afviste. Svarer
+ *  - `{ state: 'none' }`: intet venter (eller fanen har skiftet klasse siden),
+ *  - `{ state: 'saved', messages }`: gemt nu; `messages` er de røde beskeder,
+ *    der kan fjernes,
+ *  - `{ state: 'failed' }`: stadig ikke gemt.
+ *
+ * Venter en anden fanes grupper på at blive hentet (foreignGroupsWaiting),
+ * skrives intet: lageret har den andens nyere grupper, og dem ville et gem
+ * herfra skrive væk. Det tæller som 'failed', så beskederne bliver stående.
+ */
+export function retryUnsavedGroups() {
+    const pending = _unsavedGroups;
+    if (!pending || pending.filename !== state.currentClass?.filename) return { state: 'none' };
+    if (foreignGroupsWaiting()) return { state: 'failed' };
+    // Stille: står lageret stadig fuldt, er der allerede sagt til.
+    if (!saveGroupsToStorage({ quiet: true })) return { state: 'failed' };
+    return { state: 'saved', messages: [...pending.messages] };
 }
 
 export function loadGroupsFromStorage() {
+    // Grupperne på skærmen læses forfra (klasseskift, en anden fanes grupper
+    // hentet). Det, der ikke kunne gemmes, er dermed ikke længere fanens, og
+    // retryUnsavedGroups() må ikke skrive de læste grupper tilbage som nye.
+    _unsavedGroups = null;
     if (!state.currentClass || !state.currentClass.filename) return null;
     try {
         const str = localStorage.getItem(`${GROUPS_PREFIX}${state.currentClass.filename}`);

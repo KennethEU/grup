@@ -162,6 +162,38 @@ test('En Opdel-regel, der må brydes, giver en advarsel', async ({ page }) => {
         .toContainText('"Opdel" på "Hold"');
 });
 
+// 338. gennemsyn (11/12 2026): Klyng er kun en tiebreaker i placeringen, så
+// en efternøler kan lande alene med sin værdi (grupperne med værdien er større).
+// Vinduet lover besked, når noget ikke kan overholdes, så bruddet skal siges.
+// Anna står alene med "Fransk" i sin gruppe; Bo i en anden gruppe har også
+// "Fransk", så reglen kunne have holdt.
+test('En Klyng, der må brydes, giver en advarsel', async ({ page }) => {
+    await createClass(page, 'Efternøler klyng');
+    await goToGroups(page);
+    await generateGroups(page);
+    const bo = await page.evaluate(() => {
+        const state = (window as any).appDebug.state;
+        const cls = state.currentClass;
+        const anna = cls.data.find((s: any) => s.Navn === 'Anna')._rowId;
+        const home = state.storedStandardGroups.find((g: any) =>
+            g.members.some((m: any) => String(m?.id ?? m) === anna));
+        const other = state.storedStandardGroups.find((g: any) => g !== home && g.members.length);
+        const boId = String(other.members[0]?.id ?? other.members[0]);
+        cls.data.forEach((s: any) => {
+            s.Sprog = (s._rowId === anna || s._rowId === boId) ? 'Fransk' : 'Tysk';
+        });
+        cls.rules = [{ type: 'cluster', column: 'Sprog' }];
+        return cls.data.find((s: any) => s._rowId === boId).Navn;
+    });
+    expect(bo).not.toBe('Anna');
+    await setAbsent(page, ['Anna']);
+    await addLatecomers(page, ['Anna']);
+
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toHaveCount(1);
+    await expect(page.locator('.toast').filter({ hasText: 'kunne ikke overholdes' }))
+        .toContainText('den eneste med "Fransk"');
+});
+
 // 128. gennemsyn (14/11 2026): en fraværende, der er meldt væk med fluebenet,
 // står stadig i sin gruppe. Kom to fraværende fra hver sin (lige store)
 // gruppe tilbage i samme tryk, trak placeringen lod mellem deres to grupper,

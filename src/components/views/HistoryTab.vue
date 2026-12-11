@@ -7,6 +7,7 @@ import { deleteSession, deleteSessions, restoreSession, renameSession } from '..
 import { modalActions, modalState } from '../../js/modules/modalState.js';
 import { UI_NAMES } from '../../js/modules/page.js';
 import { topicText } from '../../js/modules/classShape.js';
+import { retryFailedSave } from '../../js/modules/classActions.js';
 
 import { FolderOpen, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -190,6 +191,8 @@ async function confirmBulkDelete() {
     }
     selectedIds.value = new Set();
     updateHistory();
+    // Sletningen gav plads: gem det, der ikke kunne gemmes (retryFailedSave).
+    retryFailedSave();
     // Fokus som ved én sletning: den række, der nu står på den øverste
     // slettede plads, ellers den nederste, ellers listen selv.
     await nextTick();
@@ -311,6 +314,9 @@ async function confirmDelete() {
             'Kunne ikke slette sessionen, fordi browserens lagerplads er fuld. ' +
             'Prøv at slette en gammel klasse først.'
         );
+    } else {
+        // Sletningen gav plads: gem det, der ikke kunne gemmes (retryFailedSave).
+        retryFailedSave();
     }
     updateHistory();
     // Fokus. Vinduet giver fokus tilbage til slet-knappen, men den forsvinder

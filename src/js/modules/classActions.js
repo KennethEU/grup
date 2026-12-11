@@ -1,10 +1,13 @@
 import { state } from './state.js';
 import { modalActions } from './modalState.js';
 import * as api from './api.js';
+import * as storage from './storage.js';
 import { togetherComponents, togetherConflict, togetherPath } from './together.js';
 import { namesText } from './recipe.js';
 import { ensureRowIds, ROW_ID, orderIdsByRow, teacherColumns } from './students.js';
 import { messageName } from './lookups.js';
+import { STORAGE_FULL_GENERAL } from './classStore.js';
+import { notificationState, notificationActions } from './notificationState.js';
 
 // Ting, der venter på at blive skrevet ind i klassen, når fanen lukkes.
 //
@@ -115,8 +118,13 @@ export function syncDisplayColumn() {
     }
 }
 
+/**
+ * Gem den åbne klasse. Svaret er lagerets svar (et løfte): `{ success }`,
+ * `{ success, unchanged }` eller `{ error }`. De fleste kaldere ser bort fra
+ * det. retryFailedSave() nedenfor bruger det.
+ */
 export function autoSave() {
-    if (!state.currentClass) return;
+    if (!state.currentClass) return Promise.resolve(undefined);
 
     const isMatrix = state.activeView === 'matrix';
 
@@ -150,7 +158,7 @@ export function autoSave() {
     state.currentClass.id_column = displayColValue;
 
     const cls = state.currentClass;
-    api.saveClassData(cls.filename, {
+    return api.saveClassData(cls.filename, {
         data: cls.data,
         rules: cls.rules,
         id_column: displayColValue,
@@ -167,6 +175,64 @@ export function autoSave() {
         // rækker at udlede kolonnerne af (se updateClass i classStore.js).
         columns: cls.columns || [],
     });
+}
+
+/**
+ * Prøv at gemme den åbne klasse og dens grupper igen, efter at læreren har
+ * gjort plads i lageret (slettet en anden klasse eller sessioner i Historik).
+ *
+ * Et gem, der blev afvist, fordi lageret var fuldt, ligger kun i hukommelsen.
+ * Den røde besked beder læreren slette noget, men gjorde hun det, blev
+ * ændringen først gemt ved næste ændring i klassen. Skiftede hun klasse før
+ * det, var den væk: et klasseskift gemmer kun det, der venter
+ * (flushPendingEdits), ikke hele klassen (324. gennemsyn). Grupperne (Dan
+ * grupper, et træk, en gendannelse) gemmes for sig og kom ikke med før 326.
+ * gennemsyn: de var væk ved næste genindlæsning, og kvitteringen sagde
+ * alligevel "gemt nu" (retryUnsavedGroups i storage.js).
+ *
+ * Gratis, når intet venter: updateClass skriver ingenting, når fanen intet
+ * nyt har (_hasOwnChange), og grupperne kun, når de blev afvist.
+ *
+ * Beskederne: den almene røde besked fjernes kun, når INTET længere venter
+ * (klassen gemt eller uændret, og grupperne gemt eller intet at gemme), og
+ * mindst én ting faktisk blev gemt nu. De særlige beskeder om grupperne
+ * ("… dan grupperne igen") fjernes, når grupperne er gemt. Er en besked
+ * fjernet, får læreren at vide, at det nu er gemt.
+ */
+export async function retryFailedSave() {
+    const notice = notificationState.notifications
+        .find(n => n.type === 'error' && n.message === STORAGE_FULL_GENERAL);
+    let res;
+    try {
+        res = await autoSave();
+    } catch (e) {
+        console.error('[classActions] Nyt forsøg på at gemme fejlede:', e);
+        return;
+    }
+    const groups = storage.retryUnsavedGroups();
+
+    const classSaved = !!(res && res.success && !res.unchanged);
+    const classOk = !res || !!res.success;
+    const groupsSaved = groups.state === 'saved';
+    let removed = false;
+    if (groupsSaved) {
+        for (const n of [...notificationState.notifications]) {
+            if (n.type === 'error' && groups.messages.includes(n.message)) {
+                notificationActions.remove(n.id);
+                removed = true;
+            }
+        }
+    }
+    if (notice && classOk && groups.state !== 'failed' && (classSaved || groupsSaved)) {
+        notificationActions.remove(notice.id);
+        removed = true;
+    }
+    if (!removed) return;
+    // Står klassen stadig ikke gemt, er kun grupperne gemt, og den almene
+    // besked bliver stående. Så må kvitteringen ikke sige "det hele".
+    window.notifySuccess?.(classOk
+        ? 'Der er plads igen, og det, der ikke kunne gemmes, er gemt nu.'
+        : 'Grupperne er gemt nu.');
 }
 
 export function handleAddRow() {

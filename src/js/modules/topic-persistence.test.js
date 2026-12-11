@@ -3,6 +3,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { state } from './state.js';
 import * as storage from './storage.js';
+import { STORAGE_FULL_GENERAL } from './classStore.js';
+import { notificationState, notificationActions } from './notificationState.js';
 
 const topicKey = 'grupdk_topics_topic-review.csv';
 const groupKey = 'grupdk_groups_topic-review.csv';
@@ -60,6 +62,46 @@ describe('fejl ved skrivning af emner', () => {
         spy.mockRestore();
         expect(storage.saveTopic('Group 2', 'Nyt emne', 'S_')).toBe(true);
         expect(JSON.parse(localStorage.getItem(topicKey))['S_Group 1']).toBe('Liberalisme');
+    });
+});
+
+// 330. gennemsyn: et emne, læreren har skrevet på et gruppekort, og som et
+// fuldt lager afviser, får sin egen besked. Den almene "lagerplads er fuld"
+// blev stående efter oprydningen, også når emnet var skrevet igen og gemt.
+describe('emne fra et gruppekort ved fuldt lager', () => {
+    afterEach(() => {
+        for (const n of [...notificationState.notifications]) notificationActions.remove(n.id);
+    });
+
+    it('giver emnets egen besked, ikke den almene', () => {
+        const spy = rejectTopicWrites();
+        expect(storage.saveTopic('Group 1', 'Ikke gemt', 'S_', { fromCard: true })).toBe(false);
+        spy.mockRestore();
+        expect(window.notifyError).toHaveBeenCalledTimes(1);
+        expect(window.notifyError).toHaveBeenCalledWith(storage.TOPIC_NOT_SAVED);
+        expect(window.notifyError).not.toHaveBeenCalledWith(STORAGE_FULL_GENERAL);
+    });
+
+    it('fjerner beskeden, når det afviste emne er skrevet igen og gemt, og kun den', () => {
+        window.notifyError = notificationActions.notifyError;
+        notificationActions.notifyError('En anden fejl');
+        const spy = rejectTopicWrites();
+        expect(storage.saveTopic('Group 1', 'Ikke gemt', 'S_', { fromCard: true })).toBe(false);
+        spy.mockRestore();
+        const messages = () => notificationState.notifications.map(n => n.message);
+        expect(messages()).toContain(storage.TOPIC_NOT_SAVED);
+        // Et emne, som appen selv skriver (fx oprydningen ved åbning), fjerner
+        // den ikke: læreren har endnu ikke skrevet sit emne igen.
+        expect(storage.saveTopic('Group 2', 'Andet', 'S_')).toBe(true);
+        expect(messages()).toContain(storage.TOPIC_NOT_SAVED);
+        // Heller ikke en anden gruppes emne fra et kort eller et tømt emne:
+        // de kan gå igennem, selv om lageret stadig er fuldt.
+        expect(storage.saveTopic('Group 2', 'Tredje', 'S_', { fromCard: true })).toBe(true);
+        expect(storage.saveTopic('Group 1', null, 'S_', { fromCard: true })).toBe(true);
+        expect(messages()).toContain(storage.TOPIC_NOT_SAVED);
+        expect(storage.saveTopic('Group 1', 'Gemt nu', 'S_', { fromCard: true })).toBe(true);
+        expect(messages()).not.toContain(storage.TOPIC_NOT_SAVED);
+        expect(messages()).toContain('En anden fejl');
     });
 });
 

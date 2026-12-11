@@ -6,6 +6,12 @@ import { groupDisplayName, groupShortName } from './groups.js';
 import { getTopic } from './storage.js';
 import { UI_NAMES } from './page.js';
 
+// Så mange elever kan en gruppe have og stadig stå hel på én A4-side.
+// Målt i Chromium (print-medie, A4) 11/12 2026: 36 elever med lange navne
+// og oprindelse kunne være på én side, 38 kunne ikke. 32 giver luft til
+// navne, der ombrydes, og til et emne under gruppenavnet.
+export const LONG_GROUP = 32;
+
 // Udskriften (Del → "Udskriv / gem som PDF").
 // Åbner et nyt vindue med stamgrupperne og matrixen sat op som et DOKUMENT:
 // et hoved med klassen, datoen og omfanget, og grupperne adskilt af tynde
@@ -86,7 +92,10 @@ export function openOverview() {
             }
             return `<li>${memberLine(m)}${origin}</li>`;
         }).join('');
-        return `<div class="group"><h3>${esc(groupDisplayName(g.name))}</h3>`
+        // En gruppe med flere elever end én side kan rumme, må deles over
+        // to sider (se ".group.long" i CSS'en nedenfor).
+        const long = (g.members || []).length > LONG_GROUP;
+        return `<div class="group${long ? ' long' : ''}"><h3>${esc(groupDisplayName(g.name))}</h3>`
             + (topic ? `<p class="topic">${esc(topic)}</p>` : '')
             // role="list": Safari (VoiceOver) regner en liste med
             // "list-style: none" for almindelig tekst og siger hverken
@@ -164,7 +173,8 @@ export function openOverview() {
             .meta { flex: 0 1 auto; max-inline-size: 45%; font-size: 11px; line-height: 1.5; color: oklch(0.45 0 0); text-align: end; }
             .meta-part { white-space: nowrap; }
 
-            h2 { margin: 0 0 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: oklch(0.45 0 0); }
+            /* Afsnittets overskrift står aldrig alene nederst på en side. */
+            h2 { break-after: avoid; margin: 0 0 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: oklch(0.45 0 0); }
             section.mtx { margin-block-start: 28px; }
             /* minmax(0, 1fr): uden nul-minimum kunne et langt ord i én
                gruppe gøre dens kolonne bredere end de to andre. */
@@ -172,6 +182,14 @@ export function openOverview() {
 
             /* En gruppe: tynd streg foroven, navnet, emnet, eleverne. */
             .group { break-inside: avoid; min-inline-size: 0; border-block-start: 1px solid oklch(0.2 0 0); padding-block-start: 7px; }
+            /* En gruppe, der er højere end en side, kan ikke holdes samlet.
+               Med "avoid" skubbede browseren den alligevel ned på en ny
+               side, og hele første side stod tom under overskriften (3
+               grupper med 40 elever). Den lange gruppe må deles, men aldrig
+               lige under navnet eller emnet og aldrig midt i en elev. */
+            .group.long { break-inside: auto; }
+            .group.long .topic, .group.long h3 { break-after: avoid; }
+            .group.long li { break-inside: avoid; }
             .group h3 { margin: 0; font-size: 14px; font-weight: 700; }
             /* Emnet er dét gruppen skal ARBEJDE med — det må aldrig klippes.
                Det stod før i et mærkat med max-width og ellipsis, og

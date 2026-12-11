@@ -766,13 +766,20 @@ const brokenTogetherHint = computed(() => {
     };
     const shown = broken.slice(0, 3).map(describe).join('; ');
     const rest = broken.length > 3 ? ` (og ${broken.length - 3} mere)` : '';
+    // "Dan grupper igen" er kun et råd, når mindst én af aftalerne kan holdes.
+    // Siger motorens tjek, at de alle er umulige (Adskil, undgåelse, lås, for
+    // mange til én gruppe), stopper næste Dan grupper bare på dem igen, fx
+    // lige efter "Dan grupper uden aftalen" (340. gennemsyn).
+    const impossible = new Set((engineCheck.value?.messages || [])
+        .filter(isTogetherStop).flatMap(m => (m.students || []).map(String)));
+    const canRerun = broken.some(ids => !ids.some(id => impossible.has(id)));
     return {
         id: `hint:together-broken:${broken.map(describe).join('|')}`,
         kind: 'conflict',
         actions: [{ label: 'Vis aftalen', run: () => modalActions.openAgreements('together', broken[0]) }],
         text: broken.length === 1
-            ? `Skal sammen er brudt: ${shown} står ikke samlet. Flyt dem sammen, dan grupper igen, eller fjern aftalen under Elevliste → Aftaler.`
-            : `${broken.length} Skal sammen-aftaler er brudt: ${shown}${rest}. Flyt eleverne sammen, dan grupper igen, eller fjern aftalerne under Elevliste → Aftaler.`,
+            ? `Skal sammen er brudt: ${shown} står ikke samlet. Flyt dem sammen${canRerun ? ', dan grupper igen,' : ''} eller fjern aftalen under Elevliste → Aftaler.`
+            : `${broken.length} Skal sammen-aftaler er brudt: ${shown}${rest}. Flyt eleverne sammen${canRerun ? ', dan grupper igen,' : ''} eller fjern aftalerne under Elevliste → Aftaler.`,
     };
 });
 

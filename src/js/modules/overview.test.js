@@ -9,7 +9,7 @@ vi.mock('./storage.js', () => ({
     getTopic: (name, prefix) => topics[`${prefix}${name}`] || null,
 }));
 
-import { openOverview } from './overview.js';
+import { openOverview, LONG_GROUP } from './overview.js';
 
 // window.open erstattes af en opsamler, så vi kan læse den genererede HTML.
 let written;
@@ -192,6 +192,27 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
         expect(topicRule).not.toContain('nowrap');
         expect(topicRule).not.toMatch(/max-(width|inline-size):\s*\d+px/);
         expect(topicRule).toContain('overflow-wrap: break-word');
+    });
+
+    // En gruppe højere end en side blev skubbet ned på en ny side af
+    // "break-inside: avoid", og første side stod tom under overskriften
+    // (120 elever i 3 grupper, målt i print-medie 11/12 2026). Kun lange
+    // grupper må deles; de korte holdes samlet som før.
+    it('lader kun en gruppe, der er for lang til én side, blive delt', () => {
+        const ids = (n) => Array.from({ length: n }, (_, i) => `x${i}`);
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ids(LONG_GROUP) },
+            { name: 'Group 2', members: ids(LONG_GROUP + 1) },
+        ];
+
+        openOverview();
+
+        const classes = [...written.matchAll(/<div class="(group[^"]*)">/g)].map(m => m[1]);
+        expect(classes).toEqual(['group', 'group long']);
+        expect(written).toMatch(/\.group \{ break-inside: avoid;/);
+        expect(written).toContain('.group.long { break-inside: auto; }');
+        // Afsnittets overskrift står aldrig alene nederst på en side.
+        expect(written).toMatch(/h2 \{ break-after: avoid;/);
     });
 
     it('lader navnet få pladsen foran oprindelses-mærkatet', () => {

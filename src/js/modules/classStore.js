@@ -6,6 +6,7 @@ import { ensureRowIds, isInternalField, columnsOfRows } from './students.js';
 import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, STORAGE_WARNED_KEY } from './storageKeys.js';
 import { storageRead, storageWrite, storageRemove } from './safeStorage.js';
 import { isRecord } from './classShape.js';
+import { sameNameKey, sameNameShown } from './cells.js';
 
 /**
  * En kopi gennem JSON: ingen delte objekter, intet `undefined` eller NaN.
@@ -32,6 +33,22 @@ export const MAX_ROWS_PER_CLASS = 500;
 
 /** Svaret, når en klasse ikke (længere) findes. Læreren kan se det. */
 export const CLASS_GONE = 'Klassen findes ikke længere. Den er måske slettet i en anden fane.';
+
+/** Fejltekster ved fuldt lager. De står alene (den almene besked kommer
+ *  ikke med) og vises bag fx "Fejl: " eller "fil.xlsx: ", så kun én sætning
+ *  om hvad, og én om hvad læreren kan gøre. */
+const FREE_SPACE_HINT = 'Slet gamle sessioner i Historik-fanen eller klasser, du ikke bruger længere '
+    + '(gem en backup først), og prøv igen.';
+export const STORAGE_FULL_CREATE = 'Browserens lagerplads er fuld, så klassen kunne ikke oprettes. ' + FREE_SPACE_HINT;
+/** Den almene besked, når et gem af klassen afvises (fx autoSave). Den
+ *  fjernes igen af retryFailedSave() i classActions.js, når læreren har gjort
+ *  plads, og gemmet så går igennem. */
+export const STORAGE_FULL_GENERAL = 'Browserens lagerplads er fuld, så det seneste kunne ikke gemmes.\n\n'
+    + 'Forslag:\n'
+    + '- Slet gamle sessioner i Historik-fanen\n'
+    + '- Slet klasser, du ikke bruger længere\n'
+    + '- Eksportér en backup først, hvis du vil beholde dem';
+export const STORAGE_FULL_RENAME = 'Browserens lagerplads er fuld, så det nye navn kunne ikke gemmes. ' + FREE_SPACE_HINT;
 
 /**
  * localStorage.setItem, der tåler fuld lagerplads.
@@ -66,11 +83,7 @@ function safeStorageSet(key, value, { quiet = false } = {}) {
             // "Det seneste" og ikke "din seneste ændring": opstartens
             // oprydning og åbningen af en klasse skriver også herigennem,
             // uden at læreren har ændret noget.
-            const msg = 'Browserens lagerplads er fuld, så det seneste kunne ikke gemmes.\n\n' +
-                'Forslag:\n' +
-                '- Slet gamle sessioner i Historik-fanen\n' +
-                '- Slet klasser, du ikke bruger længere\n' +
-                '- Eksportér en backup først, hvis du vil beholde dem';
+            const msg = STORAGE_FULL_GENERAL;
             if (window.notifyError) window.notifyError(msg); else console.error(msg);
             return false;
         }
@@ -328,22 +341,32 @@ class ClassStore {
      * Kan kopien ikke skrives (fuldt lager), skrives klasselisten heller
      * ikke. Så står de gamle bytes, hvor de stod.
      *
+     * `quiet`: se _saveClasses().
+     *
      * @returns {boolean} true, hvis klasselisten må skrives
      */
-    _keepUnreadableCopy() {
+    _keepUnreadableCopy({ quiet = false } = {}) {
         if (this._unreadableRaw == null) return true;
         try {
             if (localStorage.getItem(UNREADABLE_CLASSES_KEY) !== null) return true;
         } catch (e) {
             return false;
         }
-        return safeStorageSet(UNREADABLE_CLASSES_KEY, this._unreadableRaw);
+        return safeStorageSet(UNREADABLE_CLASSES_KEY, this._unreadableRaw, { quiet });
     }
 
-    /** Skriv hele klasselisten, efter at en ulæselig udgave er lagt til side. */
-    _saveClasses(classes) {
-        if (!this._keepUnreadableCopy()) return false;
-        return safeStorageSet(CLASSES_KEY, JSON.stringify(classes));
+    /**
+     * Skriv hele klasselisten, efter at en ulæselig udgave er lagt til side.
+     *
+     * `quiet: true` er for de kaldere, hvis fejltekst selv siger, at lageret
+     * er fuldt (oprettelse, omdøb og gendannelse). Ellers fik læreren den
+     * almene røde besked ved siden af kalderens egen om det samme (238).
+     * Det almindelige gem af en klasse (autoSave) siger intet selv og
+     * beholder derfor den almene besked.
+     */
+    _saveClasses(classes, { quiet = false } = {}) {
+        if (!this._keepUnreadableCopy({ quiet })) return false;
+        return safeStorageSet(CLASSES_KEY, JSON.stringify(classes), { quiet });
     }
 
     /** Kun én gang pr. fane. Beskeden gentaget ved hvert gem er ubrugelig. */
@@ -505,6 +528,8 @@ class ClassStore {
      * en gendannelse bærer lærerens eget navn med i backup-filen, og det skal
      * følge med tilbage.
      *
+     * `options.quiet` sendes også kun af gendannelsen (se _saveClasses).
+     *
      * `content` har de samme feltnavne, som klassen har i lageret: data, rules,
      * id_column, separations, togetherGroups, preferGroups, settings,
      * matrixSettings, matrixRules, topics, columnOrders, hiddenColumns og
@@ -643,7 +668,9 @@ class ClassStore {
             classes[idx].last_modified = stamp;
         }
 
-        if (!this._saveClasses(classes)) {
+        // Kun gendannelsen sender `quiet`: dens kvittering nævner klassen og
+        // siger, at der skal frigøres plads (ImportSection.vue).
+        if (!this._saveClasses(classes, { quiet: options.quiet === true })) {
             // Skrivningen fejlede. Smid den ændrede liste væk igen, så
             // cachen ikke viser ændringen, som om den var gemt.
             this._invalidateClassesCache();
@@ -697,11 +724,13 @@ class ClassStore {
         classes[idx].name = newName;
         classes[idx].last_modified = stamp;
 
-        if (!this._saveClasses(classes)) {
+        // Tavst: kalderen viser fejlteksten ("Fejl ved omdøbning: …"), og
+        // den siger selv, at lageret er fuldt.
+        if (!this._saveClasses(classes, { quiet: true })) {
             // Skrivningen fejlede. Smid den ændrede liste væk igen, så
             // cachen ikke viser ændringen, som om den var gemt.
             this._invalidateClassesCache();
-            return { error: 'Lagerplads fuld!' };
+            return { error: STORAGE_FULL_RENAME };
         }
         // Fanens egen skrivning må ikke ligne en fremmed fanes, ellers ville
         // et omdøb udløse advarslen ved næste gem. Står efter skrivningen,
@@ -729,6 +758,21 @@ class ClassStore {
         const trimmed = stripped.replace(/^_+|_+$/g, '');
         const base = trimmed.length > 0 ? trimmed : 'klasse';
         return base + '.csv';
+    }
+
+    /**
+     * Et navn, ingen anden klasse har. Findes navnet allerede (samme navn
+     * uanset store og små bogstaver og ekstra mellemrum, sameNameKey), får
+     * den nye klasse "(2)", "(3)" … bag navnet. Ellers står navnet, som
+     * læreren skrev det.
+     */
+    _freeClassName(name, classes) {
+        const taken = new Set(classes.map(c => sameNameKey(c?.name ?? '')));
+        if (!taken.has(sameNameKey(name))) return name;
+        const base = sameNameShown(name);
+        let n = 2;
+        while (taken.has(sameNameKey(`${base} (${n})`))) n++;
+        return `${base} (${n})`;
     }
 
     createClass(name, csvContent, hasHeaders = true) {
@@ -760,10 +804,18 @@ class ClassStore {
                 }
             }
 
+            // To klasser med samme navn kan ikke kendes fra hinanden i
+            // klassemenuen, i Eksportér eller i Historik. Indsætter læreren
+            // en ny liste til "3.a" ved siden af den gamle (med regler og
+            // rangering), er det let at slette eller eksportere den forkerte.
+            // Den nye får derfor et tal bag navnet, ligesom "(gendannet)" ved
+            // en backup (341. gennemsyn).
+            const shownName = this._freeClassName(name, classes);
+
             const createStamp = new Date().toISOString();
             const newClass = {
                 filename: finalName,
-                name: name,
+                name: shownName,
                 last_modified: createStamp,
                 content: {
                     columns: headers,
@@ -774,15 +826,21 @@ class ClassStore {
             };
 
             classes.push(newClass);
-            if (!this._saveClasses(classes)) {
+            // Tavst: alle kaldere viser fejlteksten (importen, Ny klasse),
+            // og den siger selv, at lageret er fuldt.
+            if (!this._saveClasses(classes, { quiet: true })) {
                 // Se updateClass(): cachen må ikke beholde den ugemte klasse.
                 this._invalidateClassesCache();
-                return { error: 'Lagerplads fuld! Slet nogle klasser.' };
+                return { error: STORAGE_FULL_CREATE };
             }
             this._seenModified.set(finalName, createStamp);
             this._invalidateClassesCache();
 
-            const result = { success: true, filename: newClass.filename, rowCount: data.length };
+            const result = { success: true, filename: newClass.filename, rowCount: data.length, name: shownName };
+            if (shownName !== name) {
+                warnings.unshift(`Der findes allerede en klasse, der hedder "${sameNameShown(name)}". `
+                    + `Den nye hedder "${shownName}", så du kan kende dem fra hinanden.`);
+            }
             if (warnings.length) result.warning = warnings.join('\n\n');
             return result;
 

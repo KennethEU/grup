@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computed } from 'vue';
-import { state, pushUndo, undo, redo, clearUndoHistory, canUndo, canRedo, pruneSelection, undoShortcut } from './state.js';
+import { state, pushUndo, undo, redo, discardLastUndo, clearUndoHistory, canUndo, canRedo, pruneSelection, undoShortcut } from './state.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Undo / Redo State Management
@@ -316,5 +316,61 @@ describe('undoShortcut', () => {
         expect(undoShortcut(key('z', { ctrlKey: false }))).toBe(null);
         expect(undoShortcut(key('z', { altKey: true }))).toBe(null);
         expect(undoShortcut(key('a'))).toBe(null);
+    });
+});
+
+describe('discardLastUndo giver gentag-stakken tilbage (339. gennemsyn)', () => {
+    // En celle tager et billede ved første tastetryk (pushUndo), og det tømmer
+    // Gentag. Ender rettelsen uændret, smides billedet væk igen. Så var der
+    // ingen ny handling, og det, læreren kunne gentage, skal stadig kunne det.
+    beforeEach(() => {
+        clearUndoHistory();
+        state.currentClass = { data: [{ Navn: 'Anna' }], columns: ['Navn'] };
+    });
+
+    it('en rettelse, der ender uændret, tømmer ikke Gentag', () => {
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Rettet';
+        undo();
+        expect(canRedo()).toBe(true);
+
+        pushUndo();          // første tastetryk i en celle
+        expect(canRedo()).toBe(false);
+        discardLastUndo();   // rettelsen endte med det, der stod
+        expect(canRedo()).toBe(true);
+        expect(canUndo()).toBe(false);
+
+        redo();
+        expect(state.currentClass.data[0].Navn).toBe('Rettet');
+    });
+
+    it('en rigtig ny handling tømmer stadig Gentag', () => {
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Rettet';
+        undo();
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Andet';
+        expect(canRedo()).toBe(false);
+    });
+
+    it('smides et andet billede væk end det seneste, kommer intet tilbage', () => {
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Rettet';
+        undo();
+        pushUndo();          // tømmer Gentag
+        pushUndo();          // en ny handling oveni (Gentag var allerede tom)
+        discardLastUndo();
+        expect(canRedo()).toBe(false);
+    });
+
+    it('efter undo eller clearUndoHistory husker den intet', () => {
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Rettet';
+        undo();
+        pushUndo();
+        clearUndoHistory();
+        pushUndo();
+        discardLastUndo();
+        expect(canRedo()).toBe(false);
     });
 });

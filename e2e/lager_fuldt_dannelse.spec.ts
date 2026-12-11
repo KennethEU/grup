@@ -241,3 +241,142 @@ test('en fane, der står åben: advarslen kommer efter et gem, når lageret er o
     await expect(warning).toHaveCount(0);
     await page.evaluate(() => localStorage.removeItem('e2e_fyld'));
 });
+
+// (326. gennemsyn), 10/12 2026: beskeden siger "Slet en gammel session eller
+// klasse for at frigøre plads". Gjorde læreren det, gemte 324.'s nye forsøg
+// kun klassen: grupperne stod stadig kun på skærmen og var væk ved næste
+// genindlæsning, og beskeden bad læreren danne dem igen. Nu gemmes de, når
+// pladsen er der, og beskeden fjernes.
+test('Dan grupper med fuldt lager, så slet en anden klasse: grupperne gemmes nu', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Fuldt lager ret');
+    await generateGroups(page);
+
+    // En klasse, der kan slettes bagefter. Den åbnes, når den oprettes.
+    await page.locator('.class-trigger').click();
+    await page.locator('.glass-dropdown .add-btn').click();
+    await page.locator('.modal-overlay input[type="text"]').first().fill('Slet mig');
+    await page.getByRole('button', { name: /^Opret$/ }).click();
+    await expect(page.locator('.class-trigger')).toContainText('Slet mig', { timeout: 30000 });
+    await page.locator('dialog.recipe-dialog[open]').waitFor({ timeout: 3000 }).catch(() => {});
+    const dialogOpen = page.locator('dialog.recipe-dialog[open]');
+    for (let i = 0; i < 3 && await dialogOpen.count(); i++) await page.keyboard.press('Escape');
+
+    // Tilbage til den første klasse.
+    await page.locator('.class-trigger').click();
+    await page.locator('.class-list .class-item button.name').filter({ hasText: 'Fuldt lager ret' }).first().click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuldt lager ret', { timeout: 30000 });
+    await goToGroups(page);
+    await expect(page.locator('.group-card:not(.group-list-leave-active)')).toHaveCount(3);
+
+    const groupsKey = await page.evaluate(() => {
+        const cls = JSON.parse(localStorage.getItem('grupdk_classes') || '[]')
+            .find((c: any) => c.name === 'Fuldt lager ret');
+        return 'grupdk_groups_' + cls.filename;
+    });
+    const storedCount = () => page.evaluate((k) =>
+        JSON.parse(localStorage.getItem(k) || '{"standard":[]}').standard.length, groupsKey);
+    expect(await storedCount()).toBe(3);
+
+    await setGroupSize(page, 2);
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    await fillStorage(page, 20);
+
+    const dialog = page.locator('dialog.recipe-dialog[open]');
+    await dialog.locator('.recipe__go').click();
+    const toast = page.locator('.toast.error', { hasText: 'De nye grupper står på skærmen' });
+    await expect(toast).toBeVisible({ timeout: 90000 });
+    await expect(page.locator('.group-card:not(.group-list-leave-active)')).toHaveCount(6);
+    expect(await storedCount()).toBe(3);
+
+    // Læreren gør, som beskeden siger: sletter en klasse.
+    await closeRecipeIfOpen(page);
+    await page.locator('.class-trigger').click();
+    const row = page.locator('.class-list .class-item').filter({ hasText: 'Slet mig' }).first();
+    await row.locator('.delete-btn').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Slet', exact: true }).click();
+    await expect(page.locator('.class-list .class-item').filter({ hasText: 'Slet mig' })).toHaveCount(0);
+
+    // Grupperne på skærmen står nu i lageret, uden at læreren gør mere.
+    await expect.poll(storedCount).toBe(6);
+    await expect(toast).toHaveCount(0);
+    await expect(page.locator('.toast.success', { hasText: 'er gemt nu' })).toBeVisible();
+
+    // Og en genindlæsning viser dem.
+    await page.evaluate(() => localStorage.removeItem('e2e_fyld'));
+    await page.reload();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('.group-card:not(.group-list-leave-active)')).toHaveCount(6);
+});
+
+async function closeRecipeIfOpen(page) {
+    const dialog = page.locator('dialog.recipe-dialog[open]');
+    for (let i = 0; i < 3 && await dialog.count(); i++) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(100);
+    }
+}
+
+// 328. gennemsyn, 11/12 2026: et emne, som et fuldt lager afviser. Emnet
+// skrives FØRST i emnekortet og først derefter på gruppen (useGroupTopic.js),
+// så et afvist emne står hverken i lageret eller på gruppen: feltet viser det
+// gemte igen. Der er derfor intet, retryFailedSave() skal gemme bagefter
+// (modsat grupperne, 326.). Testen holder fast i, at det afviste emne ikke
+// sniger sig ind senere, og at emnet kan gemmes, når der er plads. Siden 330.
+// har emnet sin egen røde besked, som forsvinder, når emnet er gemt.
+test('emne med fuldt lager: det afviste emne gemmes ikke, og det kan skrives igen efter oprydning', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Fuldt lager emne');
+    await generateGroups(page);
+
+    await page.locator('.class-trigger').click();
+    await page.locator('.glass-dropdown .add-btn').click();
+    await page.locator('.modal-overlay input[type="text"]').first().fill('Slet mig');
+    await page.getByRole('button', { name: /^Opret$/ }).click();
+    await expect(page.locator('.class-trigger')).toContainText('Slet mig', { timeout: 30000 });
+    await page.locator('dialog.recipe-dialog[open]').waitFor({ timeout: 3000 }).catch(() => {});
+    await closeRecipeIfOpen(page);
+    await page.locator('.class-trigger').click();
+    await page.locator('.class-list .class-item button.name').filter({ hasText: 'Fuldt lager emne' }).first().click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuldt lager emne', { timeout: 30000 });
+    await goToGroups(page);
+    await expect(page.locator('.group-card:not(.group-list-leave-active)')).toHaveCount(3);
+
+    const topicMap = () => page.evaluate(() => {
+        const cls = JSON.parse(localStorage.getItem('grupdk_classes') || '[]')
+            .find((c: any) => c.name === 'Fuldt lager emne');
+        return JSON.parse(localStorage.getItem('grupdk_topics_' + cls.filename) || '{}');
+    });
+    const field = page.locator('.group-card:not(.group-list-leave-active) input.group-topic-input').first();
+
+    await fillStorage(page, 5);
+    await field.click();
+    await field.pressSequentially('Klimapolitik', { delay: 20 });
+    // Emnets egen besked, ikke den almene "det seneste kunne ikke gemmes" (330.).
+    await expect(page.locator('.toast.error', { hasText: 'så emnet kunne ikke gemmes' })).toBeVisible();
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toHaveCount(0);
+    await page.locator('.recipe-bar').click({ position: { x: 5, y: 5 } });
+    // Feltet viser det, der står i lageret: intet emne.
+    await expect(field).toHaveValue('');
+    expect(await topicMap()).toEqual({});
+
+    // Læreren sletter en klasse. Det afviste emne kommer ikke ind bagefter.
+    await page.locator('.class-trigger').click();
+    const row = page.locator('.class-list .class-item').filter({ hasText: 'Slet mig' }).first();
+    await row.locator('.delete-btn').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Slet', exact: true }).click();
+    await expect(page.locator('.class-list .class-item').filter({ hasText: 'Slet mig' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    expect(await topicMap()).toEqual({});
+    await expect(field).toHaveValue('');
+
+    // Skrevet igen er det gemt, også efter en genindlæsning.
+    await field.click();
+    await field.fill('Klimapolitik');
+    await page.locator('.recipe-bar').click({ position: { x: 5, y: 5 } });
+    await expect.poll(topicMap).toEqual({ 'S_Group 1': 'Klimapolitik' });
+    // Emnet er gemt, så ingen rød besked beder læreren slette mere (330.).
+    await expect(page.locator('.toast.error', { hasText: 'lagerplads er fuld' })).toHaveCount(0);
+    await page.evaluate(() => localStorage.removeItem('e2e_fyld'));
+    await page.reload();
+    await expect(page.locator('.group-card input.group-topic-input').first()).toHaveValue('Klimapolitik', { timeout: 30000 });
+});

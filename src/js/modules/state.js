@@ -147,6 +147,11 @@ const _rawState = {
 // samme objekt.
 export const state = reactive(_rawState);
 
+// Det seneste pushUndo: billedet og den gentag-stak, det tømte. Kun til
+// discardLastUndo. Glemmes ved undo, redo og clearUndoHistory, hvor stakkene
+// har flyttet sig.
+let _lastPush = null;
+
 /**
  * Læg et øjebliksbillede af klassens data på fortryd-stakken.
  * Kaldes FØR en ændring, der skal kunne fortrydes.
@@ -163,9 +168,12 @@ export function pushUndo() {
         state._undoStack.shift();
     }
 
-    // En ny handling tømmer gentag-stakken. Længden sættes til 0, så det
-    // stadig er det samme markRaw-array.
-    state._redoStack.length = 0;
+    // En ny handling tømmer gentag-stakken. splice(0) i stedet for et nyt
+    // array, så det stadig er det samme markRaw-array. Det, der blev tømt,
+    // huskes sammen med billedet: smides billedet væk igen
+    // (discardLastUndo, en celle-rettelse der endte uændret), var der ingen
+    // ny handling, og gentag-stakken skal tilbage.
+    _lastPush = { snapshot, redo: state._redoStack.splice(0) };
     state.undoVersion++;
 }
 
@@ -222,6 +230,7 @@ export function pruneSelection() {
 export function undo() {
     if (state._undoStack.length === 0 || !state.currentClass) return false;
 
+    _lastPush = null;
     state._redoStack.push(deepClone(toRaw(state.currentClass.data)));
     state.currentClass.data = state._undoStack.pop();
     syncColumnOrderFromData(state.currentClass);
@@ -240,7 +249,14 @@ export function undo() {
  */
 export function discardLastUndo() {
     if (state._undoStack.length === 0) return;
-    state._undoStack.pop();
+    const dropped = state._undoStack.pop();
+    // Var det billede det seneste pushUndo, og er gentag-stakken stadig tom,
+    // får læreren det tilbage, hun kunne gentage før første tastetryk.
+    // Ellers tømte et klik i en celle Gentag, selvom intet blev ændret.
+    if (_lastPush && _lastPush.snapshot === dropped && state._redoStack.length === 0) {
+        state._redoStack.push(..._lastPush.redo);
+    }
+    _lastPush = null;
     state.undoVersion++;
 }
 
@@ -251,6 +267,7 @@ export function discardLastUndo() {
 export function redo() {
     if (state._redoStack.length === 0 || !state.currentClass) return false;
 
+    _lastPush = null;
     state._undoStack.push(deepClone(toRaw(state.currentClass.data)));
     state.currentClass.data = state._redoStack.pop();
     syncColumnOrderFromData(state.currentClass);
@@ -283,6 +300,7 @@ export function undoShortcut(e) {
  * Tøm fortryd/gentag-stakkene (fx når der skiftes klasse).
  */
 export function clearUndoHistory() {
+    _lastPush = null;
     state._undoStack.length = 0;
     state._redoStack.length = 0;
     state.undoVersion++;

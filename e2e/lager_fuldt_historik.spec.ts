@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClassAndGoToGroups, generateGroups, openSaveSession } from './helpers';
+import { addTopics, closeRecipe, createClassAndGoToGroups, generateGroups, openSaveSession } from './helpers';
 
 // (319. gennemsyn), 10/12 2026: Gem session og Omdøb i Historik med fuldt lager.
 //
@@ -8,7 +8,8 @@ import { createClassAndGoToGroups, generateGroups, openSaveSession } from './hel
 // (samme fejl som 238 ved Dan grupper). Og et omdøb, hvor listen gik igennem,
 // men sessionens indhold blev afvist, lod det nye navn stå i Historik, også
 // efter en genindlæsning, mens beskeden sagde, at det ikke var gemt.
-// Her fyldes browserens RIGTIGE kvote (ingen falsk setItem).
+// Her fyldes browserens RIGTIGE kvote (ingen falsk setItem), undtagen i den
+// sidste test (324. gennemsyn), der bruger en fast kvote. Se dens kommentar.
 
 /** Fyld lageret, så der kun er `room` tegn tilbage. */
 async function fillStorage(page: Page, room: number) {
@@ -77,4 +78,65 @@ test('Omdøb, hvor kun listen er plads til: det gamle navn står, og én rød be
     await page.locator('.nav-tab').filter({ hasText: 'Historik' }).click();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).not.toContainText('aaaa');
+});
+
+// (324. gennemsyn), 10/12 2026: en ændring i klassen, der ikke kunne gemmes,
+// fordi lageret var fuldt, gemmes, når læreren sletter en session i Historik.
+// Før lå den kun i hukommelsen, til næste ændring i klassen, og et
+// klasseskift inden da tabte den.
+test('Slet en session med fuldt lager: det, der ikke kunne gemmes, gemmes nu', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Fuldt slet');
+    await generateGroups(page);
+    await saveSession(page, 'Mandag');
+    await expect(page.locator('.toast.success', { hasText: 'Session "Mandag" gemt' })).toBeVisible();
+    await page.locator('.toast').evaluateAll(els => els.forEach(e => e.remove()));
+
+    // Fuldt lager som en fast kvote på det, der står nu: en skrivning, der
+    // gør lageret større, afvises, og en, der gør det mindre, går igennem.
+    // Sådan regner browserne, og sletningen kan så gå igennem.
+    await page.evaluate(() => {
+        const size = () => {
+            let total = 0;
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i)!;
+                total += k.length + (localStorage.getItem(k) || '').length;
+            }
+            return total;
+        };
+        const limit = size();
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key: string, value: string) {
+            if (this === localStorage) {
+                const old = localStorage.getItem(key);
+                const after = size() - (old === null ? 0 : key.length + old.length)
+                    + key.length + String(value).length;
+                if (after > limit) {
+                    throw new DOMException('Kvoten er fuld (e2e)', 'QuotaExceededError');
+                }
+            }
+            return original.call(this, key, value);
+        };
+    });
+
+    const storedTopics = () => page.evaluate(() => {
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        return classes.find((c: any) => c.name === 'Fuldt slet')?.content?.topics ?? null;
+    });
+
+    // Et nyt emne i opskriften: klassen vokser, og gemmet afvises.
+    await addTopics(page, ['Alfa']);
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toBeVisible();
+    await closeRecipe(page);
+    await page.waitForTimeout(1500);
+    expect(await storedTopics()).toEqual([]);
+
+    await page.locator('.nav-tab').filter({ hasText: 'Historik' }).click();
+    await page.getByRole('button', { name: 'Slet Mandag', exact: true }).click();
+    const dialog = page.locator('.modal-overlay[role="dialog"]').filter({ hasText: 'Slet session' });
+    await dialog.getByRole('button', { name: 'Slet', exact: true }).click();
+    await expect(page.locator('#history-list-view .history-item-row')).toHaveCount(0);
+
+    await expect.poll(storedTopics).toEqual(['Alfa']);
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toHaveCount(0);
+    await expect(page.locator('.toast.success', { hasText: 'er gemt nu' })).toBeVisible();
 });

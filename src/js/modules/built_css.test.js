@@ -36,4 +36,16 @@ describe('de byggede stylesheets', () => {
     it.each(sheets.map(s => [s.name, s.css]))('%s has no color-mix()', (_name, css) => {
         expect(css).not.toMatch(/color-mix\(/);
     });
+
+    // Træk, der i Safari 15.4 falder væk UDEN at noget ser forkert ud i
+    // Playwrights nye WebKit, men ændrer layoutet (11/12 2026, 334.
+    // gennemsyn): overflow: clip (Safari 16) bliver til visible, så indhold
+    // løber ud over sin kasse; subgrid og @container (Safari 16) giver et
+    // andet gitter; light-dark() (Safari 17.5) er en ugyldig farve.
+    it.each(sheets.map(s => [s.name, s.css]))('%s has nothing that breaks layout in Safari 15.4', (_name, css) => {
+        expect(css).not.toMatch(/overflow(-x|-y|-inline|-block)?:\s*clip\b/);
+        expect(css).not.toMatch(/\bsubgrid\b/);
+        expect(css).not.toMatch(/@container\b/);
+        expect(css).not.toMatch(/light-dark\(/);
+    });
 });

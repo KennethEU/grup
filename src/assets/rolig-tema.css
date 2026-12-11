@@ -293,10 +293,6 @@ html[data-theme="rolig"] .group-card.locked,
 html[data-theme="rolig"] .group-card.locked:hover {
     box-shadow: none;
 }
-html[data-theme="rolig"] .group-list-enter-from,
-html[data-theme="rolig"] .group-list-leave-to {
-    filter: none;
-}
 
 /* Tom-tilstand inde i et kort: ingen stiplet ramme i rammen */
 html[data-theme="rolig"] .table-container > .empty-state {

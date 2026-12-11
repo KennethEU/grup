@@ -10,7 +10,7 @@ import { namesText } from '../js/modules/recipe.js';
 // Selve placerings-logikken (aftaler > Opdel > emne > "Adskil altid" >
 // stamgrupper > undgåelser og Adskil > størrelse > de bløde regler) bor i
 // placement.js, hvor den er dækket af unit-tests. Se placement.test.js.
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule } from '../js/modules/placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
 import { sameNameDetailById, messageName } from '../js/modules/lookups.js';
@@ -120,6 +120,14 @@ function sameNameDetail(s) {
 // messageName bor i lookups.js, så advarslerne over grupperne siger det samme.
 function messageLabel(s) { return messageName(String(s?.[ROW_ID] ?? '').trim()); }
 
+// Advarslen, når en efternøler står alene med sin værdi trods "Klyng".
+// `where` er gruppens navn (evt. "matrixgruppe …"), `inView` fx " i Matrix".
+function clusterWarning(student, where, column, value, inView) {
+    return `${messageLabel(student)} er den eneste med "${value}" i ${where}, selvom `
+        + `"Klyng" på "${column}" skal samle elever med samme værdi. Der var ingen bedre plads. `
+        + `Byt manuelt${inView}, hvis det er et problem.`;
+}
+
 // Sammenhængen til placement.js. Emner gælder kun i den almindelige visning
 // (matrixgrupper har ingen emner).
 //
@@ -133,6 +141,15 @@ function messageLabel(s) { return messageName(String(s?.[ROW_ID] ?? '').trim());
 // i en stamgruppe placeres også i matrixen (se confirmAdd), og så bygges
 // sammenhængen for matrixen. `homeSets`: stamgrupperne, kilden kommer fra
 // (som standard de gemte; i confirmAdd dem, eleven lige er sat i).
+// "4 elever, én elev ekstra" giver højst 5; "én elev mindre" højst 4.
+// Null ved "antal grupper", hvor opskriften ikke siger noget om størrelsen.
+function recipeMaxGroupSize(settings, mode) {
+    if (mode === 'number') return null;
+    const target = parseInt(settings?.groupTarget, 10);
+    if (!(target >= 1)) return null;
+    return settings?.groupMod === '-' ? target : target + 1;
+}
+
 function placementCtx(matrix = isMatrixMode.value, homeSets = state.storedStandardGroups) {
     const cls = state.currentClass;
     const repType = (cls.matrixSettings || {}).matrixRepresentationType || 'topic';
@@ -161,6 +178,10 @@ function placementCtx(matrix = isMatrixMode.value, homeSets = state.storedStanda
             : mergeTogether(cls.togetherGroups || []),
         // Gerne med én af gælder i begge visninger, som i motoren (engineInput.js).
         preferGroups: cls.preferGroups || [],
+        // Opskriftens loft for en gruppe, så Klyng ikke gør en gruppe større,
+        // end opskriften tillader (forslag 338). Kun ved "elever pr. gruppe"
+        // i stamgrupperne; ellers regner placeringen med den største gruppe.
+        maxGroupSize: matrix ? null : recipeMaxGroupSize(cls.settings, state.groupMode),
         sourceById: matrix
             ? matrixSourceById(homeSets, repType,
                                name => storage.getTopic(name, 'S_'))
@@ -348,6 +369,7 @@ function confirmAdd() {
     // gamle besked. En forældet matrix dannes forfra med eleven, så snart
     // læreren går derover, så dér rører vi den ikke.
     const matrixPlaced = [];
+    const matrixPlacedPairs = [];   // { student, target }, til Klyng-tjekket bagefter
     const mtx = state.storedMatrixGroups;
     if (!isMatrixMode.value && !state.matrixGroupsStale && Array.isArray(mtx) && mtx.length) {
         const inMatrix = new Set();
@@ -375,6 +397,7 @@ function confirmAdd() {
                 target.members.push(String(studentId));
                 inMatrix.add(idStr);
                 matrixPlaced.push(idStr);
+                matrixPlacedPairs.push({ student, target });
                 results.push(`${messageLabel(student)} → ${where}`);
                 if (conflictNames.length > 0) {
                     warnings.push(
@@ -428,6 +451,21 @@ function confirmAdd() {
                     `(eller låst) gruppe. Flyt manuelt, eller dan stamgrupper igen.`
                 );
             }
+            // Klyng, der må brydes: eleven står alene med sin værdi. Også
+            // målt først nu, så to efternølere med samme værdi ikke advarer
+            // om hinanden.
+            aloneInClusterRules(student, target, ctx).forEach(({ column, value }) => {
+                warnings.push(clusterWarning(student, groupDisplayName(target.name), column, value, ''));
+            });
+        });
+    }
+    if (matrixPlacedPairs.length) {
+        const ctx = placementCtx(true, groups);
+        matrixPlacedPairs.forEach(({ student, target }) => {
+            aloneInClusterRules(student, target, ctx).forEach(({ column, value }) => {
+                warnings.push(clusterWarning(student, `matrixgruppe ${groupDisplayName(target.name)}`,
+                    column, value, ` i ${UI_NAMES.matrix}`));
+            });
         });
     }
 
@@ -448,7 +486,7 @@ function confirmAdd() {
         // eleverne står kun i grupperne på skærmen. Efter en genindlæsning
         // står de uden gruppe og kan tilføjes igen herfra (eligibleStudents).
         if (saved === false) {
-            window.notifyError?.(
+            storage.notifyGroupsNotSaved(
                 `Tilføjet på skærmen, men grupperne kunne ikke gemmes. Browserens `
                 + `lagerplads er fuld:\n${results.join('\n')}\n\nGenindlæser du siden, `
                 + `står ${results.length === 1 ? 'eleven' : 'eleverne'} uden gruppe igen. `

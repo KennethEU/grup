@@ -28,7 +28,9 @@ const newTopic = ref('');
 // ("eu", når "EU" står der). Det siges, så det ikke ser ud, som om emnet blev
 // tilføjet.
 const duplicate = ref('');
-watch(newTopic, () => { duplicate.value = ''; });
+// Kvitteringen efter en indsat liste ("4 emner tilføjet …").
+const pasteNote = ref('');
+watch(newTopic, () => { duplicate.value = ''; pasteNote.value = ''; });
 function add() {
     const text = newTopic.value.trim();
     if (!addClassTopic(text)) {
@@ -42,6 +44,33 @@ function add() {
     }
     newTopic.value = '';
     input.value?.focus();
+}
+
+// En indsat liste med ét emne pr. linje (fra et dokument, Excel eller
+// Lectio) bliver til ét emne pr. linje (forslag 306, Kenneths valg 11/12
+// 2026). Uden dette blev hele listen ét langt emne, skåret af ved 60 tegn.
+// Kun når der er mindst to linjer med tekst; ét emne indsættes som før.
+// Tabulator tæller som linjeskift (en række kopieret fra Excel). Et
+// punkttegn foran linjen ("• Klima", "- Klima") fjernes, men ikke tal: "2.
+// verdenskrig" er et emne. Dubletter springes over som ved Tilføj.
+const MAX_TOPIC = 60;
+function onPaste(e) {
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    const lines = text.split(/\r\n|\r|\n|\t/)
+        .map(l => l.replace(/^\s*[-•*·–]\s+/, '').trim())
+        .filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    let added = 0;
+    let skipped = 0;
+    for (const line of lines) {
+        if (addClassTopic(line.slice(0, MAX_TOPIC).trim())) added++;
+        else skipped++;
+    }
+    newTopic.value = '';
+    duplicate.value = '';
+    pasteNote.value = `${added} ${added === 1 ? 'emne' : 'emner'} tilføjet`
+        + (skipped ? `, ${skipped} stod der allerede.` : '.');
 }
 
 // Krydset forsvinder med emnet, og fokus ville falde ud af menuen. Derfor får
@@ -80,10 +109,12 @@ onUnmounted(() => clearTimeout(timer));
         <span class="recipe-pop-kicker">Emner</span>
         <form class="recipe-topics__add" @submit.prevent="add">
             <input ref="input" v-model="newTopic" type="text" class="recipe-topics__input"
-                   placeholder="Skriv et emne" aria-label="Nyt emne" maxlength="60">
+                   placeholder="Skriv et emne" aria-label="Nyt emne" maxlength="60"
+                   title="Du kan også sætte en liste ind med ét emne pr. linje" @paste="onPaste">
             <button type="submit" class="recipe-topics__addbtn" :disabled="!newTopic.trim()">Tilføj</button>
         </form>
         <span v-if="duplicate" class="recipe-pop-note" role="status">"{{ duplicate }}" står der allerede.</span>
+        <span v-else-if="pasteNote" class="recipe-pop-note" role="status">{{ pasteNote }}</span>
         <span v-for="(t, i) in topics" :key="t" class="recipe-topics__row">
             <span class="recipe-topics__name">{{ t }}</span>
             <button type="button" class="recipe-topics__x" :aria-label="`Fjern ${t}`" :title="`Fjern ${t}`" @click="remove(i)"><X :size="14" /></button>

@@ -108,8 +108,11 @@ async function writeTestData() {
     <div class="icon"><Users :size="48" /></div>
     <h2>Velkommen</h2>
     <h3>Ingen klasse valgt</h3>
+    <!-- Forsiden ses næsten kun af en lærer uden klasser (har hun klasser,
+         åbnes den sidste af sig selv). Derfor kommer "opret" først; før stod
+         der "Vælg en klasse i klassemenuen", som så var tom (331. gennemsyn). -->
     <p>
-      Vælg en klasse i klassemenuen øverst til højre, eller opret en ny for at komme i gang.
+      Start med at oprette en klasse. Har du allerede klasser, finder du dem i klassemenuen øverst til højre.
     </p>
     <button class="import-shortcut-btn" @click="goToImport('paste')">
       <ClipboardPaste :size="15" />

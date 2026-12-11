@@ -288,8 +288,9 @@ export function matrixSummary({ strategy = 'full_strict', repType = 'group', tar
 //   - Ensartede og Balancér kan kun regne med tal. En tekstkolonne kan bruges,
 //     når værdierne er rangeret (Lav < Middel < Høj), samme regel som
 //     advarslen i hints.js (rankingAffectsColumn).
-//   - En kolonne, hvor ALLE elever har hver sin værdi (fx navnet), kan ikke
-//     fordele, samle, klynge, opdele eller adskille noget.
+//   - En kolonne, hvor ALLE (eller næsten alle) elever har hver sin værdi
+//     (fx navnet, også med to ens navne), kan ikke fordele, samle, klynge,
+//     opdele eller adskille noget.
 //   - En tom kolonne kan ingenting.
 
 const NUMBER_TYPES = new Set([RULE_TYPES.BALANCE, RULE_TYPES.MINIMIZEDIFF]);
@@ -306,9 +307,19 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
         if (columnIsNumeric(rows, column) || rankingAffectsColumn(rows, column, columnOrders?.[column])) return fine;
         return { ok: false, reason: 'tekst', note: 'tekst (ranger værdierne først)' };
     }
-    const distinct = new Set(filled.map(valueKey)).size;
-    if (filled.length > 3 && distinct === filled.length) {
+    const counts = new Map();
+    for (const v of filled.map(valueKey)) counts.set(v, (counts.get(v) || 0) + 1);
+    if (filled.length > 3 && counts.size === filled.length) {
         return { ok: false, reason: 'unik', note: 'alle har hver sin værdi' };
+    }
+    // Næsten unik: to elever, der hedder det samme, gør ikke navnet til en
+    // kategori. Har mindst 80 % af HELE klassen en værdi, ingen andre har,
+    // er kolonnen et kendetegn for eleven, ikke en gruppering. Regnet mod
+    // alle rækker, ikke de udfyldte, så en tynd kolonne (fx Rolle hos fem
+    // elever, hvor to er Leder) stadig kan bruges.
+    const alone = [...counts.values()].filter(n => n === 1).length;
+    if (filled.length > 3 && alone >= 0.8 * rows.length) {
+        return { ok: false, reason: 'unik', note: 'næsten alle har hver sin værdi' };
     }
     return fine;
 }

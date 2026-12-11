@@ -286,6 +286,45 @@ test('En elev tilføjet i stamgruppe-visningen kommer også i en matrixgruppe', 
     await expect(page.locator('.gh-hint', { hasText: 'Stamgrupperne er ændret' })).toHaveCount(0);
 });
 
+// 338. gennemsyn: en Klyng i matrixreglerne, der må brydes, når eleven også
+// sættes i en matrixgruppe fra stamgrupperne, siges med matrixgruppens navn.
+// Den eneste anden med "Fransk" sidder i en LÅST matrixgruppe, så eleven ikke
+// kan komme derhen.
+test('En efternøler sat i en matrixgruppe fra stamgrupperne advarer om en brudt Klyng', async ({ page }) => {
+    await createClass(page, 'Stam klyng');
+    await goToGroups(page);
+    await generateGroups(page);
+
+    await setAbsent(page, 'David');
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await goToMatrix(page);
+    await generateGroups(page);
+
+    await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const cls = st.currentClass;
+        const idOf = (m: any) => String(typeof m === 'object' ? m.id : m);
+        const david = cls.data.find((r: any) => r.Navn === 'David')._rowId;
+        (st.storedStandardGroups || []).forEach((g: any) => {
+            g.members = g.members.filter((m: any) => idOf(m) !== david);
+        });
+        const locked = st.storedMatrixGroups.find((g: any) => g.members.length);
+        locked.locked = true;
+        const mate = idOf(locked.members[0]);
+        cls.data.forEach((r: any) => {
+            r.Sprog = (r._rowId === david || r._rowId === mate) ? 'Fransk' : 'Tysk';
+        });
+        cls.matrixRules = [{ type: 'cluster', column: 'Sprog' }];
+    });
+
+    await goToStandard(page);
+    await addLatecomer(page, 'David');
+
+    await expect(page.locator('.notification-container').getByText(/David → matrixgruppe Gruppe \d+/)).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.notification-container'))
+        .toContainText(/David er den eneste med "Fransk" i matrixgruppe Gruppe \d+/);
+});
+
 // 258. gennemsyn: placeringen i matrixen fra stamgruppe-visningen sagde intet,
 // når eleven måtte sidde med en, eleven helst skal undgå. I matrix-runden siger
 // vinduet det; nu også her, med matrixgruppens navn.

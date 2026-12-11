@@ -25,6 +25,7 @@ import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
 import { ROW_ID, memberIdStr, migrateRefsToRowIds } from './students.js';
 import { messageName } from './lookups.js';
 import { namesText } from './nameList.js';
+import { notificationState, notificationActions } from './notificationState.js';
 import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
@@ -665,6 +666,11 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     }
 
     landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether: options.skipTogether || [] });
+    // Nu ER grupperne dannet. En besked fra forrige tryk om, at de ikke blev
+    // det, står ellers i 8 sek. ved siden af de nye grupper (340. gennemsyn).
+    for (const n of [...notificationState.notifications]) {
+        if (n.message === NOT_FORMED_SEE_WARNING) notificationActions.remove(n.id);
+    }
     // "Dan grupper uden aftalen": siges først nu, hvor grupperne faktisk er dannet.
     const skipped = options.skipTogether || [];
     if (skipped.length) {
@@ -690,6 +696,9 @@ function namers(groupNames) {
     };
 }
 
+/** Beskeden, når motoren stopper på en umulig Skal sammen (fjernes, når grupper lander). */
+const NOT_FORMED_SEE_WARNING = 'Grupperne blev ikke dannet. Se den røde advarsel over grupperne.';
+
 /**
  * "Umulig": grupperne bliver stående, og læreren får at vide hvorfor. Skal
  * sammen-beskederne samles i én advarsel over grupperne med knappen "Dan
@@ -711,7 +720,7 @@ function showImpossible(answer, input, isMatrix, skipTogether = []) {
             input: inputFingerprint(input),
             skipTogether: [...skipTogether],
         };
-        window.notifyInfo?.('Grupperne blev ikke dannet. Se den røde advarsel over grupperne.');
+        window.notifyInfo?.(NOT_FORMED_SEE_WARNING);
     }
     if (others.length || !together.length) {
         const text = (others.length ? others : messages).map(m => fillMessageText(m, fill)).join('\n')
@@ -875,7 +884,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     // Samme besked-form som gendannelsen (restoreGroups.js) og en hentet
     // session (history.js), der allerede ser på svaret (236).
     if (storage.saveGroupsToStorage({ quiet: true }) === false) {
-        window.notifyError?.(topicsGone
+        storage.notifyGroupsNotSaved(topicsGone
             ? 'De nye grupper står på skærmen uden emner, men kunne ikke gemmes, fordi '
                 + 'browserens lagerplads er fuld. Genindlæser du siden, kommer de forrige '
                 + 'grupper frem igen, også uden emner. Slet en gammel session eller klasse '

@@ -168,6 +168,15 @@ describe('passer kolonnen til reglen?', () => {
         expect(columnFitness(rows, 'Navn', RULE_TYPES.DISTRIBUTE)).toMatchObject({ ok: false, reason: 'unik' });
         expect(columnFitness(rows, 'Niveau', RULE_TYPES.DISTRIBUTE).ok).toBe(true);
     });
+    it('to ens navne gør ikke navnet til en kategori', () => {
+        const names = ['Emil Hansen', 'Emil Hansen', 'Sofie', 'Ida', 'Noah', 'Alma', 'Oscar', 'Freja', 'Karl', 'Ella'];
+        const cls = names.map((Navn, i) => ({ Navn, Køn: i % 2 ? 'Pige' : 'Dreng', Rolle: i < 2 ? 'Leder' : (i < 5 ? `R${i}` : '') }));
+        expect(columnFitness(cls, 'Navn', RULE_TYPES.DISTRIBUTE)).toMatchObject({ ok: false, reason: 'unik', note: 'næsten alle har hver sin værdi' });
+        expect(columnFitness(cls, 'Navn', RULE_TYPES.CLUSTER).ok).toBe(false);
+        expect(columnFitness(cls, 'Køn', RULE_TYPES.DISTRIBUTE).ok).toBe(true);
+        // En tynd kolonne med få gentagelser kan stadig bruges.
+        expect(columnFitness(cls, 'Rolle', RULE_TYPES.DISTRIBUTE).ok).toBe(true);
+    });
     it('en tom kolonne kan ingenting', () => {
         expect(columnFitness(rows, 'Tom', RULE_TYPES.DISTRIBUTE)).toMatchObject({ ok: false, reason: 'tom' });
     });

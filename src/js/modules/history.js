@@ -465,7 +465,7 @@ export function restoreSession(sessionId) {
     // gemt og står rigtigt efter en genindlæsning, men uden emne eller med
     // de forrige emner (saveTopicsOrSettle har lagt det samme på grupperne).
     if (storage.saveGroupsToStorage({ quiet: true }) === false) {
-        if (window.notifyError) window.notifyError(
+        storage.notifyGroupsNotSaved(
             'Sessionen er hentet frem, men kunne IKKE gemmes. Browserens '
             + 'lagerplads er fuld. Grupperne står på skærmen nu, men er væk, '
             + 'når du genindlæser siden. Ryd op og hent sessionen igen.'

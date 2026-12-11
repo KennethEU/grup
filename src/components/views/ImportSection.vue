@@ -12,6 +12,10 @@ import { STORAGE_WARNED_KEY } from '../../js/modules/storageKeys.js';
 import { storageWrite } from '../../js/modules/safeStorage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
+import { planReplaceList, applyReplacePlan } from '../../js/modules/replaceList.js';
+import { ensureRowIds } from '../../js/modules/students.js';
+import { pushUndo, pruneSelection } from '../../js/modules/state.js';
+import { autoSave, flushPendingEdits } from '../../js/modules/classActions.js';
 
 // Når en klasse er skrevet, sendes `classCreated` på document med den
 // klasses filnavn i `detail`. AppTopbar åbner så netop den klasse.
@@ -588,6 +592,59 @@ const preview = computed(() => {
     };
 });
 
+// ── Erstat elevlisten (forslag 341) ──
+// Den indsatte liste kan også erstatte elevlisten i den klasse, der er åben,
+// i stedet for at blive en ny klasse. Eleverne parres på navnet
+// (replaceList.js): de, der bliver, beholder deres række og dermed celler,
+// grupper og aftaler; nye kommer til; udmeldte forsvinder. Kun den åbne
+// klasse, så alt går gennem klassens eget gem (autoSave) og fortryd-stakken.
+const pasteTarget = ref('new');   // 'new' | 'replace'
+const openClass = computed(() => (state.currentClass?.filename ? state.currentClass : null));
+watch(openClass, (cls) => { if (!cls) pasteTarget.value = 'new'; });
+
+const replacePlan = computed(() => {
+    if (pasteTarget.value !== 'replace' || !openClass.value) return null;
+    const plan = pastePlan.value;
+    if (!plan) return null;
+    const read = readClassText(plan.content, plan.hasHeaders, MAX_ROWS_PER_CLASS);
+    if (read.error) return { error: read.error };
+    const cls = openClass.value;
+    return planReplaceList(cls.data || [], cls.columns || [], read);
+});
+const replaceNames = (rows, col) => rows.map(r => String(r?.[col] ?? '').trim() || '(uden navn)');
+
+async function handleReplace() {
+    const plan = replacePlan.value;
+    const cls = openClass.value;
+    if (isLoading.value || !plan || plan.error || plan.ambiguous.length || !cls) return;
+    if (plan.order.length === 0) {
+        errorMessage.value = 'Listen har ingen elever.';
+        return;
+    }
+    errorMessage.value = '';
+    // En celle, læreren er ved at rette i elevlisten, gemmes først, så den
+    // ikke skrives oven i den nye liste bagefter.
+    flushPendingEdits();
+    pushUndo();
+    const data = applyReplacePlan(plan, cls.columns || []);
+    ensureRowIds(data);
+    cls.data = data;
+    pruneSelection();
+    const res = await autoSave();
+    if (res && res.error) {
+        errorMessage.value = res.error;
+        return;
+    }
+    const name = cls.name || 'klassen';
+    window.notifySuccess?.(`Elevlisten i ${name} er erstattet: ${plural(plan.kept.length, 'elev bliver', 'elever bliver')}, `
+        + `${plan.added.length} ${plan.added.length === 1 ? 'ny' : 'nye'} og ${plan.removed.length} fjernet. `
+        + 'Fortryd med Ctrl+Z i elevlisten.');
+    rawData.value = '';
+    pasteTarget.value = 'new';
+    state.navView = 'class';
+    state.classViewTab = 'students';
+}
+
 // ── Indsat tekst ──
 
 const handlePasteSubmit = async () => {
@@ -783,7 +840,17 @@ async function downloadTemplate() {
 
     <!-- 2. Indsæt tekst -->
     <div v-if="activeImportMode === 'paste'" class="import-body">
-          <div class="form-group">
+          <!-- Ny klasse eller ny elevliste i den åbne klasse (forslag 341). -->
+          <div v-if="openClass" class="form-group paste-target" role="radiogroup" aria-label="Hvad skal listen bruges til">
+            <label class="paste-target__option">
+              <input v-model="pasteTarget" type="radio" value="new" :disabled="isLoading"> Opret en ny klasse
+            </label>
+            <label class="paste-target__option">
+              <input v-model="pasteTarget" type="radio" value="replace" :disabled="isLoading"> Erstat elevlisten i {{ openClass.name }}
+            </label>
+          </div>
+
+          <div v-if="pasteTarget === 'new'" class="form-group">
             <label for="import-class-name-paste">Klassens navn</label>
             <input id="import-class-name-paste" v-model="uploadClassName" :disabled="isLoading" type="text" placeholder="F.eks. 1.g Dansk" autofocus class="input-full">
           </div>
@@ -806,7 +873,41 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 
           <!-- Udsnittet: klassen, som den bliver (readClassText, samme læsning
                som "Opret klasse"). Opdateres, mens læreren retter i feltet. -->
-          <section v-if="preview" class="paste-preview" aria-labelledby="paste-preview-title" aria-live="polite">
+          <!-- Hvad sker der med den åbne klasse? Vises, før læreren trykker. -->
+          <section v-if="replacePlan" class="paste-preview replace-preview" aria-labelledby="replace-preview-title" aria-live="polite">
+            <h4 id="replace-preview-title" class="paste-preview__title">Sådan ændres {{ openClass.name }}</h4>
+            <p v-if="replacePlan.error" class="paste-preview__error">{{ replacePlan.error }}</p>
+            <template v-else>
+              <p class="paste-preview__summary">
+                {{ plural(replacePlan.kept.length, 'elev bliver', 'elever bliver') }} ·
+                {{ replacePlan.added.length }} {{ replacePlan.added.length === 1 ? 'ny' : 'nye' }} ·
+                {{ replacePlan.removed.length }} forsvinder
+              </p>
+              <p v-if="replacePlan.ambiguous.length" class="paste-preview__error replace-preview__ambiguous">
+                {{ replacePlan.ambiguous.length === 1 ? 'Dette navn' : 'Disse navne' }} står mere end én gang i klassen eller i listen:
+                {{ replacePlan.ambiguous.join(', ') }}. Grupper kan ikke vide, hvem der er hvem.
+                Skriv et mellemnavn eller et forbogstav i elevlisten og i teksten, og prøv igen.
+              </p>
+              <p v-if="replacePlan.added.length" class="replace-preview__list">
+                <strong>Nye:</strong> {{ replaceNames(replacePlan.added, replacePlan.listName).join(', ') }}
+              </p>
+              <p v-if="replacePlan.removed.length" class="replace-preview__list">
+                <strong>Forsvinder:</strong> {{ replaceNames(replacePlan.removed, replacePlan.nameColumn).join(', ') }}
+              </p>
+              <p v-if="replacePlan.blank" class="paste-preview__more">
+                {{ replacePlan.blank }} {{ replacePlan.blank === 1 ? 'linje uden navn springes' : 'linjer uden navn springes' }} over.
+              </p>
+              <p class="paste-preview__hint">
+                Eleverne kendes på navnet i kolonnen "{{ replacePlan.nameColumn }}". De, der bliver, beholder deres celler, grupper og aftaler.
+                Nye elever får tomme celler<template v-if="replacePlan.sharedColumns.length"> undtagen i {{ replacePlan.sharedColumns.join(', ') }}</template>.
+                <template v-if="replacePlan.removed.length">De, der forsvinder, mister deres celler, og deres aftaler gælder ikke længere.</template>
+                Er et navn stavet anderledes i listen, står eleven både under Nye og Forsvinder; ret så stavemåden først.
+                Opskriften, emnerne og Historik bliver, som de er. Du kan fortryde med Ctrl+Z i elevlisten.
+              </p>
+            </template>
+          </section>
+
+          <section v-if="preview && pasteTarget === 'new'" class="paste-preview" aria-labelledby="paste-preview-title" aria-live="polite">
             <h4 id="paste-preview-title" class="paste-preview__title">Sådan bliver klassen</h4>
             <p v-if="preview.error" class="paste-preview__error">{{ preview.error }}</p>
             <template v-else>
@@ -848,7 +949,11 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
           </section>
 
           <div class="bottom-actions">
-            <button class="btn primary large" @click="handlePasteSubmit" :disabled="isLoading">
+            <button v-if="pasteTarget === 'replace'" class="btn primary large" @click="handleReplace"
+                    :disabled="isLoading || !replacePlan || !!replacePlan.error || replacePlan.ambiguous.length > 0">
+              Erstat elevlisten
+            </button>
+            <button v-else class="btn primary large" @click="handlePasteSubmit" :disabled="isLoading">
               {{ isLoading ? 'Opretter...' : 'Opret klasse' }}
             </button>
           </div>
@@ -860,6 +965,33 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
 </template>
 
 <style scoped>
+/* Valget mellem en ny klasse og en ny elevliste (forslag 341). */
+.paste-target {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+}
+.import-container .form-group .paste-target__option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    /* Ikke formularens små mono-etiketter: det er et valg, ikke en overskrift. */
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--ink);
+    cursor: pointer;
+}
+.replace-preview__list {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+}
+.replace-preview__ambiguous { margin-block-end: 8px; }
 /* Udsnittet "Sådan bliver klassen": en stille ramme med en tabel i mono-
    etiketter som resten af importen. Rammen ruller vandret, hvis klassen har
    mange kolonner. Siden selv gør ikke. */

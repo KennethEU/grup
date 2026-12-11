@@ -10,7 +10,7 @@ import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
 import * as api from '../js/modules/api.js';
 import * as storage from '../js/modules/storage.js';
 import { classStore } from '../js/modules/classStore.js';
-import { autoSave, syncDisplayColumn, flushPendingEdits } from '../js/modules/classActions.js';
+import { autoSave, syncDisplayColumn, flushPendingEdits, retryFailedSave } from '../js/modules/classActions.js';
 import { migrateRefsToRowIds, teacherColumns, columnsOfRows } from '../js/modules/students.js';
 import { normalizeCellText, fillMissingCells } from '../js/modules/cells.js';
 import { clearClassMemory } from '../js/modules/classMemory.js';
@@ -427,6 +427,9 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 // skal kun menuen opdateres: loadClasses() ville vælge klassen om
                 // og dermed rydde en hukommelse, der stadig er i brug.
                 await refreshClassList();
+                // Sletningen gav plads. Et gem af den åbne klasse, der blev
+                // afvist, fordi lageret var fuldt, gemmes nu (retryFailedSave).
+                await retryFailedSave();
             }
         } catch (e) {
             console.error("Fejl ved sletning:", e);
@@ -483,6 +486,8 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 window.notifyError("Fejl: " + res.error);
             } else {
                 window.notifySuccess("Klasse oprettet!");
+                // Fx at navnet fandtes, og den nye fik et tal bag (createClass).
+                if (res.warning) window.notifyInfo?.(res.warning);
 
                 // Kun listen, og derefter ét klassevalg. loadClasses() ville selv
                 // vælge en klasse uden at vente på sit `selectClass()`, så to valg

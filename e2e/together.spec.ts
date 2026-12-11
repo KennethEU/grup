@@ -223,6 +223,65 @@ test('Motorens Skal sammen-stop forsvinder, når læreren fjerner det, der stod 
     await expect(stopHint.getByRole('button', { name: 'Dan grupper uden aftalen' })).toBeVisible();
 });
 
+// 340. gennemsyn: "Grupperne blev ikke dannet" stod stadig (en info står 8
+// sek.), når læreren straks trykkede "Dan grupper uden aftalen". Så sagde
+// skærmen både "ikke dannet" og "tilsidesat" over de nye grupper.
+test('Dan grupper uden aftalen fjerner beskeden om, at grupperne ikke blev dannet', async ({ page }) => {
+    await createClass(page, 'Ikke dannet forsvinder');
+    await page.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        const col = cls.columns.find(c => c !== 'Navn' && !c.startsWith('_'));
+        const idOf = (n: string) => cls.data.find(s => s.Navn === n)._rowId;
+        cls.togetherGroups = [{ ids: [idOf('Anna'), idOf('Bob')], timestamp: 1 }];
+        cls.data.forEach(s => { s[col] = ['Anna', 'Bob'].includes(s.Navn) ? 'Formand' : 'Menig'; });
+        cls.rules = [{ type: 'separate', column: col, value: 'Formand' }];
+    });
+    await goToGroups(page);
+    await generateAndWait(page);
+    const notFormed = page.locator('.toast').filter({ hasText: 'Grupperne blev ikke dannet' });
+    await expect(notFormed).toBeVisible();
+    const stopHint = page.locator('.gh-hint:not(dialog.recipe-dialog .gh-hint)')
+        .filter({ hasText: 'skal være sammen, men Adskil på' });
+    await stopHint.getByRole('button', { name: 'Dan grupper uden aftalen' }).click();
+    await expect(page.locator('.toast').filter({ hasText: 'er tilsidesat i denne kørsel' })).toBeVisible();
+    await expect(page.locator('.group-card').first()).toBeVisible();
+    await expect(notFormed).toHaveCount(0);
+});
+
+// 340. gennemsyn: efter "Dan grupper uden aftalen" sagde advarslen om den
+// brudte aftale "dan grupper igen", men det stopper bare på samme aftale
+// igen. Kan aftalen ikke holdes (Adskil, undgåelse, lås, for stor), nævnes
+// det råd ikke. Kan den, står det stadig.
+test('Den brudte aftale råder kun til at danne igen, når aftalen kan holdes', async ({ page }) => {
+    await createClass(page, 'Brudt men umulig');
+    const col = await page.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        const col = cls.columns.find(c => c !== 'Navn' && !c.startsWith('_'));
+        const idOf = (n: string) => cls.data.find(s => s.Navn === n)._rowId;
+        cls.togetherGroups = [{ ids: [idOf('Anna'), idOf('Bob')], timestamp: 1 }];
+        cls.data.forEach(s => { s[col] = ['Anna', 'Bob'].includes(s.Navn) ? 'Formand' : 'Menig'; });
+        cls.rules = [{ type: 'separate', column: col, value: 'Formand' }];
+        return col;
+    });
+    await goToGroups(page);
+    // Uden grupper står advarslen i opskriften (som åbner af sig selv).
+    const banner = page.locator('.gh-hint').filter({ hasText: 'skal være sammen, men Adskil på' });
+    for (const close of await page.locator('.toast .toast-close').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await banner.getByRole('button', { name: 'Dan grupper uden aftalen' }).click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 90000 });
+    const broken = page.locator('.gh-hint').filter({ hasText: 'Skal sammen er brudt' });
+    await expect(broken).toBeVisible();
+    await expect(broken).toContainText('Flyt dem sammen eller fjern aftalen');
+    await expect(broken).not.toContainText('dan grupper igen');
+
+    // Uden Adskil-reglen kan aftalen holdes: så er det et godt råd igen.
+    await page.evaluate((c) => {
+        const cls = (window as any).appDebug.state.currentClass;
+        cls.data.forEach(s => { s[c] = 'Menig'; });
+    }, col);
+    await expect(broken).toContainText('dan grupper igen');
+});
+
 test('Dan grupper uden aftalen: to umulige aftaler tilsidesættes på én gang', async ({ page }) => {
     await createClass(page, 'To umulige aftaler');
     // To aftaler, begge umulige under samme Adskil-regel: Anna+Bob og Clara+David.

@@ -212,7 +212,7 @@ export function addEmptyGroup() {
     // netop dette gem. Så står gruppen kun på skærmen og er væk efter en
     // genindlæsning. Det siger beskeden, i stedet for den almene (237).
     if (storage.saveGroupsToStorage({ quiet: true }) === false) {
-        window.notifyError?.(
+        storage.notifyGroupsNotSaved(
             'Den nye gruppe står på skærmen, men kunne ikke gemmes. Browserens '
             + 'lagerplads er fuld. Genindlæser du siden, er den væk igen. Slet en '
             + 'gammel session eller klasse for at frigøre plads, og tilføj gruppen igen.'

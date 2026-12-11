@@ -113,6 +113,9 @@ export async function createClassFromPaste(name, content, hasHeaders) {
  * for `content`, så et almindeligt gem rører det aldrig. En gendannelse
  * opretter klassen forfra, og uden navnet her finder updateClass() på et selv
  * ud fra filnavnet ("3_b_samfundsfag_a"). Se updateClass() i classStore.js.
+ *
+ * `options.quiet` er også kun til gendannelse: afvises klassen (fuldt lager),
+ * kommer den almene røde besked ikke, for kvitteringen siger det selv.
  */
 export async function saveClassData(filename, content, options = {}) {
     return call(() => classStore.updateClass(
@@ -122,6 +125,8 @@ export async function saveClassData(filename, content, options = {}) {
         {
             allowCreate: options.allowCreate === true,
             name: typeof options.name === 'string' ? options.name : undefined,
+            // Kun gendannelsen: dens kvittering siger selv, at lageret er fuldt.
+            quiet: options.quiet === true,
         },
     ));
 }

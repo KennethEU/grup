@@ -979,7 +979,7 @@ export function applyPlan(plan) {
     state.classViewTab = 'groups';
 
     if (saved === false) {
-        window.notifyError?.(
+        storage.notifyGroupsNotSaved(
             'Grupperne står på skærmen, men lagerpladsen er fuld, så de er ikke gemt. '
             + 'Slet en gammel session for at frigøre plads.'
         );

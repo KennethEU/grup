@@ -343,7 +343,7 @@ async function exportSelected(format = 'json') {
             <p class="description">
                 Alle klasser er valgt. Fjern fluebenet ved dem, du ikke vil have med.
                 <br>Du kan enten downloade en samlet backup-fil (til gendannelse her) eller eksportere dem som separate Excel-filer til videre bearbejdning.
-                <br>Backup-filen er den eneste kopi, der findes. Alt ligger i din browser, intet på en server.
+                <br>Alt ligger kun i din browser, intet på en server. Backup-filen er din eneste kopi uden for browseren.
             </p>
         </div>
 

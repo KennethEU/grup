@@ -437,7 +437,13 @@ function onCellBlur(row, col, event) {
     // som HTML), læses teksten med et mellemrum mellem blokkene. Se
     // cellTextOf() i cells.js. Ellers som altid: cellens rene tekst.
     const formatted = cell.children.length > 0;
-    row[col] = nfc(formatted ? cellTextOf(cell) : cell.textContent).trim();
+    const value = nfc(formatted ? cellTextOf(cell) : cell.textContent).trim();
+    // Endte rettelsen med det, der stod i forvejen (et bogstav skrevet og
+    // slettet igen), er snapshottet fra første tastetryk en kopi af klassen,
+    // som den er. Bliver det liggende, gør næste Ctrl+Z eller klik på Fortryd
+    // ingenting synligt (337. gennemsyn). Så smides det væk her.
+    if (hasPushedUndo && value === String(row[col] ?? '')) discardLastUndo();
+    row[col] = value;
     // Og cellen viser kun teksten igen. Er værdien den samme som før, tegner
     // Vue ikke cellen om, og den fede skrift ville blive stående på skærmen.
     if (formatted) cell.textContent = row[col];

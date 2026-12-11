@@ -373,3 +373,110 @@ describe('restoredElsewhere: gendannet i en anden fane', () => {
         expect(classStore.restoredElsewhere(res.filename)).toBeNull();
     });
 });
+
+// 322. gennemsyn: ved fuldt lager gav oprettelse, omdøb og gendannelse to
+// røde beskeder (den almene og kalderens egen). Nu er de tavse, og deres
+// fejltekst siger det selv. Det almindelige gem (autoSave) siger intet
+// selv og skal derfor stadig give den almene besked.
+describe('fuldt lager: én besked pr. handling', () => {
+    let errors;
+    let spy;
+    beforeEach(() => {
+        localStorage.clear();
+        errors = [];
+        window.notifyError = (msg) => errors.push(msg);
+    });
+    afterEach(() => {
+        spy?.mockRestore();
+        spy = null;
+        delete window.notifyError;
+    });
+
+    function fillUp() {
+        spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+            throw Object.assign(new Error('fuld'), { name: 'QuotaExceededError' });
+        });
+    }
+    const content = { data: [{ Navn: 'Anna' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} };
+
+    it('createClass er tavs, og fejlteksten siger, at lageret er fuldt', () => {
+        fillUp();
+        const res = classStore.createClass('fuld_a', 'Navn\nAnna\n', true);
+        expect(res.error).toContain('lagerplads er fuld');
+        expect(errors).toEqual([]);
+    });
+
+    it('renameClass er tavs, og fejlteksten siger, at lageret er fuldt', () => {
+        const res = classStore.createClass('fuld_b', 'Navn\nAnna\n', true);
+        fillUp();
+        const renamed = classStore.renameClass(res.filename, 'Nyt navn');
+        expect(renamed.error).toContain('lagerplads er fuld');
+        expect(errors).toEqual([]);
+    });
+
+    it('updateClass med quiet (gendannelsen) er tavs', () => {
+        fillUp();
+        const res = classStore.updateClass('fuld_c.csv', content, { allowCreate: true, quiet: true });
+        expect(res.error).toBeTruthy();
+        expect(errors).toEqual([]);
+    });
+
+    it('det almindelige gem giver stadig den almene besked', () => {
+        const res = classStore.createClass('fuld_d', 'Navn\nAnna\n', true);
+        fillUp();
+        const saved = classStore.updateClass(res.filename, content);
+        expect(saved.error).toBeTruthy();
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toContain('det seneste kunne ikke gemmes');
+    });
+
+    it('en ulæselig klasseliste: oprettelsen er også tavs, når kopien afvises', () => {
+        localStorage.setItem('grupdk_classes', '{ikke json');
+        classStore._invalidateClassesCache();
+        fillUp();
+        const res = classStore.createClass('fuld_e', 'Navn\nAnna\n', true);
+        expect(res.error).toContain('lagerplads er fuld');
+        // Kun beskeden om den ulæselige liste (højst én gang pr. fane), ikke den almene.
+        expect(errors.filter(m => m.includes('det seneste kunne ikke gemmes'))).toEqual([]);
+        spy.mockRestore();
+        spy = null;
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+    });
+});
+
+describe('createClass: et navn, der findes, får et tal bag (341. gennemsyn)', () => {
+    // To klasser med samme navn kan ikke kendes fra hinanden i klassemenuen.
+    // Læreren indsætter en ny liste til "3.a" ved siden af den gamle med
+    // regler og rangering og sletter bagefter den forkerte.
+    beforeEach(() => localStorage.clear());
+    const nameOf = (filename) => classStore.getClasses().find(c => c.filename === filename).name;
+
+    it('den anden "3.a" hedder "3.a (2)" og siger det', () => {
+        const first = classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        expect(first.warning).toBeUndefined();
+        const second = classStore.createClass('3.a', 'Navn\nOle\n', true);
+        expect(nameOf(first.filename)).toBe('3.a');
+        expect(nameOf(second.filename)).toBe('3.a (2)');
+        expect(second.name).toBe('3.a (2)');
+        expect(second.warning).toContain('Der findes allerede en klasse, der hedder "3.a"');
+        expect(second.warning).toContain('"3.a (2)"');
+    });
+
+    it('store og små bogstaver og ekstra mellemrum tæller som samme navn, og der tælles videre', () => {
+        classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        classStore.createClass('3.a (2)', 'Navn\nBo\n', true);
+        const res = classStore.createClass(' 3.A ', 'Navn\nOle\n', true);
+        expect(nameOf(res.filename)).toBe('3.A (3)');
+    });
+
+    it('et nyt navn står, som læreren skrev det, og advarslerne om indholdet kommer stadig', () => {
+        classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        const res = classStore.createClass('3.b', 'Navn,,,\nOle,,,\n', true);
+        expect(nameOf(res.filename)).toBe('3.b');
+        expect(res.warning).not.toContain('findes allerede');
+        const again = classStore.createClass('3.b', 'Navn,,,\nPia,,,\n', true);
+        expect(again.warning).toContain('findes allerede');
+        expect(again.warning).toContain('tomme kolonner blev sprunget over');
+    });
+});

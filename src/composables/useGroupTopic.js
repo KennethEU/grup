@@ -59,7 +59,7 @@ export function useGroupTopic(props, isMatrix) {
     function onClassTopicChange(e) {
         const val = e.target.value.trim();
         const cleanVal = val || null;
-        if (saveTopic(props.group.name, cleanVal, topicPrefix.value) === false) {
+        if (saveTopic(props.group.name, cleanVal, topicPrefix.value, { fromCard: true }) === false) {
             // Vue ser ingen ændring i modellen, så selve select-elementet skal
             // også sættes tilbage efter browserens allerede udførte valg.
             e.target.value = topicDisplay.value || '';
@@ -102,7 +102,7 @@ export function useGroupTopic(props, isMatrix) {
         const groups = isMatrixCard ? reactiveState.storedMatrixGroups : reactiveState.storedStandardGroups;
         if (!groups?.includes(group)) return;
         const prefix = isMatrixCard ? 'M_' : 'S_';
-        if (saveTopic(group.name, cleanVal, prefix) === false) {
+        if (saveTopic(group.name, cleanVal, prefix, { fromCard: true }) === false) {
             // Det afviste emne må ikke vises som gemt eller komme med i en
             // efterfølgende matrix/session via gruppens kopi af emnet.
             topicValue.value = getTopic(group.name, prefix) || '';

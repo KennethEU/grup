@@ -34,9 +34,15 @@
 //    hvor den er et trin lige under undgåelserne. Den står under elevens egen
 //    gruppe, så et ønske aldrig flytter en elev væk fra den gruppe, eleven
 //    sidder i på tavlen.
+// 7¾. Klyng: helst en gruppe, hvor en anden har samme værdi, så eleven ikke
+//    står alene med den. Vejer over gruppestørrelsen (forslag 338, Kenneths
+//    valg 11/12 2026), for i motoren er Klyng et af de tunge trin. Men kun
+//    så længe gruppen ikke bliver større end opskriften tillader
+//    (`maxGroupSize`, se clusterRoom nedenfor).
 // 8. Mindste gruppe: balance inden for emnet.
 // 9. Øvrige regler som svag tiebreaker: Fordel, Klyng, Saml, Balancér og
 //    Ensartede, kun når alt ovenfor står lige.
+//    En Klyng, der ender brudt, siges højt bagefter (aloneInClusterRules).
 // Står flere grupper helt lige: lodtrækning.
 //
 // Niveauerne er en liste, ikke ét tal med vægte. Med vægte ville fire brud
@@ -70,9 +76,10 @@ const L_SOURCE    = 4;   // matrix: én pr. stamgruppe
 const L_AVOID     = 5;   // undgåelser og almindelig "Adskil"
 const L_HOME      = 6;   // elevens egen gruppe (en fraværende, der kommer tilbage)
 const L_PREFER    = 7;   // Gerne med én af
-const L_SIZE      = 8;
-const L_RULES     = 9;   // de bløde regler, 0-1
-const LEVELS      = 10;
+const L_CLUSTER   = 8;   // Klyng: en anden med samme værdi (forslag 338)
+const L_SIZE      = 9;
+const L_RULES     = 10;  // de bløde regler, 0-1
+const LEVELS      = 11;
 
 /**
  * Sammenlign to gruppers score niveau for niveau: det første niveau, hvor de
@@ -259,6 +266,55 @@ export function brokenSplitRule(student, group, { idCol, rules = [], allStudents
 }
 
 /**
+ * Står eleven alene med sin værdi i `group`, selvom en "Klyng" skal samle
+ * dem? Svarer en liste `{ column, value }`, én pr. brudt Klyng-regel (tom,
+ * hvis alle holder).
+ *
+ * Klyng vejer over "mindste gruppe" i placeringen (niveau 7¾), men kun så
+ * længe gruppen har plads (clusterRoom). I motoren er den et af de tunge
+ * trin, og opskriften lover
+ * "så ingen står alene med sin værdi". Vinduet lover besked, når noget ikke
+ * kan overholdes, så et brud skal siges højt (338. gennemsyn).
+ *
+ * Kun når der FINDES en anden elev i klassen i dag med samme værdi. Er
+ * eleven den eneste (fx den ene med "Spansk"), kan reglen ikke holde nogen
+ * steder, og opskriften har allerede advaret om det.
+ *
+ * Samme måling som scoringen: kun dem, der sidder der i dag, og værdierne
+ * som motoren ser dem (`normValue`). Kald den, når ALLE de valgte elever er
+ * sat ind, ellers kan to efternølere med samme værdi advare om hinanden.
+ */
+export function aloneInClusterRules(student, group, { idCol, rules = [], allStudents = [] }) {
+    const byId = buildIndex(allStudents, idCol);
+    const studId = String(student[idCol] ?? '').trim();
+    const out = [];
+    const seen = new Set();
+    for (const r of (rules || [])) {
+        if ((r?.type || r?.name) !== RULE_TYPES.CLUSTER) continue;
+        const col = r.column || r.attribute;
+        if (!col || seen.has(col)) continue;
+        seen.add(col);
+        const studVal = normValue(student[col]);
+        if (studVal === null) continue;
+        // Har gruppen en anden, der sidder der, med samme værdi? Så holder reglen.
+        const company = (group.members || []).some(m => {
+            const mIdStr = memberIdStr(m);
+            if (mIdStr === studId || !isPresentMember(mIdStr, byId)) return false;
+            const mate = byId.get(mIdStr);
+            return !!mate && normValue(mate[col]) === studVal;
+        });
+        if (company) continue;
+        // Findes der overhovedet en anden i klassen i dag med samme værdi?
+        const others = (Array.isArray(allStudents) ? allStudents : []).some(row =>
+            row && !row._excluded
+            && String(row[idCol] ?? '').trim() !== studId
+            && normValue(row[col]) === studVal);
+        if (others) out.push({ column: col, value: String(student[col]).trim() });
+    }
+    return out;
+}
+
+/**
  * Id'erne på dem i `group`, eleven skal undgå (undgåelses-aftalerne). Eleven
  * er aldrig i konflikt med sig selv. Det tæller, når en fraværende, der
  * stadig står i gruppen, sættes tilbage.
@@ -374,6 +430,9 @@ function rankForPlacement(student, rules, allStudents, columnOrders) {
  *                               `homeGroup`: gruppen, en tilbagevendende
  *                               elev stod i (samme objekt som i `groups`);
  *                               den vinder over gruppestørrelsen og de bløde regler (niveau 7).
+ *                               `maxGroupSize`: det største antal elever,
+ *                               opskriften tillader i en gruppe (fx 5 ved
+ *                               "4 elever, én elev ekstra"). Se clusterRoom().
  * @returns den valgte gruppe, eller null når ingen gruppe er ulåst
  */
 export function findBestGroup(student, groups, ctx) {
@@ -411,8 +470,8 @@ export function findBestGroup(student, groups, ctx) {
     // Reglerne sorteres ÉN gang i stedet for pr. gruppe. En regel på en kolonne
     // eleven ikke har svaret i, kan ikke sige noget om, hvor eleven hører
     // hjemme, og ryger fra her. Det gælder alle tre bunker.
-    const tieRules = [];      // niveau 8: svag retning (fordel/klyng/saml)
-    const numericRules = [];  // niveau 8: Balancér og Ensartede
+    const tieRules = [];      // niveau 10: svag retning (fordel/klyng/saml)
+    const numericRules = [];  // niveau 10: Balancér og Ensartede
     const hardRules = [];     // niveau 2, 4 og 6: Opdel og Adskil
 
     // Hvem Balancér skal ligne: de elever, der er HER i dag (plus eleven selv,
@@ -494,6 +553,17 @@ export function findBestGroup(student, groups, ctx) {
     const allPartners = togetherComponents.length
         ? partnersOutside(student, { members: [] }, { idCol, togetherComponents })
         : [];
+
+    // Klyng-reglerne, eleven har en værdi i: én pr. kolonne (niveau 7¾).
+    const clusterCols = [];
+    for (const r of rules) {
+        if ((r?.type || r?.name) !== RULE_TYPES.CLUSTER) continue;
+        const col = r.column || r.attribute;
+        if (!col || clusterCols.some(c => c.col === col)) continue;
+        const studVal = normValue(student[col]);
+        if (studVal !== null) clusterCols.push({ col, studVal });
+    }
+    const roomFor = clusterCols.length ? clusterRoom(unlocked, byId, ctx.maxGroupSize) : 0;
 
     // Elevens Gerne med én af-aftaler, hentet én gang. ids[0] er
     // hovedpersonen, resten er makkerne (som i engineInput.js).
@@ -591,10 +661,28 @@ export function findBestGroup(student, groups, ctx) {
             score[L_PREFER] = preferWishes.filter(w => w.fulfilledBy(here)).length;
         }
 
-        // Niveau 8: helst den mindste gruppe (balance inden for emnet).
+        // Niveau 7¾: Klyng. Én for hver Klyng-regel, hvor en anden, der
+        // sidder i gruppen, har elevens værdi. Kun når gruppen har plads
+        // (`roomFor`), ellers ville Klyng kunne gøre én gruppe ved med at
+        // vokse, mens de andre står små.
+        if (clusterCols.length && present < roomFor) {
+            let kept = 0;
+            for (const c of clusterCols) {
+                const company = g.members.some(m => {
+                    const mIdStr = memberIdStr(m);
+                    if (!isPresentMember(mIdStr, byId)) return false;
+                    const mate = byId.get(mIdStr);
+                    return !!mate && normValue(mate[c.col]) === c.studVal;
+                });
+                if (company) kept++;
+            }
+            score[L_CLUSTER] = kept;
+        }
+
+        // Niveau 9: helst den mindste gruppe (balance inden for emnet).
         score[L_SIZE] = -present;
 
-        // Niveau 9: reglerne (Fordel spreder, Klyng og Saml samler).
+        // Niveau 10: reglerne (Fordel spreder, Klyng og Saml samler).
         //
         // Leddet afgør KUN, når alt ovenfor står lige (eget niveau), så
         // reglerne aldrig kan overtrumfe "mindste gruppe".
@@ -674,6 +762,28 @@ export function findBestGroup(student, groups, ctx) {
     // altid går til Gruppe 1. Kun helt ens scorer tæller: er én gruppe bare
     // en smule bedre, vinder den stadig.
     return bestGroups[Math.floor(random() * bestGroups.length)] ?? null;
+}
+
+/**
+ * Hvor mange elever må en gruppe højst have, før Klyng ikke længere må
+ * trække en efternøler derhen? Klyng må fylde en gruppe op til dette tal
+ * (eleven medregnet), ikke længere.
+ *
+ * - Kender kalderen opskriftens loft (`maxGroupSize`, fx 5 ved "4 elever,
+ *   én elev ekstra"), bruges det. Men aldrig under den største gruppe, der
+ *   sidder der i forvejen: er grupperne allerede større end opskriften (fx
+ *   fordi læreren har flyttet elever), må Klyng stadig vælge blandt dem.
+ * - Ellers (antal grupper eller matrix): den største gruppe, der sidder der
+ *   i dag. Klyng må fylde en mindre gruppe op, men aldrig gøre en gruppe
+ *   større end den største.
+ *
+ * @returns {number} loftet; en gruppe med `present < loft` har plads
+ */
+export function clusterRoom(groups, byId, maxGroupSize) {
+    let largest = 0;
+    for (const g of groups || []) largest = Math.max(largest, countPresent(g, byId));
+    const cap = Number(maxGroupSize);
+    return Number.isFinite(cap) && cap >= 1 ? Math.max(cap, largest) : largest;
 }
 
 /**

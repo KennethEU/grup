@@ -29,6 +29,14 @@ const TOO_NEW_METHODS = {
     showPopover: 'Safari 17', hidePopover: 'Safari 17', togglePopover: 'Safari 17',
     requestIdleCallback: 'findes ikke i Safari', canParse: 'Safari 17',
     startViewTransition: 'Safari 18', requestClose: 'Safari 26',
+    adoptedStyleSheets: 'Safari 16.4', computedStyleMap: 'Safari 16.4', waitAsync: 'Safari 16.4',
+};
+
+// Globale navne, gulvet ikke har (11/12 2026, 334. gennemsyn).
+const TOO_NEW_GLOBALS = {
+    requestIdleCallback: 'findes ikke i Safari',
+    CompressionStream: 'Safari 16.4', DecompressionStream: 'Safari 16.4',
+    OffscreenCanvas: 'Safari 16.4', CloseWatcher: 'findes ikke i Safari',
 };
 
 // Vues reaktivitet pakker ALLE Array-metoder ind, også de nye, men kalder
@@ -56,10 +64,11 @@ function tooNew(code, fileName = '') {
             found.push(`new RegExp med lookbehind (Safari 16.4)`);
         }
         const name = node.type === 'MemberExpression' && !node.computed ? node.property.name
-            : node.type === 'Identifier' && node.name === 'requestIdleCallback' ? node.name : null;
-        if (name && Object.hasOwn(TOO_NEW_METHODS, name) && !allowed.has(name)) {
-            found.push(`${name} (${TOO_NEW_METHODS[name]})`);
-        }
+            : node.type === 'Identifier' && Object.hasOwn(TOO_NEW_GLOBALS, node.name) ? node.name : null;
+        // En metode slås op i den ene liste, et globalt navn i den anden.
+        const list = node.type === 'MemberExpression' ? TOO_NEW_METHODS : TOO_NEW_GLOBALS;
+        const why = name && Object.hasOwn(list, name) ? list[name] : null;
+        if (why && !allowed.has(name)) found.push(`${name} (${why})`);
         for (const key of Object.keys(node)) {
             if (key === 'loc' || key === 'start' || key === 'end') continue;
             const child = node[key];
@@ -80,8 +89,9 @@ describe('det byggede JavaScript', () => {
         const code = 'class A { static { x() } }\n'
             + 'const a = b.toSorted(); const c = Object.groupBy(d, f);\n'
             + 'const r = /(?<=a)b/; const s = new RegExp("(?<!x)y"); const t = /[a]/v;\n'
-            + 'requestIdleCallback(g); e.showPopover();';
-        expect(tooNew(code)).toHaveLength(8);
+            + 'requestIdleCallback(g); e.showPopover();\n'
+            + 'new CompressionStream("gzip"); document.adoptedStyleSheets = [];';
+        expect(tooNew(code)).toHaveLength(10);
         // Det, Safari 15.4 kan, må gerne stå der.
         expect(tooNew('a.at(-1); Object.hasOwn(o, "k"); structuredClone(o); a.findLast(f); crypto.randomUUID();')).toEqual([]);
         // Undtagelsen gælder kun Vues egen fil.

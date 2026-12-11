@@ -362,7 +362,10 @@ export async function restoreBackup(entries, opts = {}) {
                 // Gendannelsen er den ene vej, hvor en klasse, der ikke findes,
                 // skal oprettes: backuppen er lærerens sidste udvej, og den
                 // gendannes typisk i en browser, hvor klassen er væk.
-                { allowCreate: true, name: displayName || undefined },
+                // quiet: kvitteringen nævner en afvist klasse og siger, at der
+                // skal frigøres plads. Den almene besked ved siden af var den
+                // samme besked to gange (238).
+                { allowCreate: true, name: displayName || undefined, quiet: true },
             );
             if (res && res.error) {
                 // En fejlet skrivning må ikke tælles som gendannet. Så får

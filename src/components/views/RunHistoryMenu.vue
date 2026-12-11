@@ -21,6 +21,7 @@ import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { listRuns, restoreRun, hasManualChanges, settingsChanges, unsavedRecipeChanges } from '../../js/modules/runHistory.js';
 import { autoSave } from '../../js/modules/classActions.js';
+import { notifyGroupsNotSaved } from '../../js/modules/storage.js';
 import { groupCountText } from '../../js/modules/groups.js';
 import { Undo2, SlidersHorizontal } from 'lucide-vue-next';
 
@@ -221,8 +222,10 @@ function restore(index, alsoSettings) {
             // Kørslen står på skærmen, men kunne ikke skrives til lageret.
             // En grøn kvittering ville sende læreren videre i den tro, at det
             // hele er på plads, og næste genindlæsning ville hente de gamle
-            // grupper frem igen.
-            window.notifyError?.(
+            // grupper frem igen. Her er det grupperne, der er afvist (kun
+            // emnerne gav grenen ovenfor), så beskeden fjernes, når de bliver
+            // gemt (retryFailedSave).
+            notifyGroupsNotSaved(
                 'Kørslen er hentet frem på skærmen, men kunne IKKE gemmes. ' +
                 'Lagerpladsen er fuld. Slet en gammel klasse eller gamle sessioner i Historik-fanen, ' +
                 'og hent kørslen igen.'
