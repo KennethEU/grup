@@ -174,3 +174,65 @@ test('Import i den skrivebeskyttede fane: "Erstat elevlisten" kan ikke vælges',
         expect(await replace.count()).toBeGreaterThan(0);
     }
 });
+
+// Gennemsyn 369 (12/12 2026): "Overskriv mine" i en backup skrev oven i en
+// klasse, en anden fane havde åben. Med en anden klasse åben i fanen, der
+// gendanner, gik det igennem, og fane A skrev bagefter sin gamle udgave oven
+// i backuppen. Med samme klasse åben (skrivebeskyttet) var beskeden
+// "Frigør plads", selv om pladsen ikke var grunden.
+async function downloadBackup(a: Page) {
+    await a.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await a.getByRole('button', { name: 'Eksportér', exact: true }).click();
+    await a.getByRole('button', { name: /Download backup/i }).click();
+    await expect.poll(() => a.evaluate(() => (window as any).__blobs.length)).toBeGreaterThan(0);
+    const text = await a.evaluate(async () => await (window as any).__blobs.at(-1).text());
+    await a.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    return text;
+}
+async function restoreOverwrite(b: Page, backup: string) {
+    await b.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await b.getByRole('button', { name: 'Importér', exact: true }).click();
+    await b.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
+    await b.setInputFiles('input[type=file]', { name: 'grupdk_backup.json', mimeType: 'application/json', buffer: Buffer.from(backup, 'utf-8') });
+    await b.getByRole('button', { name: /Importér Filer/i }).click();
+    await b.getByRole('button', { name: /Overskriv mine/i }).click();
+}
+const captureBlobs = (context: any) => context.addInitScript(() => {
+    (window as any).__blobs = [];
+    const o = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b: any) => { (window as any).__blobs.push(b); return o(b); };
+});
+
+for (const otherClassInB of [false, true]) {
+    test(`backup med "Overskriv mine" i fane B skriver ikke i den klasse, A har åben${otherClassInB ? ' (B har en anden klasse åben)' : ''}`, async ({ context }) => {
+        await captureBlobs(context);
+        const a = await context.newPage();
+        await createClass(a, 'Gendan laas');
+        const backup = await downloadBackup(a);
+        await editFirstCell(a, 'Rettet i A');
+        await expect.poll(() => storedFirst(a)).toBe('Rettet i A');
+
+        const b = await openSecondTab(context, 'Gendan laas');
+        await expect(banner(b)).toBeVisible();
+        if (otherClassInB) {
+            await b.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+            await b.getByRole('button', { name: 'Importér', exact: true }).click();
+            await b.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+            await b.getByPlaceholder('F.eks. 1.g Dansk').fill('Anden klasse');
+            await b.locator('textarea:visible').first().fill('Navn\nOle\nPia\nRasmus');
+            await b.getByRole('button', { name: /Opret klasse/i }).click();
+            await expect(b.locator('.class-trigger')).toContainText('Anden klasse');
+            await expect(banner(b)).toHaveCount(0);
+        }
+        await restoreOverwrite(b, backup);
+
+        const note = b.getByText(/kunne IKKE gendannes, fordi den er åben i en anden fane: Gendan laas/);
+        await expect(note).toBeVisible();
+        await expect(b.getByText(/Frigør plads/)).toHaveCount(0);
+        expect(await storedFirst(a)).toBe('Rettet i A');
+        // A retter videre uden advarsel om en gendannelse, og intet går tabt.
+        await editFirstCell(a, 'A igen');
+        await expect.poll(() => storedFirst(a)).toBe('A igen');
+        await expect(a.getByText(/gendannet fra en backup i en anden fane/)).toHaveCount(0);
+    });
+}

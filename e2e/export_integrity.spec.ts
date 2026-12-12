@@ -11,6 +11,7 @@ type ExportFixture = {
     data: Record<string, unknown>[];
     groups: Record<string, unknown>;
     groupTopics: Record<string, unknown>;
+    columns?: string[];
 };
 
 async function prepareExport(page: Page, fixture: ExportFixture) {
@@ -26,7 +27,7 @@ async function prepareExport(page: Page, fixture: ExportFixture) {
             filename: fixture.filename,
             name: fixture.name,
             content: {
-                columns: ['Navn', 'Nummer'],
+                columns: fixture.columns || ['Navn', 'Nummer'],
                 data: fixture.data,
                 id_column: 'Navn',
                 rules: [],
@@ -87,7 +88,7 @@ async function downloadBackup(page: Page) {
     return JSON.parse((await readDownload(download)).toString('utf8'));
 }
 
-async function downloadWorkbook(page: Page) {
+async function downloadSheet(page: Page) {
     const pending = page.waitForEvent('download');
     await page.getByRole('button', { name: /Download Excel-filer/i }).click();
     const download = await pending;
@@ -98,7 +99,11 @@ async function downloadWorkbook(page: Page) {
     expect(files[0].name).toMatch(/\.xlsx$/);
     const workbook = XLSX.read(await files[0].async('nodebuffer'), { type: 'buffer' });
     expect(workbook.SheetNames).toEqual(['Elever']);
-    return XLSX.utils.sheet_to_json(workbook.Sheets.Elever, { defval: '' }) as Record<string, unknown>[];
+    return workbook.Sheets.Elever;
+}
+
+async function downloadWorkbook(page: Page) {
+    return XLSX.utils.sheet_to_json(await downloadSheet(page), { defval: '' }) as Record<string, unknown>[];
 }
 
 test('Excel udelader en forældet matrix, mens JSON beholder den med flaget', async ({ page }) => {
@@ -197,4 +202,21 @@ test('En uåbnet ældre klasse beholder to navnefællers forskellige grupper i E
     expect(backup[0].data).toEqual(fixture.data);
     expect(backup[0].groups).toEqual(fixture.groups);
     expect(await captureSource(page)).toEqual(before);
+});
+
+// En kolonne med et tal som navn ("2025") står forrest blandt en række
+// nøgler, uanset hvor læreren har flyttet den (kritisk gennemgang 2.10).
+// Excel-filen skal have kolonnerne i den rækkefølge, læreren ser.
+test('Excel har kolonnerne i klassens rækkefølge, også en kolonne med et tal som navn', async ({ page }) => {
+    const fixture: ExportFixture = {
+        filename: 'number_column.csv', name: 'Tal som kolonne',
+        data: [{ Navn: 'Anna', Køn: 'K', '2025': '4', _rowId: 'r1' }, { Navn: 'Bo', Køn: 'M', '2025': '7', _rowId: 'r2' }],
+        groups: { standard: [{ name: 'Group 1', members: ['r1', 'r2'] }], matrix: [] },
+        groupTopics: {},
+        columns: ['Navn', 'Køn', '2025'],
+    };
+    await prepareExport(page, fixture);
+    const sheet = await downloadSheet(page);
+    const header = (XLSX.utils.sheet_to_json(sheet, { header: 1 }) as unknown[][])[0];
+    expect(header).toEqual(['Navn', 'Køn', '2025', 'Til stede', 'Stamgruppe']);
 });

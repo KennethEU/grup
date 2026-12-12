@@ -359,9 +359,21 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
     }
 
     if (failed.length > 0) {
-        const names = failed.map(f => f.name || nameOf(f.filename)).join(', ');
-        msg += ` ${plural(failed.length, 'klasse', 'klasser')} kunne IKKE gendannes: ${names}.` +
-            ' Frigør plads (slet en gammel klasse eller gamle sessioner i Historik-fanen) og prøv igen.';
+        // To grunde, to råd: en klasse, der er åben i en anden fane
+        // (fanelåsen, classLock.js), og en skrivning, browseren afviste
+        // (typisk fyldt lagerplads). "Frigør plads" må kun stå ved den sidste.
+        const listNames = list => list.map(f => f.name || nameOf(f.filename)).join(', ');
+        const openElsewhere = failed.filter(f => f.openElsewhere);
+        const otherFailed = failed.filter(f => !f.openElsewhere);
+        if (openElsewhere.length > 0) {
+            msg += ` ${plural(openElsewhere.length, 'klasse', 'klasser')} kunne IKKE gendannes, fordi`
+                + ` ${openElsewhere.length === 1 ? 'den' : 'de'} er åben i en anden fane: ${listNames(openElsewhere)}.`
+                + ' Luk klassen i den anden fane (eller skift klasse dér), og prøv igen.';
+        }
+        if (otherFailed.length > 0) {
+            msg += ` ${plural(otherFailed.length, 'klasse', 'klasser')} kunne IKKE gendannes: ${listNames(otherFailed)}.` +
+                ' Frigør plads (slet en gammel klasse eller gamle sessioner i Historik-fanen) og prøv igen.';
+        }
         if (window.notifyError) window.notifyError(msg);
     } else if (storageFull || pressure) {
         // Også ved næsten fuldt lager: notifyError bliver stående, til den

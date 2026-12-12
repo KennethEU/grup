@@ -45,5 +45,5 @@ test('ny og slettet kolonne i en klasse uden elever står der stadig efter genin
     await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
     await expect.poll(() => columns(page)).toEqual(['Navn', 'Niveau']);
     // Og læreren kan se det: Vis-vælgeren tilbyder præcis de to.
-    await expect(page.locator('#id-column-select option')).toHaveText(['Navn', 'Niveau']);
+    await expect(page.locator('#id-column-select option.column-option')).toHaveText(['Navn', 'Niveau']);
 });

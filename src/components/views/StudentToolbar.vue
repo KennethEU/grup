@@ -4,6 +4,7 @@ import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, undoAddColumn, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
 import { teacherColumns } from '../../js/modules/students.js';
+import { fillShortNames, pickShortNameInput, SHORT_NAME_COLUMN } from '../../js/modules/shortNames.js';
 import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as classActions from '../../js/modules/classActions.js';
@@ -45,7 +46,18 @@ function toggleHiddenContent() {
 // `id_column`, også i hukommelsen). Elevlistens side tegnes forfra efter
 // Hjælp eller Import & backup og sætter Vis-kolonnen ud fra klassens
 // `id_column`, så et valg, der kun stod på skærmen, ville forsvinde.
+// Det sidste valg i "Vis:" er en handling, ikke en kolonne: Kort navn.
+// Værdien kan ikke være et kolonnenavn (et tegn, ingen kan skrive).
+const SHORT_NAME_ACTION = '\u0000kort-navn';
+const hasShortNameColumn = computed(() => columns.value.includes(SHORT_NAME_COLUMN));
+
 function onDisplayColumnChange(e) {
+    if (e.target.value === SHORT_NAME_ACTION) {
+        // Vælgeren står på den kolonne, der vises, til handlingen har sat en ny.
+        e.target.value = reactiveState.displayColumn;
+        onShortNames();
+        return;
+    }
     reactiveState.displayColumn = e.target.value;
     autoSave();
 }
@@ -57,6 +69,49 @@ function onDisplayColumnChange(e) {
 // allerede er sket.
 function onRankValues() {
     modalActions.openColumnOrder('');
+}
+
+// Kort navn (Kenneths ønske 13/12 2026): en kolonne med fornavnet, og et
+// bogstav fra efternavnet, når to har samme fornavn ("Emil H."). Valget står
+// nederst i "Vis:" (ikke som en knap: værktøjslinjen skal kunne stå på én
+// række ved 1.024 px, e2e/vaerktoejslinje_bredde.spec.ts). Kilden er
+// kolonnen under "Vis:". Trykkes der igen (fx efter nye elever), fyldes kun
+// de tomme celler, så lærerens egne rettelser ("Anne Marie") bliver stående.
+// Bagefter står "Vis:" på den nye kolonne, så kortene viser de korte navne.
+function onShortNames() {
+    const cls = reactiveState.currentClass;
+    if (!cls || !Array.isArray(cls.data) || !Array.isArray(cls.columns)) return;
+    const target = SHORT_NAME_COLUMN;
+    const others = teacherColumns(cls.columns).filter(c => c !== target);
+    // Står "Vis:" på noget, der ikke ligner navne (fx et ID-felt eller
+    // Køn), finder pickShortNameInput selv navnekolonnen, og har klassen
+    // Fornavn og Efternavn i hver sin kolonne, bruges de sammen.
+    const input = pickShortNameInput(others, cls.data, reactiveState.displayColumn);
+    if (!input) {
+        window.notifyError?.('Kort navn kan ikke se, hvilken kolonne der har elevernes navne. '
+            + 'Vælg kolonnen med navnene under "Vis:", og prøv igen.');
+        return;
+    }
+    const exists = cls.columns.includes(target);
+    if (exists) {
+        pushUndo();
+    } else {
+        // Lige efter navnekolonnen. Fortryd-billederne får kolonnen med,
+        // når cellerne er fyldt (undoAddColumn nedenfor, som ved Kategoriser).
+        cls.columns.splice(cls.columns.indexOf(input.after) + 1, 0, target);
+    }
+    const filled = fillShortNames(cls.data, input.source, target);
+    if (!exists) undoAddColumn(target, cls.data);
+    reactiveState.displayColumn = target;
+    autoSave();
+    if (!exists) {
+        window.notifySuccess?.(`Kolonnen "${target}" er lavet ud fra "${input.label}", og gruppekortene viser den nu. `
+            + 'Skal en elev hedde noget andet, fx "Anne Marie", så ret elevens celle.');
+    } else if (filled > 0) {
+        window.notifySuccess?.(`${filled === 1 ? '1 tom celle' : `${filled} tomme celler`} i "${target}" er udfyldt. Dine egne rettelser er ikke rørt.`);
+    } else {
+        window.notifyInfo?.(`Alle elever har allerede et kort navn. Ret en celle i "${target}", hvis et navn skal være anderledes.`);
+    }
 }
 
 function onCategorize() {
@@ -220,13 +275,15 @@ function onColumnLayout() {
                 <div class="ribbon-group">
                     <!-- "Vis:"-vælgeren, der ligner regel-menuen -->
                     <div class="id-selector-wrapper">
-                        <label class="id-drawer-btn" for="id-column-select" title="Vælg hvilken kolonne der skal stå på gruppekortene, fx Navn. Den behøver hverken være unik eller udfyldt.">
+                        <label class="id-drawer-btn" for="id-column-select" title="Vælg hvilken kolonne der skal stå på gruppekortene, fx Navn. Den behøver hverken være unik eller udfyldt. Nederst: lav en kolonne med kun fornavnet.">
                             <span class="id-label">Vis:</span>
                             <span class="id-value">{{ reactiveState.displayColumn }}</span>
                             <ChevronDown :size="14" class="id-chevron" />
                         </label>
                         <select id="id-column-select" class="id-native-select" :value="reactiveState.displayColumn" @change="onDisplayColumnChange">
-                            <option v-for="col in columns" :key="col" :value="col">{{ col }}</option>
+                            <option v-for="col in columns" :key="col" class="column-option" :value="col">{{ col }}</option>
+                            <option disabled value="">──────────</option>
+                            <option :value="SHORT_NAME_ACTION">{{ hasShortNameColumn ? '+ Udfyld tomme korte navne' : '+ Lav kort navn (fornavn)' }}</option>
                         </select>
                     </div>
 

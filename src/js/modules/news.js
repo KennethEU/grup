@@ -17,6 +17,24 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-13',
+        title: 'Kort navn: kun fornavnet på gruppekortene',
+        type: 'feature',
+        body: 'Står eleverne med fulde navne, fx "Mads Peter Lund", så åbn "Vis:" øverst i elevlisten, og vælg "+ Lav kort navn (fornavn)" nederst. Der kommer en ny kolonne med fornavnet, og gruppekortene, Vis for klassen og udskriften viser den. Har to elever samme fornavn, får de et bogstav fra efternavnet med, fx "Emil H." og "Emil J.". Står fornavn og efternavn i hver sin kolonne, bruges de begge.\nVil en elev hedde sit fulde fornavn, fx "Anne Marie", så ret elevens celle i kolonnen. Vælger du "+ Udfyld tomme korte navne" senere, fx efter nye elever, fyldes kun de tomme celler, så dine rettelser bliver stående. Under "Vis:" kan du altid skifte tilbage til hele navnet.'
+    },
+    {
+        date: '2026-12-12',
+        title: 'Samme klasse i to faner: kun den ene kan rette',
+        type: 'feature',
+        body: 'Har du den samme klasse åben i to faner, kan du nu kun rette i den ene. Den anden viser klassen med et banner øverst, og du kan stadig se og rulle. Før kunne den anden fane skrive en rettelse væk uden at sige det.\nVil du arbejde i den anden fane, så tryk "Arbejd her i stedet" i banneret. Lukker du den første fane, kan du rette i den anden af sig selv, og den viser det seneste, du har gemt.'
+    },
+    {
+        date: '2026-12-12',
+        title: 'Klasselister fra .ods, .txt og .tsv',
+        type: 'feature',
+        body: 'Under Import & backup kan du nu også hente en klasseliste fra LibreOffice (.ods) og fra en tekstfil (.txt eller .tsv), som Excel gemmer som "Unicode-tekst".'
+    },
+    {
         date: '2026-12-11',
         title: 'Erstat elevlisten i en klasse, der findes',
         type: 'feature',

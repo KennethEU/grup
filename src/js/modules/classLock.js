@@ -203,6 +203,36 @@ export async function workHere() {
     return heldFile === filename;
 }
 
+/**
+ * Skriv i en klasse, som denne fane ikke nødvendigvis har åben (gendannelse
+ * fra backup med "Overskriv mine"). Har en anden fane klassen åben, svarer
+ * den null: så må der ikke skrives, for den anden fane ville bagefter gemme
+ * sin gamle udgave oven i (set i gennemsyn 369, 12/12 2026).
+ *
+ * Ellers svarer den en funktion, der slipper låsen igen, når skrivningen er
+ * færdig. Holder fanen selv låsen (klassen er åben her), er der intet at
+ * tage: Web Locks kan ikke tages to gange af samme fane.
+ *
+ * @param {string} filename
+ * @returns {Promise<(() => void) | null>}
+ */
+export function claimClassForWrite(filename) {
+    const noop = () => {};
+    if (!filename || !hasLocks()) return Promise.resolve(noop);
+    if (heldFile === filename && releaseHeld) return Promise.resolve(noop);
+    return new Promise(resolveClaim => {
+        navigator.locks.request(lockName(filename), { ifAvailable: true }, (lock) => {
+            if (!lock) { resolveClaim(null); return undefined; }
+            // Låsen holdes, til løftet her er afgjort, altså til kalderen
+            // kalder den funktion, den får.
+            return new Promise(release => resolveClaim(release));
+        }).catch(err => {
+            console.error('[classLock] Låsen til gendannelsen fejlede:', err);
+            resolveClaim(null);
+        });
+    });
+}
+
 /** Lyt efter en anden fane, der beder om at få låsen. */
 function listen() {
     if (channel || typeof BroadcastChannel === 'undefined') return;

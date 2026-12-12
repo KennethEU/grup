@@ -280,7 +280,16 @@ async function exportSelected(format = 'json') {
                     return o;
                 });
 
-                const ws = XLSX.utils.json_to_sheet(cleanData);
+                // Kolonnerne i den rækkefølge, læreren ser dem (klassens
+                // kolonneliste). Uden `header` tager SheetJS rækkernes nøgler,
+                // og JavaScript lægger en nøgle, der er et heltal ("2025"),
+                // forrest i et objekt, uanset hvor læreren har flyttet den
+                // (kritisk gennemgang 2.10). Kolonner, kun rækkerne kender, og
+                // de tre tilføjede kolonner kommer bagefter af sig selv.
+                const ordered = (Array.isArray(cls.columns) ? cls.columns : [])
+                    .filter(c => typeof c === 'string' && !isInternalField(c) && existingCols.has(c));
+                const header = [...new Set(ordered)];
+                const ws = XLSX.utils.json_to_sheet(cleanData, { header });
                 const wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, ws, "Elever");
                 
