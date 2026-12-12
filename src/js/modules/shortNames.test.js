@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitName, shortNames, fillShortNames, pickShortNameSource, pickShortNameInput } from './shortNames.js';
+import { splitName, shortNames, fillShortNames, pickShortNameSource, pickShortNameInput, shortNameInputFrom, previewShortNames } from './shortNames.js';
 
 describe('splitName', () => {
     it('første og sidste ord', () => {
@@ -108,5 +108,42 @@ describe('pickShortNameInput: Fornavn og Efternavn i hver sin kolonne', () => {
     it('kun én navnekolonne: som før', () => {
         expect(pickShortNameInput(['Nr', 'Fornavn'], rows, 'Nr')).toMatchObject({ source: 'Fornavn' });
         expect(pickShortNameInput(['Nr'], rows, 'Nr')).toBeNull();
+    });
+});
+
+describe('shortNameInputFrom og previewShortNames: lærerens eget valg', () => {
+    const rows = [
+        { ID: '1', Fornavn: 'Emil', Efter: 'Hansen', 'Kort navn': '' },
+        { ID: '2', Fornavn: 'Emil', Efter: 'Jensen', 'Kort navn': 'Emil Jens' },
+        { ID: '3', Fornavn: 'Sara', Efter: 'Lund', 'Kort navn': '' },
+    ];
+    const cols = ['ID', 'Fornavn', 'Efter'];
+    it('to kolonner, også når efternavnet hedder noget andet', () => {
+        const input = shortNameInputFrom(cols, 'Fornavn', 'Efter');
+        expect(input.after).toBe('Efter');
+        expect(previewShortNames(rows, input, 'Kort navn')).toEqual([
+            { full: 'Emil Hansen', short: 'Emil H.', kept: false },
+            { full: 'Emil Jensen', short: 'Emil Jens', kept: true },
+            { full: 'Sara Lund', short: 'Sara', kept: false },
+        ]);
+    });
+    it('samme kolonne eller tom: hele navnet i én kolonne', () => {
+        expect(shortNameInputFrom(cols, 'Fornavn', 'Fornavn')).toMatchObject({ last: '', source: 'Fornavn' });
+        expect(shortNameInputFrom(cols, 'Fornavn', '')).toMatchObject({ last: '', after: 'Fornavn' });
+        expect(shortNameInputFrom(cols, 'Findes ikke', '')).toBeNull();
+    });
+    it('læreren kan vælge et ID-felt, og forhåndsvisningen viser det', () => {
+        expect(previewShortNames(rows, shortNameInputFrom(cols, 'ID', ''), 'Nyt', 2))
+            .toEqual([{ full: '1', short: '1', kept: false }, { full: '2', short: '2', kept: false }]);
+    });
+});
+
+describe('forfra', () => {
+    it('overwrite skriver også de udfyldte celler om', () => {
+        const rows = [{ Navn: 'Emil Hansen', K: '101' }, { Navn: 'Sara Lund', K: 'Sara' }];
+        expect(fillShortNames(rows, 'Navn', 'K', { overwrite: true })).toBe(1);
+        expect(rows.map(r => r.K)).toEqual(['Emil', 'Sara']);
+        const prev = previewShortNames([{ Navn: 'Bo Berg', K: 'x' }], shortNameInputFrom(['Navn'], 'Navn', ''), 'K', 6, { overwrite: true });
+        expect(prev).toEqual([{ full: 'Bo Berg', short: 'Bo', kept: false }]);
     });
 });

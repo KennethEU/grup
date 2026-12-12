@@ -4,13 +4,14 @@ import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, undoAddColumn, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
 import { teacherColumns } from '../../js/modules/students.js';
-import { fillShortNames, pickShortNameInput, SHORT_NAME_COLUMN } from '../../js/modules/shortNames.js';
+import { fillShortNames, pickShortNameInput, shortNameInputFrom, SHORT_NAME_COLUMN } from '../../js/modules/shortNames.js';
 import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as classActions from '../../js/modules/classActions.js';
 import { autoSave } from '../../js/modules/classActions.js';
 import { Eye, EyeOff, Zap, Ban, UserPlus, ListPlus, Trash2, ChevronDown, ArrowDownWideNarrow, Columns3, Link2, Handshake, Undo2, Redo2, Shuffle } from 'lucide-vue-next';
 import PromptModal from '../PromptModal.vue';
+import ShortNameModal from '../ShortNameModal.vue';
 
 const showAddColPrompt = ref(false);
 const showAgreementMenu = ref(false);
@@ -78,20 +79,44 @@ function onRankValues() {
 // kolonnen under "Vis:". Trykkes der igen (fx efter nye elever), fyldes kun
 // de tomme celler, så lærerens egne rettelser ("Anne Marie") bliver stående.
 // Bagefter står "Vis:" på den nye kolonne, så kortene viser de korte navne.
+//
+// Først et vindue (ShortNameModal) med programmets gæt valgt og en
+// forhåndsvisning, så læreren kan vælge en anden kolonne, eller Fornavn og
+// Efternavn hver for sig, før noget ændres (Kenneth 13/12 2026).
+const shortNameDialog = ref(null);
+
+function shortNameColumns(cls) {
+    return teacherColumns(cls.columns).filter(c => c !== SHORT_NAME_COLUMN);
+}
+
 function onShortNames() {
     const cls = reactiveState.currentClass;
     if (!cls || !Array.isArray(cls.data) || !Array.isArray(cls.columns)) return;
-    const target = SHORT_NAME_COLUMN;
-    const others = teacherColumns(cls.columns).filter(c => c !== target);
-    // Står "Vis:" på noget, der ikke ligner navne (fx et ID-felt eller
-    // Køn), finder pickShortNameInput selv navnekolonnen, og har klassen
-    // Fornavn og Efternavn i hver sin kolonne, bruges de sammen.
-    const input = pickShortNameInput(others, cls.data, reactiveState.displayColumn);
-    if (!input) {
-        window.notifyError?.('Kort navn kan ikke se, hvilken kolonne der har elevernes navne. '
-            + 'Vælg kolonnen med navnene under "Vis:", og prøv igen.');
+    const others = shortNameColumns(cls);
+    if (!others.length) {
+        window.notifyError?.('Elevlisten har ingen kolonner at lave korte navne ud fra.');
         return;
     }
+    // Står "Vis:" på noget, der ikke ligner navne (fx et ID-felt eller
+    // Køn), gætter pickShortNameInput selv navnekolonnen, og har klassen
+    // Fornavn og Efternavn i hver sin kolonne, foreslås de sammen.
+    const guess = pickShortNameInput(others, cls.data, reactiveState.displayColumn);
+    shortNameDialog.value = {
+        columns: others,
+        rows: cls.data,
+        first: guess?.first || others[0],
+        last: guess?.last || '',
+        exists: cls.columns.includes(SHORT_NAME_COLUMN),
+    };
+}
+
+function confirmShortNames({ first, last, overwrite = false }) {
+    shortNameDialog.value = null;
+    const cls = reactiveState.currentClass;
+    if (!cls || !Array.isArray(cls.data) || !Array.isArray(cls.columns)) return;
+    const target = SHORT_NAME_COLUMN;
+    const input = shortNameInputFrom(shortNameColumns(cls), first, last);
+    if (!input) return;
     const exists = cls.columns.includes(target);
     if (exists) {
         pushUndo();
@@ -100,7 +125,7 @@ function onShortNames() {
         // når cellerne er fyldt (undoAddColumn nedenfor, som ved Kategoriser).
         cls.columns.splice(cls.columns.indexOf(input.after) + 1, 0, target);
     }
-    const filled = fillShortNames(cls.data, input.source, target);
+    const filled = fillShortNames(cls.data, input.source, target, { overwrite });
     if (!exists) undoAddColumn(target, cls.data);
     reactiveState.displayColumn = target;
     autoSave();
@@ -108,7 +133,9 @@ function onShortNames() {
         window.notifySuccess?.(`Kolonnen "${target}" er lavet ud fra "${input.label}", og gruppekortene viser den nu. `
             + 'Skal en elev hedde noget andet, fx "Anne Marie", så ret elevens celle.');
     } else if (filled > 0) {
-        window.notifySuccess?.(`${filled === 1 ? '1 tom celle' : `${filled} tomme celler`} i "${target}" er udfyldt. Dine egne rettelser er ikke rørt.`);
+        window.notifySuccess?.(overwrite
+            ? `${filled === 1 ? '1 celle' : `${filled} celler`} i "${target}" er lavet forfra ud fra "${input.label}". Du kan fortryde med Ctrl+Z.`
+            : `${filled === 1 ? '1 tom celle' : `${filled} tomme celler`} i "${target}" er udfyldt. Dine egne rettelser er ikke rørt.`);
     } else {
         window.notifyInfo?.(`Alle elever har allerede et kort navn. Ret en celle i "${target}", hvis et navn skal være anderledes.`);
     }
@@ -417,6 +444,17 @@ function onColumnLayout() {
       confirm-text="Opret"
       @confirm="confirmAddCol"
       @cancel="showAddColPrompt = false"
+    />
+    <ShortNameModal
+      v-if="shortNameDialog"
+      :columns="shortNameDialog.columns"
+      :rows="shortNameDialog.rows"
+      :target="SHORT_NAME_COLUMN"
+      :initial-first="shortNameDialog.first"
+      :initial-last="shortNameDialog.last"
+      :exists="shortNameDialog.exists"
+      @confirm="confirmShortNames"
+      @cancel="shortNameDialog = null"
     />
 </template>
 

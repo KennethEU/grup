@@ -98,14 +98,15 @@ export const SHORT_NAME_COLUMN = 'Kort navn';
  *
  * @returns {number} hvor mange celler der blev fyldt
  */
-export function fillShortNames(rows, source, target) {
+export function fillShortNames(rows, source, target, { overwrite = false } = {}) {
     const list = Array.isArray(rows) ? rows.filter(r => r && typeof r === 'object') : [];
     const fullName = typeof source === 'function' ? source : (r => r[source]);
     const shorts = shortNames(list.map(r => String(fullName(r) ?? '')));
     let filled = 0;
     list.forEach((r, i) => {
         const now = String(r[target] ?? '').trim();
-        if (now) return;
+        if (now && !overwrite) return;
+        if (now === shorts[i]) return;
         r[target] = shorts[i];
         if (shorts[i]) filled++;
     });
@@ -164,19 +165,59 @@ export function pickShortNameInput(columns, rows, shown) {
     const lastCol = cols.find(c => headerIn(LAST_HEADERS, c));
     const single = pickShortNameSource(cols, rows, shown);
     if (firstCol && lastCol && (!single || single === firstCol || single === lastCol)) {
-        const after = cols.indexOf(firstCol) > cols.indexOf(lastCol) ? firstCol : lastCol;
-        return {
-            label: `${firstCol}" og "${lastCol}`,
-            after,
-            // Som "Efternavn, Fornavn", så splitName tager første ord af
-            // fornavnet og sidste ord af efternavnet.
-            source: r => {
-                const first = String(r?.[firstCol] ?? '').trim();
-                const last = String(r?.[lastCol] ?? '').trim();
-                if (!first) return last;
-                return last ? `${last.replace(/,/g, ' ')}, ${first}` : first;
-            },
-        };
+        return shortNameInputFrom(cols, firstCol, lastCol);
     }
-    return single ? { label: single, after: single, source: single } : null;
+    return single ? shortNameInputFrom(cols, single, '') : null;
+}
+
+/**
+ * Det samme ud fra lærerens eget valg i vinduet (ShortNameModal): fornavnet
+ * (eller hele navnet) fra `firstCol`, efternavnet fra `lastCol`. Tom
+ * `lastCol` (eller den samme kolonne) betyder: hele navnet står i `firstCol`.
+ */
+export function shortNameInputFrom(columns, firstCol, lastCol) {
+    const cols = Array.isArray(columns) ? columns : [];
+    if (!firstCol || !cols.includes(firstCol)) return null;
+    const last = lastCol && lastCol !== firstCol && cols.includes(lastCol) ? lastCol : '';
+    if (!last) return { first: firstCol, last: '', label: firstCol, after: firstCol, source: firstCol };
+    return {
+        first: firstCol,
+        last,
+        label: `${firstCol}" og "${last}`,
+        after: cols.indexOf(firstCol) > cols.indexOf(last) ? firstCol : last,
+        // Som "Efternavn, Fornavn", så splitName tager første ord af
+        // fornavnet og sidste ord af efternavnet.
+        source: r => {
+            const f = String(r?.[firstCol] ?? '').trim();
+            const l = String(r?.[last] ?? '').trim();
+            if (!f) return l;
+            return l ? `${l.replace(/,/g, ' ')}, ${f}` : f;
+        },
+    };
+}
+
+/**
+ * Forhåndsvisning til vinduet: de første `n` elever med et navn, og det
+ * korte navn, de får. Regnet for hele klassen, så to Emil'er ses rigtigt.
+ * Har en elev allerede et kort navn, vises det (et nyt valg fylder kun tomme
+ * celler), og `kept` er sand, når det er anderledes end programmets bud:
+ * læreren har rettet det.
+ */
+export function previewShortNames(rows, input, target, n = 6, { overwrite = false } = {}) {
+    const list = Array.isArray(rows) ? rows.filter(r => r && typeof r === 'object') : [];
+    if (!input) return [];
+    const fullName = typeof input.source === 'function' ? input.source : (r => r[input.source]);
+    const fulls = list.map(r => String(fullName(r) ?? '').trim());
+    const shorts = shortNames(fulls);
+    const out = [];
+    list.forEach((r, i) => {
+        if (out.length >= n || !fulls[i]) return;
+        const now = overwrite ? '' : String(r[target] ?? '').trim();
+        const shown = input.last
+            ? `${String(r[input.first] ?? '').trim()} ${String(r[input.last] ?? '').trim()}`.trim()
+            : fulls[i];
+        // "din rettelse" kun, hvor cellen er anderledes end programmets bud.
+        out.push({ full: shown, short: now || shorts[i], kept: Boolean(now) && now !== shorts[i] });
+    });
+    return out;
 }

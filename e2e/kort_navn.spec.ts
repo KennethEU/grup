@@ -9,6 +9,9 @@ const LIST = 'Navn\tKøn\n' + [
     'Anne Marie Berg\tp', 'Lærke-Sofie Dahl\tp',
 ].join('\n');
 
+// Vinduet (ShortNameModal) åbner, når valget i "Vis:" er taget.
+const dialog = (p: Page) => p.getByRole('dialog', { name: 'Kort navn' });
+
 const shortOf = (p: Page) => p.evaluate(() => (window as any).appDebug.state.currentClass.data
     .map((r: any) => r['Kort navn']));
 
@@ -17,6 +20,8 @@ test('Kort navn laver kolonnen, viser den på kortene, og en rettet celle bliver
     const vis = page.locator('#id-column-select');
     await expect(vis.locator('option').last()).toHaveText('+ Lav kort navn (fornavn)');
     await vis.selectOption({ label: '+ Lav kort navn (fornavn)' });
+    await expect(dialog(page).getByTestId('short-preview')).toContainText('Emil Ha.');
+    await dialog(page).getByRole('button', { name: 'Lav kolonnen' }).click();
 
     await expect(page.locator('.toast, .notification').filter({ hasText: 'Kolonnen "Kort navn" er lavet' })).toBeVisible();
     await expect.poll(() => shortOf(page)).toEqual(['Mads', 'Emil Ha.', 'Emil Ho.', 'Anne', 'Lærke-Sofie']);
@@ -34,6 +39,8 @@ test('Kort navn laver kolonnen, viser den på kortene, og en rettet celle bliver
     await expect(vis.locator('option').last()).toHaveText('+ Udfyld tomme korte navne');
     await vis.selectOption({ label: '+ Udfyld tomme korte navne' });
     await expect(vis).toHaveValue('Kort navn');
+    await expect(dialog(page).getByTestId('short-preview')).toContainText('din rettelse');
+    await dialog(page).getByRole('button', { name: 'Udfyld tomme celler' }).click();
     await expect(page.locator('.toast, .notification').filter({ hasText: 'Alle elever har allerede et kort navn' })).toBeVisible();
     await expect.poll(() => shortOf(page)).toEqual(['Mads', 'Emil Ha.', 'Emil Ho.', 'Anne Marie', 'Lærke-Sofie']);
 
@@ -49,6 +56,8 @@ test('Vis: står på et ID-felt: Kort navn finder selv navnekolonnen, uanset hva
     const vis = page.locator('#id-column-select');
     await vis.selectOption('ID');
     await vis.selectOption({ label: '+ Lav kort navn (fornavn)' });
+    await expect(dialog(page).getByTestId('short-first')).toHaveValue('Kaldenavn');
+    await dialog(page).getByRole('button', { name: 'Lav kolonnen' }).click();
     await expect(page.locator('.toast, .notification').filter({ hasText: 'lavet ud fra "Kaldenavn"' })).toBeVisible();
     await expect.poll(() => shortOf(page)).toEqual(['Bo', 'Emil H.', 'Emil J.', 'Sara']);
     await expect(vis).toHaveValue('Kort navn');
@@ -64,7 +73,43 @@ test('Fornavn og Efternavn i hver sin kolonne: to Emil skilles ad på efternavne
     await expect(vis).toBeVisible();
     await vis.selectOption('Fornavn');
     await vis.selectOption({ label: '+ Lav kort navn (fornavn)' });
+    await expect(dialog(page).getByTestId('short-last')).toHaveValue('Efternavn');
+    await dialog(page).getByRole('button', { name: 'Lav kolonnen' }).click();
     await expect(page.locator('.toast, .notification').filter({ hasText: 'lavet ud fra "Fornavn" og "Efternavn"' })).toBeVisible();
     await expect.poll(() => shortOf(page)).toEqual(['Emil H.', 'Emil J.', 'Sara']);
     expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.columns)).toEqual(['Fornavn', 'Efternavn', 'Kort navn', 'Køn']);
+});
+
+test('læreren vælger selv kolonnerne, Annuller ændrer intet, og forfra kan fortrydes', async ({ page }) => {
+    await gotoAppReady(page);
+    await page.evaluate(() => (window as any).appDebug.classStore.createClass('Kort navn selv',
+        'Kode\tFor\tSlægt\n201\tEmil\tHansen\n202\tEmil\tJensen\n203\tSara\tLund\n204\tBo\tBerg\n205\tIda\tDahl', true));
+    await page.reload();
+    const vis = page.locator('#id-column-select');
+    await expect(vis).toBeVisible();
+
+    // Annuller: ingen kolonne.
+    await vis.selectOption({ label: '+ Lav kort navn (fornavn)' });
+    await dialog(page).getByRole('button', { name: 'Annuller' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.columns)).toEqual(['Kode', 'For', 'Slægt']);
+
+    // Gættet er "For" alene; læreren vælger "Slægt" som efternavn.
+    await vis.selectOption({ label: '+ Lav kort navn (fornavn)' });
+    await expect(dialog(page).getByTestId('short-first')).toHaveValue('For');
+    await dialog(page).getByTestId('short-last').selectOption('Slægt');
+    await expect(dialog(page).getByTestId('short-preview')).toContainText('Emil J.');
+    await dialog(page).getByRole('button', { name: 'Lav kolonnen' }).click();
+    await expect.poll(() => shortOf(page)).toEqual(['Emil H.', 'Emil J.', 'Sara', 'Bo', 'Ida']);
+
+    // Forfra ud fra koden, og Ctrl+Z giver navnene tilbage.
+    await vis.selectOption({ label: '+ Udfyld tomme korte navne' });
+    await dialog(page).getByTestId('short-first').selectOption('Kode');
+    await expect(dialog(page)).toContainText('ligner ikke navne');
+    await dialog(page).getByTestId('short-overwrite').check();
+    await dialog(page).getByRole('button', { name: 'Lav dem forfra' }).click();
+    await expect.poll(() => shortOf(page)).toEqual(['201', '202', '203', '204', '205']);
+    await page.locator('tbody').click({ position: { x: 5, y: 5 } }).catch(() => {});
+    await page.getByRole('button', { name: 'Fortryd' }).click();
+    await expect.poll(() => shortOf(page)).toEqual(['Emil H.', 'Emil J.', 'Sara', 'Bo', 'Ida']);
 });
