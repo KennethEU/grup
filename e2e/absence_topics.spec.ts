@@ -387,3 +387,86 @@ test('En elev meldt væk efter matrixen bliver i sin matrixgruppe, når eleven t
     await expect(page.getByText(/David bliver i Gruppe/)).toBeVisible({ timeout: 10000 });
     expect(await matrixGroupOf()).toEqual(before);
 });
+
+// Kritisk gennemgang 2.7: tre fraværende kommer tilbage og vælges samlet i
+// "Tilføj efternøler". Før blev de placeret én ad gangen, mens de andre
+// valgte stadig talte som fraværende. Den første så sit eget emne som det
+// fyldte (de to andre manglede jo i det andet emne) og blev flyttet. Nu
+// tæller alle valgte som til stede, før der scores, og alle tre bliver i
+// deres stamgruppe.
+test('Flere tilbagevendende valgt på én gang bliver i deres egne grupper og emner', async ({ page }) => {
+    await createClass(page, 'Tre tilbage');
+    await goToGroups(page);
+    await setGroupSize(page, 3);
+    await addTopics(page, ['EmneA', 'EmneB']);
+    await generateGroups(page);
+    await expect(page.locator('.group-card')).toHaveCount(4);
+
+    // X sidder i en gruppe med EmneA, Y og Z i hver sin gruppe med EmneB.
+    // Alle tre meldes fraværende med fluebenet (de bliver stående i grupperne).
+    const picked = await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const groups = s.storedStandardGroups;
+        const a = groups.filter((g: any) => g.topic === 'EmneA');
+        const b = groups.filter((g: any) => g.topic === 'EmneB');
+        if (a.length !== 2 || b.length !== 2) return null;
+        const ids = [String(a[0].members[0]), String(b[0].members[0]), String(b[1].members[0])];
+        for (const id of ids) {
+            s.currentClass.data.find((r: any) => String(r._rowId) === id)._excluded = true;
+        }
+        const homeOf: Record<string, string> = {};
+        for (const g of groups) for (const m of g.members) homeOf[String(m)] = g.name;
+        return { ids, home: ids.map(id => homeOf[id]) };
+    });
+    expect(picked).not.toBeNull();
+    const { ids, home } = picked!;
+
+    await page.locator('button.action-pill[title="Tilføj efternøler"]').click();
+    const dialog = page.locator('.modal-overlay');
+    await expect(dialog).toBeVisible();
+    // X først: det er den rækkefølge, der flyttede X før rettelsen.
+    for (const id of ids) await dialog.locator(`input[type="checkbox"][value="${id}"]`).check();
+    await dialog.getByRole('button', { name: 'Tilføj til gruppe' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const after = await page.evaluate((ids: string[]) => {
+        const s = (window as any).appDebug.state;
+        return ids.map(id => {
+            const g = s.storedStandardGroups.filter((x: any) => x.members.map(String).includes(id));
+            const row = s.currentClass.data.find((r: any) => String(r._rowId) === id);
+            return { groups: g.map((x: any) => x.name), away: !!row._excluded };
+        });
+    }, ids);
+    expect(after).toEqual(home.map(name => ({ groups: [name], away: false })));
+});
+
+// Samme rettelse: de valgte meldes til stede, før der scores. Kan en af dem
+// ikke placeres (alle grupper er låst), skal fluebenet tilbage, ellers står
+// eleven som til stede uden en gruppe.
+test('En valgt fraværende, der ikke kan placeres, forbliver fraværende', async ({ page }) => {
+    await createClass(page, 'Alle låst');
+    await goToGroups(page);
+    await generateGroups(page);
+
+    const away = await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        // Eleven er lagt i papirkurven: ude af grupperne og meldt fraværende.
+        const id = String(s.storedStandardGroups[0].members.shift());
+        s.currentClass.data.find((r: any) => String(r._rowId) === id)._excluded = true;
+        for (const g of s.storedStandardGroups) g.locked = true;
+        return id;
+    });
+
+    await page.locator('button.action-pill[title="Tilføj efternøler"]').click();
+    const dialog = page.locator('.modal-overlay');
+    await expect(dialog).toBeVisible();
+    await dialog.locator(`input[type="checkbox"][value="${away}"]`).check();
+    await dialog.getByRole('button', { name: 'Tilføj til gruppe' }).click();
+
+    await expect.poll(() => page.evaluate((id: string) => {
+        const s = (window as any).appDebug.state;
+        const row = s.currentClass.data.find((r: any) => String(r._rowId) === id);
+        const inGroup = s.storedStandardGroups.some((g: any) => g.members.map(String).includes(id));
+        return { away: !!row._excluded, inGroup };
+    }, away)).toEqual({ away: true, inGroup: false });
+});

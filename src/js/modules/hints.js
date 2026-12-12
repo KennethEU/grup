@@ -1,4 +1,4 @@
-import { brokenTogether, togetherComponents } from './together.js';
+import { brokenTogether } from './together.js';
 // hints.js: beregningen af de kontekstuelle beskeder, ÉT sted.
 //
 // Beskederne vises tre steder, og de skal komme fra den samme kilde:
@@ -33,7 +33,7 @@ import { autoSave } from './classActions.js';
 import { dismissedIds, dismiss } from './dismissedHints.js';
 import { engineRowSplit, ruleSources } from './engineInput.js';
 import { engineTogetherStop, togetherStopApplies, provideRecipeHintIds, shownLastNotes, lastRunApplies } from './engineRun.js';
-import { engineCheck } from './engineCheck.js';
+import { engineCheck, checkInput } from './engineCheck.js';
 import { coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleAnchorFor, ANCHOR_RULE } from './engineAnswer.js';
 
 
@@ -391,13 +391,20 @@ const topicCountMismatchHint = computed(() => {
     // et antal grupper, der ikke bliver dannet.
     if (poolSizesFor(split.free, state.currentClass.rules).length > total - locked.length) return null;
 
+    // Det er ikke altid ét emne, der får færre: 7 grupper og 3 emner giver
+    // to emner med 2, og 5 grupper og 4 emner giver tre emner med 1
+    // (fewTopics i suggestTopicMultiple). Sætningen bøjes efter det.
+    const groupsWord = sug.minPerTopic === 1 ? 'gruppe' : 'grupper';
+    const few = sug.fewTopics === 1
+        ? `ét emne tildeles kun ${sug.minPerTopic} ${groupsWord}`
+        : `${sug.fewTopics} emner tildeles kun ${sug.minPerTopic} ${groupsWord} hver`;
     return {
         id: 'hint:topic-count-mismatch',
         kind: 'info',
         anchor: ANCHOR_TARGET,
         text: locked.length > 0
-            ? `${total} grupper med ${t} emner: ét emne tildeles kun ${sug.minPerTopic} ${sug.minPerTopic === 1 ? 'gruppe' : 'grupper'} og begrænser matrix. Brug ${sug.nextNew} nye grupper (${sug.nextMultiple} i alt) for ligelig fordeling.`
-            : `${total} grupper med ${t} emner: ét emne tildeles kun ${sug.minPerTopic} ${sug.minPerTopic === 1 ? 'gruppe' : 'grupper'} og begrænser matrix. Brug ${sug.nextMultiple} grupper for ligelig fordeling.`,
+            ? `${total} grupper med ${t} emner: ${few} og begrænser matrix. Brug ${sug.nextNew} nye grupper (${sug.nextMultiple} i alt) for ligelig fordeling.`
+            : `${total} grupper med ${t} emner: ${few} og begrænser matrix. Brug ${sug.nextMultiple} grupper for ligelig fordeling.`,
     };
 });
 
@@ -619,6 +626,14 @@ const numericRuleOnTextHint = computed(() => {
     const rows = state.currentClass.data;
     if (!rows.length) return [];
 
+    // Motoren ser kun de frie elever (engineRowSplit): hverken de fraværende
+    // eller dem i en låst gruppe. Om reglen kan bruge kolonnen, afgøres
+    // derfor af dem (kritisk gennemgang 2.18 og 2.19). Hele klassen bruges
+    // til at vælge, hvilken slags besked det er, og til prøven på
+    // rangeringen (den samme som i buildEngineInput).
+    const free = engineRowSplit(rows, isMatrix.value ? state.storedMatrixGroups : state.storedStandardGroups).free;
+    const orders = state.currentClass.columnOrders || {};
+
     const out = [];
     const seen = new Set();
     for (const r of activeRules.value) {
@@ -627,15 +642,42 @@ const numericRuleOnTextHint = computed(() => {
         const col = r.column || r.attribute || '';
         if (!col || seen.has(type + '|' + col)) continue;
         seen.add(type + '|' + col);
+        const id = `hint:non-numeric:${isMatrix.value ? 'matrix' : 'stam'}:${type}:${col}`;
         // Helt tom kolonne er en anden sag med sin egen besked fra motoren.
+        // Det samme, når kolonnen kun er tom hos de frie: motoren ser en tom
+        // kolonne.
         const hasContent = rows.some(s => String(s[col] ?? '').trim() !== '');
         if (!hasContent) continue;
+        const freeText = free.some(s => String(s[col] ?? '').trim() !== '');
+        if (!freeText) continue;
+        const freeNumber = free.some(s => cellNumber(s[col]) !== null);
+
+        // Har læreren rangeret kolonnen, VIRKER reglen: buildEngineInput
+        // sender trinene til motoren, som regner med rangen (1, 2, 3 …).
+        // Bliver advarslen stående alligevel, skælder den ud over noget, hun
+        // lige har ordnet, og så holder man op med at læse hints.
+        //
+        // Men rangeringen skal RAMME noget. Er klasselisten skiftet ud med en,
+        // der bruger andre ord, står rækkefølgen der stadig uden at passe på en
+        // eneste elev, og så gør reglen lige så lidt som før. Dét skal hintet
+        // blive ved med at sige. buildEngineInput sender heller ikke
+        // rækkefølgen i netop det tilfælde (samme prøve), så motoren regner på
+        // kolonnen, som om den ikke var rangeret.
+        //
+        // Prøven står på hele klassen, som i buildEngineInput, ikke på de
+        // frie: sendes rækkefølgen, regner motoren på rangen og ser bort fra
+        // tal. Rammer
+        // den kun fraværende eller låste, placeres alle frie elever frit, og
+        // det siger motoren selv ("N elever har en værdi …, som ikke står i
+        // rækkefølgen …, og placeres frit", unranked-values). Den note vises,
+        // så her ties der, ellers stod sagen to gange.
+        if (rankingAffectsColumn(rows, col, orders[col])) continue;
+
         // columnIsNumeric, ikke "har kolonnen overhovedet et tal?": ét enkelt
         // "3" midt i Lav/Middel/Høj må ikke slukke denne besked og knappen
         // "Ranger værdierne…", som er den eneste vej ud af problemet.
         if (columnIsNumeric(rows, col)) {
-            // Kolonnen ER tal for klassen, men motoren ser kun de frie
-            // elever (engineRowSplit). Er alle med et tal fraværende eller
+            // Kolonnen ER tal for klassen. Er alle med et tal fraværende eller
             // låst fast, har motoren kun tekst tilbage, og reglen gør
             // ingenting. Motoren siger det selv (text-only-column), men dén
             // besked viser appen aldrig (APP_OWNED_CODES), og den ville sige
@@ -643,13 +685,9 @@ const numericRuleOnTextHint = computed(() => {
             // appen det her, med den rigtige grund. Ingen "Ranger"-knap:
             // kolonnen skal ikke rangeres, det er eleverne med tallene, der
             // mangler.
-            const free = engineRowSplit(rows, isMatrix.value ? state.storedMatrixGroups : state.storedStandardGroups).free;
-            const freeText = free.some(s => String(s[col] ?? '').trim() !== '');
-            const freeNumber = free.some(s => cellNumber(s[col]) !== null);
-            if (!freeText || freeNumber) continue;
-            if (rankingAffectsColumn(rows, col, (state.currentClass.columnOrders || {})[col])) continue;
+            if (freeNumber) continue;
             out.push({
-                id: `hint:non-numeric:${isMatrix.value ? 'matrix' : 'stam'}:${type}:${col}`,
+                id,
                 // Info, ikke rød: der er intet at rette i opskriften (det er
                 // fraværet eller låsningen), og motorens egen note er info.
                 kind: 'info',
@@ -659,30 +697,23 @@ const numericRuleOnTextHint = computed(() => {
             });
             continue;
         }
-        // Har læreren allerede rangeret kolonnen, VIRKER reglen: buildEngineInput
-        // sender trinene til motoren, som regner med rangen (1, 2, 3 …).
-        // Bliver advarslen stående alligevel, skælder den ud over noget, hun
-        // lige har ordnet, og så holder man op med at læse hints.
-        //
-        // Men rangeringen skal RAMME noget. Er klasselisten skiftet ud med en,
-        // der bruger andre ord, står rækkefølgen der stadig uden at passe på en
-        // eneste elev, og så gør reglen lige så lidt som før. Dét skal hintet
-        // blive ved med at sige. buildEngineInput sender heller ikke
-        // rækkefølgen i netop det tilfælde (samme prøve), så motoren regner
-        // på kolonnen, som om den ikke var rangeret.
-        if (rankingAffectsColumn(rows, col, (state.currentClass.columnOrders || {})[col])) continue;
-        // Står der et tal i NOGLE få celler, gør reglen ikke "ingenting":
-        // motoren regner med tal, så snart én celle er et tal (`hasNumbers` i
-        // motor/engine/task.js), bruger reglen på netop de elever og placerer
-        // resten frit. Beskeden skal sige det, motoren gør (og den afløser
-        // motorens egen note om det samme, se coveredByRecipeHint).
-        const someNumbers = rows.some(s => cellNumber(s[col]) !== null);
+        // Klassen har mest tekst, men står teksten kun hos de fraværende eller
+        // låste, har motoren mest tal og regner med dem. Så er der intet at
+        // advare om (motorens egen note nævner de få med tekst).
+        if (columnIsNumeric(free, col)) continue;
+        // Står der et tal i NOGLE få celler hos de frie, gør reglen ikke
+        // "ingenting": motoren regner med tal, så snart én celle er et tal
+        // (`hasNumbers` i motor/engine/task.js), bruger reglen på netop de
+        // elever og placerer resten frit. Beskeden skal sige det, motoren gør
+        // (og den afløser motorens egen note om det samme, se
+        // coveredByRecipeHint). Et tal hos en fraværende eller låst tæller
+        // ikke: motoren får det aldrig.
         const way = `Giv værdierne en rækkefølge, `
             + `eller brug ${ruleTypeLabel('group_sort')} eller ${ruleTypeLabel('cluster')} i stedet.`;
         out.push({
-            id: `hint:non-numeric:${isMatrix.value ? 'matrix' : 'stam'}:${type}:${col}`,
+            id,
             kind: 'conflict',
-            text: someNumbers
+            text: freeNumber
                 ? `${ruleTypeLabel(type)} på "${col}" virker kun for de få elever, der har et tal `
                     + `i kolonnen: reglen kan kun arbejde med tal, og resten har tekst og placeres frit. ${way}`
                 : `${ruleTypeLabel(type)} på "${col}" gør ingenting: reglen kan kun arbejde `
@@ -946,7 +977,22 @@ const lastRunHints = computed(() => {
 const togetherRuleCostHint = computed(() => {
     const cls = state.currentClass;
     if (!cls || isMatrix.value) return null;
-    const components = togetherComponents(cls.togetherGroups, cls.data || []);
+    // Blokkene, som appen faktisk sender til motoren (kritisk gennemgang
+    // 2.17): checkInput er det input, tjekket før kørslen også får. En blok,
+    // hvor alle er låst fast, er allerede opfyldt og sendes ikke, og de
+    // fraværende er taget ud. Sender appen slet ikke noget (fx alle låst),
+    // er der ingen aftale at advare om.
+    //
+    // Kun de FRIE elever i en blok tæller: en låst elev bliver stående i
+    // blokken, men motoren får ikke elevens celler og kan ikke regne reglen
+    // på den. "Dan uden aftalen" springer en blok over i én kørsel; tjekket
+    // sender ingen spring, for næste Dan grupper har aftalen med igen.
+    const input = checkInput.value;
+    if (!input || input.view !== 'home') return null;
+    const freeIds = new Set((input.students || []).map(s => s[ROW_ID]));
+    const components = ((input.agreements && input.agreements.together) || [])
+        .map(ids => ids.filter(id => freeIds.has(id)))
+        .filter(ids => ids.length > 1);
     if (!components.length) return null;
 
     const byId = studentById.value;

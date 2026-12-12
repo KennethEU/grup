@@ -162,6 +162,17 @@ describe('parseGroupsText', () => {
         expect(groups.map(g => g.number)).toEqual([3, 7]);
     });
 
+    // Udskriften deler en gruppe på over 96 elever i stykker med
+    // "Gruppe 3 (fortsat)" over det næste (365. gennemsyn).
+    it('lægger "Gruppe 3 (fortsat)" fra udskriften til den samme gruppe', () => {
+        const { groups } = parseGroupsText('Gruppe 3\nKlima\nAnna\nBo\n\nGruppe 3 (fortsat)\nCecilie\n\nGruppe 4\nDan');
+        expect(groups.map(g => g.number)).toEqual([3, 4]);
+        expect(groups[0].names.map(n => n.raw)).toEqual(['Klima', 'Anna', 'Bo', 'Cecilie']);
+        expect(groups[0].topic).toBe(null);
+        // Uden en gruppe 3 før er "(fortsat)" bare en overskrift som før.
+        expect(parseGroupsText('Gruppe 3 (fortsat)\nAnna').groups[0].number).toBe(3);
+    });
+
     it('læser emnet efter bindestregen i overskriften', () => {
         const { groups } = parseGroupsText('Gruppe 1 - Klima\nAnna');
         expect(groups[0].topic).toBe('Klima');
@@ -1029,5 +1040,14 @@ describe('candidateDetails med klassens kolonner', () => {
         // Kolonnerækkefølgen er elevlistens, ikke rækkens.
         expect(candidateDetails(hits, data, 'Navn', { columns: ['Navn', 'Niveau', 'Køn'] })
             .map(c => c.detail)).toEqual(['Lav, Dreng', 'Høj, Dreng']);
+    });
+});
+
+describe('udmeldte elever (forslag W1)', () => {
+    it('mærket "ikke i klassen" fra Kopiér og udskriften fjernes fra navnet', () => {
+        const { groups } = parseGroupsText('Gruppe 1\nAnna\nDorte (ikke i klassen)\n\nGruppe 2\nBo ikke i klassen');
+        expect(groups[0].names.map(n => n.raw)).toEqual(['Anna', 'Dorte']);
+        expect(groups[1].names.map(n => n.raw)).toEqual(['Bo']);
+        expect(groups[0].names[1].absent).toBe(false);
     });
 });

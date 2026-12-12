@@ -10,7 +10,7 @@ import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { RULE_OPTIONS, RULE_TYPES, RULE_DESCRIPTIONS, RULE_WEIGHT_NOTES, MATRIX_EXCLUDED_RULES } from '../../js/modules/ruleTypes.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { canonicalSpellings, valueKey } from '../../js/modules/cells.js';
-import { ruleSentence, ruleShortName, ruleIsIncomplete, updateRuleField, deleteRule, columnFitness, findTwinRule, ruleDisplayOrder,
+import { ruleSentence, ruleShortName, ruleIsIncomplete, updateRuleField, deleteRule, restoreDeletedRule, columnFitness, findTwinRule, ruleDisplayOrder,
     tierIsOrdered, tierPositions, moveRuleInTier, setTierOrder } from '../../js/modules/recipe.js';
 import { runStatusFor } from '../../js/modules/engineRun.js';
 import { trialFor } from '../../js/modules/trialRun.js';
@@ -18,6 +18,7 @@ import { ruleHints } from '../../js/modules/hints.js';
 import RuleMark from './RuleMark.vue';
 import { useReorderDrag } from '../../composables/useReorderDrag.js';
 import { modalActions } from '../../js/modules/modalState.js';
+import { autoSave } from '../../js/modules/classActions.js';
 import RecipeToken from './RecipeToken.vue';
 import './recipe.css';
 
@@ -200,10 +201,44 @@ function onMove(index, delta, e) {
 }
 function onDelete(index, e) {
     const list = listOf(e);
+    const rule = props.rules[index];
     if (!deleteRule(props.rules, index)) return;
     emit('changed');
+    notifyDeleted(index, rule);
     // Næste regels kryds, eller det forrige, hvis det var den sidste
     refocus(list, Math.min(index, props.rules.length - 1), ['remove']);
+}
+
+// Ctrl+Z tager kun elevrækkerne tilbage, ikke opskriften. Derfor har
+// beskeden sin egen "Fortryd" (364. gennemsyn, som aftalerne i 362.).
+// En tom linje uden kolonne får ingen besked: den er hurtigt lavet igen.
+// Værdierne fanges nu: vinduet kan være lukket, når der trykkes.
+function notifyDeleted(index, rule) {
+    if (!rule || !String(rule.column ?? '').trim()) return;
+    const msg = `Reglen "${ruleShortName(rule)}" er fjernet.`;
+    if (!window.notify) { window.notifyInfo?.(msg); return; }
+    const filename = state.currentClass?.filename;
+    const key = props.isMatrix ? 'matrixRules' : 'rules';
+    window.notify(msg, 'info', Math.max(10000, msg.length * 60), {
+        label: 'Fortryd',
+        run: () => undoDelete(filename, key, index, rule),
+    });
+}
+
+function undoDelete(filename, key, index, rule) {
+    const status = restoreDeletedRule(state.currentClass, filename, key, index, rule);
+    if (status === 'restored') {
+        autoSave();
+        window.notifySuccess?.('Reglen er tilbage.');
+    } else if (status === 'other-class') {
+        window.notifyInfo?.('En regel kan kun lægges tilbage i den klasse, den blev fjernet fra.');
+    } else if (status === 'column-gone') {
+        window.notifyInfo?.(`Kolonnen "${rule.column}" findes ikke længere, så reglen kan ikke lægges tilbage.`);
+    } else if (status === 'aggregate') {
+        window.notifyInfo?.('Opskriften har fået en anden Opdel imens, og der kan kun være én.');
+    } else {
+        window.notifyInfo?.('Reglen står der allerede.');
+    }
 }
 const tierAt = (i) => { const p = tierPositions(props.rules, i); return { p, at: p.indexOf(i) }; };
 const canMoveUp = (i) => tierAt(i).at > 0;

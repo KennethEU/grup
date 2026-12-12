@@ -128,6 +128,68 @@ describe('opskriften: ændringer i regellisten', () => {
     });
 });
 
+import { restoreDeletedRule } from './recipe.js';
+
+describe('opskriften: Fortryd efter en slettet regel', () => {
+    const D = RULE_TYPES.DISTRIBUTE, S = RULE_TYPES.SEPARATE, A = RULE_TYPES.AGGREGATE;
+    const cls = (rules) => ({ filename: 'k1', rules });
+
+    it('kommer tilbage på sin gamle plads, som en kopi', () => {
+        const rule = { type: S, column: 'Niveau', value: 'Høj' };
+        const c = cls([{ type: D, column: 'Køn' }, { type: D, column: 'Alder' }]);
+        expect(restoreDeletedRule(c, 'k1', 'rules', 1, rule)).toBe('restored');
+        expect(c.rules.map(r => r.column)).toEqual(['Køn', 'Niveau', 'Alder']);
+        expect(c.rules[1]).toEqual(rule);
+        expect(c.rules[1]).not.toBe(rule);
+    });
+
+    it('en kortere liste: sidst', () => {
+        const c = cls([]);
+        expect(restoreDeletedRule(c, 'k1', 'rules', 3, { type: D, column: 'Køn' })).toBe('restored');
+        expect(c.rules).toHaveLength(1);
+    });
+
+    it('matrixRules findes måske ikke endnu', () => {
+        const c = { filename: 'k1' };
+        expect(restoreDeletedRule(c, 'k1', 'matrixRules', 0, { type: D, column: 'Køn' })).toBe('restored');
+        expect(c.matrixRules).toHaveLength(1);
+    });
+
+    it('kun i samme klasse', () => {
+        const c = cls([]);
+        expect(restoreDeletedRule(c, 'k2', 'rules', 0, { type: D, column: 'Køn' })).toBe('other-class');
+        expect(c.rules).toEqual([]);
+        expect(restoreDeletedRule(null, 'k1', 'rules', 0, { type: D, column: 'Køn' })).toBe('other-class');
+    });
+
+    it('aldrig en tvilling (to tryk på Fortryd, eller lavet igen i hånden)', () => {
+        const rule = { type: S, column: 'Niveau', value: 'Høj' };
+        const c = cls([]);
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, rule)).toBe('restored');
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, rule)).toBe('already');
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, { ...rule, value: 'høj' })).toBe('already');
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, { ...rule, value: 'Lav' })).toBe('restored');
+        expect(c.rules).toHaveLength(2);
+    });
+
+    it('ikke på en kolonne, der er slettet imens (gennemsynet 12/12 kl. 20)', () => {
+        const c = { filename: 'k1', columns: ['Navn', 'Køn'], rules: [] };
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, { type: D, column: 'Alder' })).toBe('column-gone');
+        expect(c.rules).toEqual([]);
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, { type: D, column: 'Køn' })).toBe('restored');
+    });
+
+    it('en Opdel står øverst, og kun én', () => {
+        const c = cls([{ type: D, column: 'Køn' }]);
+        expect(restoreDeletedRule(c, 'k1', 'rules', 1, { type: A, column: 'Hold' })).toBe('restored');
+        expect(c.rules[0].type).toBe(A);
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, { type: A, column: 'Linje' })).toBe('aggregate');
+        // En anden regel kommer ikke op over Opdel.
+        expect(restoreDeletedRule(c, 'k1', 'rules', 0, { type: D, column: 'Alder' })).toBe('restored');
+        expect(c.rules.map(r => r.column)).toEqual(['Hold', 'Alder', 'Køn']);
+    });
+});
+
 import { matrixSentence, matrixSummary } from './recipe.js';
 
 describe('runde 2: matrix som sætning', () => {

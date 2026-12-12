@@ -4,18 +4,19 @@ import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import * as api from '../../js/modules/api.js';
 import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
 import { decodeTextFile } from '../../js/modules/csv.js';
-import { planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
+import { IMPORT_FILE, SHEET_EXTENSIONS, planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
-import { MAX_ROWS_PER_CLASS, getStoragePressureWarning, withoutPressureCheck } from '../../js/modules/classStore.js';
+import { MAX_ROWS_PER_CLASS, getStoragePressureWarning, withoutPressureCheck, READ_ONLY_MESSAGE } from '../../js/modules/classStore.js';
+import { isClassReadOnly } from '../../js/modules/classLock.js';
 import { STORAGE_WARNED_KEY } from '../../js/modules/storageKeys.js';
 import { storageWrite } from '../../js/modules/safeStorage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
-import { planReplaceList, applyReplacePlan } from '../../js/modules/replaceList.js';
+import { planReplaceList, applyReplacePlan, replaceCellsNote, wholeLinesCsv } from '../../js/modules/replaceList.js';
 import { ensureRowIds } from '../../js/modules/students.js';
 import { pushUndo, pruneSelection } from '../../js/modules/state.js';
-import { autoSave, flushPendingEdits } from '../../js/modules/classActions.js';
+import { autoSave, flushPendingEdits, ghostRemovedStudents } from '../../js/modules/classActions.js';
 
 // Når en klasse er skrevet, sendes `classCreated` på document med den
 // klasses filnavn i `detail`. AppTopbar åbner så netop den klasse.
@@ -111,12 +112,13 @@ const onFileSelected = (event) => {
     addFiles(Array.from(files));
 };
 
+// De filtyper, importen tager imod: IMPORT_FILE og SHEET_EXTENSIONS i importData.js.
 function addFiles(files) {
     // Filtypen tjekkes også ved træk fra computeren.
     if (isLoading.value) return;
-    const allowed = files.filter(f => /\.(xlsx|xls|csv|json)$/i.test(f.name));
+    const allowed = files.filter(f => IMPORT_FILE.test(f.name));
     if (allowed.length === 0) {
-        errorMessage.value = 'Filtypen understøttes ikke. Brug .xlsx, .csv eller .json.';
+        errorMessage.value = 'Filtypen understøttes ikke. Brug .xlsx, .ods, .csv, .tsv, .txt eller .json.';
         return;
     }
 
@@ -141,7 +143,7 @@ function addFiles(files) {
 
     if (uploadFiles.value.length === 1) {
         if (!uploadClassName.value.trim()) {
-            uploadClassName.value = uploadFiles.value[0].name.replace(/\.(xlsx|xls|csv|json)$/i, '');
+            uploadClassName.value = uploadFiles.value[0].name.replace(IMPORT_FILE, '');
         }
     } else {
         uploadClassName.value = '';
@@ -428,9 +430,11 @@ async function importExcelOrCsv(excelFiles, options) {
         if (disposed) break;
         try {
             const ext = file.name.split('.').pop().toLowerCase();
-            const isExcel = ['xlsx', 'xls'].includes(ext);
+            // Regneark går ad SheetJS-vejen. .csv, .tsv og .txt (Excels
+            // "Unicode-tekst") er tekst og går ad tekstvejen.
+            const isExcel = SHEET_EXTENSIONS.includes(ext);
 
-            let nameToUse = file.name.replace(/\.(xlsx|xls|csv)$/i, '');
+            let nameToUse = file.name.replace(IMPORT_FILE, '');
             if (options.className) {
                 nameToUse = options.className;
             }
@@ -578,14 +582,21 @@ const preview = computed(() => {
     const read = readClassText(plan.content, plan.hasHeaders, MAX_ROWS_PER_CLASS);
     if (read.error) return { error: read.error };
     const columns = read.headers.slice(0, PREVIEW_COLS);
+    // De første elever og den SIDSTE. Rod nederst i en liste (en sumlinje,
+    // "Antal elever: 29", en note) ville ellers gemme sig i "… og 1 elev
+    // mere" og blive oprettet som en elev (342. gennemsyn).
+    const shownRows = read.data.length > PREVIEW_ROWS
+        ? [...read.data.slice(0, PREVIEW_ROWS - 1), read.data[read.data.length - 1]]
+        : read.data;
     return {
         count: read.data.length,
         usedHeaders: read.usedHeaders,
         allColumns: read.headers,
         columns,
         hiddenColumns: read.headers.length - columns.length,
-        rows: read.data.slice(0, PREVIEW_ROWS).map(row => columns.map(c => String(row[c] ?? ''))),
-        moreRows: Math.max(0, read.data.length - PREVIEW_ROWS),
+        rows: shownRows.map(row => columns.map(c => String(row[c] ?? ''))),
+        // Elever, der ikke vises: de står mellem de første og den sidste.
+        moreRows: read.data.length - shownRows.length,
         warnings: read.warnings,
         // To elever med samme navn kan ikke skelnes bagefter ((248)).
         sameNames: sameNameNote(read.data, read.headers[0]),
@@ -600,7 +611,12 @@ const preview = computed(() => {
 // klasse, så alt går gennem klassens eget gem (autoSave) og fortryd-stakken.
 const pasteTarget = ref('new');   // 'new' | 'replace'
 const openClass = computed(() => (state.currentClass?.filename ? state.currentClass : null));
+// Har en anden fane klassen (classLock.js), kan elevlisten ikke erstattes
+// her: intet ville blive gemt.
+const openClassReadOnly = computed(() => !!openClass.value && state.classReadOnly
+    && isClassReadOnly(openClass.value.filename));
 watch(openClass, (cls) => { if (!cls) pasteTarget.value = 'new'; });
+watch(openClassReadOnly, (ro) => { if (ro) pasteTarget.value = 'new'; });
 
 const replacePlan = computed(() => {
     if (pasteTarget.value !== 'replace' || !openClass.value) return null;
@@ -609,31 +625,68 @@ const replacePlan = computed(() => {
     const read = readClassText(plan.content, plan.hasHeaders, MAX_ROWS_PER_CLASS);
     if (read.error) return { error: read.error };
     const cls = openClass.value;
-    return planReplaceList(cls.data || [], cls.columns || [], read);
+    const replace = planReplaceList(cls.data || [], cls.columns || [], read, state.displayColumn);
+    // "Hansen, Bo" i én kolonne: læst med kommaet som skilletegn bliver navnet
+    // delt, og eleven står både som ny og som udmeldt. Læst linje for linje
+    // er det ét navn. Den udgave, hvor flest elever genkendes, bruges.
+    const whole = wholeLinesCsv(plan.content);
+    if (!replace.error && whole !== null) {
+        const read2 = readClassText(whole, plan.hasHeaders, MAX_ROWS_PER_CLASS);
+        const alt = read2.error ? null : planReplaceList(cls.data || [], cls.columns || [], read2, state.displayColumn);
+        if (alt && !alt.error && alt.kept.length > replace.kept.length) {
+            return { ...alt, warnings: read2.warnings || [], listHasHeaders: read2.usedHeaders };
+        }
+    }
+    // Læsningens advarsler (en titel eller en sumlinje sprunget over, første
+    // linje læst som kolonnenavne …) skal også ses her. Ellers står en elev,
+    // der er blevet til kolonnenavne, bare under "Forsvinder" uden forklaring.
+    return replace.error ? replace : { ...replace, warnings: read.warnings || [], listHasHeaders: read.usedHeaders };
 });
+
+// Hvilke kolonner parres? (2.9 i den kritiske gennemgang.) Listens kolonne
+// vælges af listNameColumn i replaceList.js. Har listen ingen kolonnenavne,
+// er det listens første kolonne.
+function replaceMatchText(plan) {
+    const listSide = plan.listHasHeaders ? `listens kolonne "${plan.listName}"` : 'listens første kolonne';
+    return `Eleverne kendes på navnet: ${listSide} mod klassens kolonne "${plan.nameColumn}".`;
+}
 const replaceNames = (rows, col) => rows.map(r => String(r?.[col] ?? '').trim() || '(uden navn)');
 
 async function handleReplace() {
     const plan = replacePlan.value;
     const cls = openClass.value;
     if (isLoading.value || !plan || plan.error || plan.ambiguous.length || !cls) return;
+    if (isClassReadOnly(cls.filename)) {
+        errorMessage.value = READ_ONLY_MESSAGE;
+        return;
+    }
     if (plan.order.length === 0) {
         errorMessage.value = 'Listen har ingen elever.';
         return;
     }
     errorMessage.value = '';
-    // En celle, læreren er ved at rette i elevlisten, gemmes først, så den
-    // ikke skrives oven i den nye liste bagefter.
-    flushPendingEdits();
-    pushUndo();
-    const data = applyReplacePlan(plan, cls.columns || []);
-    ensureRowIds(data);
-    cls.data = data;
-    pruneSelection();
-    const res = await autoSave();
-    if (res && res.error) {
-        errorMessage.value = res.error;
-        return;
+    // Knappen er spærret, mens der gemmes, som ved "Opret klasse". Et ekstra
+    // klik undervejs ville ellers lægge endnu et trin på fortryd-stakken.
+    isLoading.value = true;
+    try {
+        // En celle, læreren er ved at rette i elevlisten, gemmes først, så den
+        // ikke skrives oven i den nye liste bagefter.
+        flushPendingEdits();
+        pushUndo();
+        const data = applyReplacePlan(plan, cls.columns || []);
+        ensureRowIds(data);
+        cls.data = data;
+        pruneSelection();
+        // De udmeldte står videre i grupperne med navn og spøgelses-mærke,
+        // ikke som "(uden navn)" (forslag W1).
+        ghostRemovedStudents(plan.removed);
+        const res = await autoSave();
+        if (res && res.error) {
+            errorMessage.value = res.error;
+            return;
+        }
+    } finally {
+        isLoading.value = false;
     }
     const name = cls.name || 'klassen';
     window.notifySuccess?.(`Elevlisten i ${name} er erstattet: ${plural(plan.kept.length, 'elev bliver', 'elever bliver')}, `
@@ -739,7 +792,7 @@ async function downloadTemplate() {
 
     <!-- 1. Slip filer -->
     <div v-if="activeImportMode === 'drop'" class="import-body">
-         <input type="file" ref="createFileInput" accept=".json, .csv, .xlsx, .xls" multiple style="display:none" @change="onFileSelected">
+         <input type="file" ref="createFileInput" accept=".json, .csv, .tsv, .txt, .xlsx, .xls, .ods" multiple style="display:none" @change="onFileSelected">
 
          <!-- Ingen filer endnu -->
          <div v-if="uploadFiles.length === 0"
@@ -752,7 +805,7 @@ async function downloadTemplate() {
               @drop="onDrop">
             <div class="drop-icon"><FolderUp :size="48" style="opacity:0.8;" /></div>
             <h3>Klik eller træk filer her</h3>
-            <p class="drop-hint">Understøtter: Excel (.xlsx), CSV, eller Backup (.json). Højst 10 MB</p>
+            <p class="drop-hint">Understøtter: Excel (.xlsx), LibreOffice (.ods), CSV, tekst (.txt, .tsv) eller Backup (.json). Højst 10 MB</p>
             <button class="btn secondary">Vælg filer fra computer</button>
          </div>
 
@@ -846,8 +899,9 @@ async function downloadTemplate() {
               <input v-model="pasteTarget" type="radio" value="new" :disabled="isLoading"> Opret en ny klasse
             </label>
             <label class="paste-target__option">
-              <input v-model="pasteTarget" type="radio" value="replace" :disabled="isLoading"> Erstat elevlisten i {{ openClass.name }}
+              <input v-model="pasteTarget" type="radio" value="replace" :disabled="isLoading || openClassReadOnly"> Erstat elevlisten i {{ openClass.name }}
             </label>
+            <p v-if="openClassReadOnly" class="paste-target__note">{{ openClass.name }} er åben i en anden fane, så elevlisten kan kun erstattes dér.</p>
           </div>
 
           <div v-if="pasteTarget === 'new'" class="form-group">
@@ -883,6 +937,11 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
                 {{ replacePlan.added.length }} {{ replacePlan.added.length === 1 ? 'ny' : 'nye' }} ·
                 {{ replacePlan.removed.length }} forsvinder
               </p>
+              <!-- Intet navn passer: typisk den forkerte klasse, eller navnene
+                   står ikke i listens første kolonne (fx et løbenummer). -->
+              <p v-if="!replacePlan.kept.length && replacePlan.removed.length" class="paste-preview__error replace-preview__no-match">
+                Ingen af navnene i listen passer med eleverne i {{ openClass.name }}. Er det den rigtige klasse, og står navnene i listens første kolonne?
+              </p>
               <p v-if="replacePlan.ambiguous.length" class="paste-preview__error replace-preview__ambiguous">
                 {{ replacePlan.ambiguous.length === 1 ? 'Dette navn' : 'Disse navne' }} står mere end én gang i klassen eller i listen:
                 {{ replacePlan.ambiguous.join(', ') }}. Grupper kan ikke vide, hvem der er hvem.
@@ -894,12 +953,15 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
               <p v-if="replacePlan.removed.length" class="replace-preview__list">
                 <strong>Forsvinder:</strong> {{ replaceNames(replacePlan.removed, replacePlan.nameColumn).join(', ') }}
               </p>
+              <ul v-if="replacePlan.warnings.length" class="paste-preview__warnings">
+                <li v-for="(w, i) in replacePlan.warnings" :key="i">{{ w }}</li>
+              </ul>
               <p v-if="replacePlan.blank" class="paste-preview__more">
                 {{ replacePlan.blank }} {{ replacePlan.blank === 1 ? 'linje uden navn springes' : 'linjer uden navn springes' }} over.
               </p>
               <p class="paste-preview__hint">
-                Eleverne kendes på navnet i kolonnen "{{ replacePlan.nameColumn }}". De, der bliver, beholder deres celler, grupper og aftaler.
-                Nye elever får tomme celler<template v-if="replacePlan.sharedColumns.length"> undtagen i {{ replacePlan.sharedColumns.join(', ') }}</template>.
+                <span class="replace-preview__match">{{ replaceMatchText(replacePlan) }}</span>
+                {{ replaceCellsNote(replacePlan).join(' ') }}
                 <template v-if="replacePlan.removed.length">De, der forsvinder, mister deres celler, og deres aftaler gælder ikke længere.</template>
                 Er et navn stavet anderledes i listen, står eleven både under Nye og Forsvinder; ret så stavemåden først.
                 Opskriften, emnerne og Historik bliver, som de er. Du kan fortryde med Ctrl+Z i elevlisten.
@@ -927,16 +989,20 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
                     <tr><th v-for="(c, i) in preview.columns" :key="i" scope="col">{{ c }}</th></tr>
                   </thead>
                   <tbody>
-                    <tr v-for="(row, r) in preview.rows" :key="r">
-                      <td v-for="(cell, i) in row" :key="i">{{ cell }}</td>
-                    </tr>
+                    <template v-for="(row, r) in preview.rows" :key="r">
+                      <!-- Før den sidste elev: hvor mange der står imellem -->
+                      <tr v-if="preview.moreRows && r === preview.rows.length - 1" class="paste-preview__gap">
+                        <td :colspan="preview.columns.length">… {{ preview.moreRows }} {{ preview.moreRows === 1 ? 'elev' : 'elever' }} mere …</td>
+                      </tr>
+                      <tr>
+                        <td v-for="(cell, i) in row" :key="i">{{ cell }}</td>
+                      </tr>
+                    </template>
                   </tbody>
                 </table>
               </div>
-              <p v-if="preview.moreRows || preview.hiddenColumns" class="paste-preview__more">
-                <template v-if="preview.moreRows">… og {{ preview.moreRows }} {{ preview.moreRows === 1 ? 'elev' : 'elever' }} mere</template>
-                <template v-if="preview.moreRows && preview.hiddenColumns"> · </template>
-                <template v-if="preview.hiddenColumns">{{ preview.hiddenColumns }} {{ preview.hiddenColumns === 1 ? 'kolonne' : 'kolonner' }} mere</template>
+              <p v-if="preview.hiddenColumns" class="paste-preview__more">
+                {{ preview.hiddenColumns }} {{ preview.hiddenColumns === 1 ? 'kolonne' : 'kolonner' }} mere
               </p>
               <p v-if="preview.sameNames" class="paste-preview__headers paste-preview__same-names">{{ preview.sameNames }}</p>
               <ul v-if="preview.warnings.length" class="paste-preview__warnings">
@@ -970,6 +1036,12 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
     display: flex;
     flex-wrap: wrap;
     gap: 6px 18px;
+}
+.import-container .paste-target__note {
+    flex-basis: 100%;
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--ink-2);
 }
 .import-container .form-group .paste-target__option {
     display: inline-flex;
@@ -1052,6 +1124,11 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
     color: var(--ink-3);
 }
 .paste-preview__table td { color: var(--ink-2); }
+/* Rækken mellem de første elever og den sidste: antallet imellem */
+.paste-preview__table .paste-preview__gap td {
+    color: var(--ink-3);
+    font-style: italic;
+}
 .paste-preview__more {
     margin: 6px 0 0;
     font-size: 12px;

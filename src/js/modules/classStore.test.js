@@ -195,6 +195,41 @@ describe('en anden fane har ændret klassen under os', () => {
         expect(errors.length).toBe(1);
     });
 
+    it('en ny ændring i den anden fane giver en ny advarsel (fund 2.2)', () => {
+        const res = classStore.createClass('2fane_ny', 'Navn,Køn\nAnna,K\nBo,M\n', true);
+        const save = (data) => classStore.updateClass(res.filename, { data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        const data = JSON.parse(JSON.stringify(classStore.getClass(res.filename, { track: true }).content.data));
+        editFromOtherTab(res.filename, 'Første');
+        data[1].Navn = 'B1';
+        save(data);
+        expect(errors.length).toBe(1);
+        // Senere: den anden fane retter igen. Før tav fanen nu.
+        const later = Date.now() + 120000;
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes'));
+        const cls = classes.find(c => c.filename === res.filename);
+        cls.content.data[0].Navn = 'Anden';
+        cls.last_modified = new Date(later).toISOString();
+        localStorage.setItem('grupdk_classes', JSON.stringify(classes));
+        classStore._invalidateClassesCache();
+        data[1].Navn = 'B2';
+        save(data);
+        expect(errors.length).toBe(2);
+    });
+
+    it('et omdøb i den anden fane er ingen konflikt (fund 2.2)', () => {
+        const res = classStore.createClass('2fane_omdoeb', 'Navn\nAnna\nBo\n', true);
+        const data = JSON.parse(JSON.stringify(classStore.getClass(res.filename, { track: true }).content.data));
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes'));
+        const cls = classes.find(c => c.filename === res.filename);
+        cls.name = 'Nyt navn';
+        cls.last_modified = new Date(Date.now() + 60000).toISOString();
+        localStorage.setItem('grupdk_classes', JSON.stringify(classes));
+        classStore._invalidateClassesCache();
+        data[1].Navn = 'Bodil';
+        classStore.updateClass(res.filename, { data, rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {} });
+        expect(errors).toEqual([]);
+    });
+
     it('vores EGNE gem udløser ingen advarsel', () => {
         const res = classStore.createClass('2fane_c', 'Navn\nAnna\n', true);
         const data = [{ Navn: 'Anna' }];
@@ -365,6 +400,38 @@ describe('restoredElsewhere: gendannet i en anden fane', () => {
         // Indlæser fanen klassen igen (genindlæsning), kender den gendannelsen.
         classStore.getClass(res.filename, { track: true });
         expect(classStore.restoredElsewhere(res.filename)).toBeNull();
+    });
+
+    // 351. gennemsyn: en backup-indgang uden brugbart navn (en gammel eller
+    // håndrettet fil, et navn af mellemrum) er stadig en gendannelse. Før
+    // regnede updateClass() kun et kald med `name` for en gendannelse.
+    it('en gendannelse uden navn sætter også stemplet', () => {
+        const res = classStore.createClass('3utennavn', 'Navn\nAnna\n', true);
+        classStore.getClass(res.filename, { track: true });
+        classStore.updateClass(res.filename, content, { allowCreate: true });
+        const entry = classStore.getClasses().find(c => c.filename === res.filename);
+        expect(typeof entry.restored_at).toBe('string');
+        expect(entry.name).toBe('3utennavn');
+        expect(classStore.restoredElsewhere(res.filename)).toBe(entry.restored_at);
+    });
+
+    it('en gendannelse uden navn skriver backuppen, også når fanen kender netop det indhold', () => {
+        const res = classStore.createClass('3kendt', 'Navn\nAnna\n', true);
+        // Fanen her har set backuppens udgave (content)…
+        classStore.updateClass(res.filename, content);
+        classStore.getClass(res.filename, { track: true });
+        // …og en anden fane har skrevet noget nyt bagefter.
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes'));
+        const other = classes.find(c => c.filename === res.filename);
+        other.content.data = [{ Navn: 'Anden fane', _rowId: 'r_a' }];
+        other.last_modified = '2026-12-12T00:00:00.000Z';
+        localStorage.setItem('grupdk_classes', JSON.stringify(classes));
+        classStore._invalidateClassesCache();
+
+        const out = classStore.updateClass(res.filename, content, { allowCreate: true });
+        expect(out.unchanged).toBeUndefined();
+        const stored = classStore.getClasses().find(c => c.filename === res.filename);
+        expect(stored.content.data).toEqual(content.data);
     });
 
     it('null for en klasse, fanen ikke har indlæst', () => {

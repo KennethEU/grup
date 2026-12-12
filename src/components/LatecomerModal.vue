@@ -124,7 +124,7 @@ function messageLabel(s) { return messageName(String(s?.[ROW_ID] ?? '').trim());
 // `where` er gruppens navn (evt. "matrixgruppe …"), `inView` fx " i Matrix".
 function clusterWarning(student, where, column, value, inView) {
     return `${messageLabel(student)} er den eneste med "${value}" i ${where}, selvom `
-        + `"Klyng" på "${column}" skal samle elever med samme værdi. Der var ingen bedre plads. `
+        + `"Klyng" på "${column}" skal samle elever med samme værdi. Grupperne med "${value}" var fulde efter opskriften, eller emnerne eller en aftale pegede et andet sted. `
         + `Byt manuelt${inView}, hvis det er et problem.`;
 }
 
@@ -226,6 +226,27 @@ function confirmAdd() {
         return s && s._excluded;
     });
     if (willChangeAttendance) pushUndo();
+
+    // Alle valgte er til stede, FØR den første scores (kritisk gennemgang
+    // 2.7). Eleverne placeres én ad gangen, og placeringen tæller kun dem,
+    // der sidder i gruppen. Talte de andre valgte stadig som fraværende,
+    // så den første elevs gruppe og emne for små eller for store ud, og to
+    // tilbagevendende kunne bytte gruppe og emne. Den, der ikke kan placeres
+    // (ikke fundet, alle grupper låst), meldes fraværende igen nedenfor.
+    const markedPresent = new Map();   // id → elevrækken, vi har vendt fluebenet på
+    chosen.forEach(studentId => {
+        const s = state.currentClass.data.find(r => r[idCol.value] == studentId);
+        if (s && s._excluded) {
+            s._excluded = false;
+            markedPresent.set(String(studentId).trim(), s);
+        }
+    });
+    // Eleven blev ikke placeret: fluebenet tilbage, som før vinduet.
+    const stillAway = idStr => {
+        const s = markedPresent.get(idStr);
+        if (s) s._excluded = true;
+    };
+
     const results  = [];
     const warnings = [];
     const notes    = [];
@@ -250,6 +271,7 @@ function confirmAdd() {
         }
 
         if (!groups.some(g => !g.locked)) {
+            stillAway(idStr);
             errors.push(`Kunne ikke placere ${messageLabel(student)}. Alle grupper er låst.`);
             return;
         }
@@ -355,6 +377,7 @@ function confirmAdd() {
                 }
             }
         } else {
+            stillAway(idStr);
             errors.push(`Kunne ikke placere ${messageLabel(student)}.`);
         }
     });

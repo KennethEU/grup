@@ -71,10 +71,14 @@ describe('kolonnerne i en klasse uden elever', () => {
         expect(stored(filename).content.columns).toEqual(['Navn', '__MatrixSource__']);
     });
 
-    it('har klassen elever, bestemmer rækkerne stadig — en forældet liste vinder ikke', () => {
+    // Har klassen elever, bestemmer rækkerne, HVILKE kolonner der er: en
+    // forældet liste kan ikke bringe "Gammel" tilbage. Rækkefølgen følger
+    // listen, for nøglerne kan ikke bære en kolonne med et tal som navn
+    // (kritisk gennemgang 2.10, columnNumberName.test.js).
+    it('har klassen elever, bestemmer rækkerne stadig, hvilke kolonner der er', () => {
         const res = classStore.createClass('fuld', 'Navn,Køn\nAnna,K\n', true);
         classStore.updateClass(res.filename, { data: [{ Køn: 'K', Navn: 'Anna', _rowId: 'r1' }], rules: [], id_column: 'Navn', separations: [], settings: {}, matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, columns: ['Navn', 'Køn', 'Gammel'] });
-        expect(stored(res.filename).content.columns).toEqual(['Køn', 'Navn']);
+        expect(stored(res.filename).content.columns).toEqual(['Navn', 'Køn']);
     });
 
     it('uden en liste (ældre kalder) bliver de gemte kolonner stående som før', () => {

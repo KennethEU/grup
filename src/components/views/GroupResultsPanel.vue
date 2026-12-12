@@ -510,7 +510,7 @@ function onTrashDrop(e) {
                  class="group-grid"
                  :inert="isPreviewing || isReplaying || holdUntilRelease"
                  :style="gridDuration"
-                 :class="{ 'hide-tags': !showTags, isPreviewing, 'is-empty': shownGroups.length === 0 }">
+                 :class="{ 'hide-tags': !showTags, isPreviewing, 'is-locked': isPreviewing || isReplaying || holdUntilRelease, 'is-empty': shownGroups.length === 0 }">
                 <!-- Tælles på de grupper, der tegnes, ikke på den rigtige
                      tilstand: under en forhåndsvisning af en kørsel uden
                      grupper i denne visning er gitteret tomt, og så skal
@@ -762,8 +762,15 @@ function onTrashDrop(e) {
    gitteret ud af tabuleringen og slår klik, tastetryk og fokus fra på én
    gang. Dæmpningen her er det synlige signal. */
 .group-grid.isPreviewing {
-    pointer-events: none;
     opacity: 0.85;
+}
+
+/* is-locked følger `inert` (forhåndsvisning, afspilning og låsen til musen
+   slippes). Safari 15.4 kender ikke `inert` (kom i 15.5), så dér er det
+   denne linje, der holder musen ude. Uden den kunne læreren trække en elev
+   i afspilningens billede (e2e/afspilning_traek.spec.ts). */
+.group-grid.is-locked {
+    pointer-events: none;
 }
 
 /* Linjen over kortene, når forhåndsvisningen er en forældet matrix. Samme

@@ -282,3 +282,97 @@ export function decodeTextFile(buf) {
         };
     }
 }
+
+// ─── Listetegn fra Word ────────────────────────────────────────────────────
+
+// Et punkttegn. Word, Pages og LibreOffice sætter ofte et tegn fra
+// symbolskriften ( U+F0B7,  U+F0A7) eller "o" og en tabulator foran hvert
+// punkt, når en liste kopieres som ren tekst.
+const BULLET = '[-•*·–—‣◦▪▫■□●○\\uF0B7\\uF0A7]';
+
+// Et listetegn eller et listenummer: "•", "o", "1.", "2)", "a.", "iv)".
+const LIST_MARK = `(?:${BULLET}|o|\\d{1,3}[.)]|[a-zA-Z][.)]|[ivxIVX]{1,4}[.)])`;
+
+// Listetegnet foran en tabulator: sådan kopierer Word "1.\tKlima" og "•\tKlima".
+const MARK_BEFORE_TAB = new RegExp(`^\\s*${LIST_MARK}\\t+`);
+// Et punkttegn med mellemrum efter ("• Klima", "- Klima"). Aldrig et tal med
+// mellemrum: "2. verdenskrig" er et emne.
+const BULLET_SPACE = new RegExp(`^\\s*${BULLET}\\s+`);
+// En hel celle, der kun er et listetegn.
+const MARK_CELL = new RegExp(`^${LIST_MARK}$`);
+const BULLET_ONLY = new RegExp(`^${BULLET}$`);
+
+/** Fjern et listetegn og tabulatoren efter det forrest i en linje. */
+export function stripMarkBeforeTab(line) {
+    return String(line ?? '').replace(MARK_BEFORE_TAB, '');
+}
+
+/** Fjern et punkttegn og mellemrummet efter det forrest i en celle. */
+export function stripBulletSpace(cell) {
+    return String(cell ?? '').replace(BULLET_SPACE, '');
+}
+
+/** Er teksten kun et punkttegn (fx en tom punktlinje)? */
+export function isBulletOnly(text) {
+    return BULLET_ONLY.test(String(text ?? ''));
+}
+
+/** Ord, der står øverst over en kolonne med numre. Så er numrene en rigtig kolonne. */
+const NUMBER_HEADERS = new Set(['nr', 'nr.', 'nummer', 'no', 'no.', '#', 'løbenr', 'løbenr.']);
+
+/** Så mange linjer uden listetegn tåles øverst: en titel og kolonnenavne. */
+const MAX_UNMARKED = 2;
+
+/**
+ * Fjern listetegn fra en klasseliste, der er kopieret fra Word (2.4 i den
+ * kritiske gennemgang 12/12 2026).
+ *
+ * Word kopierer en nummereret liste som "1.\tAne Bo" og en punktliste som
+ * "•\tAne Bo". Tabulatoren laver to kolonner, så eleven hed "1." eller "•",
+ * og det rigtige navn havnede i "Info 1". Nu fjernes tegnet, men kun når
+ * samme slags tegn står på næsten alle linjer: alle undtagen højst to
+ * øverst (en titel og kolonnenavne), og mindst to linjer i alt. En enkelt
+ * elev, der hedder "o", rører vi ikke.
+ *
+ * Et punkttegn med mellemrum ("• Ane Bo") fjernes fra første celle efter
+ * samme regel. Et tal med mellemrum ("1. Ane Bo") rører vi ikke.
+ *
+ * En rigtig kolonne med numre overlever: står der "Nr" (eller "Nr.",
+ * "Nummer") øverst i første kolonne, eller har linjen øverst lige så mange
+ * celler som listen, så har kolonnen et navn og er ikke et listetegn.
+ *
+ * @param {string[][]} rows  rækkerne fra parseCSV
+ * @returns {{ rows: string[][], stripped: number, mark: string }}
+ *   mark: det første fjernede tegn (til beskeden), '' når intet er fjernet
+ */
+export function stripListMarkers(rows) {
+    const none = { rows, stripped: 0, mark: '' };
+    if (!Array.isArray(rows) || rows.length < 2) return none;
+    const first = (r) => String(r?.[0] ?? '').trim();
+
+    // To slags: tegnet står alene i første celle (efter en tabulator), eller
+    // et punkttegn med mellemrum står forrest i første celle.
+    const kinds = [
+        { test: r => r.length >= 2 && MARK_CELL.test(first(r)), strip: r => r.slice(1) },
+        { test: r => BULLET_SPACE.test(String(r?.[0] ?? '')) && stripBulletSpace(r[0]).trim() !== '',
+            strip: r => [stripBulletSpace(r[0]).trim(), ...r.slice(1)] },
+    ];
+    for (const kind of kinds) {
+        const marked = rows.map(r => kind.test(r));
+        const count = marked.filter(Boolean).length;
+        if (count < 2) continue;
+        // Linjerne uden tegn skal stå øverst og være højst to.
+        const firstMarked = marked.indexOf(true);
+        if (rows.length - count > MAX_UNMARKED || firstMarked !== rows.length - count) continue;
+        // En rigtig kolonne med numre har et navn øverst.
+        const top = rows.slice(0, firstMarked);
+        const width = rows[firstMarked].length;
+        if (top.some(r => NUMBER_HEADERS.has(first(r).toLowerCase()) || r.length >= width && kind === kinds[0])) continue;
+        return {
+            rows: rows.map((r, i) => (marked[i] ? kind.strip(r) : r)),
+            stripped: count,
+            mark: kind === kinds[0] ? first(rows[firstMarked]) : String(rows[firstMarked][0]).trim()[0],
+        };
+    }
+    return none;
+}

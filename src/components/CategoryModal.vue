@@ -3,9 +3,9 @@ import { computed, nextTick, ref, watch, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
-import { pushUndo, clearUndoHistory } from '../js/modules/state.js';
+import { pushUndo, undoAddColumn } from '../js/modules/state.js';
 import { teacherColumns } from '../js/modules/students.js';
-import { canonicalSpellings, valueKey } from '../js/modules/cells.js';
+import { canonicalSpellings, ownCell, valueKey } from '../js/modules/cells.js';
 import { validateColumnName } from '../js/modules/columnActions.js';
 
 const emit = defineEmits(['close']);
@@ -156,13 +156,12 @@ const apply = () => {
 
     // 1. Kolonnen oprettes, hvis den ikke findes.
     const overwriting = state.currentClass.columns.includes(colName);
+    let addedColumn = false;
     if (!overwriting) {
         state.currentClass.columns.push(colName);
-        // Ny kolonne = skema-ændring. Fortryd-stakken indeholder rækker uden
-        // den nøgle, og et Ctrl+Z bagefter ville tømme kolonnen for hele
-        // klassen og ved næste gem fjerne den helt. Se den samme forklaring
-        // i SaveColumnModal.vue og i "+ Kolonne" i StudentToolbar.vue.
-        clearUndoHistory();
+        // Ny kolonne: billederne på fortryd-stakken får den med, når
+        // værdierne er skrevet (undoAddColumn længere nede, fund 2.11).
+        addedColumn = true;
     } else {
         // Overskrivning: skemaet er uændret, så fortryd kan bruges bagefter.
         pushUndo();
@@ -171,7 +170,10 @@ const apply = () => {
     // 2. Hver elev får sin kategori.
     state.currentClass.data.forEach(student => {
         // valueKey: et tal 0 i cellen er en værdi, ikke en tom celle.
-        const sourceVal = valueKey(student[sourceCol.value]);
+        // ownCell: kun en celle, rækken selv har, som i listen over værdier
+        // (canonicalSpellings). Ellers læses en kolonne kaldt "constructor"
+        // som JavaScripts egen funktion på en række, der mangler cellen.
+        const sourceVal = valueKey(ownCell(student, sourceCol.value));
 
         // En tom celle betyder "ikke udfyldt", ikke en kategori (VIGTIG
         // invariant, se docs/grupper.md). Som "Andet" ville Fordel og Klyng
@@ -185,6 +187,8 @@ const apply = () => {
         const hit = activeMappings.find(m => m.vals.includes(sourceVal));
         student[colName] = hit ? hit.label : "Andet";
     });
+
+    if (addedColumn) undoAddColumn(colName, state.currentClass.data);
 
     if (window.notifySuccess) window.notifySuccess(overwriting
         ? `Kolonnen '${colName}' er overskrevet.`

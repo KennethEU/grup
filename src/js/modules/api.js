@@ -108,6 +108,8 @@ export async function createClassFromPaste(name, content, hasHeaders) {
  * kunne skrives, selvom den ikke findes i forvejen. Alle andre kald er et gem
  * af en klasse, læreren har åben. Findes den ikke længere, er den slettet i
  * en anden fane, og så må gemmet ikke skrive den tilbage. Se updateClass().
+ * Flaget er også det, der gør kaldet til en gendannelse (stemplet
+ * `restored_at`, og ingen "intet nyt"-genvej), med eller uden navn.
  *
  * `options.name` er også kun til gendannelse. Klassens viste navn ligger uden
  * for `content`, så et almindeligt gem rører det aldrig. En gendannelse

@@ -722,7 +722,9 @@ export function compareVectors(a, b, tolerance = 1e-9) {
 
 // Har alle regler nået det bedst mulige? (Så kan flere forsøg ikke gøre det
 // bedre, spec. 11.2.) En regel uden kendt grænse er aldrig "ved grænsen",
-// medmindre den er 0. bounds er Balancérs grænser fra bounds.js (kan mangle).
+// medmindre den er 0. bounds er grænserne fra bounds.js (kan mangle): for
+// Balancér, Klyng og Saml på tekst er bound.value det mindst mulige tal
+// (Saml: kritisk gennemgang 2.6, gruppernes størrelser er taget med).
 // Fordel er først ved det bedst mulige, når den også består dagens test, eller
 // når bounds viser, at der i hver pulje ikke kan være færre grupper uden om
 // dagens test, end der er nu.

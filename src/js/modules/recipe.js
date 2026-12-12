@@ -229,6 +229,45 @@ export function deleteRule(rules, index) {
     return true;
 }
 
+/**
+ * Læg en slettet regel tilbage ("Fortryd" i beskeden efter krydset i
+ * opskriften, 364. gennemsyn). Ctrl+Z tager kun elevrækkerne tilbage.
+ *
+ * Kun når det stadig giver mening:
+ * - samme klasse er åben (`filename`);
+ * - kolonnen findes stadig. En slettet kolonne tager sine regler med sig
+ *   med vilje (deleteColumn i columnActions.js), og "Fjern rangering" gør
+ *   det samme (restoreRemovedRanking);
+ * - der står ikke allerede en tvilling (lavet igen i hånden imens);
+ * - er det en Opdel, må der ikke være kommet en anden Opdel imens.
+ * Reglen kommer på sin gamle plads. En Opdel står altid øverst, og en anden
+ * regel kommer aldrig op over en Opdel.
+ *
+ * @param {object} cls       den åbne klasse (`state.currentClass`)
+ * @param {string} filename  klassen, reglen blev slettet fra
+ * @param {string} key       'rules' eller 'matrixRules'
+ * @param {number} index     reglens plads FØR sletningen
+ * @param {object} rule      den slettede regel
+ * @returns {'restored'|'already'|'aggregate'|'other-class'|'column-gone'}
+ */
+export function restoreDeletedRule(cls, filename, key, index, rule) {
+    if (!cls || cls.filename !== filename) return 'other-class';
+    const col = rule?.column;
+    if (String(col ?? '').trim() && Array.isArray(cls.columns) && !cls.columns.includes(col)) return 'column-gone';
+    if (!Array.isArray(cls[key])) cls[key] = [];
+    const rules = cls[key];
+    if (isAggregate(rule) && rules.some(isAggregate)) return 'aggregate';
+    if (findTwinRule(rules, rule?.type, rule?.column, rule?.value, -1) >= 0) return 'already';
+    // En kopi: beskeden holder på originalen, og et nyt klik på "Fortryd"
+    // må ikke dele objekt med listen.
+    const copy = JSON.parse(JSON.stringify(rule));
+    let at = Math.min(Math.max(0, index), rules.length);
+    if (isAggregate(copy)) at = 0;
+    else if (at === 0 && rules.some(isAggregate)) at = 1;
+    rules.splice(at, 0, copy);
+    return 'restored';
+}
+
 // ─── Runde 2: matrix ────────────────────────────────────────────────────────
 // Matrixgrupper blander stamgrupperne. Første linje siger hvordan:
 //   "Fuld"     (full_strict): hver ny gruppe får én fra hver stamgruppe/emne

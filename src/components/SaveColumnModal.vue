@@ -5,7 +5,7 @@ import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
 import { getTopic } from '../js/modules/storage.js';
-import { pushUndo, clearUndoHistory } from '../js/modules/state.js';
+import { pushUndo, undoAddColumn } from '../js/modules/state.js';
 import { validateColumnName, freeColumnName } from '../js/modules/columnActions.js';
 import { groupDisplayName } from '../js/modules/groups.js';
 import { staleMatrixBlocked } from '../js/modules/groupActions.js';
@@ -101,16 +101,12 @@ function save() {
     }
 
     // Ny kolonne, hvis navnet ikke findes i forvejen.
+    let addedColumn = false;
     if (!state.currentClass.columns.includes(name)) {
         state.currentClass.columns.push(name);
-        // Skemaet ændrer sig: fra nu af har hver elevrække en nøgle mere.
-        // Snapshottene på fortryd-stakken er taget FØR kolonnen fandtes, og
-        // et Ctrl+Z ville lægge rækker tilbage uden den, mens `columns`
-        // stadig nævner den. Kolonnen ville stå tom for hele klassen, og ved
-        // næste gem forsvinde helt (updateClass udleder `columns` af
-        // nøglerne i data[0]). Samme regel som
-        // "+ Kolonne" i elevlistens værktøjslinje: skema-ændring nulstiller.
-        clearUndoHistory();
+        // Ny kolonne: billederne på fortryd-stakken får den med, når
+        // værdierne er skrevet (undoAddColumn længere nede, fund 2.11).
+        addedColumn = true;
     } else {
         // Overskrivning: læg det gamle indhold på fortryd-stakken først.
         // Skemaet ændrer sig ikke (kolonnen findes allerede), så et Ctrl+Z
@@ -154,6 +150,7 @@ function save() {
             s[name] = '';
         }
     });
+    if (addedColumn) undoAddColumn(name, state.currentClass.data);
 
     autoSave();
     if (window.notifySuccess) window.notifySuccess(`Kolonne '${name}' gemt!`);

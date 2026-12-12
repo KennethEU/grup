@@ -689,3 +689,99 @@ describe('hints — emnerne går ikke op med et nyt antal grupper', () => {
         expect(ids).toContain('hint:topic-count-mismatch');
     });
 });
+
+// Kritisk gennemgang 2.16: det er ikke altid ét emne, der får færre grupper.
+// 7 grupper og 3 emner: to emner får 2. 5 grupper og 4 emner: tre emner får 1.
+describe('hints — emnebeskeden tæller emnerne med færre grupper', () => {
+    const setTopics = (total, topics) => {
+        state.currentClass = {
+            filename: 'emner',
+            data: students(28),
+            columns: ['Navn'],
+            rules: [],
+            settings: { groupTarget: String(total), groupMod: '+' },
+            separations: [],
+            togetherGroups: [],
+            topics,
+        };
+        state.storedStandardGroups = [];
+        state.storedMatrixGroups = [];
+        state.groupMode = 'number';
+        state.activeView = 'standard';
+        state.idColumn = '_rowId';
+        state.displayColumn = 'Navn';
+    };
+    const text = () => allHints.value.find(h => h.id === 'hint:topic-count-mismatch')?.text;
+
+    it('7 grupper og 3 emner: to emner får kun 2 grupper', () => {
+        setTopics(7, ['A', 'B', 'C']);
+        expect(text()).toMatch(/^7 grupper med 3 emner: 2 emner tildeles kun 2 grupper hver/);
+        expect(text()).not.toMatch(/ét emne/);
+    });
+
+    it('5 grupper og 4 emner: tre emner får kun 1 gruppe', () => {
+        setTopics(5, ['A', 'B', 'C', 'D']);
+        expect(text()).toMatch(/^5 grupper med 4 emner: 3 emner tildeles kun 1 gruppe hver/);
+    });
+
+    it('8 grupper og 3 emner: ét emne får kun 2, som før', () => {
+        setTopics(8, ['A', 'B', 'C']);
+        expect(text()).toMatch(/^8 grupper med 3 emner: ét emne tildeles kun 2 grupper og begrænser matrix/);
+    });
+});
+
+// Kritisk gennemgang 2.17: Skal sammen-advarslen regner på de blokke, appen
+// faktisk sender til motoren, og kun på de frie elever i dem. En blok med
+// kun låste elever sendes ikke, og en låst elevs celler sendes aldrig.
+describe('hints — aftalens pris regnes på det, motoren får', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        state.currentClass = {
+            filename: 'aftalepris',
+            data: [
+                { Navn: 'Anna', _rowId: 'r1', Niveau: '1' },
+                { Navn: 'Bob', _rowId: 'r2', Niveau: '8' },
+                { Navn: 'Clara', _rowId: 'r3', Niveau: '1' },
+                { Navn: 'Dan', _rowId: 'r4', Niveau: '5' },
+            ],
+            columns: ['Navn', 'Niveau'],
+            rules: [{ type: 'group_sort', column: 'Niveau' }],
+            settings: { groupTarget: '2' },
+            separations: [],
+            togetherGroups: [{ ids: ['r1', 'r2'] }],
+            topics: [],
+        };
+        state.storedStandardGroups = [];
+        state.storedMatrixGroups = [];
+        state.groupMode = 'size';
+        state.activeView = 'standard';
+        state.idColumn = '_rowId';
+        state.displayColumn = 'Navn';
+    });
+    const hintTexts = () => allHints.value.map(h => h.text).join('\n');
+
+    it('uden låste grupper: advarslen står (kontrol)', () => {
+        expect(hintTexts()).toMatch(/Anna og Bob skal sammen/);
+    });
+
+    it('en blok, hvor alle er låst fast, sendes ikke og giver ingen advarsel', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', locked: true, members: ['r1', 'r2'] }];
+        expect(hintTexts()).not.toMatch(/Aftalen kan begrænse/);
+    });
+
+    it('en låst elev i blokken tæller ikke med: motoren får ikke elevens celler', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', locked: true, members: ['r1'] }];
+        expect(hintTexts()).not.toMatch(/Aftalen kan begrænse/);
+    });
+
+    it('en fraværende elev i blokken tæller ikke med', () => {
+        state.currentClass.togetherGroups = [{ ids: ['r1', 'r2', 'r3'] }];
+        state.currentClass.data[1]._excluded = true;
+        expect(hintTexts()).not.toMatch(/Aftalen kan begrænse/);
+    });
+
+    it('sender appen intet (alle låst), står advarslen heller ikke', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', locked: true, members: ['r1', 'r2', 'r3', 'r4'] }];
+        expect(hintTexts()).not.toMatch(/Aftalen kan begrænse/);
+    });
+});

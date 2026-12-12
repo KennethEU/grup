@@ -174,7 +174,10 @@ async function exportSelected(format = 'json') {
         classes.value.find(c => c.filename === filename)?.name || filename;
     if (res.error) {
         const which = res.filename ? ` Klassen "${nameOf(res.filename)}" kunne ikke læses.` : '';
-        let msg = `Backuppen blev ikke lavet.${which} ${res.error}`;
+        // Excel-filerne er ikke en backup (de kan ikke gendannes), så
+        // beskeden siger, hvad der ikke blev lavet.
+        const what = format === 'zip' ? 'Excel-filerne blev ikke lavet.' : 'Backuppen blev ikke lavet.';
+        let msg = `${what}${which} ${res.error}`;
         // Klassen er slettet, fx fra klassemenuen eller i en anden fane. Så
         // hentes listen igen, og klassen forsvinder fra valget. Ellers gav hvert
         // nyt forsøg samme fejl, også efter "Vælg alle". Samme vej for Excel.
@@ -289,7 +292,7 @@ async function exportSelected(format = 'json') {
 
             // Ingen ark = ingen brugbar zip. En tom fil med et "Eksporteret!"
             // ovenpå ser ud, som om det lykkedes, og læreren opdager først, at
-            // backuppen er tom, den dag den skal bruges.
+            // filen er tom, den dag den skal bruges.
             if (takenNames.size === 0) {
                 if (window.notifyError) window.notifyError(
                     'Ingen af de valgte klasser har elever, så der er ikke noget at eksportere.'
@@ -298,7 +301,10 @@ async function exportSelected(format = 'json') {
             }
 
             const content = await zip.generateAsync({type:"blob"});
-            saveAs(content, `Klasser_Backup_${todayStamp()}.zip`);
+            // "Excel", ikke "Backup": zip'en kan ikke lægges ind igen (importen
+            // afviser den, og regler, aftaler, emner og Historik er ikke med).
+            // Kritisk gennemgang 2.14.
+            saveAs(content, `Klasser_Excel_${todayStamp()}.zip`);
             const notices = [];
             if (skipped.length > 0) notices.push(
                 `Filen indeholder ikke ${skipped.join(', ')}, som ikke har nogen elever.`);
@@ -381,7 +387,7 @@ async function exportSelected(format = 'json') {
 
             <div class="action-group">
                 <h4>Dataeksport</h4>
-                <p>Hver klasse som sin egen Excel-fil, med gruppe­kolonner, hvis du har dannet grupper.</p>
+                <p>Hver klasse som sin egen Excel-fil, med gruppe­kolonner, hvis du har dannet grupper. Til at læse og regne videre i, ikke til at gendanne fra.</p>
                 <button class="btn secondary full-width" @click="exportSelected('zip')" :disabled="isLoading">
                     <FileSpreadsheet :size="16" class="btn-icon-lead" /> Download Excel-filer (.zip)
                 </button>

@@ -131,3 +131,62 @@ test('"Skal sammen" gennem en slettet elev gælder stadig — og tilbydes ikke f
     });
     expect(units).toBe(1);
 });
+
+// Krydset ved en aftale har ingen Ctrl+Z: fortryd-stakken gemmer kun
+// elevrækkerne. Derfor "Fortryd" i beskeden (362. gennemsyn).
+test('"Fortryd" i beskeden lægger en fjernet undgåelse tilbage, også efter oprydningen', async ({ page }) => {
+    await createClass(page, 'Fortryd aftale', CSV);
+    await makeAvoidance(page, ['Anna', 'Bo']);
+    await makeAvoidance(page, ['Carl', 'Dorte']);
+    const before = await page.evaluate(() => JSON.stringify((window as any).appDebug.state.currentClass.separations));
+
+    await openAvoidTab(page);
+    const dialog = page.getByRole('dialog', { name: 'Aftaler', exact: true });
+    await dialog.getByRole('button', { name: 'Fjern undgåelse: Anna og Bo' }).click();
+    await expect(dialog.locator('.avoid-row')).toHaveCount(1);
+    const toast = page.locator('.toast').filter({ hasText: 'Undgåelsen mellem Anna og Bo er fjernet.' });
+    await toast.locator('.toast-action').filter({ hasText: 'Fortryd' }).click();
+
+    // Tilbage på sin plads (først), og vinduet står stadig åbent.
+    await expect(dialog.locator('.avoid-row')).toHaveCount(2);
+    await expect(dialog.locator('.avoid-row').first()).toContainText('Anna');
+    expect(await page.evaluate(() => JSON.stringify((window as any).appDebug.state.currentClass.separations))).toBe(before);
+
+    // Oprydningen af en død undgåelse kan også fortrydes.
+    await page.locator('.avoid-modal-close').click();
+    await deleteStudent(page, 'Dorte');
+    await openAvoidTab(page);
+    await dialog.locator('.avoid-cleanup-btn').click();
+    await expect(dialog.locator('.avoid-row')).toHaveCount(1);
+    await page.locator('.toast').filter({ hasText: 'Undgåelsen er fjernet.' })
+        .locator('.toast-action').filter({ hasText: 'Fortryd' }).click();
+    await expect(dialog.locator('.avoid-row')).toHaveCount(2);
+
+    // Og den er gemt.
+    await page.reload();
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.separations.length)).toBe(2);
+});
+
+// Gennemsynet 12/12 kl. 20: Fortryd sprang konflikttjekket over. Fjernes
+// "Undgå hinanden" for Anna og Bo, og laves "Skal sammen" for de samme to
+// imens, ville Fortryd gemme begge, som elevlisten aldrig ville gemme.
+test('"Fortryd" lægger ikke en undgåelse tilbage oven i en Skal sammen, der er lavet imens', async ({ page }) => {
+    await createClass(page, 'Fortryd konflikt', CSV);
+    await makeAvoidance(page, ['Anna', 'Bo']);
+    await openAvoidTab(page);
+    const dialog = page.getByRole('dialog', { name: 'Aftaler', exact: true });
+    await dialog.getByRole('button', { name: 'Fjern undgåelse: Anna og Bo' }).click();
+    const toast = page.locator('.toast').filter({ hasText: 'Undgåelsen mellem Anna og Bo er fjernet.' });
+    await expect(toast).toBeVisible();
+    await page.locator('.avoid-modal-close').click();
+
+    await select(page, ['Anna', 'Bo']);
+    await page.locator('#create-agreement-btn').click();
+    await page.locator('.agreement-menu').getByRole('menuitem', { name: /Skal sammen/ }).click();
+    await page.locator('.avoid-modal-close').click();
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.togetherGroups.length)).toBe(1);
+
+    await toast.locator('.toast-action').filter({ hasText: 'Fortryd' }).click();
+    await expect(page.locator('.toast').filter({ hasText: 'strider mod en aftale, der er lavet imens' })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.separations.length)).toBe(0);
+});

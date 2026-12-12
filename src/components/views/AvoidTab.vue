@@ -6,6 +6,7 @@ import { UNNAMED_STUDENT } from '../../js/modules/students.js';
 import { mergeTogether, deadTogetherIndexes } from '../../js/modules/together.js';
 import { autoSave, coveredSeparationIndexes } from '../../js/modules/classActions.js';
 import { namesText } from '../../js/modules/recipe.js';
+import { restoreRemovedAgreements } from '../../js/modules/agreementRestore.js';
 
 const props = defineProps({
     together: { type: Boolean, default: false },
@@ -96,8 +97,8 @@ const separations = computed(() => {
             : `${goneCount} elever, der ikke længere er i klassen`;
         const labelNames = members.filter(m => m.status !== 'gone').map(m => m.name);
         if (goneCount) labelNames.push(goneText);
-        const removeLabel = (isAgreement.value ? 'Fjern aftale: ' : 'Fjern undgåelse: ')
-            + namesText(labelNames);
+        const names = namesText(labelNames);
+        const removeLabel = (isAgreement.value ? 'Fjern aftale: ' : 'Fjern undgåelse: ') + names;
         if (props.prefer) {
             // Hovedpersonen er den første. Aftalen virker kun, når hovedpersonen
             // og mindst én makker er til stede, og den er død, når
@@ -106,13 +107,13 @@ const separations = computed(() => {
             const dead = !main || main.status === 'gone' || !partners.some(m => m.status !== 'gone');
             const ids = (sep.ids || []).map(id => String(id ?? '').trim());
             const highlighted = highlight.size > 0 && ids.every(id => highlight.has(id));
-            return { index, members, dead, highlighted, removeLabel,
+            return { index, members, dead, highlighted, removeLabel, names,
                 inactive: dead || main.status !== 'ok' || !partners.some(m => m.status === 'ok'),
                 linked: false, covered: false };
         }
         const dead = props.together ? deadTogether.has(index) : stillHere < 2;
         const highlighted = (sep.ids || []).some(id => highlight.has(String(id ?? '').trim()));
-        return { index, members, dead, highlighted, removeLabel,
+        return { index, members, dead, highlighted, removeLabel, names,
             // En død række er grå, også når dens ene elev er med i en
             // anden aftale. Det er den anden aftale, der virker.
             inactive: dead || effectiveCount < 2,
@@ -146,14 +147,15 @@ function removeDead() {
     const doomed = new Set(deadRows.value.map(sep => sep.index));
     if (doomed.size === 0) return;
     const list = reactiveState.currentClass[listKey.value];
+    const removed = [];
     // Bagfra, så de resterende indeks ikke flytter sig under os.
     for (let i = list.length - 1; i >= 0; i--) {
-        if (doomed.has(i)) list.splice(i, 1);
+        if (doomed.has(i)) removed.push({ index: i, entry: list.splice(i, 1)[0] });
     }
     autoSave();
-    window.notifyInfo?.(doomed.size === 1
+    notifyRemoved(doomed.size === 1
         ? (isAgreement.value ? 'Aftalen er fjernet.' : 'Undgåelsen er fjernet.')
-        : `${doomed.size} ${isAgreement.value ? 'aftaler' : 'undgåelser'} er fjernet.`);
+        : `${doomed.size} ${isAgreement.value ? 'aftaler' : 'undgåelser'} er fjernet.`, removed);
     keepFocus(0);
 }
 
@@ -184,9 +186,58 @@ function keepFocus(index) {
 
 function removeSeparation(index) {
     if (reactiveState.isGenerating) return;
-    reactiveState.currentClass[listKey.value].splice(index, 1);
+    const row = separations.value.find(sep => sep.index === index);
+    const [entry] = reactiveState.currentClass[listKey.value].splice(index, 1);
     autoSave();
+    // Navnene står i beskeden: læreren ser, hvad krydset tog, og to krydser
+    // lige efter hinanden giver to beskeder med hver sin "Fortryd" (ens
+    // tekst ville blive slået sammen til én i notificationState.js).
+    if (entry) {
+        const names = row?.names ? ` ${isAgreement.value ? 'med' : 'mellem'} ${row.names}` : '';
+        notifyRemoved(`${isAgreement.value ? 'Aftalen' : 'Undgåelsen'}${names} er fjernet.`,
+            [{ index, entry }]);
+    }
     keepFocus(index);
+}
+
+// Ctrl+Z tager kun elevrækkerne tilbage, ikke aftalerne. Derfor har
+// beskeden sin egen "Fortryd" (362. gennemsyn, som "Fjern rangering" i 360.).
+// Værdierne fanges nu: fanen kan være skiftet, når der trykkes.
+function notifyRemoved(msg, removed) {
+    const filename = reactiveState.currentClass?.filename;
+    const key = listKey.value;
+    const agreement = isAgreement.value;
+    if (!window.notify) { window.notifyInfo?.(msg); return; }
+    window.notify(msg, 'info', Math.max(10000, msg.length * 60), {
+        label: 'Fortryd',
+        run: () => undoRemove(filename, key, agreement, removed),
+    });
+}
+
+function undoRemove(filename, key, agreement, removed) {
+    const word = agreement ? 'aftale' : 'undgåelse';
+    if (reactiveState.isGenerating) {
+        window.notifyInfo?.(`Grupperne bliver dannet lige nu, så ${word}n kan ikke lægges tilbage. Lav den igen bagefter.`);
+        return;
+    }
+    const { status, count, conflicts } = restoreRemovedAgreements(reactiveState.currentClass, filename, key, removed);
+    // Strider aftalen mod en aftale, der er lavet imens, bliver den væk.
+    // Samme regel som når aftalen laves i elevlisten.
+    const clash = conflicts === 1
+        ? ` 1 ${word} blev ikke lagt tilbage, fordi den strider mod en anden aftale.`
+        : ` ${conflicts} ${agreement ? 'aftaler' : 'undgåelser'} blev ikke lagt tilbage, fordi de strider mod andre aftaler.`;
+    if (status === 'restored') {
+        autoSave();
+        window.notifySuccess?.((count === 1
+            ? `${agreement ? 'Aftalen' : 'Undgåelsen'} er tilbage.`
+            : `${count} ${agreement ? 'aftaler' : 'undgåelser'} er tilbage.`) + (conflicts ? clash : ''));
+    } else if (status === 'conflict') {
+        window.notifyInfo?.(`${agreement ? 'Aftalen' : 'Undgåelsen'} kan ikke lægges tilbage, fordi den strider mod en aftale, der er lavet imens. Ret aftalerne under Elevliste → Aftaler.`);
+    } else if (status === 'other-class') {
+        window.notifyInfo?.(`En ${word} kan kun lægges tilbage i den klasse, den blev fjernet fra.`);
+    } else {
+        window.notifyInfo?.(`${agreement ? 'Aftalen' : 'Undgåelsen'} står der allerede.`);
+    }
 }
 </script>
 

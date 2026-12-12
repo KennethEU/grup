@@ -282,10 +282,17 @@ function confirmRename(newName) {
     if (!session || !newName || newName === topicText(session.name)) return;
     // En afvist skrivning (fuld lagerplads) må ikke se ud som en succes: uden
     // beskeden stod det nye navn i tabellen, indtil siden blev genindlæst.
-    if (renameSession(session.id, newName) === false) {
+    const result = renameSession(session.id, newName);
+    if (result === false) {
         window.notifyError?.(
             'Kunne ikke gemme det nye navn, fordi browserens lagerplads er fuld. ' +
             'Slet en gammel session eller klasse og prøv igen.'
+        );
+    } else if (result === 'expired') {
+        // Sessionen var over 90 dage gammel og er luget ud (renameSession).
+        window.notifyInfo?.(
+            `Sessionen "${sessionLabel(session)}" er over 90 dage gammel og er derfor slettet. ` +
+            'grup.dk gemmer ikke sessioner længere end 90 dage.'
         );
     }
     updateHistory();

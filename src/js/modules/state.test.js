@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computed } from 'vue';
-import { state, pushUndo, undo, redo, discardLastUndo, clearUndoHistory, canUndo, canRedo, pruneSelection, undoShortcut } from './state.js';
+import { state, pushUndo, undo, redo, discardLastUndo, clearUndoHistory, canUndo, canRedo, pruneSelection, undoShortcut, undoAddColumn, undoRenameColumn, undoDropColumn } from './state.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Undo / Redo State Management
@@ -372,5 +372,49 @@ describe('discardLastUndo giver gentag-stakken tilbage (339. gennemsyn)', () => 
         pushUndo();
         discardLastUndo();
         expect(canRedo()).toBe(false);
+    });
+});
+
+describe('kolonneændringer tømmer ikke fortryd (fund 2.11)', () => {
+    beforeEach(() => {
+        clearUndoHistory();
+        state.currentClass = {
+            columns: ['Navn', 'Køn'],
+            data: [{ _rowId: 'r1', Navn: 'Anna', Køn: 'K' }, { _rowId: 'r2', Navn: 'Bo', Køn: 'M' }],
+        };
+    });
+
+    it('en slettet elev kan hentes tilbage efter en ny kolonne, og kolonnen beholder sine værdier', () => {
+        pushUndo();
+        state.currentClass.data.splice(1, 1);
+        state.currentClass.columns.push('Hold');
+        state.currentClass.data[0].Hold = 'A';
+        undoAddColumn('Hold', state.currentClass.data);
+        expect(undo()).toBe(true);
+        expect(state.currentClass.data.map(r => [r.Navn, r.Hold])).toEqual([['Anna', 'A'], ['Bo', '']]);
+    });
+
+    it('et omdøb flytter cellerne i billederne til det nye navn', () => {
+        pushUndo();
+        state.currentClass.data[0].Køn = 'X';
+        for (const r of state.currentClass.data) { r.Elevkøn = r.Køn; delete r.Køn; }
+        state.currentClass.columns = ['Navn', 'Elevkøn'];
+        undoRenameColumn('Køn', 'Elevkøn');
+        expect(undo()).toBe(true);
+        expect(state.currentClass.data[0]).toEqual({ _rowId: 'r1', Navn: 'Anna', Elevkøn: 'K' });
+        expect(Object.keys(state.currentClass.data[0])).toEqual(['_rowId', 'Navn', 'Elevkøn']);
+    });
+
+    it('en slettet kolonne forsvinder også fra billederne og fra Gentag', () => {
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Ane';
+        undo();
+        expect(canRedo()).toBe(true);
+        for (const r of state.currentClass.data) delete r.Køn;
+        undoDropColumn('Køn');
+        redo();
+        expect(state.currentClass.data[0]).toEqual({ _rowId: 'r1', Navn: 'Ane' });
+        undo();
+        expect(state.currentClass.data[1]).toEqual({ _rowId: 'r2', Navn: 'Bo' });
     });
 });

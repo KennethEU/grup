@@ -17,7 +17,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeBounds, clusterMinAlone, clusterOddGroups } from '../engine/bounds.js';
+import { computeBounds, clusterMinAlone, clusterOddGroups, collectMinDistinct } from '../engine/bounds.js';
+import { buildTask } from '../engine/task.js';
+import { computeLayout } from '../engine/sizes.js';
+import { makeContext, measureRule } from '../engine/rules.js';
 import { separateBlocksHurt, packBlocks } from '../engine/feasibility.js';
 import { makeRandom, randomInt } from '../engine/random.js';
 
@@ -280,4 +283,102 @@ test('Klyng: computeBounds tager grupperne med et ulige antal pladser og elever 
   const pairs = { n: 6, rules: [{ type: 'cluster', index: 0, textId: [0, 0, 0, 1, 1, 1] }], pools: [{ index: 0, members: [0, 1, 2, 3, 4, 5] }] };
   const pairLayout = { wholeTask: false, pools: [{ index: 0, sizes: [2, 2, 2] }], groups: [0, 1, 2].map(() => ({ pool: 0, size: 2 })) };
   assert.equal(computeBounds(pairs, pairLayout).get(0).value, 2);
+});
+
+// Saml på tekst (kritisk gennemgang 2.6): det mindst mulige antal
+// forskellige værdier i grupperne. Prøvet mod alle måder at lægge værdierne
+// i grupperne (antal af hver værdi i hver gruppe; elever uden værdi fylder
+// resten). Grænsen må aldrig være over det bedste. Er den det, stopper
+// motoren for tidligt og kalder et dårligere svar "det bedst mulige".
+function fewestCells(counts, sizes) {
+  let best = Infinity;
+  const left = sizes.slice();
+  const place = (v, g, rest, cells) => {
+    if (cells >= best) return;
+    if (v === counts.length) { best = cells; return; }
+    if (g === sizes.length - 1) {
+      if (rest > left[g]) return;
+      left[g] -= rest;
+      place(v + 1, 0, counts[v + 1] ?? 0, cells + (rest > 0 ? 1 : 0));
+      left[g] += rest;
+      return;
+    }
+    for (let x = Math.min(rest, left[g]); x >= 0; x--) {
+      left[g] -= x;
+      place(v, g + 1, rest - x, cells + (x > 0 ? 1 : 0));
+      left[g] += x;
+    }
+  };
+  place(0, 0, counts[0], 0);
+  return best;
+}
+
+test('Saml: det mindst mulige antal forskellige er aldrig over det bedste (alle fordelinger)', () => {
+  const random = makeRandom(2612);
+  let checked = 0;
+  let equal = 0;
+  for (let trial = 0; trial < 4000; trial++) {
+    // Vilkårlige størrelser (ikke kun splitEven), så beviset prøves bredt.
+    const sizes = Array.from({ length: 1 + randomInt(random, 5) }, () => 1 + randomInt(random, 5));
+    const room = sizes.reduce((a, b) => a + b, 0);
+    if (room > 15) continue;
+    const blanks = random() < 0.5 ? 0 : randomInt(random, Math.min(4, room));
+    const n = room - blanks;
+    if (n < 1) continue;
+    const counts = new Array(1 + randomInt(random, Math.min(n, 5))).fill(1);
+    for (let i = counts.length; i < n; i++) counts[randomInt(random, counts.length)]++;
+    const bound = collectMinDistinct(counts, sizes);
+    const best = fewestCells(counts, sizes);
+    assert.ok(bound !== null && bound <= best, JSON.stringify({ counts, sizes, bound, best }));
+    if (bound === best) equal++;
+    checked++;
+  }
+  // Grænsen er ikke bare gyldig, den rammer det bedste (målt 12/12 2026:
+  // ens i alle). Falder tallet, er den blevet svagere.
+  assert.ok(checked > 3000 && equal === checked, `${equal} af ${checked} ens`);
+});
+
+test('Saml: grænsen i reglens eget tal er aldrig over nogen deling (motorens måling, alle delinger)', () => {
+  const random = makeRandom(2613);
+  const letters = 'ABCD';
+  let checked = 0;
+  let positive = 0;
+  for (let trial = 0; trial < 2000; trial++) {
+    const n = 3 + randomInt(random, 6);
+    const kinds = 1 + randomInt(random, 4);
+    const split = random() < 0.3;
+    const students = Array.from({ length: n }, (_, i) => ({
+      _rowId: `e${i}`,
+      Niveau: random() < 0.15 ? '' : letters[randomInt(random, kinds)],
+      Hold: split && random() < 0.5 ? 'y' : 'x',
+    }));
+    const rules = [{ type: 'group_sort', column: 'Niveau' }];
+    if (split) rules.unshift({ type: 'aggregate', column: 'Hold' });
+    const size = { mode: 'count', count: 1 + randomInt(random, 3) };
+    const task = buildTask({ contractVersion: 3, view: 'home', students, rules, agreements: { avoid: [], together: [] }, size, locked: [], topics: [] });
+    const rule = task.rules.find((r) => r.type === 'group_sort');
+    if (rule.mode !== 'text') continue;
+    const layout = computeLayout(task);
+    if (!layout.total) continue;
+    const bound = computeBounds(task, layout).get(rule.index);
+    // Alle delinger, pulje for pulje (puljerne er uafhængige, og tallet er
+    // en sum over dem).
+    let best = 0;
+    for (const pool of layout.pools) {
+      const members = task.pools[pool.index].members;
+      let poolBest = Infinity;
+      for (const groupOf of assignments(members.length, pool.sizes)) {
+        const groups = pool.sizes.map(() => []);
+        members.forEach((s, i) => groups[groupOf[i]].push(s));
+        const groupPool = groups.map(() => pool.index);
+        poolBest = Math.min(poolBest, measureRule(makeContext(task, groups, groupPool), rule).value);
+      }
+      best += poolBest;
+    }
+    assert.ok(bound.value <= best + 1e-9, JSON.stringify({ students, size, bound, best }));
+    assert.equal(bound.value, best, JSON.stringify({ students, size, bound, best }));
+    if (best > 0) positive++;
+    checked++;
+  }
+  assert.ok(checked > 1000 && positive > 15, `${checked} tjekket, ${positive} med det bedste over 0`);
 });

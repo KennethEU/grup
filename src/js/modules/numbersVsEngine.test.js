@@ -114,7 +114,7 @@ describe('advarslen om en tal-regel på en tekstkolonne siger det, motoren gør'
     };
     const hint = () => allHints.value.find(h => h.id.startsWith('hint:non-numeric:'));
     const codes = () => {
-        const input = buildEngineInput({ cls: state.currentClass, isMatrix: false, groupMode: 'size', viewGroups: [] });
+        const input = buildEngineInput({ cls: state.currentClass, isMatrix: false, groupMode: 'size', viewGroups: state.storedStandardGroups });
         return check(input).messages.map(m => m.code);
     };
 
@@ -147,5 +147,52 @@ describe('advarslen om en tal-regel på en tekstkolonne siger det, motoren gør'
         // Uden tallet er det en tekstkolonne, og de to ord ER forskellige.
         state.currentClass.data[2].Niveau = 'Middel';
         expect(allHints.value.filter(h => h.id.startsWith('hint:together-cost:'))).toHaveLength(1);
+    });
+
+    // Kritisk gennemgang 2.18: "virker kun for de få" talte de fraværende og
+    // de låste med. Motoren får dem ikke, så har kun de et tal, gør reglen
+    // ingenting.
+    it('det eneste tal hos en fraværende: "gør ingenting", som motoren siger', () => {
+        setClass([...Array(20).fill('Middel'), '3'], [{ type: 'balance', column: 'Niveau' }]);
+        state.currentClass.data[20]._excluded = true;
+        expect(hint().text).toMatch(/gør ingenting: reglen kan kun arbejde med tal/);
+        expect(hint().text).not.toMatch(/virker kun for de få/);
+        expect(codes()).toContain('text-only-column');
+    });
+
+    it('det eneste tal hos en låst elev: "gør ingenting"', () => {
+        setClass([...Array(20).fill('Middel'), '3'], [{ type: 'balance', column: 'Niveau' }]);
+        state.storedStandardGroups = [{ name: 'Group 1', locked: true, members: ['r21'] }];
+        expect(hint().text).toMatch(/gør ingenting: reglen kan kun arbejde med tal/);
+        expect(codes()).toContain('text-only-column');
+    });
+
+    // Kritisk gennemgang 2.19: "er kolonnen tal/rangeret?" regnes på de
+    // elever, motoren får, ikke på hele klassen.
+    it('ordene står kun hos de fraværende, de frie har tal: ingen advarsel', () => {
+        setClass([...Array(6).fill('Middel'), '3', '4', '5', '6'], [{ type: 'balance', column: 'Niveau' }]);
+        state.currentClass.data.slice(0, 6).forEach(r => { r._excluded = true; });
+        expect(columnIsNumeric(state.currentClass.data, 'Niveau')).toBe(false);
+        expect(hint()).toBeUndefined();
+        expect(codes()).not.toContain('non-numeric-cells');
+        expect(codes()).not.toContain('text-only-column');
+    });
+
+    // Rangeringens ord kun hos fraværende eller låste: rækkefølgen sendes
+    // stadig (prøven står på hele klassen, som i buildEngineInput), og
+    // motoren siger selv, at alle frie placeres frit. Appen tier, så sagen
+    // ikke står to gange. Var sådan før 2.19 og skal blive ved med at være det.
+    it('rangeringens ord kun hos en låst elev, de frie har tal: motorens note siger det, appen tier', () => {
+        setClass(['Lav', '3', '4', '5'], [{ type: 'balance', column: 'Niveau' }]);
+        state.currentClass.columnOrders = { Niveau: ['Lav', 'Høj'] };
+        state.storedStandardGroups = [{ name: 'Group 1', locked: true, members: ['r1'] }];
+        expect(hint()).toBeUndefined();
+        expect(codes()).toContain('unranked-values');
+    });
+
+    it('rangeringen rammer en fri elev: ingen advarsel (kontrol)', () => {
+        setClass(['Lav', 'Høj', 'Middel', 'Middel'], [{ type: 'balance', column: 'Niveau' }]);
+        state.currentClass.columnOrders = { Niveau: ['Lav', 'Høj'] };
+        expect(hint()).toBeUndefined();
     });
 });

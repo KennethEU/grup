@@ -132,13 +132,14 @@ describe('findBestGroup — emne vejer tungest, undgåelse brydes kun når den S
 
     it('låste gruppers elever tæller med i emne-regnskabet (som LPT i generation)', () => {
         const groups = [
-            group('A-låst', ['p', 'q', 'r'], { topic: 'EmneA', locked: true }),
+            group('A-låst', ['p', 'q', 'r', 'v', 'w'], { topic: 'EmneA', locked: true }),
             group('A-åben', ['s'], { topic: 'EmneA' }),
             group('B-åben', ['t', 'u'], { topic: 'EmneB' }),
         ];
         const ctx = baseCtx({ classTopics: ['EmneA', 'EmneB'] });
-        // EmneA har reelt 4 elever (3 låste + 1), EmneB kun 2 → B-åben skal
-        // vinde. Taltes låste ikke med, så EmneA falsk underbelastet ud (1<2).
+        // EmneA har reelt 3 elever pr. gruppe (5 låste + 1 i to grupper),
+        // EmneB 2 → B-åben skal vinde. Taltes låste ikke med, så EmneA falsk
+        // underbelastet ud (1 < 2).
         expect(findBestGroup(student('Ny'), groups, ctx).name).toBe('B-åben');
     });
 
@@ -283,16 +284,21 @@ describe('findBestGroup — fraværende sidder der ikke', () => {
             .toBe('M-er-her');
     });
 
-    it('et spøgelse (medlem uden elevrække) tælles som til stede', () => {
-        // Vi kan ikke spørge en række der ikke findes. Talte spøgelser som
-        // fraværende, ville et ctx uden elevrækker klappe hver gruppe ned til
-        // størrelse nul — og alle unit-tests ovenfor ville måle på ingenting.
+    it('et spøgelse (medlem uden elevrække) sidder ikke i lokalet, når der er elevrækker', () => {
+        // Efter W1 bliver slettede og udmeldte stående i grupperne. En gruppe
+        // med to spøgelser har ingen i lokalet (workflow-gennemsynet 12/12).
         const groups = [
-            group('To-spøgelser', ['spøgelse1', 'spøgelse2']),
             group('Én-rigtig', ['a1']),
+            group('To-spøgelser', ['spøgelse1', 'spøgelse2', { id: 'spøgelse3', name: 'Bo', isGhost: true }]),
         ];
         const ctx = baseCtx({ allStudents: [student('a1')] });
-        expect(findBestGroup(student('Ny'), groups, ctx).name).toBe('Én-rigtig');
+        expect(findBestGroup(student('Ny'), groups, ctx).name).toBe('To-spøgelser');
+    });
+
+    it('uden elevrækker i ctx tælles et medlem uden række med', () => {
+        // Ellers ville hver gruppe klappe ned til størrelse nul.
+        const groups = [group('To', ['x1', 'x2']), group('Én', ['y1'])];
+        expect(findBestGroup(student('Ny'), groups, baseCtx({ allStudents: [] })).name).toBe('Én');
     });
 });
 
@@ -1124,7 +1130,7 @@ describe('Klyng før mindste gruppe, så længe der er plads (forslag 338)', () 
     const rules = [{ type: 'cluster', column: 'Sprog' }];
     const rows = [
         ...['F1', 'F2', 'F3', 'F4'].map(id => student(id, { Sprog: 'Fransk' })),
-        ...['T1', 'T2', 'T3', 'T4'].map(id => student(id, { Sprog: 'Tysk' })),
+        ...['T1', 'T2', 'T3', 'T4', 'T5'].map(id => student(id, { Sprog: 'Tysk' })),
     ];
     const ny = student('Ny', { Sprog: 'Fransk' });
 
@@ -1145,7 +1151,7 @@ describe('Klyng før mindste gruppe, så længe der er plads (forslag 338)', () 
         const groups = [
             group('Tysk', ['T1', 'T2']),
             group('Fransk', ['F1', 'F2', 'F3']),
-            group('Blandet', ['T3', 'T4', 'F4', 'X'].slice(0, 4)),
+            group('Blandet', ['T3', 'T4', 'F4', 'T5']),
         ];
         const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows }));
         expect(found.name).toBe('Fransk');
@@ -1161,15 +1167,80 @@ describe('Klyng før mindste gruppe, så længe der er plads (forslag 338)', () 
 
     it('emnet og elevens egen gruppe vejer stadig over Klyng', () => {
         const groups = [
-            group('Tysk', ['T1', 'T2', 'T3'], { topic: 'A' }),
+            group('Tysk', ['T1', 'T2'], { topic: 'A' }),
             group('Fransk', ['F1', 'F2', 'F3'], { topic: 'B' }),
-            group('Fransk2', ['F4'], { topic: 'B' }),
+            group('Fransk2', ['F4', 'T3', 'T4'], { topic: 'B' }),
         ];
-        // Emne A har færrest elever: Tysk vinder trods Klyng.
+        // Emne A har færrest elever pr. gruppe: Tysk vinder trods Klyng.
         const byTopic = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows, maxGroupSize: 5, classTopics: ['A', 'B'] }));
         expect(byTopic.name).toBe('Tysk');
         const plain = [group('Tysk', ['T1', 'T2']), group('Fransk', ['F1', 'F2'])];
         const home = findBestGroup(ny, plain, baseCtx({ rules, allStudents: rows, maxGroupSize: 5, homeGroup: plain[0] }));
         expect(home.name).toBe('Tysk');
+    });
+});
+
+describe('huller fra mutationstesten (workflow-gennemsynet 12/12)', () => {
+    const rules = [{ type: 'cluster', column: 'Sprog' }];
+    const ny = student('Ny', { Sprog: 'Fransk' });
+
+    it('én for stor gruppe giver ikke de andre lov til at vokse forbi opskriften', () => {
+        const rows = [
+            ...['F1', 'F2', 'F3', 'F4', 'F5'].map(id => student(id, { Sprog: 'Fransk' })),
+            ...['T1', 'T2', 'T3', 'X1', 'X2', 'X3', 'X4', 'X5', 'X6'].map(id => student(id, { Sprog: 'Tysk' })),
+        ];
+        const groups = [
+            group('Stor', ['X1', 'X2', 'X3', 'X4', 'X5', 'X6']),
+            group('Fransk', ['F1', 'F2', 'F3', 'F4', 'F5']),
+            group('Tysk', ['T1', 'T2', 'T3']),
+        ];
+        const found = findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows, maxGroupSize: 5 }));
+        expect(found.name).toBe('Tysk');
+    });
+
+    it('loftet uden opskrift måles på dem, der sidder der', () => {
+        // "Stor" har fire, men tre er væk: den største til stede er Fransk på 3,
+        // så Fransk har ikke plads, og eleven går til en af de mindste.
+        const rows = [
+            ...['F1', 'F2', 'F3'].map(id => student(id, { Sprog: 'Fransk' })),
+            student('T1', { Sprog: 'Tysk' }),
+            ...['X1', 'X2', 'X3', 'X4'].map((id, i) => student(id, { Sprog: 'Tysk', _excluded: i > 0 })),
+        ];
+        const groups = [group('Stor', ['X1', 'X2', 'X3', 'X4']), group('Fransk', ['F1', 'F2', 'F3']), group('Tysk', ['T1'])];
+        expect(findBestGroup(ny, groups, baseCtx({ rules, allStudents: rows })).name).not.toBe('Fransk');
+    });
+
+    it('en fraværende med samme værdi trækker ikke eleven hen (Klyng-niveauet)', () => {
+        const rows = [student('F1', { Sprog: 'Fransk', _excluded: true }), student('T1', { Sprog: 'Tysk' }),
+            student('T2', { Sprog: 'Tysk' }), student('T3', { Sprog: 'Tysk' })];
+        // Begge grupper har én til stede; kun Klyng kunne skille dem ad, og
+        // den eneste med Fransk er væk. Ved lige stilling vinder den første.
+        const ctx = baseCtx({ rules, allStudents: rows, maxGroupSize: 5 });
+        expect(findBestGroup(ny, [group('A', ['T1']), group('B', ['F1', 'T3'])], ctx).name).toBe('A');
+    });
+
+    it('Fordel spreder: eleven går til gruppen uden sin værdi', () => {
+        const rows = [student('K1', { Køn: 'K' }), student('M1', { Køn: 'M' })];
+        const groups = [group('A', ['K1']), group('B', ['M1'])];
+        const k = findBestGroup(student('Ny', { Køn: 'K' }), groups,
+            baseCtx({ rules: [{ type: 'distribute', column: 'Køn' }], allStudents: rows }));
+        expect(k.name).toBe('B');
+    });
+});
+
+describe('emnet måles pr. gruppe (workflow-gennemsynet 12/12)', () => {
+    it('et emne med én gruppe ser ikke mindst ud, bare fordi det har færre grupper', () => {
+        const ids = ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4'];
+        const rows = ids.map(id => student(id));
+        // Klima har to grupper på 4, Migration én på 4: alle lige fulde.
+        // Migration-gruppen har 4, Klima-gruppe 2 kun 3 til stede (én væk).
+        const away = rows.map(r => (r.Navn === 'B4' ? { ...r, _excluded: true } : r));
+        const groups = [
+            group('K1', ['A1', 'A2', 'A3', 'A4'], { topic: 'Klima' }),
+            group('K2', ['B1', 'B2', 'B3', 'B4'], { topic: 'Klima' }),
+            group('M1', ['C1', 'C2', 'C3', 'C4'], { topic: 'Migration' }),
+        ];
+        const found = findBestGroup(student('Ny'), groups, baseCtx({ allStudents: away, classTopics: ['Klima', 'Migration'] }));
+        expect(found.name).toBe('K2');
     });
 });

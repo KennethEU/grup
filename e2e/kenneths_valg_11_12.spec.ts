@@ -42,6 +42,34 @@ test('306: en indsat emneliste bliver til ét emne pr. linje', async ({ page }) 
         el.dispatchEvent(ev);
     });
     await expect(names).toHaveCount(4);
+
+    // Et halvt skrevet emne i feltet bliver stående, og kvitteringen bliver
+    // (345. gennemsyn: før blev feltet tømt, og kvitteringen forsvandt med det).
+    await input.fill('Ulig');
+    await input.evaluate((el) => {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', 'Velfærd\nEU');
+        const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', { value: dt });
+        el.dispatchEvent(ev);
+    });
+    await expect(names).toHaveCount(6);
+    await expect(input).toHaveValue('Ulig');
+    await page.waitForTimeout(300);
+    await expect(dialog.locator('.recipe-pop-note[role="status"]')).toHaveText('2 emner tilføjet.');
+
+    // En nummereret liste og en punktliste fra Word kommer som "1.<tab>Magt"
+    // og "•<tab>Medier" (352. gennemsyn: før blev "1.", "2." og "•" selv emner).
+    await input.fill('');
+    await input.evaluate((el) => {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', '1.\tMagt\r\n2.\tMedier\r\n•\tLighed\r\n');
+        const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', { value: dt });
+        el.dispatchEvent(ev);
+    });
+    await expect(names).toHaveText(['Klima', 'Energi', 'Migration', '2. verdenskrig', 'Velfærd', 'EU', 'Magt', 'Medier', 'Lighed']);
+    await expect(dialog.locator('.recipe-pop-note[role="status"]')).toHaveText('3 emner tilføjet.');
 });
 
 async function addLatecomer(page: Page, name: string) {
@@ -136,6 +164,8 @@ test('341: Erstat elevlisten beholder klassen og eleverne, der bliver', async ({
     await expect(preview.locator('.paste-preview__summary')).toHaveText(/11 elever bliver · 1 ny · 1 forsvinder/);
     await expect(preview).toContainText('Nye: Mie');
     await expect(preview).toContainText('Forsvinder: Bob');
+    // Kun navne (som fra Lectio): de nye får tomme celler (350. gennemsyn).
+    await expect(preview).toContainText('De, der bliver, beholder deres celler, grupper og aftaler. Nye elever får tomme celler.');
     await page.getByRole('button', { name: 'Erstat elevlisten' }).click();
 
     await expect(page.locator('.toast.success').filter({ hasText: 'Elevlisten i Erstat liste er erstattet' })).toBeVisible();
@@ -186,4 +216,81 @@ test('341: Erstat elevlisten siger fra ved to ens navne', async ({ page }) => {
     await page.locator('textarea:visible').first().fill('Navn\nAnna\nBob\nbob\nClara');
     await expect(page.locator('.replace-preview__ambiguous')).toContainText('Bob');
     await expect(page.getByRole('button', { name: 'Erstat elevlisten' })).toBeDisabled();
+});
+
+// (341) dobbelttjek, 343. gennemsyn: passer intet navn, siges det højt.
+// Læsningens advarsler (her en sumlinje nederst) vises også i udsnittet. Ét
+// Ctrl+Z tager den gamle liste tilbage. Før parrede listen på løbenumrene i
+// første kolonne; siden 2.9 i den kritiske gennemgang (12/12) parres der på
+// "Navn", så her står navne, klassen ikke har.
+test('341: Erstat elevlisten siger det, når intet navn passer, og viser læsningens advarsler', async ({ page }) => {
+    await createClass(page, 'Ingen passer');
+    const ids = await page.evaluate(() =>
+        (window as any).appDebug.state.currentClass.data.map((r: any) => r._rowId).sort().join());
+    await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await page.getByRole('radio', { name: /Erstat elevlisten i/ }).check();
+    const box = page.locator('textarea:visible').first();
+    const preview = page.locator('.replace-preview');
+
+    await box.fill('Nr\tNavn\tKarakter\n1\tOle Ny\t7\n2\tPia Ny\t10\n3\tRud Ny\t4\nGennemsnit\t\t7');
+    await expect(preview.locator('.replace-preview__no-match')).toContainText('Ingen af navnene i listen passer');
+    await expect(preview.locator('.paste-preview__warnings')).toContainText('"Gennemsnit"');
+
+    // Med klassens navne passer de, og beskeden forsvinder.
+    await box.fill('Navn\tKarakter\nAnna\t7\nBob\t10\nClara\t4\nNy Elev\t12');
+    await expect(preview.locator('.replace-preview__no-match')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Erstat elevlisten' }).click();
+    await expect(page.locator('.toast.success').filter({ hasText: 'er erstattet' }).first()).toBeVisible();
+
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('th').filter({ hasText: 'Navn' }).first().click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => page.evaluate(() =>
+        (window as any).appDebug.state.currentClass.data.map((r: any) => r._rowId).sort().join()))
+        .toBe(ids);
+});
+
+// Workflow-gennemsynet 12/12: et emne over 60 tegn siges, og kvitteringen
+// står ikke der næste gang, menuen åbnes.
+test('306: et langt emne siges, og kvitteringen forsvinder, når menuen lukkes', async ({ page }) => {
+    await createClass(page, 'Lange emner');
+    await goToGroups(page);
+    const dialog = await openRecipe(page);
+    const token = dialog.locator('.rtok__btn[aria-label^="Emner:"]');
+    await token.click();
+    const input = dialog.getByRole('textbox', { name: 'Nyt emne' });
+    await input.focus();
+    await input.evaluate((el) => {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', 'Klima\n' + 'Lang'.repeat(20));
+        const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', { value: dt });
+        el.dispatchEvent(ev);
+    });
+    const note = dialog.locator('.recipe-pop-note[role="status"]');
+    await expect(note).toHaveText('2 emner tilføjet. Ét emne er skåret af ved 60 tegn.');
+    await page.keyboard.press('Escape');
+    await expect(dialog.locator('.rtok__pop')).toHaveCount(0);
+    await token.click();
+    await expect(dialog.getByRole('textbox', { name: 'Nyt emne' })).toBeVisible();
+    await expect(note).toHaveCount(0);
+});
+
+// Workflow-gennemsynet 12/12: en navnekolonne fra Excel med "Efternavn,
+// Fornavn" deles ikke ved kommaet, og der parres på Vis-kolonnen.
+test('341: Erstat elevlisten med "Hansen, Bo" og en Nr-kolonne forrest', async ({ page }) => {
+    await createClass(page, 'Komma navne', 'Nr\tNavn\tKøn\n1\tHansen, Bo\tM\n2\tJensen, Ida\tK\n3\tLund, Ali\tM');
+    await page.evaluate(() => { (window as any).appDebug.state.displayColumn = 'Navn'; });
+    await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await page.getByRole('radio', { name: /Erstat elevlisten i/ }).check();
+    await page.locator('textarea:visible').first().fill('Navn\nHansen, Bo\nJensen, Ida\nMøller, Sif');
+    const summary = page.locator('.replace-preview .paste-preview__summary');
+    await expect(summary).toHaveText(/2 elever bliver · 1 ny · 1 forsvinder/);
+    await expect(page.locator('.replace-preview')).toContainText('Møller, Sif');
+    await page.getByRole('button', { name: 'Erstat elevlisten' }).click();
+    await expect(page.locator('.toast.success').filter({ hasText: 'er erstattet' })).toBeVisible();
+    const rows = await page.evaluate(() => (window as any).appDebug.state.currentClass.data.map((r: any) => [r.Nr, r.Navn]));
+    expect(rows).toEqual([['1', 'Hansen, Bo'], ['2', 'Jensen, Ida'], ['', 'Møller, Sif']]);
 });

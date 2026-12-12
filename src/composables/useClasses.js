@@ -18,6 +18,7 @@ import { keepShaped, isRuleShape, isSeparationShape, isUsableTarget } from '../j
 import { tidyClassTopics } from '../js/modules/topicActions.js';
 import { modalActions } from '../js/modules/modalState.js';
 import { storageRead } from '../js/modules/safeStorage.js';
+import { lockClass, releaseClassLock, setClassLockHandlers } from '../js/modules/classLock.js';
 
 /**
  * @param {import('vue').Ref<boolean>} isClassMenuOpen  klassemenuen (useClassMenu)
@@ -121,6 +122,7 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         // fejl, så vinduerne lukkes med klassen.
         modalActions.closeAll();
         clearClassMemory();
+        releaseClassLock();
         // Grupperne kommer fra lageret, ikke fra clearClassMemory()s liste,
         // og lageret under den slettede klasse er tomt nu.
         state.storedStandardGroups = null;
@@ -213,6 +215,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 window.notifyError?.('Klassen kunne ikke åbnes. ' + (data?.error || ''));
                 return;
             }
+            // Kun én fane ad gangen retter i en klasse (classLock.js, fund
+            // 2.1). Har en anden fane den, åbnes klassen til at se på.
+            // Afgøres FØR indlæsningen nedenfor, som gemmer det, den retter.
+            await lockClass(filename);
             // Ryd alt om den forrige klasse, der kun lå i hukommelsen: fortryd-stak,
             // kørselshistorik, optagelse, afspilning, markeringer. Listen står i
             // classMemory.js, så en ny funktion kun skal melde sig ét sted.
@@ -376,6 +382,54 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             window.notifyError("Fejl ved indlæsning af klasse: " + e.message);
         }
     };
+
+    function commitActiveField() {
+        const el = typeof document !== 'undefined' ? document.activeElement : null;
+        if (el && el !== document.body && typeof el.blur === 'function') el.blur();
+    }
+
+    // Låsen skifter hænder (classLock.js). Får fanen låsen efter at have
+    // ventet, hentes klassen igen, så fanen retter i det, den anden fane har
+    // gemt, og ikke i sin gamle kopi. Visningen (stam/matrix) bliver stående.
+    setClassLockHandlers({
+        regained: async (filename) => {
+            if (state.currentClass?.filename !== filename) return;
+            const view = state.activeView;
+            // Safari deler lageret mellem faner med en lille forsinkelse. Er
+            // den anden fane lige lukket, kan dens sidste gem være på vej. Så
+            // ventes et øjeblik, før lageret læses (fanen er stadig
+            // skrivebeskyttet imens).
+            await new Promise(r => setTimeout(r, 300));
+            if (state.currentClass?.filename !== filename) return;
+            // Læs lageret forfra. Fanens mellemkopi ryddes ellers først, når
+            // storage-hændelsen fra den anden fane kommer, og i Firefox kommer
+            // den efter låsen. Så hentede fanen den gamle udgave.
+            classStore._invalidateClassesCache();
+            const idx = classes.value.findIndex(c => c.filename === filename);
+            await selectClass(filename, idx);
+            if (view === 'matrix' && Array.isArray(state.storedMatrixGroups)) state.activeView = 'matrix';
+            window.notifyInfo?.('Du kan rette i klassen her nu.');
+        },
+        lost: () => {
+            commitActiveField();
+            // Fanen er skrivebeskyttet nu. Det, der ventede på at blive gemt
+            // (fx en celle midt i et tastetryk), køres her, så dets timer er
+            // brugt op: lageret afviser det, og klassen hentes forfra, når
+            // fanen får låsen igen. Ellers kunne timeren fyre senere og
+            // skrive den gamle værdi oven i den anden fanes arbejde.
+            flushPendingEdits();
+            // Et åbent vindue ville skrive i klassen ved OK. Det kan ikke gemmes
+            // længere, så vinduerne lukkes.
+            modalActions.closeAll();
+        },
+        flush: () => {
+            // En celle, læreren står og skriver i, skrives først i klassen ved
+            // blur (onCellBlur i StudentTable.vue). Så fokus tages fra den, før
+            // det ventende gemmes og låsen gives videre.
+            commitActiveField();
+            flushPendingEdits();
+        },
+    });
 
     const deleteClass = (c) => {
         deleteTarget.value = c;

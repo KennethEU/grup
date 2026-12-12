@@ -92,6 +92,16 @@ export default defineConfig({
         // base36 er kun a-z og 0-9. Værn: built_files.test.js.
         rolldownOptions: { output: { hashCharacters: 'base36' } }
     },
+    // KUN UDVIKLINGSSERVEREN. Eksporten henter jszip og file-saver med
+    // import() (ExportSection.vue). Vite opdagede dem først, når siden blev
+    // åbnet første gang, pakkede dem og genindlæste siden. En e2e-test, der
+    // stod midt i "Opret klasse", hang så i 30 sek. De første test efter
+    // hver frisk Vite (fx i en ren kopi) fejlede derfor og gik igennem ved
+    // andet forsøg (356. gennemsyn). Med dem her pakkes de, før Vite svarer.
+    // Bygget til dist/ er uændret.
+    optimizeDeps: {
+        include: ['jszip', 'file-saver'],
+    },
     // Motorens to tråde (engine-worker og worker) bygges for sig og skal
     // have samme hash-alfabet.
     worker: {

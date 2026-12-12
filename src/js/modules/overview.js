@@ -1,16 +1,19 @@
 
 import { state } from './state.js';
 import { escapeHtml } from './utils.js';
-import { memberIdStr, memberDisplayName, isMemberAbsent, buildStudentIndex } from './students.js';
+import { memberIdStr, memberDisplayName, isMemberAbsent, isMemberGone, buildStudentIndex } from './students.js';
 import { groupDisplayName, groupShortName } from './groups.js';
 import { getTopic } from './storage.js';
 import { UI_NAMES } from './page.js';
 
-// Så mange elever kan en gruppe have og stadig stå hel på én A4-side.
-// Målt i Chromium (print-medie, A4) 11/12 2026: 36 elever med lange navne
-// og oprindelse kunne være på én side, 38 kunne ikke. 32 giver luft til
+// Så mange elever kan en gruppe have og stadig stå hel i én kolonne på én
+// A4-side. Målt i Chromium (print-medie, A4) 11/12 2026: 36 elever med lange
+// navne og oprindelse kunne være på én side, 38 kunne ikke. 32 giver luft til
 // navne, der ombrydes, og til et emne under gruppenavnet.
+// En længere gruppe får hele bredden og navnene i tre spalter (LONG_COLUMNS),
+// så den kan rumme tre gange så mange og stadig stå hel på én side.
 export const LONG_GROUP = 32;
+export const LONG_COLUMNS = 3;
 
 // Udskriften (Del → "Udskriv / gem som PDF").
 // Åbner et nyt vindue med stamgrupperne og matrixen sat op som et DOKUMENT:
@@ -63,6 +66,10 @@ export function openOverview() {
     const memberAbsent = (m) => isMemberAbsent(m, data, byId);
     const memberLine = (m) => {
         const name = esc(memberName(m));
+        // En udmeldt elev (forslag W1) står med navn, men tydeligt markeret.
+        if (isMemberGone(m, data, byId)) {
+            return `<span class="name"><span class="absent">${name}</span> <span class="absent-note">ikke i klassen</span></span>`;
+        }
         return memberAbsent(m)
             ? `<span class="name"><span class="absent">${name}</span> <span class="absent-note">fraværende</span></span>`
             : `<span class="name">${name}</span>`;
@@ -77,10 +84,21 @@ export function openOverview() {
         });
     });
 
+    // Gruppens navn og emnet under det. "fortsat" på et stykke af en lang
+    // gruppe, der er delt (se groupBlock).
+    const head = (g, topic, continued = false) =>
+        `<h3>${esc(groupDisplayName(g.name))}${continued ? ' <span class="cont">(fortsat)</span>' : ''}</h3>`
+        + (topic ? `<p class="topic">${esc(topic)}</p>` : '');
+    // role="list": Safari (VoiceOver) regner en liste med "list-style: none"
+    // for almindelig tekst og siger hverken "liste" eller hvor mange elever,
+    // der er i gruppen.
+    const list = (items) => `<ul role="list">${items.join('')}</ul>`;
+
     // Én gruppe: navnet, emnet (hvis der er et) og eleverne. I matrixen står
     // stamgruppens emne (eller dens forkortede navn) ude til højre.
     const groupBlock = (g, prefix, withOrigin) => {
         const topic = topicOf(g, prefix);
+        // Hver elev som én <li>, færdig HTML.
         const members = (g.members || []).map(m => {
             let origin = '';
             if (withOrigin) {
@@ -91,16 +109,28 @@ export function openOverview() {
                 if (text) origin = `<span class="origin"><span class="sr-only">fra </span>${esc(text)}</span>`;
             }
             return `<li>${memberLine(m)}${origin}</li>`;
-        }).join('');
-        // En gruppe med flere elever end én side kan rumme, må deles over
-        // to sider (se ".group.long" i CSS'en nedenfor).
-        const long = (g.members || []).length > LONG_GROUP;
-        return `<div class="group${long ? ' long' : ''}"><h3>${esc(groupDisplayName(g.name))}</h3>`
-            + (topic ? `<p class="topic">${esc(topic)}</p>` : '')
-            // role="list": Safari (VoiceOver) regner en liste med
-            // "list-style: none" for almindelig tekst og siger hverken
-            // "liste" eller hvor mange elever, der er i gruppen.
-            + `<ul role="list">${members || '<li class="empty">Ingen elever</li>'}</ul></div>`;
+        });
+        if (members.length === 0) {
+            return `<div class="group">${head(g, topic)}${list(['<li class="empty">Ingen elever</li>'])}</div>`;
+        }
+        if (members.length <= LONG_GROUP) {
+            return `<div class="group">${head(g, topic)}${list(members)}</div>`;
+        }
+        // En lang gruppe kan ikke stå hel i én kolonne. Før blev den delt
+        // over to sider af browseren, og eleverne øverst på næste side stod
+        // uden gruppenavn over (365. gennemsyn). Nu får den hele bredden og
+        // navnene i tre spalter, så den står hel på én side. Er den for lang
+        // til selv det (over 96), deles den her i lige store stykker, og
+        // hvert stykke efter det første hedder "Gruppe 3 (fortsat)".
+        const perBlock = LONG_GROUP * LONG_COLUMNS;
+        const blocks = Math.ceil(members.length / perBlock);
+        const size = Math.ceil(members.length / blocks);
+        let out = '';
+        for (let b = 0; b < blocks; b++) {
+            const part = members.slice(b * size, (b + 1) * size);
+            out += `<div class="group long">${b === 0 ? head(g, topic) : head(g, '', true)}${list(part)}</div>`;
+        }
+        return out;
     };
 
     // Omfanget i hovedet: "28 elever · 7 stamgrupper · 3 matrixgrupper".
@@ -109,7 +139,10 @@ export function openOverview() {
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     const counted = new Set();
     (standardGroups || matrixGroups || []).forEach(g =>
-        (g.members || []).forEach(m => counted.add(memberId(m))));
+        (g.members || []).forEach(m => {
+            // Udmeldte tælles ikke med i klassens elevtal.
+            if (!isMemberGone(m, data, byId)) counted.add(memberId(m));
+        }));
     const absentCount = [...counted].filter(id => isMemberAbsent(id, data, byId)).length;
     // Hver del i sit eget span, der ikke må brydes, så et langt klassenavn
     // ikke deler linjen midt i "4 / matrixgrupper".
@@ -182,14 +215,14 @@ export function openOverview() {
 
             /* En gruppe: tynd streg foroven, navnet, emnet, eleverne. */
             .group { break-inside: avoid; min-inline-size: 0; border-block-start: 1px solid oklch(0.2 0 0); padding-block-start: 7px; }
-            /* En gruppe, der er højere end en side, kan ikke holdes samlet.
-               Med "avoid" skubbede browseren den alligevel ned på en ny
-               side, og hele første side stod tom under overskriften (3
-               grupper med 40 elever). Den lange gruppe må deles, men aldrig
-               lige under navnet eller emnet og aldrig midt i en elev. */
-            .group.long { break-inside: auto; }
-            .group.long .topic, .group.long h3 { break-after: avoid; }
+            /* En lang gruppe (over 32 elever) står over hele bredden med
+               navnene i tre spalter, så den kan holdes samlet på én side.
+               Før måtte den deles af browseren, og navnene øverst på næste
+               side stod uden gruppenavn. Spalterne fyldes oppefra og ned. */
+            .group.long { grid-column: 1 / -1; }
+            .group.long ul { columns: 3; column-gap: 22px; }
             .group.long li { break-inside: avoid; }
+            .cont { font-weight: 500; color: oklch(0.45 0 0); }
             .group h3 { margin: 0; font-size: 14px; font-weight: 700; }
             /* Emnet er dét gruppen skal ARBEJDE med — det må aldrig klippes.
                Det stod før i et mærkat med max-width og ellipsis, og

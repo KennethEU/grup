@@ -146,6 +146,32 @@ test('rangeringen kan fjernes igen — og så er advarslen tilbage', async ({ pa
     await expect(hint(page)).toBeVisible();
 });
 
+test('"Fortryd" i beskeden lægger en fjernet rangering tilbage (360. gennemsyn)', async ({ page }) => {
+    await createClass(page, 'Rang E2E', CSV);
+    await goToGroups(page);
+    await addUniformRule(page);
+    await hint(page).locator('.gh-hint-action').click();
+    // Høj øverst, så den gemte rækkefølge ikke er den alfabetiske, som
+    // vinduet ville foreslå af sig selv.
+    await page.getByRole('button', { name: 'Flyt Høj ned' }).click();
+    await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+    const saved = await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders.Niveau);
+
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('#rank-btn').click();
+    await page.getByRole('button', { name: 'Fjern rangering' }).click();
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders.Niveau)).toBeUndefined();
+
+    await page.locator('.toast-action').filter({ hasText: 'Fortryd' }).click();
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders.Niveau)).toEqual(saved);
+
+    // Og den er gemt: efter en genindlæsning står den der stadig.
+    await page.reload();
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('#rank-btn').click();
+    await expect(page.locator('.order-row .col-name')).toHaveText(saved);
+});
+
 // 4 elever er nok her — testen handler om ordene, ikke om grupperne.
 const CSV_SMALL = 'Navn\tNiveau\nAnna\tLav\nBo\tMiddel\nCarl\tHøj\nDorte\tLav';
 
@@ -228,6 +254,27 @@ test('en gemt rangering med samme værdi to gange vises og gemmes med ét trin p
     await page.locator('button').filter({ hasText: /^\s*Ranger\s*$/ }).first().click();
     await expect(page.locator('#order-col')).toHaveValue('Niveau');
     await expect(page.locator('.order-row .col-name')).toHaveText(['Lav', 'Middel', 'Høj']);
+    await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+    const saved = await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders.Niveau);
+    expect(saved).toEqual(['Lav', 'Middel', 'Høj']);
+});
+
+test('et trin, som ingen elev har lige nu, står i listen og bliver i rangeringen ved Gem', async ({ page }) => {
+    // 358. gennemsyn: vinduet viste kun de trin, en elev har. Var den eneste
+    // "Middel" væk, stod listen "1 Lav, 2 Høj", mens motoren regnede Høj som
+    // 3, og et Gem slettede "Middel" af rangeringen. En senere efternøler
+    // med "Middel" blev så behandlet som tom.
+    await createClass(page, 'Rang E2E', CSV);
+    await page.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        cls.columnOrders = { Niveau: ['Lav', 'Middel', 'Høj'] };
+        cls.data.forEach((s: any) => { if (s.Niveau === 'Middel') s.Niveau = 'Lav'; });
+    });
+    await page.locator('button').filter({ hasText: /^\s*Ranger\s*$/ }).first().click();
+    await expect(page.locator('#order-col')).toHaveValue('Niveau');
+    await expect(page.locator('.order-row .col-name')).toHaveText(['Lav', 'Middel', 'Høj']);
+    await expect(page.locator('.order-row').nth(1)).toContainText('ingen elever lige nu');
+    await expect(page.locator('.order-row').nth(0)).not.toContainText('ingen elever');
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
     const saved = await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders.Niveau);
     expect(saved).toEqual(['Lav', 'Middel', 'Høj']);

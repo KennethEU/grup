@@ -13,7 +13,7 @@
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, reportPartUnavailable } from './newBuild.js';
-import { memberDisplayName, memberIdStr, isMemberAbsent, buildStudentIndex } from './students.js';
+import { memberDisplayName, memberIdStr, isMemberAbsent, isMemberGone, buildStudentIndex } from './students.js';
 import { groupDisplayName, groupShortName } from './groups.js';
 import { todayStamp, safeFileName } from './utils.js';
 
@@ -75,6 +75,9 @@ export function buildGroupTable(isMatrix, includeSource = false) {
             // dem ud. Uden markeringen lægger læreren en liste på Lectio med
             // elever, der ikke er der. Samme regel som kortet og udskriften.
             if (isMemberAbsent(m, data, byId)) line += ' (fraværende)';
+            // En udmeldt elev (forslag W1) må ikke ligne én, der går i
+            // klassen. Gendan læser mærket (GONE_RE i restoreGroups.js).
+            if (isMemberGone(m, data, byId)) line += ' (ikke i klassen)';
             return line;
         });
 

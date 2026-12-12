@@ -1,13 +1,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { pushUndo, undo, redo, discardLastUndo, undoShortcut, clearUndoHistory, pruneSelection } from '../../js/modules/state.js';
+import { pushUndo, undo, redo, discardLastUndo, undoShortcut, undoRenameColumn, pruneSelection } from '../../js/modules/state.js';
 import { renameColumn } from '../../js/modules/columnActions.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { debounce } from '../../js/modules/utils.js';
 import { shownRows, rankSteps } from '../../js/modules/columnOrders.js';
 import { nfc, cellTextOf } from '../../js/modules/cells.js';
-import { autoSave, registerPendingWrite } from '../../js/modules/classActions.js';
+import { autoSave, registerPendingWrite, ghostRemovedStudents } from '../../js/modules/classActions.js';
 import { ClipboardList, ChartNoAxesColumnIncreasing } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
 import PromptModal from '../PromptModal.vue';
@@ -270,11 +270,10 @@ function confirmRenameCol(newName) {
         return;
     }
 
-    // Fortryd-stakken indeholder elevrækker med de gamle kolonnenavne. Et
-    // Ctrl+Z efter et omdøb ville lægge dem tilbage under et navn, tabellen
-    // ikke længere kender, og kolonnen ville stå tom for alle. Snapshots fra
-    // før en skema-ændring kan ikke bruges bagefter.
-    clearUndoHistory();
+    // Fortryd-stakken indeholder elevrækker med det gamle kolonnenavn. De
+    // omdøbes også, så et Ctrl+Z bagefter lægger cellerne tilbage under det
+    // nye navn. Før blev stakken tømt (fund 2.11).
+    undoRenameColumn(col, res.name);
 
     autoSave();
 }
@@ -595,6 +594,8 @@ async function confirmDeleteRow() {
     // Markeringen peger på _rowId og overlever eleven. Se pruneSelection() i
     // state.js for, hvorfor et dødt id skal ryddes.
     pruneSelection();
+    // Eleven står videre i grupperne med navn og spøgelses-mærke (forslag W1).
+    ghostRemovedStudents([row]);
     autoSave();
     // Fokus. Vinduet giver fokus tilbage til slet-krydset, men det forsvinder
     // med rækken, og så ville fokus stå på <body>. Derfor får rækken, der

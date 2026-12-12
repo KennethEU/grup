@@ -1,5 +1,6 @@
 // Grænser for Balancér: hvor godt kan det overhovedet blive? Og for Fordel:
 // kan dagens test overhovedet bestås (se fordelBound nederst)?
+// Klyng og Saml på tekst har også en grænse (clusterBound og collectBound).
 //
 // Målingen af Balancér (rules.js) kender ikke det bedst mulige. Her regnes en
 // nedre grænse, som er billig og altid gyldig (den kan være for lav, aldrig for
@@ -40,6 +41,9 @@ const WORK_LIMIT = 30000000;
 //   Klyng: { value, pools }
 //     pools[p] – så mange elever i pulje p må MINDST stå alene med deres
 //                værdi (clusterMinAlone og clusterOddGroups), value er summen.
+//   Saml på tekst: { value, pools }
+//     value – det mindst mulige tal for reglen (samme mål som valueCount i
+//             rules.js), pools[p] er puljens del (collectBound).
 export function computeBounds(task, layout) {
   const bounds = new Map();
   if (layout.wholeTask) return bounds;
@@ -55,6 +59,12 @@ export function computeBounds(task, layout) {
     }
     if (rule.type === 'cluster') {
       bounds.set(rule.index, clusterBound(task, layout, rule));
+      continue;
+    }
+    // Saml på tekst (kritisk gennemgang 2.6). Med tal måler reglen varians,
+    // og dén har ingen grænse her.
+    if (rule.type === 'group_sort' && rule.mode === 'text') {
+      bounds.set(rule.index, collectBound(task, layout, rule));
       continue;
     }
     if (rule.type !== 'balance') continue;
@@ -126,6 +136,163 @@ export function clusterMinAlone(valueCounts, sizes) {
   if (sizes.some((size) => size > 3)) return single;
   const trios = sizes.filter((size) => size === 3).length;
   return single + Math.max(0, oddMany - trios);
+}
+
+// Saml på tekst: hvor lavt kan reglens tal komme? (Kritisk gennemgang 2.6.)
+// Reglens tal (valueCount i rules.js) er summen af antal forskellige værdier
+// i grupperne minus Σ ⌈antal / største gruppe⌉ pr. værdi. Den sidste del ser
+// hver værdi for sig og kender ikke gruppernes størrelser. Med 10 Lav, 10
+// Middel og 10 Høj i grupper på 5, 5, 4, 4, 4, 4, 4 trækker den 6 fra, men
+// det bedste er 8 forskellige (én gruppe må blandes), så tallet kan aldrig
+// komme under 2. Uden grænsen sagde beskeden "Prøv at danne igen", og
+// motoren brugte hele sin tid på at lede efter et 0, der ikke findes.
+// Her regnes det mindst mulige antal forskellige (collectMinDistinct) pr.
+// pulje, og det samme fradrag trækkes fra. Skal sammen, Undgå og de andre
+// regler ses der bort fra; det gør grænsen lavere, aldrig for høj.
+export function collectBound(task, layout, rule) {
+  const counts = poolValueCounts(task, rule);
+  const pools = task.pools.map(() => 0);
+  for (const pool of layout.pools) {
+    const sizes = pool.sizes.filter((size) => size > 0);
+    const values = [...counts[pool.index].values()];
+    if (!sizes.length || !values.length) continue;
+    const least = collectMinDistinct(values, sizes);
+    // For meget arbejde: puljen får 0, som før (tallet er aldrig under 0).
+    if (least === null) continue;
+    const maxSize = Math.max(...sizes);
+    let naive = 0;
+    for (const c of values) naive += Math.ceil(c / maxSize);
+    pools[pool.index] = Math.max(0, least - naive);
+  }
+  return { value: pools.reduce((sum, v) => sum + v, 0), pools };
+}
+
+// Én pulje: det mindst mulige antal forskellige værdier, lagt sammen over
+// grupperne. valueCounts: hvor mange elever, der har hver værdi; sizes:
+// gruppernes størrelser. Elever uden værdi fylder de pladser, der er tilbage,
+// og tæller ikke.
+//
+// Beviset. Tegn en deling som et net: en prik for hver værdi og hver gruppe,
+// og en streg mellem værdi og gruppe, når værdien står i gruppen. Antal
+// streger er netop summen af forskellige værdier i grupperne. Nettet falder i
+// stykker (sammenhængende dele). Et stykke med a værdier og b grupper har
+// mindst a + b − 1 streger, og værdiernes elever får plads i stykkets
+// grupper: summen af antallene er højst summen af størrelserne. Så er
+//   streger ≥ antal værdier + Σ (b − 1) over stykkerne,
+// og det mindste, der kan lade sig gøre for den sum, er en nedre grænse.
+// (Det er også det bedste, når hvert stykke kan lægges som en kæde; det
+// prøves mod alle delinger i bounds-exhaustive.test.mjs.)
+//
+// Udregningen deler værdierne i stykker på alle måder og giver hvert stykke
+// så få grupper som muligt. Værdier med samme antal er ens, og grupper med
+// samme størrelse er ens, så der regnes på antal af hver slags, ikke på
+// hver enkelt. Svarer null, hvis det kræver for mange regneskridt.
+export function collectMinDistinct(valueCounts, sizes) {
+  // Værdierne som slags: antal → hvor mange værdier har det antal.
+  const valueKinds = countKinds(valueCounts);
+  const groupKinds = countKinds(sizes);
+  const vNeed = valueKinds.map(([, m]) => m);
+  const gHave = groupKinds.map(([, m]) => m);
+  const vRadix = radixes(vNeed);
+  const gRadix = radixes(gHave);
+  const vStates = vRadix.total;
+  const gStates = gRadix.total;
+  // Hvert stykke: et udvalg af værdier og et udvalg af grupper.
+  if (vStates * vStates * gStates * gStates > COLLECT_WORK_LIMIT) return null;
+
+  // Alle udvalg af grupper én gang: plads i alt, antal og mindste størrelse.
+  const groupPicks = [];
+  forEachVector(gHave, (pick) => {
+    let room = 0;
+    let count = 0;
+    let smallest = Infinity;
+    pick.forEach((k, i) => {
+      if (!k) return;
+      room += k * groupKinds[i][0];
+      count += k;
+      smallest = Math.min(smallest, groupKinds[i][0]);
+    });
+    if (count) groupPicks.push({ pick: pick.slice(), room, count, smallest, code: encode(pick, gRadix) });
+  });
+  // Alle udvalg af værdier, med summen af deres antal.
+  const valuePicks = [];
+  forEachVector(vNeed, (pick) => {
+    let sum = 0;
+    pick.forEach((k, i) => (sum += k * valueKinds[i][0]));
+    if (sum) valuePicks.push({ pick: pick.slice(), sum, code: encode(pick, vRadix) });
+  });
+
+  // best(rest af værdierne, rest af grupperne) = mindste Σ (b − 1).
+  const memo = new Map();
+  const best = (vLeft, gLeft) => {
+    const vCode = encode(vLeft, vRadix);
+    if (vCode === 0) return 0;
+    const key = vCode * gStates + encode(gLeft, gRadix);
+    if (memo.has(key)) return memo.get(key);
+    // Stykket med den første værdi, der er tilbage. Så tælles hver opdeling
+    // én gang (rækkefølgen af stykkerne er ligegyldig).
+    const first = vLeft.findIndex((k) => k > 0);
+    let result = Infinity;
+    for (const v of valuePicks) {
+      if (!v.pick[first] || v.pick.some((k, i) => k > vLeft[i])) continue;
+      for (const g of groupPicks) {
+        if (g.room < v.sum) continue;
+        // Kun udvalg, hvor ingen gruppe kan undværes: en gruppe mere koster
+        // én mere og tager plads fra de andre stykker.
+        if (g.room - g.smallest >= v.sum) continue;
+        if (g.count - 1 >= result) continue;
+        if (g.pick.some((k, i) => k > gLeft[i])) continue;
+        const rest = best(vLeft.map((k, i) => k - v.pick[i]), gLeft.map((k, i) => k - g.pick[i]));
+        if (g.count - 1 + rest < result) result = g.count - 1 + rest;
+      }
+    }
+    memo.set(key, result);
+    return result;
+  };
+  const extra = best(vNeed, gHave);
+  // Ingen opdeling, der kan rummes: tallene passer ikke sammen (flere elever
+  // med værdi end pladser). Så siger vi intet.
+  if (!Number.isFinite(extra)) return null;
+  return valueCounts.length + extra;
+}
+
+// Højst så mange regneskridt for Saml-grænsen pr. pulje (groft overslag).
+const COLLECT_WORK_LIMIT = 4000000;
+
+// [værdi, hvor mange gange] for hver forskellig værdi, største først.
+function countKinds(list) {
+  const map = new Map();
+  for (const x of list) map.set(x, (map.get(x) || 0) + 1);
+  return [...map.entries()].sort((a, b) => b[0] - a[0]);
+}
+
+// Blandet talsystem til at give hver vektor (k₀ ≤ m₀, k₁ ≤ m₁ …) ét nummer.
+function radixes(limits) {
+  const steps = [];
+  let total = 1;
+  for (const m of limits) {
+    steps.push(total);
+    total *= m + 1;
+  }
+  return { steps, total };
+}
+
+function encode(vector, radix) {
+  let code = 0;
+  vector.forEach((k, i) => (code += k * radix.steps[i]));
+  return code;
+}
+
+// Kald fn med hver vektor fra (0, 0 …) til limits.
+function forEachVector(limits, fn) {
+  const v = limits.map(() => 0);
+  for (;;) {
+    fn(v);
+    let i = 0;
+    while (i < v.length && v[i] === limits[i]) v[i++] = 0;
+    if (i === v.length) return;
+    v[i]++;
+  }
 }
 
 // Fordel: hvor mange grupper i hver pulje må MINDST falde uden om dagens

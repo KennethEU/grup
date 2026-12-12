@@ -61,7 +61,8 @@ async function downloadWorkbook() {
     await nextTick();
     expect(window.notifyError).not.toHaveBeenCalled();
     const [blob, filename] = saveAs.mock.calls[0];
-    expect(filename).toMatch(/^Klasser_Backup_\d{4}-\d{2}-\d{2}\.zip$/);
+    // Kritisk gennemgang 2.14: zip'en kan ikke gendannes, så den hedder ikke backup.
+    expect(filename).toMatch(/^Klasser_Excel_\d{4}-\d{2}-\d{2}\.zip$/);
     // Læs den faktiske download: en korrekt mellemrepræsentation er ikke nok.
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
     const entries = Object.values(zip.files).filter(entry => !entry.dir);
@@ -205,5 +206,25 @@ describe('Excel-eksporten følger gruppernes aktuelle tilstand', () => {
         expect(backup[0].groups.matrixStale).toBe(true);
         expect(backup[0].groups.matrix).toEqual(cls.groups.matrix);
         expect(JSON.stringify(cls)).toBe(original);
+    });
+});
+
+// Kritisk gennemgang 2.14: Excel-zip'en kan ikke lægges ind igen. Den må
+// hverken hedde eller beskrives som en backup.
+describe('Excel-filerne kaldes ikke en backup', () => {
+    it('teksten ved Excel-knappen nævner ikke backup og siger, at filerne ikke kan gendannes', async () => {
+        await mountSelectedClass(makeClass());
+        const group = buttonWithText('Download Excel-filer').closest('.action-group');
+        expect(group.textContent).not.toMatch(/backup/i);
+        expect(group.textContent).toMatch(/ikke til at gendanne/);
+    });
+
+    it('en fejl ved Excel-eksporten taler om Excel-filerne, ikke backuppen', async () => {
+        await mountSelectedClass(makeClass());
+        exportClasses.mockResolvedValue({ error: 'Klassen findes ikke længere.', filename: 'export-review.csv' });
+        buttonWithText('Download Excel-filer').click();
+        await vi.waitFor(() => expect(window.notifyError).toHaveBeenCalledOnce());
+        expect(window.notifyError.mock.calls[0][0]).toMatch(/^Excel-filerne blev ikke lavet\./);
+        expect(window.notifyError.mock.calls[0][0]).not.toMatch(/ackup/);
     });
 });

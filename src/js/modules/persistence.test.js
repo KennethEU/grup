@@ -388,6 +388,33 @@ describe('historik — en session, som en anden klasse også har', () => {
     });
 });
 
+describe('historik — omdøb en session, der er blevet for gammel', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        state.currentClass = { filename: '3a.csv', name: '3a', data: [], columns: ['Navn'] };
+        window.notifyError = () => {};
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    // Fanen har stået åben, mens sessionen passerede 90 dage. Omdøbningen
+    // skriver listen, og udrensningen tager sessionen. Det skal siges, ikke
+    // ligne et omdøb (354. gennemsyn).
+    it('svarer expired, og sessionen er væk begge steder', async () => {
+        const history = await import('./history.js');
+        const old = new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString();
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([
+            { id: 'gammel', date: old, name: 'Forår' },
+            { id: 'ny', date: new Date().toISOString(), name: 'Mandag' },
+        ]));
+        localStorage.setItem('grupdk_session_gammel', JSON.stringify({ id: 'gammel', name: 'Forår', groups: [] }));
+        expect(history.renameSession('gammel', 'Forår 2')).toBe('expired');
+        expect(storage.getHistory().map(e => e.id)).toEqual(['ny']);
+        expect(localStorage.getItem('grupdk_session_gammel')).toBeNull();
+        // En session inden for de 90 dage omdøbes som altid.
+        expect(history.renameSession('ny', 'Tirsdag')).toBe(true);
+    });
+});
+
 describe('historik — afvist liste ved udrensning', () => {
     beforeEach(() => {
         localStorage.clear();

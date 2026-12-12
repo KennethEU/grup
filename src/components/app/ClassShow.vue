@@ -14,7 +14,7 @@ import { computed, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { useModalFocus } from '../../composables/useModalFocus.js';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { groupDisplayName, groupShortName } from '../../js/modules/groups.js';
-import { memberDisplayName, isMemberAbsent, memberIdStr } from '../../js/modules/students.js';
+import { memberDisplayName, isMemberAbsent, isMemberGone, memberIdStr } from '../../js/modules/students.js';
 import { studentById, homeGroupOriginById } from '../../js/modules/lookups.js';
 import { sameNameKey } from '../../js/modules/cells.js';
 import { getTopic } from '../../js/modules/storage.js';
@@ -33,7 +33,9 @@ const rows = computed(() => state.currentClass?.data || []);
 const groups = computed(() => {
     const list = (isMatrix.value ? state.storedMatrixGroups : state.storedStandardGroups) || [];
     const prefix = isMatrix.value ? 'M_' : 'S_';
-    const present = (g) => (g.members || []).filter(m => !isMemberAbsent(m, rows.value, studentById.value));
+    // Udmeldte (forslag W1) står heller ikke på smartboardet.
+    const present = (g) => (g.members || []).filter(m => !isMemberAbsent(m, rows.value, studentById.value)
+        && !isMemberGone(m, rows.value, studentById.value));
     const nameOf = (m) => memberDisplayName(m, rows.value, state.displayColumn, studentById.value);
     // Navne, som to eller flere elever på arket har (kun i matrix).
     const twice = new Set();
@@ -87,6 +89,11 @@ const columns = computed(() => {
     if (n <= 8) return 4;
     return 5;
 });
+// De kolonner, arket står med lige nu. Normalt de samme som ovenfor; kun
+// når de ikke kan være på skærmen selv med den mindste skrift, giver
+// fitToScreen() flere (se nedenfor). 0 betyder "som ovenfor".
+const shownColumns = ref(0);
+const gridColumns = computed(() => shownColumns.value || columns.value);
 
 // Arket skal kunne ses i ÉT billede, for på smartboardet ruller ingen.
 // Størrelserne er skrevet til en almindelig skærm og ganges med --fit. Er der
@@ -94,30 +101,70 @@ const columns = computed(() => {
 // i små trin, til alt er synligt. Den går ikke under 0,55: hellere rulle end
 // navne, der ikke kan læses bagerst i lokalet.
 //
+// Ruller arket stadig ved 0,55, prøves én kolonne mere ad gangen, så længe
+// en kolonne er mindst MIN_COLUMN_WIDTH bred. Med 21 grupper i fem kolonner
+// stod den sidste gruppe alene i en sjette række under skærmkanten (84
+// elever, 1366×768 og 1920×1080), mens seks kolonner kunne være der. Arket
+// får kun flere kolonner, når det ellers ville rulle; ellers er alt som før.
+//
 // Hver måling (scrollHeight) får browseren til at lægge hele arket ud igen,
 // og et træk i vinduet sender mange resize-hændelser. Derfor:
-//   - halveres der mellem trinene (højst 4 målinger + den første), og
+//   - halveres der mellem trinene (højst 4 målinger + den første),
+//   - prøves der ikke flere kolonner, når selv det bredeste ark ikke kan
+//     spare rækker nok (fx 240 elever), og
 //   - flere hændelser i samme billede samles til én tilpasning.
-// Svaret er det samme: det største trin, hvor alt kan ses, ellers 0,55.
 const FIT_STEPS = [];
 for (let f = 100; f >= 55; f -= 5) FIT_STEPS.push(f / 100);   // 1, 0.95 … 0.55
+const MIN_COLUMN_WIDTH = 160;
 
 function fitToScreen() {
     const el = sheet.value;
-    if (!el) return;
+    const grid = el?.querySelector('.show__grid');
+    if (!el || !grid) return;
     const fits = (fit) => {
         el.style.setProperty('--fit', String(fit));
         return el.scrollHeight <= el.clientHeight + 1;
     };
-    if (fits(FIT_STEPS[0])) return;
-    // Mindre skrift giver aldrig et højere ark, så det første trin, der
-    // passer, kan findes ved halvering. lo passer ikke; hi er det mindste.
-    let lo = 0, hi = FIT_STEPS.length - 1;
-    while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1;
-        if (fits(FIT_STEPS[mid])) hi = mid; else lo = mid;
+    // Kolonnerne sættes direkte under målingen og gemmes bagefter i
+    // shownColumns, så Vue tegner det samme, næste gang arket opdateres.
+    const setColumns = (c) => { grid.style.gridTemplateColumns = `repeat(${c}, minmax(0, 1fr))`; };
+    // Det største trin, der passer med c kolonner, eller -1, hvis intet passer.
+    const bestStep = (c) => {
+        setColumns(c);
+        if (fits(FIT_STEPS[0])) return 0;
+        const last = FIT_STEPS.length - 1;
+        if (!fits(FIT_STEPS[last])) return -1;
+        // Mindre skrift giver aldrig et højere ark, så det første trin, der
+        // passer, kan findes ved halvering. lo passer ikke; hi passer.
+        let lo = 0, hi = last;
+        while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (fits(FIT_STEPS[mid])) hi = mid; else lo = mid;
+        }
+        return hi;
+    };
+
+    const base = columns.value;
+    let cols = base;
+    let step = bestStep(base);
+    if (step < 0) {
+        const n = groups.value.length;
+        const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+        const most = Math.min(n, Math.floor((grid.clientWidth + gap) / (MIN_COLUMN_WIDTH + gap)));
+        // Højst så meget lavere kan arket blive: rækkerne med base kolonner
+        // mod rækkerne med flest kolonner. Er det ikke nok, ruller det alligevel.
+        const hopeless = most <= base
+            || el.scrollHeight > el.clientHeight * Math.ceil(n / base) / Math.ceil(n / most);
+        if (!hopeless) {
+            for (let c = base + 1; c <= most; c++) {
+                const s = bestStep(c);
+                if (s >= 0) { cols = c; step = s; break; }
+            }
+        }
+        if (step < 0) setColumns(base);
     }
-    el.style.setProperty('--fit', String(FIT_STEPS[hi]));
+    el.style.setProperty('--fit', String(FIT_STEPS[step < 0 ? FIT_STEPS.length - 1 : step]));
+    shownColumns.value = cols === base ? 0 : cols;
 }
 
 // Én tilpasning pr. billede, uanset hvor mange resize-hændelser der kommer.
@@ -129,7 +176,8 @@ function scheduleFit() {
         fitToScreen();
     });
 }
-watch(groups, () => fitToScreen(), { flush: 'post' });
+// Nye grupper begynder forfra med de almindelige kolonner.
+watch(groups, () => { shownColumns.value = 0; fitToScreen(); }, { flush: 'post' });
 
 // Browserens Tilbage-knap lukker arket. Arket ligger OVEN PÅ siden og er
 // ikke en ny side, men det ligner en, og læreren trykker Tilbage for at komme
@@ -201,7 +249,7 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
                 </div>
             </div>
 
-            <div class="show__grid" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
+            <div class="show__grid" :style="{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }">
                 <section v-for="g in groups" :key="g.key" class="show__group">
                     <h2 class="show__group-title">
                         <!-- Titlen siger allerede "Gruppe 1"; skærmlæseren skal

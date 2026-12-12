@@ -15,7 +15,8 @@ import { useReorderDrag, useReorderKeys } from '../composables/useReorderDrag.js
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
 import { isInternalField } from '../js/modules/students.js';
-import { columnIsNumeric, valueKey } from '../js/modules/cells.js';
+import { columnIsNumeric, ownCell, valueKey } from '../js/modules/cells.js';
+import { rankSteps, restoreRemovedRanking } from '../js/modules/columnOrders.js';
 
 const props = defineProps({
     // Kolonnen, der skal rangeres, hvis vinduet er åbnet fra en advarsel om
@@ -52,7 +53,9 @@ const valueCount = ref(0);
 function uniqueValues(col) {
     const set = new Map();   // småt -> lærerens egen stavemåde
     for (const s of (state.currentClass?.data || [])) {
-        const v = String(s[col] ?? '').trim();
+        // ownCell: en kolonne kaldt "constructor" må ikke læses som
+        // JavaScripts egen funktion på en række, der mangler cellen.
+        const v = String(ownCell(s, col) ?? '').trim();
         if (v === '') continue;
         const key = valueKey(v);
         if (!set.has(key)) set.set(key, v);
@@ -89,24 +92,28 @@ function load(col) {
     // hun flytte dem på plads i stedet for at starte forfra.
     const saved = (state.currentClass?.columnOrders || {})[col];
     if (Array.isArray(saved) && saved.length) {
-        // Samme værdi kun ÉN gang (første vinder). En rangering fra en
-        // håndredigeret backup kan have "Lav" og "lav" som to trin; motoren
-        // giver rangen efter PLADSEN i listen, så dubletten ville give et hul
-        // i skalaen (Lav 1, Høj 3) og listen to rækker med samme værdi.
-        const set = new Set(found.map(valueKey));
-        const seen = new Set();
-        const known = saved.filter(v => {
-            const key = valueKey(v);
-            if (!set.has(key) || seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
+        // rankSteps: samme værdi kun ÉN gang (første vinder), som motoren
+        // får trinene. En rangering fra en håndredigeret backup kan have
+        // "Lav" og "lav" som to trin, og dubletten ville give et hul i
+        // skalaen (Lav 1, Høj 3) og listen to rækker med samme værdi.
+        //
+        // Et trin, som ingen elev har lige nu, bliver stående (358.
+        // gennemsyn). Motoren regner stadig med det, så uden det ville
+        // listens tal lyve (Høj stod som 2, motoren regnede 3), og et Gem
+        // slettede trinnet: en senere efternøler med "Middel" blev tom.
+        const known = rankSteps(saved);
+        const seen = new Set(known.map(valueKey));
         const added = found.filter(v => !seen.has(valueKey(v)));
         order.value = [...known, ...added];
     } else {
         order.value = found;
     }
 }
+
+// De værdier, mindst én elev har lige nu. Et gemt trin uden for den
+// mængde står i listen med "ingen elever lige nu".
+const presentKeys = computed(() =>
+    new Set(selectedColumn.value ? uniqueValues(selectedColumn.value).map(valueKey) : []));
 
 const hasSavedRanking = computed(() =>
     Array.isArray((state.currentClass?.columnOrders || {})[selectedColumn.value]));
@@ -133,11 +140,38 @@ function save() {
 
 function remove() {
     const col = selectedColumn.value;
-    if (!col || !state.currentClass?.columnOrders) return;
-    delete state.currentClass.columnOrders[col];
+    const cls = state.currentClass;
+    if (!col || !cls?.columnOrders) return;
+    const removed = cls.columnOrders[col];
+    const filename = cls.filename;
+    delete cls.columnOrders[col];
     autoSave();
-    if (window.notifyInfo) window.notifyInfo(`Rangeringen af "${col}" er fjernet.`);
+    // Ctrl+Z tager kun elevrækkerne tilbage, ikke rangeringen. Derfor har
+    // beskeden sin egen "Fortryd" (360. gennemsyn).
+    const msg = `Rangeringen af "${col}" er fjernet.`;
+    if (window.notify && Array.isArray(removed)) {
+        window.notify(msg, 'info', Math.max(10000, msg.length * 60), {
+            label: 'Fortryd',
+            run: () => undoRemove(filename, col, removed),
+        });
+    } else if (window.notifyInfo) {
+        window.notifyInfo(msg);
+    }
     emit('close');
+}
+
+function undoRemove(filename, col, steps) {
+    const res = restoreRemovedRanking(state.currentClass, filename, col, steps);
+    if (res === 'restored') {
+        autoSave();
+        window.notifySuccess?.(`Rangeringen af "${col}" er tilbage: ${steps.join(' → ')} (lavest først).`);
+    } else if (res === 'other-class') {
+        window.notifyInfo?.('Rangeringen kan kun lægges tilbage i den klasse, den blev fjernet fra. Åbn den klasse og ranger kolonnen igen.');
+    } else if (res === 'column-gone') {
+        window.notifyInfo?.(`Kolonnen "${col}" findes ikke længere, så rangeringen kan ikke lægges tilbage.`);
+    } else {
+        window.notifyInfo?.(`"${col}" har fået en ny rangering imens. Den bliver stående.`);
+    }
 }
 
 /**
@@ -230,6 +264,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             </button>
             <span class="rank">{{ i + 1 }}</span>
             <span class="col-name">{{ v }}</span>
+            <span v-if="!presentKeys.has(valueKey(v))" class="absent">ingen elever lige nu</span>
             <button class="step" type="button" :disabled="i === 0"
                     :aria-label="`Flyt ${v} op`" @click="move(i, -1)">
               <ChevronUp :size="13" />
@@ -302,6 +337,13 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 
 .step:hover:not(:disabled) { color: var(--primary); background: var(--primary-light); }
+/* Et gemt trin, som ingen elev har lige nu: det bliver i rangeringen. */
+.absent {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .btn.ghost { background: transparent; color: var(--text-muted); margin-inline-end: auto; padding-inline: 0; }
 .btn.ghost:hover { color: var(--color-error); }
 </style>

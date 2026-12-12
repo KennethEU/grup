@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createClass } from './helpers';
 
 /**
  * GDPR-siden og privatlivspolitikken lover, at gemte sessioner højst lever
@@ -37,4 +38,42 @@ test('en session over 90 dage i en klasse, der ikke åbnes, er væk efter opstar
     expect(after.history.map((e: { id: string }) => e.id)).toEqual(['frisk']);
     expect(after.old).toBeNull();
     expect(after.fresh).not.toBeNull();
+});
+
+/**
+ * En fane, der står åben, mens en session passerer 90 dage, viser den
+ * stadig i Historik (udrensningen kører ved opstart og ved et gem). Omdøbes
+ * den, luger gemmet den ud. Før forsvandt rækken uden et ord; nu siger
+ * Historik hvorfor (354. gennemsyn).
+ */
+test('omdøb af en session, der er blevet over 90 dage i en åben fane, siger hvorfor den forsvinder', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await createClass(page, '7h');
+    const file = await page.evaluate(() => (window as any).appDebug.state.currentClass.filename);
+    await page.evaluate((filename) => {
+        const entry = {
+            id: 'naesten', name: 'Forår', date: new Date(Date.now() - 89 * 86400000).toISOString(),
+            type: 'STANDARD_ONLY', stats: { groupCount: 1, matrixCount: 0 },
+        };
+        localStorage.setItem(`grupdk_session_naesten`, JSON.stringify({
+            ...entry, groups: [{ name: 'Gruppe 1', members: [] }], matrixGroups: [], activeRules: [],
+        }));
+        localStorage.setItem(`grupdk_history_${filename}`, JSON.stringify([entry]));
+    }, file);
+    await page.locator('.nav-tab').filter({ hasText: 'Historik' }).click();
+    await expect(page.getByRole('button', { name: 'Omdøb Forår', exact: true })).toBeVisible();
+
+    // Fanen har stået åben i to døgn.
+    await page.clock.setFixedTime(Date.now() + 2 * 86400000);
+
+    await page.getByRole('button', { name: 'Omdøb Forår', exact: true }).click();
+    const dialog = page.locator('.modal-overlay[role="dialog"]');
+    await dialog.locator('input').fill('Forår 2');
+    await dialog.getByRole('button').last().click();
+
+    await expect(page.getByText('Sessionen "Forår" er over 90 dage gammel og er derfor slettet.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Ingen gemte sessioner')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('grupdk_session_naesten'))).toBeNull();
+    expect(errors).toEqual([]);
 });

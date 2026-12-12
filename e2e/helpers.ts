@@ -246,3 +246,15 @@ export async function openSaveColumn(page: Page) {
     await page.getByRole('menuitem', { name: /Gem som kolonne/ }).click();
     await expect(page.locator('.modal-overlay')).toBeVisible();
 }
+
+/**
+ * Kør en test uden fanelåsen (classLock.js), som i en browser uden
+ * `navigator.locks`. Testene af de gamle to-faner-værn (beskeder om en anden
+ * fane, "Hent de nye grupper" …) skal stadig dække dem: de er det ekstra værn,
+ * når en browser ikke har låse. Låsen selv testes i en_fane_ad_gangen.spec.ts.
+ */
+export async function withoutTabLock(context: import('@playwright/test').BrowserContext) {
+    await context.addInitScript(() => {
+        try { Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined, configurable: true }); } catch { /* ignoreres */ }
+    });
+}

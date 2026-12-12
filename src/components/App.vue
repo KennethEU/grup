@@ -12,6 +12,7 @@ const GdprView = defineAsyncComponent(() => import('./GdprView.vue'));
 const EduGuideView = defineAsyncComponent(() => import('./EduGuideView.vue'));
 const ImportExportTab = defineAsyncComponent(() => import('./views/ImportExportTab.vue'));
 import ModalsRoot from './ModalsRoot.vue';
+import ReadOnlyBanner from './app/ReadOnlyBanner.vue';
 const SmallScreenNotice = defineAsyncComponent(() => import('./app/SmallScreenNotice.vue'));
 // Telefonbeskeden ("Grupper er lavet til computer"): kun under 700 px, og
 // kun til den lukkes (SmallScreenNotice gemmer det).
@@ -139,6 +140,53 @@ watch(() => state.isGenerating, async (running) => {
     else if (fallback && !isModalOpen()) fallback();
 });
 
+// Klassen på skærmen ejes af en anden fane (classLock.js, fund 2.1). Kun i
+// klassens egne visninger: Import & backup og Hjælp kan bruges som før.
+const readOnlyHere = computed(() => state.classReadOnly && state.navView === 'class'
+    && state.classReadOnlyFile === state.currentClass?.filename);
+
+// Værnet i den skrivebeskyttede fane: klik, tastetryk, indsæt og træk i
+// indholdet stoppes, før de når appen. Rulning med musen og tastaturets
+// pile, PageUp/PageDown, Home og End virker. Ikke `inert`: Chromium lader
+// så hverken musehjul eller pile rulle tabellen.
+const mainEl = ref(null);
+const BLOCKED = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu',
+    'beforeinput', 'input', 'paste', 'cut', 'drop', 'dragstart', 'dragover', 'touchstart'];
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
+function blockEvent(e) {
+    if (e.type === 'keydown' && SCROLL_KEYS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+}
+function blockFocus(e) {
+    // Fokus må ikke lande på et felt eller en knap; så kan intet rettes.
+    if (e.target && e.target !== mainEl.value && typeof e.target.blur === 'function') e.target.blur();
+}
+// Genvejene på hele dokumentet (fortryd, gentag, Dan grupper) rammer klassen,
+// uanset hvor fokus er. De stoppes også.
+function blockShortcut(e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if (!['z', 'y', 'enter'].includes(String(e.key).toLowerCase())) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+}
+watch(() => state.classReadOnly && state.classReadOnlyFile === state.currentClass?.filename, (on) => {
+    if (on) document.addEventListener('keydown', blockShortcut, true);
+    else document.removeEventListener('keydown', blockShortcut, true);
+});
+watch([readOnlyHere, mainEl], ([on, el], [, oldEl]) => {
+    const prev = oldEl || el;
+    if (prev) {
+        for (const t of [...BLOCKED, 'keydown']) prev.removeEventListener(t, blockEvent, true);
+        prev.removeEventListener('focusin', blockFocus, true);
+    }
+    if (on && el) {
+        for (const t of [...BLOCKED, 'keydown']) el.addEventListener(t, blockEvent, true);
+        el.addEventListener('focusin', blockFocus, true);
+        if (el.contains(document.activeElement)) document.activeElement.blur();
+    }
+}, { flush: 'post' });
+
 const currentViewComponent = computed(() => {
     switch (state.navView) {
         case 'class':
@@ -165,8 +213,11 @@ const currentViewComponent = computed(() => {
     <!-- Telefonbeskeden én gang -->
     <SmallScreenNotice v-if="showSmallScreenNotice" />
 
-    <!-- Indholdet -->
-    <main class="main-content">
+    <!-- Klassen er åben i en anden fane, som har låsen (classLock.js) -->
+    <ReadOnlyBanner v-if="readOnlyHere" />
+
+    <!-- Indholdet. Skrivebeskyttet: kan ses og rulles, ikke rettes. -->
+    <main ref="mainEl" class="main-content" :class="{ 'is-readonly': readOnlyHere }">
         <component :is="currentViewComponent" :key="state.navView" />
 
         <!-- Fejlbanner -->

@@ -4,7 +4,7 @@ import * as api from './api.js';
 import * as storage from './storage.js';
 import { togetherComponents, togetherConflict, togetherPath } from './together.js';
 import { namesText } from './recipe.js';
-import { ensureRowIds, ROW_ID, orderIdsByRow, teacherColumns } from './students.js';
+import { ensureRowIds, ROW_ID, orderIdsByRow, teacherColumns, ghostRemovedMembers } from './students.js';
 import { messageName } from './lookups.js';
 import { STORAGE_FULL_GENERAL } from './classStore.js';
 import { notificationState, notificationActions } from './notificationState.js';
@@ -233,6 +233,30 @@ export async function retryFailedSave() {
     window.notifySuccess?.(classOk
         ? 'Der er plads igen, og det, der ikke kunne gemmes, er gemt nu.'
         : 'Grupperne er gemt nu.');
+}
+
+/**
+ * Elevrækkerne er fjernet fra klassen (Slet i elevlisten, Erstat elevlisten):
+ * de står videre i grupperne med navn og spøgelses-mærke i stedet for "(uden
+ * navn)" (forslag W1). Navnet tages fra Vis-kolonnen, som gruppekortene
+ * bruger. Grupperne gemmes kun, når noget er ændret.
+ *
+ * @param {object[]} removedRows  de fjernede elevrækker
+ */
+export function ghostRemovedStudents(removedRows) {
+    const col = state.displayColumn || teacherColumns(state.currentClass?.columns)[0] || '';
+    const names = new Map();
+    for (const row of removedRows || []) {
+        const id = String(row?.[ROW_ID] ?? '').trim();
+        if (id) names.set(id, String(row?.[col] ?? '').trim());
+    }
+    if (!names.size) return;
+    const std = ghostRemovedMembers(state.storedStandardGroups, names);
+    const mtx = ghostRemovedMembers(state.storedMatrixGroups, names);
+    if (!std.changed && !mtx.changed) return;
+    if (std.changed) state.storedStandardGroups = std.groups;
+    if (mtx.changed) state.storedMatrixGroups = mtx.groups;
+    storage.saveGroupsToStorage();
 }
 
 export function handleAddRow() {

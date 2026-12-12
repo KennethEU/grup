@@ -1,5 +1,9 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClass, gotoAppReady } from './helpers';
+import { createClass, gotoAppReady, withoutTabLock } from './helpers';
+
+// Uden fanelåsen: testene her dækker værnene for en browser uden
+// `navigator.locks`. Med låsen kan fane B kun se klassen (en_fane_ad_gangen.spec.ts).
+test.beforeEach(async ({ context }) => { await withoutTabLock(context); });
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // HISTORIK I TO FANER (244. gennemsyn).

@@ -292,7 +292,8 @@ describe('en Excel-fil hele vejen ind i readClassText', () => {
         const r = viaXlsx([['Anna', 7, 7.5], ['Bo', 10, 10.25], ['Ce', 4, 4], ['Dan', 12, 12]],
             s => { for (const k of ['B1', 'B2', 'B3', 'B4']) s[k].z = '00'; });
         expect(r.usedHeaders).toBe(false);
-        expect(r.data[0]).toEqual({ Navn: 'Anna', 'Info 1': '07', 'Info 2': '7.5' });
+        // Decimaltal skrives med dansk komma ud fra værdien (2.5 i den kritiske gennemgang).
+        expect(r.data[0]).toEqual({ Navn: 'Anna', 'Info 1': '07', 'Info 2': '7,5' });
     });
 
     it('datoer i Excels indbyggede format bliver danske', () => {
@@ -648,5 +649,52 @@ describe('readClassText: kun kolonnenavne og ingen elever (309. gennemsyn)', () 
 
     it('gælder kun "auto": Lectio-navnene (hasHeaders false) læses som før', () => {
         expect(readClassText('Navn\n', false, 40).data).toEqual([{ Navn: 'Navn' }]);
+    });
+});
+
+// Lærerturen 11/12 kl. 19 (342. gennemsyn): et Excel-ark har tit en
+// sumlinje under listen ("Gennemsnit" under karaktererne). Før blev den en
+// elev, og udsnittet viste den ikke ("… og 1 elev mere").
+describe('readClassText: en sumlinje nederst (342. gennemsyn)', () => {
+    const list = 'Navn\tKøn\tKarakter\nAnna\tK\t10\nBo\tM\t7\nCe\tK\t12\nDan\tM\t4\n';
+
+    it('springer "Gennemsnit" med et decimaltal over og siger det', () => {
+        const r = readClassText(list + '\t\t\nGennemsnit\t\t8,25\n', 'auto', 40);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce', 'Dan']);
+        expect(r.warnings.join(' ')).toContain('Sidste linje ("Gennemsnit") er sprunget over');
+    });
+
+    it('springer to sumlinjer over, også med kolon og store bogstaver', () => {
+        const r = readClassText(list + 'I ALT:\t\t33\nSnit\t\t8.25\n', 'auto', 40);
+        expect(r.data).toHaveLength(4);
+        expect(r.warnings.join(' ')).toContain('De sidste 2 linjer ("I ALT:" og "Snit")');
+    });
+
+    it('en elev, der hedder "Total", med et køn er stadig en elev', () => {
+        const r = readClassText(list + 'Total\tM\t7\n', 'auto', 40);
+        expect(r.data.map(d => d.Navn)).toContain('Total');
+        expect(r.warnings.join(' ')).not.toContain('sumlinje');
+    });
+
+    it('et sum-ord alene uden tal er en elev, og et sum-ord midt i listen rører ingen', () => {
+        expect(readClassText('Anna\nBo\nSum\n', 'auto', 40).data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Sum']);
+        const middle = readClassText('Navn\tKarakter\nAnna\t7\nSnit\t4\nBo\t10\n', 'auto', 40);
+        expect(middle.data.map(d => d.Navn)).toEqual(['Anna', 'Snit', 'Bo']);
+    });
+
+    it('lader altid mindst én elev blive', () => {
+        const r = readClassText('Navn\tKarakter\nSum\t7\n', 'auto', 40);
+        expect(r.data.map(d => d.Navn)).toEqual(['Sum']);
+    });
+
+    it('også i en .xlsx med en formel og en tom række over sumlinjen', () => {
+        const sheet = utils.aoa_to_sheet([['Navn', 'Karakter'], ['Anna', 7], ['Bo', 10], ['Ce', 4], [], ['Gennemsnit', null]]);
+        sheet.B6 = { t: 'n', f: 'AVERAGE(B2:B4)', v: 7 };
+        const book = utils.book_new();
+        utils.book_append_sheet(book, sheet, 'Ark1');
+        const back = readWorkbook(writeWorkbook(book, { type: 'array', bookType: 'xlsx' }), XLSX_READ_OPTIONS);
+        const r = readClassText(sheetToImportCsv(back.Sheets.Ark1, utils, 500), 'auto', 500);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce']);
+        expect(r.warnings.join(' ')).toContain('"Gennemsnit"');
     });
 });

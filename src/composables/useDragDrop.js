@@ -3,7 +3,7 @@
 
 import { ref } from 'vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
-import { pushUndo } from '../js/modules/state.js';
+import { pushUndo, attachUndoHook } from '../js/modules/state.js';
 import { saveGroupsToStorage } from '../js/modules/storage.js';
 import { autoSave } from '../js/modules/classActions.js';
 
@@ -244,11 +244,67 @@ export function dropOnGroup(targetGroup, insertIndex = -1) {
  * fraværende ikke giver en matrixgruppe mindre (homeGroupAbsentCounts i
  * matrix.js). Listen ryddes ikke, når eleven kommer igen: den tæller kun,
  * mens eleven stadig er fraværende og ikke står i nogen stamgruppe.
+ *
+ * En elev har kun én stamgruppe. Står id'et i en ANDEN stamgruppes liste,
+ * er det fra et tidligere fravær (eleven kom igen, blev sat i en ny gruppe
+ * og er nu lagt i papirkurven derfra). Så ryddes det dér. Ellers stod eleven
+ * i to lister, og matrixen regnede efter den første (kritisk gennemgang
+ * 2.15). Også i en låst gruppe: listen er ikke medlemmer, kun en hukommelse
+ * om, hvor eleven kom fra, og den gamle er forkert nu.
  */
 function rememberAbsent(homeGroup, memberId) {
     const id = String(memberId);
+    for (const g of reactiveState.storedStandardGroups || []) {
+        if (!g || g === homeGroup || !Array.isArray(g.absentIds)) continue;
+        if (g.absentIds.some(a => String(a) === id)) {
+            g.absentIds = g.absentIds.filter(a => String(a) !== id);
+        }
+    }
     if (!Array.isArray(homeGroup.absentIds)) homeGroup.absentIds = [];
     if (!homeGroup.absentIds.includes(id)) homeGroup.absentIds.push(id);
+}
+
+function groupSet(which) {
+    return which === 'matrix' ? reactiveState.storedMatrixGroups : reactiveState.storedStandardGroups;
+}
+
+/**
+ * Fortryd af papirkurven: læg eleven tilbage på pladsen i hver gruppe, eleven
+ * sad i (kritisk gennemgang 2.12). Kun når gruppen stadig findes (samme
+ * navn), ikke er låst, og eleven ikke allerede sidder i det gruppesæt. Er
+ * grupperne dannet på ny siden, står eleven som før uden gruppe.
+ */
+function restorePlaces(places, id) {
+    let changed = false;
+    for (const p of places) {
+        const set = groupSet(p.set);
+        if (!Array.isArray(set)) continue;
+        if (set.some(g => Array.isArray(g?.members) && g.members.some(m => resolveMemberId(m) === id))) continue;
+        const g = set.find(x => x && x.name === p.name && Array.isArray(x.members));
+        if (!g || g.locked) continue;
+        const member = (p.member && typeof p.member === 'object') ? { ...p.member } : p.member;
+        g.members.splice(Math.min(p.index, g.members.length), 0, member);
+        if (p.set === 'standard' && Array.isArray(g.absentIds)) {
+            g.absentIds = g.absentIds.filter(a => String(a) !== id);
+        }
+        changed = true;
+    }
+    if (changed) saveGroupsToStorage();
+}
+
+/** Gentag af papirkurven: tag eleven ud af pladserne igen. */
+function removeFromPlaces(places, id) {
+    let changed = false;
+    for (const p of places) {
+        const g = (groupSet(p.set) || []).find(x => x && x.name === p.name && Array.isArray(x.members));
+        if (!g || g.locked) continue;
+        const i = g.members.findIndex(m => resolveMemberId(m) === id);
+        if (i === -1) continue;
+        g.members.splice(i, 1);
+        if (p.set === 'standard') rememberAbsent(g, id);
+        changed = true;
+    }
+    if (changed) saveGroupsToStorage();
 }
 
 /**
@@ -265,9 +321,14 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
     if (!sourceGroup || !memberId) return false;
     if (sourceGroup.locked) return false;
 
+    // Hvor eleven sad, så fortryd kan lægge eleven tilbage (fund 2.12).
+    const places = [];
+    const sourceSet = reactiveState.activeView === 'matrix' ? 'matrix' : 'standard';
+
     // Tag eleven ud af kildegruppen.
     const idx = sourceGroup.members.findIndex(m => resolveMemberId(m) === String(memberId));
     if (idx > -1) {
+        places.push({ set: sourceSet, name: sourceGroup.name, index: idx, member: sourceGroup.members[idx] });
         sourceGroup.members.splice(idx, 1);
         if (reactiveState.activeView !== 'matrix') rememberAbsent(sourceGroup, memberId);
     }
@@ -290,6 +351,12 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
         if (student && !student._excluded) {
             pushUndo();
             student._excluded = true;
+            // Fortryd giver også pladsen i gruppen tilbage. `places` fyldes
+            // færdigt nedenfor (det andet gruppesæt), før trinnet kan fortrydes.
+            attachUndoHook({
+                afterUndo: () => restorePlaces(places, String(memberId)),
+                afterRedo: () => removeFromPlaces(places, String(memberId)),
+            });
         }
     }
 
@@ -305,6 +372,7 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
             if (g.locked) return;
             const i = g.members.findIndex(m => resolveMemberId(m) === String(memberId));
             if (i > -1) {
+                places.push({ set: sourceSet === 'matrix' ? 'standard' : 'matrix', name: g.name, index: i, member: g.members[i] });
                 g.members.splice(i, 1);
                 if (reactiveState.activeView === 'matrix') rememberAbsent(g, memberId);
             }

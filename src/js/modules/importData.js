@@ -1,4 +1,4 @@
-import { parseCSV } from './csv.js';
+import { parseCSV, stripListMarkers } from './csv.js';
 import { stripEmptyColumns } from './students.js';
 import { nfc, cellNumber, sameNameShown, sameNameKey } from './cells.js';
 import { readLectio, extractLectioNames } from './lectio.js';
@@ -118,7 +118,15 @@ export function compactImportSheet(sheet, utils, maxRows) {
     return compact;
 }
 
-// Sådan læses en Excel-fil (XLSX.read). dateNF: Excels indbyggede datoformat
+// De filer, importen tager imod (2.21 i den kritiske gennemgang 12/12 2026).
+// Regneark (.xlsx, .xls, .ods) læses af SheetJS. Tekst (.csv, .tsv og .txt,
+// som Excel gemmer som "Unicode-tekst") læses af parseCSV, som selv finder
+// skilletegnet. .json er en backup. Før blev .txt, .tsv og .ods afvist.
+export const SHEET_EXTENSIONS = Object.freeze(['xlsx', 'xls', 'ods']);
+export const IMPORT_FILE = /\.(xlsx|xls|ods|csv|tsv|txt|json)$/i;
+
+// Sådan læses en Excel-fil (XLSX.read). Talcellerne skrives bagefter af
+// cellText ud fra værdien, ikke formatet. dateNF: Excels indbyggede datoformat
 // (nr. 14) følger computerens sprog, så en dansk lærer ser 15-01-2008 i
 // Excel. Uden dateNF skriver SheetJS den amerikanske "1/15/08" ind i klassen.
 // Ét sted, så importen og testene læser ens.
@@ -213,7 +221,77 @@ export function sheetToImportCsv(sheet, utils, maxStudents) {
 export function sheetToImport(sheet, utils, maxStudents) {
     const merged = fillMergedCells(sheet, utils);
     const compact = compactImportSheet(merged.sheet, utils, maxStudents + SHEET_ROWS_ABOVE_STUDENTS);
-    return { csv: utils.sheet_to_csv(compact, { blankrows: false }), mergedFilled: merged.filled };
+    // Talcellerne skrives ud fra deres værdi, ikke deres format (cellText).
+    // Kopier, så den oprindelige celle (og arket) er urørt.
+    const cells = {};
+    for (const [key, cell] of Object.entries(compact)) {
+        cells[key] = key.startsWith('!') || cell?.t !== 'n' ? cell : { ...cell, w: cellText(cell) };
+    }
+    return { csv: utils.sheet_to_csv(cells, { blankrows: false }), mergedFilled: merged.filled };
+}
+
+/**
+ * Er Excel-formatet et dato- eller tidsformat? Et format som "dd-mm-yyyy",
+ * "d. mmm yyyy" eller "hh:mm". Tekst i anførselstegn, "\x" og [farve] eller
+ * [$-406] tæller ikke med. "General", "#,##0" og "0%" har ingen af bogstaverne.
+ */
+export function isDateFormat(format) {
+    const f = String(format ?? '')
+        .replace(/"[^"]*"/g, '')
+        .replace(/\\./g, '')
+        .replace(/\[[^\]]*\]/g, '');
+    if (/^general$/i.test(f.trim())) return false;
+    return /[ymdhs]/i.test(f);
+}
+
+// To cifre: 5 → "05".
+const two = (n) => String(n).padStart(2, '0');
+
+/**
+ * En dato eller et klokkeslæt fra Excels serienummer, som en dansk lærer
+ * skriver det: "15-01-2008", "08:30" eller "15-01-2008 08:30". Excel tæller
+ * dage fra 30-12-1899 (med 1900-fejlen, som kun rammer datoer før marts 1900).
+ */
+function serialDateText(serial, format) {
+    const day = Math.floor(serial);
+    const minutes = Math.round((serial - day) * 24 * 60);
+    const parts = [];
+    if (day >= 1) {
+        const d = new Date(Date.UTC(1899, 11, 30) + day * 86400000);
+        parts.push(`${two(d.getUTCDate())}-${two(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`);
+    }
+    // Klokkeslættet kun, når formatet viser timer.
+    if (/h/i.test(format) && (minutes > 0 || day < 1)) {
+        parts.push(`${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`);
+    }
+    return parts.join(' ');
+}
+
+/**
+ * Teksten for en talcelle fra Excel (2.5 i den kritiske gennemgang 12/12 2026).
+ *
+ * Før blev arket skrevet med cellens format (`w`). 1250 med formatet "#,##0"
+ * blev "1,250", som appen læser som 1,25, og 0,125 med "0%" blev teksten
+ * "13%". Nu skrives tal ud fra værdien (`v`) med dansk decimalkomma: "1250",
+ * "0,125", "7,5". En formel giver sit gemte resultat, uden regnestøj
+ * (0,30000000000000004 bliver 0,3).
+ *
+ * Undtagelser:
+ *  - en dato eller et klokkeslæt skrives som en dansk dato ("15-01-2008"),
+ *    også fra en .ods, hvor SheetJS ellers skriver den amerikanske "1/15/08";
+ *  - foranstillede nuller fra formatet ("00": 2 vises som "02") bliver
+ *    stående, for det er samme tal, og læreren ser "02" i Excel.
+ */
+export function cellText(cell) {
+    const v = cell?.v;
+    const w = cell?.w;
+    if (typeof v !== 'number' || !Number.isFinite(v)) return w ?? String(v ?? '');
+    if (isDateFormat(cell.z)) return serialDateText(v, cell.z) || w || '';
+    if (typeof w === 'string' && /^\d+$/.test(w) && Number(w) === v) return w;
+    const text = String(Number(v.toPrecision(15)));
+    // Meget store eller små tal ("1e+21"): så hellere Excels egen tekst.
+    if (/e/i.test(text)) return w ?? text;
+    return text.replace('.', ',');
 }
 
 /**
@@ -272,8 +350,15 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // NFC før alt andet: "å" skrevet som a + ring (typisk kopieret ud af
     // en PDF) gemmes som det ene tegn, et dansk tastatur skriver. Ellers
     // bliver "Århus" og "Århus" to værdier i hver regel og hver liste.
-    const parsed = parseCSV(nfc(csvContent));
-    if (parsed.length === 0) return { error: 'Tom fil' };
+    const rawParsed = parseCSV(nfc(csvContent));
+    if (rawParsed.length === 0) return { error: 'Tom fil' };
+
+    // En liste kopieret fra Word: "1.\tAne Bo" eller "•\tAne Bo" på næsten
+    // alle linjer. Listetegnet er ikke en kolonne og fjernes (stripListMarkers
+    // i csv.js). Det siges i en advarsel nedenfor.
+    const listMarks = stripListMarkers(rawParsed);
+    const parsed = listMarks.rows;
+    Object.defineProperty(parsed, 'unclosedQuote', { value: rawParsed.unclosedQuote, enumerable: false });
 
     // Excel-filer har næsten altid et "brugt område", der er bredere end
     // dataene, med en stribe navnløse tomme kolonner. De fjernes FØR
@@ -339,6 +424,17 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         dataRows = rows;
     }
 
+    // En sumlinje nederst ("Gennemsnit" eller "I alt" med kun tal ved siden
+    // af), som et Excel-ark tit har under listen. Før blev den en elev, og
+    // udsnittet viste den ikke ("… og 1 elev mere"). Se summaryRowLabel.
+    const summaryLabels = [];
+    while (dataRows.length > 1) {
+        const label = summaryRowLabel(dataRows[dataRows.length - 1]);
+        if (label === null) break;
+        summaryLabels.unshift(label);
+        dataRows = dataRows.slice(0, -1);
+    }
+
     // Fyld overskrifterne op til den bredeste række, så ekstra celler overlever.
     while (headers.length < maxCols) headers.push(`Info ${headers.length}`);
 
@@ -366,6 +462,11 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         warnings.push('Filen har et anførselstegn (") i starten af en celle, der aldrig bliver lukket. ' +
             'Alt efter det blev læst som én lang celle, så der mangler sandsynligvis elever. Ret tegnet i filen og importér igen.');
     }
+    if (listMarks.stripped > 0) {
+        warnings.push(`Listetegnet ("${listMarks.mark}") foran ${listMarks.stripped} linjer er fjernet. ` +
+            'Listen ligner en punktliste eller en nummereret liste fra Word, og tegnet er ikke en del af navnet. ' +
+            'Er det en rigtig kolonne, så skriv "Nr" øverst i den.');
+    }
     if (renamedHeaders.length) {
         warnings.push(`Kolonnenavne blev omdøbt for at bevare alle data og undgå interne feltnavne: ${renamedHeaders.join(', ')}.`);
     }
@@ -375,6 +476,12 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     if (titleLine !== null) {
         warnings.push(`Første linje ("${titleLine}") er sprunget over: den ligner en titel over ` +
             `listen, og linjen under den har kolonnenavnene.`);
+    }
+    if (summaryLabels.length > 0) {
+        const shown = summaryLabels.map(l => `"${l}"`).join(' og ');
+        warnings.push(summaryLabels.length === 1
+            ? `Sidste linje (${shown}) er sprunget over: den ligner en sumlinje under listen, ikke en elev.`
+            : `De sidste ${summaryLabels.length} linjer (${shown}) er sprunget over: de ligner sumlinjer under listen, ikke elever.`);
     }
     if (guessedHeaders) {
         // Især for en fil, som intet udsnit har: ellers forsvinder eleven i
@@ -532,6 +639,37 @@ function repeatedHeaderRow(header, title, row, next) {
     const filled = (row || []).map(norm).filter(Boolean);
     const withoutDigits = t => t.replace(/\d+/g, '#');
     return filled.length === 1 && withoutDigits(filled[0]) === withoutDigits(norm(title));
+}
+
+// Ord, der står forrest i en sumlinje under en liste. Små bogstaver.
+const SUMMARY_WORDS = new Set([
+    'gennemsnit', 'gns', 'gns.', 'snit', 'i alt', 'ialt', 'total', 'totalt', 'sum',
+    'antal', 'middel', 'middelværdi', 'median', 'average', 'mean',
+]);
+
+/**
+ * Er rækken en sumlinje under listen? Svaret er ordet forrest ("Gennemsnit"),
+ * eller null. Alle tre krav skal holde, så en elev aldrig forsvinder:
+ *
+ *   1. den første udfyldte celle er HELE et sum-ord (SUMMARY_WORDS), evt.
+ *      med kolon efter ("I alt:");
+ *   2. mindst én anden celle er udfyldt;
+ *   3. alle de andre udfyldte celler er tal (cellNumber, så "6,5" er et tal).
+ *
+ * "Total  M  7" har et køn og er en elev. Et navn alene er altid en elev.
+ * readClassText kalder den kun på de nederste rækker og lader altid mindst
+ * én elev blive.
+ *
+ * @param {string[]} row
+ * @returns {string|null}
+ */
+function summaryRowLabel(row) {
+    const filled = (row || []).map(c => String(c ?? '').trim()).filter(Boolean);
+    if (filled.length < 2) return null;
+    const word = filled[0].replace(/:$/, '').trim().toLowerCase();
+    if (!SUMMARY_WORDS.has(word)) return null;
+    if (!filled.slice(1).every(c => cellNumber(c) !== null)) return null;
+    return filled[0];
 }
 
 /**

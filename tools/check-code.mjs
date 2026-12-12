@@ -43,7 +43,7 @@ const GLOBALS = new Set([
     'window', 'document', 'console', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage',
     'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame',
     'queueMicrotask', 'structuredClone', 'fetch', 'DOMParser', 'Blob', 'File', 'FileReader', 'FormData', 'URL', 'URLSearchParams',
-    'Worker', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'AbortController', 'Event', 'CustomEvent',
+    'Worker', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'AbortController', 'BroadcastChannel', 'Event', 'CustomEvent',
     'PointerEvent', 'MouseEvent', 'KeyboardEvent', 'StorageEvent', 'Request', 'Response',
     'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'RegExp', 'Error', 'TypeError', 'RangeError',
     'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Symbol', 'Proxy', 'Reflect', 'BigInt', 'Intl', 'globalThis',

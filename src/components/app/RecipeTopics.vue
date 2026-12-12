@@ -6,7 +6,7 @@ import { computed, ref, watch, nextTick, onUnmounted } from 'vue';
 import { X } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { namesText } from '../../js/modules/recipe.js';
-import { eqTopic } from '../../js/modules/topics.js';
+import { eqTopic, splitTopicList } from '../../js/modules/topics.js';
 import { ensureTopicsArray, addClassTopic, removeClassTopic, clearClassTopics } from '../../js/modules/topicActions.js';
 import RecipeToken from './RecipeToken.vue';
 
@@ -31,6 +31,9 @@ const duplicate = ref('');
 // Kvitteringen efter en indsat liste ("4 emner tilføjet …").
 const pasteNote = ref('');
 watch(newTopic, () => { duplicate.value = ''; pasteNote.value = ''; });
+// Menuen lukker: feltet forsvinder, og beskederne hører til den gang. Ellers
+// står "4 emner tilføjet" der stadig, næste gang menuen åbnes.
+watch(input, (el) => { if (!el) { duplicate.value = ''; pasteNote.value = ''; } });
 function add() {
     const text = newTopic.value.trim();
     if (!addClassTopic(text)) {
@@ -50,27 +53,31 @@ function add() {
 // Lectio) bliver til ét emne pr. linje (forslag 306, Kenneths valg 11/12
 // 2026). Uden dette blev hele listen ét langt emne, skåret af ved 60 tegn.
 // Kun når der er mindst to linjer med tekst; ét emne indsættes som før.
-// Tabulator tæller som linjeskift (en række kopieret fra Excel). Et
-// punkttegn foran linjen ("• Klima", "- Klima") fjernes, men ikke tal: "2.
-// verdenskrig" er et emne. Dubletter springes over som ved Tilføj.
+// Opdelingen står i splitTopicList (topics.js): tabulator tæller som
+// linjeskift, og Words "•<tab>" og "1.<tab>" foran et punkt fjernes, men
+// ikke "2. verdenskrig". Dubletter springes over som ved Tilføj.
 const MAX_TOPIC = 60;
 function onPaste(e) {
     const text = e.clipboardData?.getData('text/plain') ?? '';
-    const lines = text.split(/\r\n|\r|\n|\t/)
-        .map(l => l.replace(/^\s*[-•*·–]\s+/, '').trim())
-        .filter(Boolean);
+    const lines = splitTopicList(text);
     if (lines.length < 2) return;
     e.preventDefault();
     let added = 0;
     let skipped = 0;
+    let shortened = 0;
     for (const line of lines) {
+        if (line.length > MAX_TOPIC) shortened++;
         if (addClassTopic(line.slice(0, MAX_TOPIC).trim())) added++;
         else skipped++;
     }
-    newTopic.value = '';
+    // Feltets egen tekst bliver stående: et halvt skrevet emne er lærerens,
+    // og at tømme feltet ville få watcheren ovenfor til at fjerne
+    // kvitteringen, lige efter den er sat (345. gennemsyn).
     duplicate.value = '';
     pasteNote.value = `${added} ${added === 1 ? 'emne' : 'emner'} tilføjet`
-        + (skipped ? `, ${skipped} stod der allerede.` : '.');
+        + (skipped ? `, ${skipped} stod der allerede.` : '.')
+        // Feltet tager højst 60 tegn; et længere emne skæres af og siges.
+        + (shortened ? ` ${shortened === 1 ? 'Ét emne er' : `${shortened} emner er`} skåret af ved ${MAX_TOPIC} tegn.` : '');
 }
 
 // Krydset forsvinder med emnet, og fokus ville falde ud af menuen. Derfor får

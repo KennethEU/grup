@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { state, undo, pushUndo, clearUndoHistory, canUndo } from '../js/modules/state.js';
+import { state, undo, redo, pushUndo, clearUndoHistory, canUndo } from '../js/modules/state.js';
 
 vi.mock('../js/modules/storage.js', () => ({
     saveGroupsToStorage: vi.fn(),
@@ -16,6 +16,7 @@ import {
     swapMembers, setSwapTarget, swapTarget, dropOnGroup, endDrag, justSwappedIds,
     getInsertIndex,
 } from './useDragDrop.js';
+import { matrixSourceById, homeGroupAbsentCounts } from '../js/modules/matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // dropOnTrash — cross-view lock guard
@@ -506,5 +507,142 @@ describe('getInsertIndex', () => {
         const idx = getInsertIndex(ul, 80, 'Anna');
         expect(moveMember(g, g, 'Anna', idx)).toBe(true);
         expect(g.members).toEqual(['Bob', 'Clara', 'Anna', 'David']);
+    });
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Papirkurven husker stamgruppen (absentIds) ét sted
+//
+// En elev lagt i papirkurven fra to stamgrupper efter hinanden stod før i
+// begge gruppers absentIds, og matrixen regnede efter den første (kritisk
+// gennemgang 2.15). Den gamle stamgruppe skal glemme eleven.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+describe('papirkurven og absentIds', () => {
+    beforeEach(() => {
+        cancelPickUp();
+        clearUndoHistory();
+        state.currentClass = {
+            filename: 'test-class',
+            data: [
+                { Navn: 'Asta', Køn: 'K' },
+                { Navn: 'Birk', Køn: 'M' },
+                { Navn: 'Cilla', Køn: 'K' },
+            ],
+            columns: ['Navn', 'Køn'],
+        };
+        state.activeView = 'standard';
+        state.storedStandardGroups = [
+            { name: 'Group 1', topic: 'Klima', members: ['Asta', 'Birk'], locked: false },
+            { name: 'Group 2', topic: 'Skat', members: ['Cilla'], locked: false },
+        ];
+        state.storedMatrixGroups = null;
+    });
+
+    // Asta lægges i papirkurven fra Gruppe 1, kommer igen, sættes i Gruppe 2
+    // og lægges i papirkurven derfra.
+    function trashTwice() {
+        const [g1, g2] = state.storedStandardGroups;
+        startDrag('Asta', g1);
+        dropOnTrash('Navn');
+        state.currentClass.data[0]._excluded = false;
+        g2.members.push('Asta');
+        startDrag('Asta', g2);
+        dropOnTrash('Navn');
+    }
+
+    it('står kun i den sidste stamgruppes liste', () => {
+        trashTwice();
+        const [g1, g2] = state.storedStandardGroups;
+        expect(g1.absentIds || []).not.toContain('Asta');
+        expect(g2.absentIds).toEqual(['Asta']);
+    });
+
+    it('matrixen regner eleven til den sidste stamgruppe', () => {
+        trashTwice();
+        expect(matrixSourceById(state.storedStandardGroups).get('Asta')).toBe('skat');
+        expect(homeGroupAbsentCounts(state.storedStandardGroups, new Set(['Asta']))).toEqual([0, 1]);
+    });
+
+    it('rydder også en låst gruppes gamle liste', () => {
+        const [g1] = state.storedStandardGroups;
+        startDrag('Asta', g1);
+        dropOnTrash('Navn');
+        g1.locked = true;
+        state.currentClass.data[0]._excluded = false;
+        state.storedStandardGroups[1].members.push('Asta');
+        startDrag('Asta', state.storedStandardGroups[1]);
+        dropOnTrash('Navn');
+        expect(g1.absentIds).toEqual([]);
+        expect(state.storedStandardGroups[1].absentIds).toEqual(['Asta']);
+    });
+
+    it('gælder også, når eleven lægges i papirkurven fra matrixen', () => {
+        const [g1, g2] = state.storedStandardGroups;
+        g1.absentIds = ['Asta'];
+        g1.members = ['Birk'];
+        g2.members.push('Asta');
+        state.activeView = 'matrix';
+        state.storedMatrixGroups = [{ name: 'M1', members: ['Asta', 'Birk'], locked: false }];
+        startDrag('Asta', state.storedMatrixGroups[0]);
+        dropOnTrash('Navn');
+        expect(g1.absentIds).toEqual([]);
+        expect(g2.absentIds).toEqual(['Asta']);
+    });
+});
+
+describe('fortryd af papirkurven giver pladsen tilbage (kritisk gennemgang 2.12)', () => {
+    beforeEach(() => {
+        cancelPickUp();
+        clearUndoHistory();
+        state.currentClass = {
+            filename: 'test-class',
+            data: [{ Navn: 'Anna' }, { Navn: 'Bob' }, { Navn: 'Carl' }],
+            columns: ['Navn'],
+        };
+        state.activeView = 'standard';
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ['Anna', 'Bob'], locked: false },
+            { name: 'Group 2', members: ['Carl'], locked: false },
+        ];
+        state.storedMatrixGroups = [{ name: 'M1', members: ['Carl', 'Bob'], locked: false }];
+    });
+
+    it('eleven står samme sted igen, i begge gruppesæt, og ikke som fraværende i stamgruppen', () => {
+        startDrag('Bob', state.storedStandardGroups[0]);
+        dropOnTrash('Navn');
+        expect(state.storedStandardGroups[0].members).toEqual(['Anna']);
+        expect(state.storedMatrixGroups[0].members).toEqual(['Carl']);
+        expect(state.storedStandardGroups[0].absentIds).toEqual(['Bob']);
+
+        expect(undo()).toBe(true);
+        expect(state.currentClass.data[1]._excluded).toBeFalsy();
+        expect(state.storedStandardGroups[0].members).toEqual(['Anna', 'Bob']);
+        expect(state.storedMatrixGroups[0].members).toEqual(['Carl', 'Bob']);
+        expect(state.storedStandardGroups[0].absentIds).toEqual([]);
+    });
+
+    it('gentag tager eleven ud igen', () => {
+        startDrag('Anna', state.storedStandardGroups[0]);
+        dropOnTrash('Navn');
+        undo();
+        expect(redo()).toBe(true);
+        expect(state.currentClass.data[0]._excluded).toBe(true);
+        expect(state.storedStandardGroups[0].members).toEqual(['Bob']);
+        expect(state.storedStandardGroups[0].absentIds).toEqual(['Anna']);
+        // Og fortryd igen lægger eleven tilbage en gang til.
+        undo();
+        expect(state.storedStandardGroups[0].members).toEqual(['Anna', 'Bob']);
+    });
+
+    it('sidder eleven allerede i en gruppe, eller er gruppen låst, rører fortryd ikke grupperne', () => {
+        startDrag('Bob', state.storedStandardGroups[0]);
+        dropOnTrash('Navn');
+        state.storedStandardGroups[1].members.push('Bob');
+        state.storedMatrixGroups[0].locked = true;
+        undo();
+        expect(state.storedStandardGroups[0].members).toEqual(['Anna']);
+        expect(state.storedStandardGroups[1].members).toEqual(['Carl', 'Bob']);
+        expect(state.storedMatrixGroups[0].members).toEqual(['Carl']);
     });
 });

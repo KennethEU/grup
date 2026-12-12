@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, nextTick } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { isMemberAbsent } from '../../js/modules/students.js';
+import { isMemberAbsent, memberIdStr } from '../../js/modules/students.js';
 import { groupDisplayName } from '../../js/modules/groups.js';
 import { cellNumber } from '../../js/modules/cells.js';
 import { rankingAffectsColumn } from '../../js/modules/columnOrders.js';
@@ -303,7 +303,10 @@ function onCancelPick() {
 // Er eleven et "spøgelse" (findes ikke i den nuværende klasses data)?
 function isGhost(m) {
     if (isPreview(m)) return false; // pladsholderen er aldrig et spøgelse
-    return typeof m === 'object' && m !== null && !!m.isGhost;
+    if (!(typeof m === 'object' && m !== null && m.isGhost)) return false;
+    // Er eleven kommet tilbage (Ctrl+Z efter Slet eller Erstat elevlisten),
+    // er medlemmet ikke længere et spøgelse, selvom objektet siger det.
+    return !studentById.value.has(memberIdStr(m));
 }
 
 // Markeret fraværende i elevlisten, men står stadig på kortet. Fluebenet i
@@ -355,7 +358,7 @@ function isAvoidConflict(m) {
  * kunne stå sammen med de øvrige (en fraværende elev kan også være i et brud).
  */
 function memberTitle(m) {
-    if (isGhost(m)) return 'Denne elev findes ikke i nuværende klasse';
+    if (isGhost(m)) return 'Eleven er ikke længere i klassen';
     const parts = [];
     if (isAvoidConflict(m)) {
         parts.push('Undgåelse brudt: eleven sidder sammen med en, der skulle undgås. '

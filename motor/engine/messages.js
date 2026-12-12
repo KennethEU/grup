@@ -708,8 +708,13 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
     }
     // Balancér: nået grænsen fra bounds.js, eller så få grupper uden for de
     // 5 %, som klassens tal overhovedet tillader.
-    const bound = rule.type === 'balance' ? bounds.get(rule.index) : null;
-    const boundReached = Boolean(bound) && (atBound(r.value, bound.value) || bad.length <= bound.minBad);
+    // Saml på tekst: nået grænsen fra bounds.js (collectBound), der tager
+    // gruppernes størrelser med (kritisk gennemgang 2.6). Med 10 Lav,
+    // 10 Middel og 10 Høj i 7 grupper må én gruppe blandes.
+    const bound = rule.type === 'balance' || (rule.type === 'group_sort' && rule.mode === 'text')
+      ? bounds.get(rule.index) : null;
+    const boundReached = Boolean(bound) && (atBound(r.value, bound.value)
+      || (rule.type === 'balance' && bad.length <= bound.minBad));
     const isUnavoidable = unavoidable || boundReached;
     out.push(note({ rule: rule.index, unavoidable: isUnavoidable }, text + ending(isUnavoidable)));
   }

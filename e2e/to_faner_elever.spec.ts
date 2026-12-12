@@ -1,5 +1,9 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClass, gotoAppReady, goToGroups, generateGroups } from './helpers';
+import { createClass, gotoAppReady, goToGroups, generateGroups, withoutTabLock } from './helpers';
+
+// Uden fanelåsen: testene her dækker værnene for en browser uden
+// `navigator.locks`. Med låsen kan fane B kun se klassen (en_fane_ad_gangen.spec.ts).
+test.beforeEach(async ({ context }) => { await withoutTabLock(context); });
 
 /**
  * To faner: den anden fane ændrer, HVILKE elever klassen har (267. gennemsyn).
@@ -87,6 +91,27 @@ test('en backup med de samme elever gendannet i fane B siges også i fane A', as
     await expect(tabA.locator('.toast, .notification').filter({ hasText: RESTORED })).toHaveCount(0);
 });
 
+// 351. gennemsyn: en gammel eller håndrettet backup kan mangle klassens navn.
+// Det er stadig en gendannelse. Før satte den ikke stemplet, og fane A sagde
+// intet, fordi eleverne var de samme.
+test('en backup uden navn med de samme elever gendannet i fane B siges også i fane A', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a Elever');
+    const stored = await tabA.evaluate(() => JSON.parse(localStorage.getItem('grupdk_classes') || '[]')[0]);
+    const data = stored.content.data.map((r: any, i: number) => (i === 0 ? { ...r, Navn: 'Backup-Navn' } : r));
+    const backup = JSON.stringify([{ ...stored.content, filename: stored.filename, data }]);
+
+    const tabB = await context.newPage();
+    await openSecondTab(tabB, '2a Elever');
+    await restoreOverwrite(tabB, backup);
+
+    const notice = tabA.locator('.toast, .notification').filter({ hasText: RESTORED });
+    await expect(notice).toBeVisible({ timeout: 10000 });
+    // Backuppen havde intet navn: klassen beholder sit.
+    expect(await tabA.evaluate(() => JSON.parse(localStorage.getItem('grupdk_classes') || '[]')[0].name))
+        .toBe('2a Elever');
+});
+
 test('en ny elev og nye grupper i fane B: "Hent de nye grupper" viser ikke et id', async ({ context }) => {
     const tabA = await context.newPage();
     await createClass(tabA, '2a Elever');
@@ -138,4 +163,41 @@ test('en rettet celle i fane B giver ikke beskeden om eleverne', async ({ contex
     await expect(tabA.locator('.class-list .class-item').filter({ hasText: 'Signal' }).first())
         .toBeVisible({ timeout: 10000 });
     await expect(tabA.locator('.toast, .notification').filter({ hasText: NOTICE })).toHaveCount(0);
+});
+
+// (341) "Erstat elevlisten" i fane B, 347. gennemsyn. Den nye liste skifter
+// elevsættet (Bob ud, Mie ind), så fane A skal sige det, før læreren retter
+// noget dér. Ellers skrev første rettede celle i fane A den gamle liste
+// tilbage: Bob kom igen, og Mie var væk.
+test('en elevliste erstattet i fane B siges i fane A, og genindlæsningen viser den nye', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a Elever');
+    const names = await tabA.evaluate(() =>
+        (window as any).appDebug.state.currentClass.data.map((r: any) => r.Navn));
+    const newList = [...names.filter((n: string) => n !== 'Bob'), 'Mie'];
+
+    const tabB = await context.newPage();
+    await openSecondTab(tabB, '2a Elever');
+    await tabB.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await tabB.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await tabB.getByRole('radio', { name: 'Erstat elevlisten i 2a Elever' }).check();
+    await tabB.locator('textarea:visible').first().fill(['Navn', ...newList].join('\n'));
+    await expect(tabB.locator('.replace-preview')).toContainText('Forsvinder: Bob');
+    await tabB.getByRole('button', { name: 'Erstat elevlisten' }).click();
+    await expect(tabB.locator('.toast.success').filter({ hasText: 'er erstattet' }).first()).toBeVisible();
+
+    // Fane A siger det, uden at læreren har rørt noget, og har intet skrevet.
+    const notice = tabA.locator('.toast, .notification').filter({ hasText: NOTICE }).first();
+    await expect(notice).toBeVisible({ timeout: 10000 });
+    const stored = () => tabA.evaluate(() =>
+        JSON.parse(localStorage.getItem('grupdk_classes') || '[]')[0].content.data.map((r: any) => r.Navn));
+    expect(await stored()).toEqual(newList);
+
+    // Genindlæsningen viser den nye liste og skriver ikke den gamle tilbage.
+    await notice.getByRole('button', { name: 'Genindlæs siden' }).click();
+    await expect(tabA.locator('.class-trigger')).toContainText('2a Elever', { timeout: 30000 });
+    await expect.poll(() => tabA.evaluate(() =>
+        (window as any).appDebug?.state?.currentClass?.data?.map((r: any) => r.Navn)), { timeout: 10000 })
+        .toEqual(newList);
+    expect(await stored()).toEqual(newList);
 });

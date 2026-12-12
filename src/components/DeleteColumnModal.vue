@@ -3,7 +3,7 @@ import { ref, computed } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
-import { clearUndoHistory } from '../js/modules/state.js';
+import { undoDropColumn } from '../js/modules/state.js';
 import { teacherColumns } from '../js/modules/students.js';
 import { deleteColumn } from '../js/modules/columnActions.js';
 
@@ -44,8 +44,9 @@ function confirmDelete() {
 
     // Fortryd-stakken holder rækker MED den slettede kolonne. Lagt
     // tilbage ville de genoplive et felt, `columns` ikke længere nævner:
-    // usynligt i tabellen, men med i alt, hvad der læser rækkerne.
-    clearUndoHistory();
+    // usynligt i tabellen, men med i alt, hvad der læser rækkerne. Kolonnen
+    // fjernes derfor fra billederne; resten kan stadig fortrydes (fund 2.11).
+    undoDropColumn(colName);
 
     autoSave();
 

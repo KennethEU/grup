@@ -273,8 +273,14 @@ export function deleteSessions(sessionIds) {
  * afvises, selv om listen lige gik igennem. Den gamle liste fyldte det,
  * den fyldte før, så den kan altid skrives tilbage.
  *
- * @returns {boolean} false hvis navnet er tomt, sessionen ikke findes,
- *   eller en af de to skrivninger blev afvist
+ * En session, der er blevet over 90 dage gammel, mens fanen stod åben,
+ * luges ud af saveHistory() i samme skrivning (pruneHistoryMeta), som
+ * oprydningen ved næste opstart ville have gjort. Så svares 'expired', så
+ * Historik kan sige, hvorfor rækken forsvandt. Før svarede funktionen
+ * true, og rækken forsvandt uden et ord (354. gennemsyn).
+ *
+ * @returns {boolean|'expired'} false hvis navnet er tomt, sessionen ikke
+ *   findes, eller en af de to skrivninger blev afvist
  */
 export function renameSession(sessionId, newName) {
     if (!newName || !newName.trim()) return false;
@@ -286,7 +292,10 @@ export function renameSession(sessionId, newName) {
     if (!entry) return false;
     const oldName = entry.name;
     entry.name = trimmed;
+    const expired = storage.pruneHistoryMeta(history).dropped.includes(entry);
     if (storage.saveHistory(history, QUIET) === false) return false;
+    // Udrensningen har slettet både linjen og payloaden. Intet at omdøbe.
+    if (expired) return 'expired';
 
     // 2. Opdater payload. Deler en anden klasse sessionen (se
     // storage.sessionUsedElsewhere), røres den ikke, ellers får sessionen

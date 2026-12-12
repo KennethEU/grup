@@ -1,6 +1,7 @@
 // topics.js: emnerne. Samme emne uanset stavemåde, og hvor mange grupper emnerne kræver.
 import { nfc } from './cells.js';
 import { plannedNewGroups } from './groups.js';
+import { stripMarkBeforeTab, stripBulletSpace, isBulletOnly } from './csv.js';
 
 // ─── Sammenligning af emner ────────────────────────────────────────────────
 
@@ -167,6 +168,7 @@ export function computeTopicAdjustedTarget({
  * emner, så hvert emne får lige mange grupper.
  *
  * Svarer null, hvis numberTarget allerede er et multiplum, eller tallene er ugyldige.
+ * `minPerTopic` er det lave tal, og `fewTopics` er, hvor mange emner der får det.
  */
 export function suggestTopicMultiple({ numberTarget, lockedCount = 0, topicCount }) {
     if (topicCount <= 0 || numberTarget <= 0) return null;
@@ -174,5 +176,38 @@ export function suggestTopicMultiple({ numberTarget, lockedCount = 0, topicCount
     const nextMultiple = Math.ceil(numberTarget / topicCount) * topicCount;
     const nextNew = Math.max(1, nextMultiple - lockedCount);
     const minPerTopic = Math.floor(numberTarget / topicCount);
-    return { nextMultiple, nextNew, minPerTopic };
+    // Så mange emner får det lave tal. Resten (numberTarget % topicCount)
+    // får én gruppe mere. 7 grupper og 3 emner: to emner får 2.
+    const fewTopics = topicCount - (numberTarget % topicCount);
+    return { nextMultiple, nextNew, minPerTopic, fewTopics };
+}
+
+// ─── En indsat emneliste ───────────────────────────────────────────────────
+
+// Listetegnene står i csv.js (stripMarkBeforeTab og stripBulletSpace), så
+// klasselisten og emnelisten genkender de samme tegn.
+
+/**
+ * Del en indsat tekst op i emner: ét pr. linje (forslag 306). Tabulator
+ * tæller også som skillelinje (en række kopieret fra Excel), MEN et listetegn
+ * eller et listenummer foran en tabulator er kun listens opstilling: Word
+ * kopierer en punktliste som "•\tKlima" og en nummereret liste som
+ * "1.\tKlima". Uden dette blev "•", "1." og "2." selv til emner, og et emne
+ * for meget giver forkerte gruppestørrelser. Et punkttegn med mellemrum
+ * ("• Klima", "- Klima") fjernes også, men ikke et tal med mellemrum: "2.
+ * verdenskrig" er et emne. Tomme stykker springes over.
+ *
+ * @param {string} text den indsatte tekst
+ * @returns {string[]} emnerne i rækkefølge (dubletter fjernes ikke her)
+ */
+export function splitTopicList(text) {
+    const out = [];
+    for (const line of String(text ?? '').split(/\r\n|\r|\n/)) {
+        for (const cell of stripMarkBeforeTab(line).split('\t')) {
+            const topic = stripBulletSpace(cell).trim();
+            // Et stykke, der kun er et listetegn (fx en tom punktlinje), er intet emne.
+            if (topic && !isBulletOnly(topic)) out.push(topic);
+        }
+    }
+    return out;
 }

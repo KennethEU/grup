@@ -55,6 +55,10 @@ const _rawState = {
     groupMode: 'size',
     activeView: 'standard',
     navView: 'dashboard', // en af NAV_VIEWS ovenfor
+    // Klassen er åben i en anden fane, som har låsen: her kan den kun ses
+    // (classLock.js, fund 2.1). Filnavnet, så et klasseskift aldrig arver det.
+    classReadOnly: false,
+    classReadOnlyFile: null,
     classViewTab: 'students', // 'students', 'groups', 'history'
     // Ét vindue til begge slags aftaler; fanen siger hvilken der vises.
     showAgreementsModal: false,
@@ -152,6 +156,30 @@ export const state = reactive(_rawState);
 // har flyttet sig.
 let _lastPush = null;
 
+// Ekstra handlinger knyttet til ét fortryd-trin (attachUndoHook). Nøglen er
+// billedet på stakken. Når trinnet fortrydes eller gentages, flytter
+// handlingen med over på det nye billede, så den også findes næste gang.
+const _stepHooks = new WeakMap();
+
+/**
+ * Knyt en handling til det trin, pushUndo() lige har lagt på stakken.
+ *
+ * Fortryd-stakken gemmer kun elevrækkerne. Papirkurven ændrer også
+ * grupperne, og uden en hook kom eleven tilbage som til stede, men uden
+ * sin plads i gruppen (kritisk gennemgang 2.12). `afterUndo` lægger eleven
+ * tilbage, `afterRedo` tager eleven ud igen.
+ *
+ * @param {{ afterUndo?: () => void, afterRedo?: () => void }} hook
+ */
+export function attachUndoHook(hook) {
+    const top = state._undoStack[state._undoStack.length - 1];
+    if (top && hook) _stepHooks.set(top, hook);
+}
+
+function runHook(hook, which) {
+    try { hook?.[which]?.(); } catch (e) { console.error('[fortryd] Trinnets handling fejlede:', e); }
+}
+
 /**
  * Læg et øjebliksbillede af klassens data på fortryd-stakken.
  * Kaldes FØR en ændring, der skal kunne fortrydes.
@@ -198,8 +226,19 @@ function syncColumnOrderFromData(cls) {
     // Kolonner, der ikke står i række 0, får et stort tal, så de lander bagest
     // uden at bytte plads indbyrdes.
     const LAST = Number.MAX_SAFE_INTEGER;
-    cls.columns = [...cls.columns].sort((a, b) =>
+    // En kolonne med et heltal som navn ("2025") står altid forrest blandt
+    // nøglerne, uanset hvor den er flyttet hen (kritisk gennemgang 2.10).
+    // Nøglerne siger altså intet om dens plads, så den bliver på sin plads i
+    // listen, og kun de andre sorteres i de pladser, de har.
+    const isIndexKey = (k) => /^(0|[1-9]\d*)$/.test(k) && Number(k) < 4294967295;
+    const slots = [];
+    const sortable = [];
+    cls.columns.forEach((c, i) => { if (!isIndexKey(c)) { slots.push(i); sortable.push(c); } });
+    sortable.sort((a, b) =>
         (rank.has(a) ? rank.get(a) : LAST) - (rank.has(b) ? rank.get(b) : LAST));
+    const next = [...cls.columns];
+    slots.forEach((at, j) => { next[at] = sortable[j]; });
+    cls.columns = next;
 }
 
 /**
@@ -231,10 +270,17 @@ export function undo() {
     if (state._undoStack.length === 0 || !state.currentClass) return false;
 
     _lastPush = null;
-    state._redoStack.push(deepClone(toRaw(state.currentClass.data)));
-    state.currentClass.data = state._undoStack.pop();
+    const redoImage = deepClone(toRaw(state.currentClass.data));
+    state._redoStack.push(redoImage);
+    const popped = state._undoStack.pop();
+    state.currentClass.data = popped;
     syncColumnOrderFromData(state.currentClass);
     pruneSelection();
+    const hook = _stepHooks.get(popped);
+    if (hook) {
+        _stepHooks.set(redoImage, hook);
+        runHook(hook, 'afterUndo');
+    }
     state.undoVersion++;
     return true;
 }
@@ -268,10 +314,17 @@ export function redo() {
     if (state._redoStack.length === 0 || !state.currentClass) return false;
 
     _lastPush = null;
-    state._undoStack.push(deepClone(toRaw(state.currentClass.data)));
-    state.currentClass.data = state._redoStack.pop();
+    const undoImage = deepClone(toRaw(state.currentClass.data));
+    state._undoStack.push(undoImage);
+    const popped = state._redoStack.pop();
+    state.currentClass.data = popped;
     syncColumnOrderFromData(state.currentClass);
     pruneSelection();
+    const hook = _stepHooks.get(popped);
+    if (hook) {
+        _stepHooks.set(undoImage, hook);
+        runHook(hook, 'afterRedo');
+    }
     state.undoVersion++;
     return true;
 }
@@ -294,6 +347,60 @@ export function undoShortcut(e) {
     if (key === 'z') return e.shiftKey ? 'redo' : 'undo';
     if (key === 'y' && !e.shiftKey) return 'redo';
     return null;
+}
+
+/**
+ * Tilpas alle øjebliksbilleder på fortryd- og gentag-stakken til en ændring
+ * af kolonnerne (kritisk gennemgang 12/12 2026, fund 2.11).
+ *
+ * Billederne er kun elevrækker. Før tømte en ny, omdøbt eller slettet kolonne
+ * derfor hele stakken: et billede fra før ændringen passede ikke til
+ * kolonnerne bagefter. Så kunne en elev, der var slettet ved en fejl, ikke
+ * hentes tilbage, hvis læreren nåede at lave en kolonne imens. Nu rettes
+ * billederne i stedet, så de passer til de nye kolonner. Selve
+ * kolonneændringen kan stadig ikke fortrydes, men alt før den kan.
+ *
+ * @param {(row: object) => void} fn  retter én række i et billede
+ */
+function adaptUndoRows(fn) {
+    const snaps = [...state._undoStack, ...state._redoStack, ...(_lastPush ? _lastPush.redo : [])];
+    for (const snap of snaps) {
+        if (!Array.isArray(snap)) continue;
+        for (const row of snap) if (row && typeof row === 'object') fn(row);
+    }
+    state.undoVersion++;
+}
+
+/**
+ * En ny kolonne: billederne får den med de værdier, eleverne har nu, så et
+ * senere Ctrl+Z ikke tømmer den nye kolonne. En elev, der kun findes i et
+ * billede (slettet siden), får en tom celle.
+ */
+export function undoAddColumn(name, rows) {
+    const now = new Map();
+    for (const r of rows || []) if (r && r[ROW_ID] != null) now.set(String(r[ROW_ID]), r[name]);
+    adaptUndoRows(row => {
+        if (Object.prototype.hasOwnProperty.call(row, name)) return;
+        const v = now.get(String(row[ROW_ID]));
+        row[name] = v === undefined ? '' : v;
+    });
+}
+
+/** Et omdøb: nøglen skifter navn på samme plads i hver række. */
+export function undoRenameColumn(oldName, newName) {
+    adaptUndoRows(row => {
+        const keys = Object.keys(row);
+        const at = keys.indexOf(oldName);
+        if (at === -1) return;
+        const tail = keys.slice(at).map(k => [k === oldName ? newName : k, row[k]]);
+        for (const k of keys.slice(at)) delete row[k];
+        for (const [k, v] of tail) row[k] = v;
+    });
+}
+
+/** En slettet kolonne: den forsvinder også fra billederne. */
+export function undoDropColumn(name) {
+    adaptUndoRows(row => { delete row[name]; });
 }
 
 /**

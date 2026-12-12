@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { pushUndo, clearUndoHistory, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
+import { pushUndo, undoAddColumn, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
@@ -178,10 +178,10 @@ function confirmAddCol(name) {
 
     reactiveState.currentClass.columns.push(check.name);
     reactiveState.currentClass.data.forEach(row => row[check.name] = "");
-    // Ikke pushUndo: et snapshot fra før kolonnen fandtes, lagt tilbage
-    // bagefter, ville efterlade en kolonne uden nøgle i nogen række. En
-    // skema-ændring nulstiller fortryd-stakken i stedet. Se StudentTable.
-    clearUndoHistory();
+    // Ikke pushUndo: selve kolonnen kan ikke fortrydes. Men billederne på
+    // fortryd-stakken får kolonnen med, så alt før den stadig kan fortrydes
+    // (fund 2.11, se undoAddColumn i state.js). Før blev stakken tømt.
+    undoAddColumn(check.name, reactiveState.currentClass.data);
     autoSave();
 }
 

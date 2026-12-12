@@ -9,7 +9,7 @@
 // tekstkolonnen, ikke i stedet for. Ellers ville de lærervendte beskeder
 // begynde at sige "2" i stedet for "Middel".
 import { describe, it, expect } from 'vitest';
-import { applyColumnOrders, rankingAffectsColumn, rankSteps, RANK_PREFIX } from './columnOrders.js';
+import { applyColumnOrders, rankingAffectsColumn, rankSteps, restoreRemovedRanking, RANK_PREFIX } from './columnOrders.js';
 import { RULE_TYPES } from './ruleTypes.js';
 import { buildEngineInput } from './engineInput.js';
 import { buildTask } from '../../../motor/engine/task.js';
@@ -316,5 +316,48 @@ describe('rankSteps — én regel for trinene, tre steder', () => {
         expect(input.columnOrders.Niveau).toEqual(['Lav', 'Høj']);
         const rule = buildTask(input).rules.find(p => p.column === 'Niveau');
         expect(Array.from(rule.num)).toEqual([1, 2, 1, 2]);
+    });
+});
+
+// "Fortryd" i beskeden efter "Fjern rangering" (360. gennemsyn).
+describe('restoreRemovedRanking', () => {
+    const cls = (extra = {}) => ({ filename: 'a.json', columns: ['Navn', 'Niveau'], columnOrders: {}, ...extra });
+
+    it('lægger rækkefølgen tilbage i samme klasse', () => {
+        const c = cls();
+        expect(restoreRemovedRanking(c, 'a.json', 'Niveau', LEVEL_COLUMN)).toBe('restored');
+        expect(c.columnOrders.Niveau).toEqual(LEVEL_COLUMN);
+        expect(c.columnOrders.Niveau).not.toBe(LEVEL_COLUMN);
+    });
+
+    it('rører ikke en anden klasse', () => {
+        const c = cls({ filename: 'b.json' });
+        expect(restoreRemovedRanking(c, 'a.json', 'Niveau', LEVEL_COLUMN)).toBe('other-class');
+        expect(c.columnOrders).toEqual({});
+        expect(restoreRemovedRanking(null, 'a.json', 'Niveau', LEVEL_COLUMN)).toBe('other-class');
+    });
+
+    it('lægger intet tilbage på en slettet kolonne', () => {
+        const c = cls({ columns: ['Navn'] });
+        expect(restoreRemovedRanking(c, 'a.json', 'Niveau', LEVEL_COLUMN)).toBe('column-gone');
+        expect(c.columnOrders).toEqual({});
+    });
+
+    it('skriver ikke en ny rangering over', () => {
+        const c = cls({ columnOrders: { Niveau: ['Høj', 'Lav'] } });
+        expect(restoreRemovedRanking(c, 'a.json', 'Niveau', LEVEL_COLUMN)).toBe('replaced');
+        expect(c.columnOrders.Niveau).toEqual(['Høj', 'Lav']);
+    });
+
+    it('klarer en klasse uden columnOrders og en kolonne kaldt "constructor"', () => {
+        const c = cls({ columns: ['Navn', 'constructor'] });
+        delete c.columnOrders;
+        expect(restoreRemovedRanking(c, 'a.json', 'constructor', LEVEL_COLUMN)).toBe('restored');
+        expect(c.columnOrders.constructor).toEqual(LEVEL_COLUMN);
+    });
+
+    it('et tomt opslag har ingen rangering af "constructor"', () => {
+        const c = cls({ columns: ['Navn', 'constructor'] });
+        expect(restoreRemovedRanking(c, 'a.json', 'constructor', LEVEL_COLUMN)).toBe('restored');
     });
 });

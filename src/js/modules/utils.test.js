@@ -1177,7 +1177,13 @@ describe('suggestTopicMultiple', () => {
     });
     it('svarer det næste multiplum opad', () => {
         const r = suggestTopicMultiple({ numberTarget: 5, lockedCount: 0, topicCount: 3 });
-        expect(r).toEqual({ nextMultiple: 6, nextNew: 6, minPerTopic: 1 });
+        expect(r).toEqual({ nextMultiple: 6, nextNew: 6, minPerTopic: 1, fewTopics: 1 });
+    });
+    // Kritisk gennemgang 2.16: det er ikke altid ét emne, der får færre.
+    it('tæller emnerne med det lave tal', () => {
+        expect(suggestTopicMultiple({ numberTarget: 7, topicCount: 3 })).toMatchObject({ minPerTopic: 2, fewTopics: 2 });
+        expect(suggestTopicMultiple({ numberTarget: 5, topicCount: 4 })).toMatchObject({ minPerTopic: 1, fewTopics: 3 });
+        expect(suggestTopicMultiple({ numberTarget: 8, topicCount: 3 })).toMatchObject({ minPerTopic: 2, fewTopics: 1 });
     });
     it('trækker låste grupper fra nextNew', () => {
         const r = suggestTopicMultiple({ numberTarget: 5, lockedCount: 2, topicCount: 3 });

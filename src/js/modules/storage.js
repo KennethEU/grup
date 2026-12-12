@@ -7,6 +7,7 @@ import { state } from './state.js';
 import { safeStorageSet as safeSave } from './classStore.js';
 import { debounce } from './utils.js';
 import { newUuid } from './students.js';
+import { isClassReadOnly } from './classLock.js';
 import { mergeClassTopics } from './topics.js';
 import { isRecord, isStoredGroups, tidyTopicMap, giveUsableGroupNames } from './classShape.js';
 import {
@@ -875,6 +876,8 @@ export function getHistory() {
 // Payload (den tunge del af en session gemmes for sig)
 export function saveSessionPayload(sessionObj, { quiet = false } = {}) {
     if (!sessionObj.id) return false;
+    // Skrivebeskyttet fane (classLock.js): sessionerne ejes af den anden fane.
+    if (isClassReadOnly()) return true;
     // Svaret sendes videre, så kaldstedet kan undgå en "spøgelses"-linje i
     // historikken (listen gemt, men indholdet tabt), når lageret er fuldt.
     // `quiet` som i saveHistory: kalderen siger selv, hvad der ikke blev gemt.
@@ -889,6 +892,7 @@ export function loadSessionPayload(sessionId) {
 }
 
 export function deleteSessionPayload(sessionId) {
+    if (isClassReadOnly()) return;
     localStorage.removeItem(`${SESSION_PREFIX}${sessionId}`);
 }
 

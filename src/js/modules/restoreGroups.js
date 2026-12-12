@@ -140,6 +140,10 @@ const SOURCE_RE = /\s*\((?:grp|gruppe|group)\s*\d+[^)]*\)\s*$/i;
 // "Clara fraværende": udskriftens markering (absent-note i overview.js).
 const PRINT_ABSENT_RE = /\s+(?:fraværende|fravaerende)\s*$/i;
 
+// En udmeldt elev (forslag W1): "(ikke i klassen)" fra Kopiér og Excel,
+// "ikke i klassen" fra udskriften. Mærket fjernes, så navnet kan slås op.
+const GONE_RE = /\s*\(?ikke i klassen\)?\s*$/i;
+
 // Udskriftens egne linjer, der aldrig er en elev.
 const PRINT_NOISE = new Set(['ingen elever', 'udskriv']);
 
@@ -158,6 +162,7 @@ function cleanMemberLine(line) {
     let s = String(line).trim();
     let absent = false;
 
+    s = s.replace(GONE_RE, '');
     while (ABSENT_RE.test(s) || PRINT_ABSENT_RE.test(s)) {
         absent = true;
         s = s.replace(ABSENT_RE, '').replace(PRINT_ABSENT_RE, '');
@@ -238,6 +243,14 @@ export function parseGroupsText(text) {
         const h = t.match(HEADER_RE);
         if (h) {
             const headingTopic = (h[2] || h[3] || '').trim() || null;
+            // Udskriften deler en gruppe på over 96 elever i stykker, og
+            // stykket efter det første hedder "Gruppe 3 (fortsat)" (se
+            // groupBlock i overview.js). Det er samme gruppe, ikke en ny med
+            // emnet "fortsat": navnene lægges til den gruppe, der allerede er.
+            if (headingTopic && headingTopic.toLowerCase() === 'fortsat') {
+                const same = groups.find(g => g.number === parseInt(h[1], 10));
+                if (same) { current = same; continue; }
+            }
             current = {
                 number: parseInt(h[1], 10),
                 topic: headingTopic,

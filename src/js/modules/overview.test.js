@@ -9,7 +9,7 @@ vi.mock('./storage.js', () => ({
     getTopic: (name, prefix) => topics[`${prefix}${name}`] || null,
 }));
 
-import { openOverview, LONG_GROUP } from './overview.js';
+import { openOverview, LONG_GROUP, LONG_COLUMNS } from './overview.js';
 
 // window.open erstattes af en opsamler, så vi kan læse den genererede HTML.
 let written;
@@ -134,6 +134,17 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
         expect(written).toContain('Dorte');
     });
 
+    it('markerer en udmeldt elev (spøgelse) og tæller ikke eleven med (forslag W1)', () => {
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ['r1', { id: 'r9', name: 'Dorte', isGhost: true }] },
+        ];
+
+        openOverview();
+
+        expect(written).toContain('Dorte</span> <span class="absent-note">ikke i klassen</span>');
+        expect(written.replace(/<[^>]+>/g, '')).toContain('1 elev ·');
+    });
+
     // Fluebenet "Til stede" fjerner ikke eleven fra gruppen — kun papirkurven
     // gør det. Uden markeringen sender den udprintede liste læreren ud efter
     // en elev, der er meldt fraværende.
@@ -196,21 +207,38 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
 
     // En gruppe højere end en side blev skubbet ned på en ny side af
     // "break-inside: avoid", og første side stod tom under overskriften
-    // (120 elever i 3 grupper, målt i print-medie 11/12 2026). Kun lange
-    // grupper må deles; de korte holdes samlet som før.
-    it('lader kun en gruppe, der er for lang til én side, blive delt', () => {
+    // (120 elever i 3 grupper, målt i print-medie 11/12 2026). Bagefter måtte
+    // den deles af browseren, og navnene øverst på næste side stod uden
+    // gruppenavn (365. gennemsyn). Nu får en lang gruppe hele bredden og tre
+    // spalter, og en meget lang deles her i stykker med "(fortsat)".
+    // Målt som PDF: tools/udskrift-lange-grupper.spec.ts.
+    it('giver en lang gruppe hele bredden og deler en meget lang med "fortsat"', () => {
         const ids = (n) => Array.from({ length: n }, (_, i) => `x${i}`);
+        const perBlock = LONG_GROUP * LONG_COLUMNS;
+        topics['S_Group 3'] = 'Klima';
         state.storedStandardGroups = [
             { name: 'Group 1', members: ids(LONG_GROUP) },
             { name: 'Group 2', members: ids(LONG_GROUP + 1) },
+            { name: 'Group 3', members: ids(perBlock + 1) },
         ];
 
         openOverview();
 
         const classes = [...written.matchAll(/<div class="(group[^"]*)">/g)].map(m => m[1]);
-        expect(classes).toEqual(['group', 'group long']);
+        expect(classes).toEqual(['group', 'group long', 'group long', 'group long']);
+        // Alle grupper holdes samlet; den lange har hele bredden og spalter.
         expect(written).toMatch(/\.group \{ break-inside: avoid;/);
-        expect(written).toContain('.group.long { break-inside: auto; }');
+        expect(written).not.toMatch(/break-inside: auto/);
+        expect(written).toContain('.group.long { grid-column: 1 / -1; }');
+        expect(written).toContain(`.group.long ul { columns: ${LONG_COLUMNS};`);
+        // Gruppe 3 er delt i to lige store stykker; kun det første har emnet,
+        // og det andet hedder "(fortsat)". Ingen elev mangler eller står to gange.
+        const blocks = written.split('<div class="group long">').slice(2);
+        expect(blocks[0]).toContain('Klima');
+        expect(blocks[1]).not.toContain('Klima');
+        expect(blocks[1]).toMatch(/<h3>Gruppe 3 <span class="cont">\(fortsat\)<\/span><\/h3>/);
+        const lis = blocks.map(b => (b.match(/<li>/g) || []).length);
+        expect(lis).toEqual([49, 48]);
         // Afsnittets overskrift står aldrig alene nederst på en side.
         expect(written).toMatch(/h2 \{ break-after: avoid;/);
     });

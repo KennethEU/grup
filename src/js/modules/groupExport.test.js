@@ -168,3 +168,14 @@ describe('buildGroupTable — elevlisten læses kun én gang', () => {
         expect(reads).toBeLessThanOrEqual(3 * N);
     });
 });
+
+describe('udmeldte elever (forslag W1)', () => {
+    it('Kopiér og Excel skriver "(ikke i klassen)" ved et spøgelse', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1', { id: 'r9', name: 'Dorte', isGhost: true }] }];
+        expect(buildGroupTable(false)[0].members).toEqual(['Anna', 'Dorte (ikke i klassen)']);
+    });
+    it('et spøgelse, hvis række findes igen (fortrudt), er en almindelig elev', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', members: [{ id: 'r2', name: 'Bo', isGhost: true }] }];
+        expect(buildGroupTable(false)[0].members).toEqual(['Bo']);
+    });
+});

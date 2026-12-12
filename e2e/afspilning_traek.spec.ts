@@ -41,7 +41,8 @@ async function mouseDrag(page: Page, from: Box, to: Box) {
     await page.mouse.up();
 }
 
-test('Et træk i afspilningens billede flytter ingen elev', async ({ page }) => {
+/** Selve forløbet. Begge tests nedenfor kører det. */
+async function dragInPicture(page: Page) {
     await createClassAndGoToGroups(page, 'Afspilning traek');
     await generateGroups(page);
     const real = await shownNames(page);
@@ -92,4 +93,24 @@ test('Et træk i afspilningens billede flytter ingen elev', async ({ page }) => 
     const count = await second.locator('.group-members-list > li').count();
     await mouseDrag(page, (await first.boundingBox())!, (await second.boundingBox())!);
     await expect(second.locator('.group-members-list > li')).toHaveCount(count + 1);
+}
+
+test('Et træk i afspilningens billede flytter ingen elev', async ({ page }) => {
+    await dragInPicture(page);
+});
+
+// Safari 15.4 kender ikke `inert` (kom i 15.5), og appens gulv er 15.4. Der
+// spærrer kun `pointer-events: none` på gitteret (klassen is-locked). Testen
+// efterligner den gamle Safari ved at fjerne attributten, så snart Vue
+// sætter den. Rød uden is-locked: trækket flytter en elev (12/12 2026, 348.).
+test('Uden inert (Safari 15.4) flytter et træk i billedet heller ingen', async ({ page }) => {
+    await page.addInitScript(() => {
+        new MutationObserver(records => {
+            for (const r of records) {
+                const el = r.target as Element;
+                if (el.hasAttribute('inert')) el.removeAttribute('inert');
+            }
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ['inert'] });
+    });
+    await dragInPicture(page);
 });

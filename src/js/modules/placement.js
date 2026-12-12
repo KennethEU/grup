@@ -13,7 +13,7 @@
 //    motoren aldrig flytter en elev over på det andet hold for at jævne
 //    emnerne ud (emner gives først bagefter, assignTopics i
 //    motor/engine/topics.js).
-// 3. Emne med færrest elever, så emnefordelingen går op.
+// 3. Emne med færrest elever pr. gruppe, så emnefordelingen går op.
 // 4. "Adskil altid": vejer tungest af REGLERNE, som i motoren, hvor den er
 //    det første trin i rangordenen (`levelPlan` i motor/engine/rules.js), før
 //    undgåelserne og før matrixens stamgrupper. Opskriften lover: "brydes
@@ -123,14 +123,19 @@ function buildIndex(rows, idCol) {
  * ikke gruppens størrelse i lokalet, og netop denne modal bruges typisk, mens
  * flere elever er væk. En gruppe med tre fraværende må ikke se fuld ud.
  *
- * Et medlem, vi ikke kan finde en række til (spøgelse), tælles MED. Vi kan
- * ikke spørge en række, der ikke findes, og et ctx uden elevrækker ville ellers
- * klappe hver eneste gruppe ned til størrelse nul. Samme valg som
- * `isMemberAbsent()` i students.js: et spøgelse er ikke fraværende.
+ * Et medlem, vi ikke kan finde en række til (spøgelse), tælles kun med, når
+ * ctx slet ingen elevrækker har: ellers ville hver gruppe klappe ned til
+ * størrelse nul. Har ctx rækker, er spøgelset en slettet eller udmeldt elev,
+ * som ikke sidder i lokalet (workflow-gennemsynet 12/12: efter W1 bliver de
+ * stående i grupperne, og en gruppe med to spøgelser så fuld ud).
  */
 const isPresentMember = (mIdStr, byId) => {
     const row = byId.get(mIdStr);
-    return !(row && row._excluded);
+    // Uden række: et spøgelse. Er der elevrækker i ctx, er det en elev, der
+    // er slettet eller udmeldt (forslag W1), og eleven sidder ikke i lokalet.
+    // Kun når ctx slet ingen rækker har, tælles medlemmet med (se ovenfor).
+    if (!row) return byId.size === 0;
+    return !row._excluded;
 };
 
 /** Antal medlemmer der faktisk sidder i gruppen. */
@@ -453,25 +458,33 @@ export function findBestGroup(student, groups, ctx) {
     const classTopics = (ctx.classTopics || []).filter(t => t && String(t).trim());
     const byId = buildIndex(allStudents, idCol);
 
-    // Antal elever pr. emne i ALLE grupper (låste og ulåste). Emnet slås op
-    // med findTopicIndex, så forskelle i store/små bogstaver mellem klassens
+    // Elever pr. GRUPPE i hvert emne, talt i ALLE grupper (låste og ulåste).
+    // Pr. gruppe, ikke i alt: med 6 grupper og 4 emner giver motoren emnerne
+    // 2, 2, 1 og 1 gruppe, og et emne med én gruppe har altid færrest elever
+    // i alt. Talt i alt hobede efternølerne sig op dér, og grupperne voksede
+    // til 6 og 7 uden et ord (workflow-gennemsynet 12/12). Emnet slås op med
+    // findTopicIndex, så forskelle i store/små bogstaver mellem klassens
     // emneliste og gruppens emne ikke stille slår prioriteringen fra.
     let topicTotals = null;
     let maxTopicTotal = 0;
     if (classTopics.length > 0) {
-        topicTotals = classTopics.map(() => 0);
+        const sums = classTopics.map(() => 0);
+        const counts = classTopics.map(() => 0);
         groups.forEach(g => {
             const idx = findTopicIndex(classTopics, g.topic);
-            if (idx !== -1) topicTotals[idx] += countPresent(g, byId);
+            if (idx === -1) return;
+            sums[idx] += countPresent(g, byId);
+            counts[idx] += 1;
         });
+        topicTotals = sums.map((n, i) => (counts[i] ? n / counts[i] : 0));
         maxTopicTotal = Math.max(...topicTotals);
     }
 
     // Reglerne sorteres ÉN gang i stedet for pr. gruppe. En regel på en kolonne
     // eleven ikke har svaret i, kan ikke sige noget om, hvor eleven hører
     // hjemme, og ryger fra her. Det gælder alle tre bunker.
-    const tieRules = [];      // niveau 10: svag retning (fordel/klyng/saml)
-    const numericRules = [];  // niveau 10: Balancér og Ensartede
+    const tieRules = [];      // niveau 9: svag retning (fordel/klyng/saml)
+    const numericRules = [];  // niveau 9: Balancér og Ensartede
     const hardRules = [];     // niveau 2, 4 og 6: Opdel og Adskil
 
     // Hvem Balancér skal ligne: de elever, der er HER i dag (plus eleven selv,
@@ -679,10 +692,10 @@ export function findBestGroup(student, groups, ctx) {
             score[L_CLUSTER] = kept;
         }
 
-        // Niveau 9: helst den mindste gruppe (balance inden for emnet).
+        // Niveau 8: helst den mindste gruppe (balance inden for emnet).
         score[L_SIZE] = -present;
 
-        // Niveau 10: reglerne (Fordel spreder, Klyng og Saml samler).
+        // Niveau 9: reglerne (Fordel spreder, Klyng og Saml samler).
         //
         // Leddet afgør KUN, når alt ovenfor står lige (eget niveau), så
         // reglerne aldrig kan overtrumfe "mindste gruppe".
@@ -770,9 +783,9 @@ export function findBestGroup(student, groups, ctx) {
  * (eleven medregnet), ikke længere.
  *
  * - Kender kalderen opskriftens loft (`maxGroupSize`, fx 5 ved "4 elever,
- *   én elev ekstra"), bruges det. Men aldrig under den største gruppe, der
- *   sidder der i forvejen: er grupperne allerede større end opskriften (fx
- *   fordi læreren har flyttet elever), må Klyng stadig vælge blandt dem.
+ *   én elev ekstra"), bruges det. Også når en gruppe allerede er større
+ *   (fx fordi læreren har flyttet elever): én for stor gruppe må ikke give
+ *   de andre lov til at vokse forbi opskriften (workflow-gennemsynet 12/12).
  * - Ellers (antal grupper eller matrix): den største gruppe, der sidder der
  *   i dag. Klyng må fylde en mindre gruppe op, men aldrig gøre en gruppe
  *   større end den største.
@@ -783,7 +796,7 @@ export function clusterRoom(groups, byId, maxGroupSize) {
     let largest = 0;
     for (const g of groups || []) largest = Math.max(largest, countPresent(g, byId));
     const cap = Number(maxGroupSize);
-    return Number.isFinite(cap) && cap >= 1 ? Math.max(cap, largest) : largest;
+    return Number.isFinite(cap) && cap >= 1 ? cap : largest;
 }
 
 /**

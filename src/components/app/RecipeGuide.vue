@@ -295,6 +295,7 @@ onMounted(() => {
     // skifter læreren fane i ventetiden, er komponenten væk, og så skal
     // guiden komme næste gang i stedet for at være "set" uden at være vist.
     if (props.autoStart && !hasSeenGuide(undefined, props.seenKey)) {
+        const hadGroups = props.hasGroups;
         autoTimer = setTimeout(async () => {
             if (hasSeenGuide(undefined, props.seenKey)) return;
             // Uden grupper åbner opskriften selv: vent, til den er åben, så
@@ -306,6 +307,10 @@ onMounted(() => {
             // Står et andet vindue fremme (fx telefonbeskeden eller Aftaler),
             // venter guiden til næste gang i stedet for at lægge sig oven på det.
             if (!props.waitForRecipe && (isModalOpen() || $('dialog[open]'))) return;
+            // Har læreren allerede dannet grupper i ventetiden (et hurtigt klik
+            // på "Dan grupper"), lægger guiden sig ikke over de nye grupper.
+            // Den er ikke "set", så den kommer næste gang fanen åbnes.
+            if (!hadGroups && props.hasGroups) return;
             start();
             if (active.value) markGuideSeen(undefined, props.seenKey);
         }, 700);

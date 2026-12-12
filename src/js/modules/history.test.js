@@ -30,6 +30,9 @@ vi.mock('./storage.js', () => {
     return {
         getHistory,
         saveHistory,
+        // Udrensningen (90 dage, 50 sessioner) prøves i persistence.test.js
+        // mod det rigtige lager. Her bliver alt stående.
+        pruneHistoryMeta: (arr) => ({ kept: arr, dropped: [] }),
         saveSessionPayload: vi.fn((obj) => {
             if (storageRejects) return false;
             localStorage.setItem(`grupdk_session_${obj.id}`, JSON.stringify(obj));

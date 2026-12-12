@@ -226,3 +226,51 @@ test('stamgrupperne: intet mærke ved ens navne (der er stamgruppen selve gruppe
     await expect(page.locator('.show')).toBeVisible();
     await expect(page.locator('.show__origin')).toHaveCount(0);
 });
+
+// 84 elever i grupper på 4 er 21 grupper. I fem kolonner stod den sidste
+// gruppe alene i en sjette række under skærmkanten, selv med den mindste
+// skrift (0,55), mens seks kolonner kunne være der. Nu prøver arket flere
+// kolonner, når det ellers ville rulle (fitToScreen i ClassShow.vue).
+// Korte navne, så ingen ombrydes: højden er den samme i alle tre browsere.
+// Ingen regler, så motoren er hurtig, også med 84.
+test('21 grupper kan ses i ét billede: arket får en kolonne mere', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const names = Array.from({ length: 84 }, (_, i) => `Elev ${i + 1}`);
+    await createClass(page, 'Mange grupper', 'Navn\n' + names.join('\n'));
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    const count = await page.evaluate(() => (window as any).appDebug.state.storedStandardGroups.length);
+    expect(count).toBe(21);
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    const sheet = page.locator('.show');
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => sheet.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    const columns = await page.locator('.show__grid').evaluate(el =>
+        getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(6);
+    // Den sidste gruppe står inden for skærmen
+    const last = await page.locator('.show__group').last().boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual(768);
+});
+
+// Med få grupper er alt som før: fem kolonner, også når skriften er skruet ned.
+test('16 grupper beholder fem kolonner', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const names = Array.from({ length: 64 }, (_, i) => `Elev ${i + 1}`);
+    await createClass(page, 'Seksten grupper', 'Navn\n' + names.join('\n'));
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).appDebug.state.storedStandardGroups.length)).toBe(16);
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    await expect(page.locator('.show')).toBeVisible();
+    await expect.poll(() => page.locator('.show').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    const columns = await page.locator('.show__grid').evaluate(el =>
+        getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(5);
+});

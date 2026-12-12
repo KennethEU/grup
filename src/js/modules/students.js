@@ -397,6 +397,28 @@ export function memberDisplayName(m, data, displayColumn, byId) {
 }
 
 /**
+ * Er medlemmet en elev, der ikke er i klassen længere (et spøgelse)?
+ *
+ * Slet i elevlisten og Erstat elevlisten lader eleven stå i grupperne som
+ * `{ id, name, isGhost }` (forslag W1), så kortet kan vise navnet. Men på
+ * udskriften, Vis for klassen og i Kopiér/Excel må eleven ikke stå, som om
+ * eleven stadig går i klassen. Alle udgange spørger HER.
+ *
+ * Kun objekt-medlemmer med `isGhost` og uden række. En ren streng uden række
+ * er en umigreret navnereference, ikke en udmeldt elev. Fortrydes sletningen,
+ * findes rækken igen, og medlemmet er en almindelig elev.
+ *
+ * @param {string|Object} m   medlemmet
+ * @param {Array}  data       klassens elevrækker
+ * @param {Map}    [byId]     færdigt opslagskort, se findRowById()
+ * @returns {boolean}
+ */
+export function isMemberGone(m, data, byId) {
+    if (!(typeof m === 'object' && m !== null && m.isGhost)) return false;
+    return !findRowById(data, memberIdStr(m), byId);
+}
+
+/**
  * Er dette gruppemedlem markeret fraværende i elevlisten?
  *
  * "Fraværende" har to indgange: papirkurven på gruppekortet og "Til
@@ -462,4 +484,81 @@ export function stripEmptyColumns(rows) {
         rows: rows.map(r => keep.map(c => (r[c] !== undefined ? r[c] : ''))),
         removed,
     };
+}
+
+/**
+ * Gør de fjernede elever til spøgelser i grupperne: `{ id, name, isGhost }`,
+ * samme form som Historik og "Tidligere kørsler" bruger (withFrozenNames i
+ * runHistory.js). Uden det står en slettet eller udmeldt elev som "(uden
+ * navn)" på de grupper, der allerede er dannet, for et medlem er en ren
+ * `_rowId`, og rækken med navnet er væk (forslag W1, Kenneth 12/12 2026).
+ *
+ * `memberIdStr()` svarer det samme for de to former, så låse, opslag og
+ * motoren er upåvirkede. Et medlem, der allerede er et objekt, får navnet
+ * sat, hvis det mangler. Ren funktion: grupperne kopieres, kun når noget
+ * ændres.
+ *
+ * @param {Array|null} groups   gruppesættet (stam eller matrix)
+ * @param {Map<string,string>} names  id → navn på de fjernede elever
+ * @returns {{ groups: Array|null, changed: boolean }}
+ */
+export function ghostRemovedMembers(groups, names) {
+    if (!Array.isArray(groups) || !names || names.size === 0) return { groups, changed: false };
+    let changed = false;
+    const out = groups.map(g => {
+        if (!g || !Array.isArray(g.members)) return g;
+        let touched = false;
+        const members = g.members.map(m => {
+            const id = memberIdStr(m);
+            if (!id || !names.has(id)) return m;
+            if (typeof m === 'object' && m !== null && m.isGhost && m.name) return m;
+            touched = true;
+            const name = names.get(id) || (typeof m === 'object' && m !== null ? m.name : '') || UNNAMED_STUDENT;
+            return { id, name, isGhost: true, _ghost: true };
+        });
+        if (!touched) return g;
+        changed = true;
+        return { ...g, members };
+    });
+    return { groups: changed ? out : groups, changed };
+}
+
+// ─── Vis-kolonnen ved en ny klasse ────────────────────────────────────────
+
+// Kolonnenavne, der betyder elevens navn. Små bogstaver.
+const NAME_HEADERS = new Set([
+    'navn', 'navne', 'fulde navn', 'elevnavn', 'elevens navn', 'elev', 'elever',
+    'name', 'full name', 'student', 'student name',
+]);
+
+// En celle, der kun er et løbenummer: "1", "12." eller "3)".
+const RUNNING_NUMBER = /^\d{1,4}[.)]?$/;
+
+/**
+ * Hvilken kolonne skal gruppekortene vise, når en klasse oprettes? (Kritisk
+ * gennemgang 2.20.) Før var det altid den første, så "Nr. | Navn" gav kort
+ * med tal.
+ *
+ *  1. en kolonne, der hedder Navn, Elev eller lignende;
+ *  2. ellers den første kolonne, hvor mindst halvdelen af de udfyldte celler
+ *     ikke er et løbenummer;
+ *  3. ellers den første kolonne.
+ *
+ * @param {string[]} headers
+ * @param {object[]} rows
+ * @returns {string|undefined}
+ */
+export function pickDisplayColumn(headers, rows) {
+    const cols = (Array.isArray(headers) ? headers : []).filter(h => typeof h === 'string' && h && !isInternalField(h));
+    if (!cols.length) return undefined;
+    const byName = cols.find(c => NAME_HEADERS.has(c.trim().toLowerCase()));
+    if (byName) return byName;
+    const list = Array.isArray(rows) ? rows : [];
+    const textual = cols.find(c => {
+        const filled = list.map(r => String(r?.[c] ?? '').trim()).filter(Boolean);
+        if (!filled.length) return false;
+        const numbers = filled.filter(v => RUNNING_NUMBER.test(v)).length;
+        return numbers * 2 <= filled.length;
+    });
+    return textual || cols[0];
 }

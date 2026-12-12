@@ -291,3 +291,35 @@ export function shownRows(cls, sortState) {
     if (!col) return data;
     return sortRowsByColumn(data, col, sortState.dir, (cls.columnOrders || {})[col]);
 }
+
+/**
+ * Læg en fjernet rangering tilbage ("Fortryd" i beskeden efter "Fjern
+ * rangering", 360. gennemsyn).
+ *
+ * Fortryd-stakken (Ctrl+Z) gemmer kun elevrækkerne, ikke rangeringen, så
+ * uden knappen var et fejlklik på "Fjern rangering" en rækkefølge, læreren
+ * måtte sætte op igen fra hukommelsen.
+ *
+ * Lægges kun tilbage, når det stadig giver mening:
+ * - samme klasse er åben (`filename`), ellers kunne en anden klasse arve
+ *   rækkefølgen;
+ * - kolonnen findes stadig (en slettet kolonne har mistet sin rangering med
+ *   vilje, se deleteColumn i columnActions.js);
+ * - læreren har ikke gemt en ny rangering af kolonnen imens. Den nye er
+ *   hendes seneste valg og skrives ikke over.
+ *
+ * @param {object} cls       den åbne klasse (`state.currentClass`)
+ * @param {string} filename  klassen, rangeringen blev fjernet fra
+ * @param {string} col       kolonnen
+ * @param {Array}  steps     den fjernede rækkefølge
+ * @returns {'restored'|'other-class'|'column-gone'|'replaced'}
+ */
+export function restoreRemovedRanking(cls, filename, col, steps) {
+    if (!cls || cls.filename !== filename) return 'other-class';
+    if (!Array.isArray(cls.columns) || !cls.columns.includes(col)) return 'column-gone';
+    const orders = cls.columnOrders;
+    if (orders && typeof orders === 'object' && Object.hasOwn(orders, col)) return 'replaced';
+    if (!orders || typeof orders !== 'object' || Array.isArray(orders)) cls.columnOrders = {};
+    cls.columnOrders[col] = [...steps];
+    return 'restored';
+}

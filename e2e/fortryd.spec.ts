@@ -8,9 +8,11 @@ import { createClass, goToGroups, generateGroups, closeRecipe, openSaveColumn } 
 // `currentClass.data`). Alt hvad der følger, er konsekvenser af netop det:
 //
 //   · Ændrer en handling SKEMAET — en kolonne kommer til, forsvinder eller
-//     skifter navn — kan ingen ældre snapshot bruges bagefter. De sider hører
-//     til et andet regneark. Reglen i koden er "nulstil stakken", og den skal
-//     gælde ALLE veje der laver en kolonne, ikke kun værktøjslinjens.
+//     skifter navn — rettes alle ældre snapshots, så de passer til de nye
+//     kolonner (undoAddColumn, undoRenameColumn, undoDropColumn i state.js).
+//     Før blev stakken tømt, og en elev slettet ved en fejl kunne ikke hentes
+//     tilbage, når læreren havde lavet en kolonne imens (fund 2.11, 12/12 2026).
+//     Det skal gælde ALLE veje, der laver en kolonne.
 //   · Er elevlisten ikke på skærmen, er der intet et Ctrl+Z kan vise. Så skal
 //     den lade være — ellers ruller den noget tilbage, læreren ikke kan se.
 //   · Et snapshot skal svare til en ÆNDRING. Et snapshot pr. celle man kigger
@@ -141,6 +143,37 @@ test('Ctrl+Z sletter ikke den kolonne, "Gem som kolonne" lige lavede', async ({ 
 
     await expect(headers.filter({ hasText: 'RUNDE 1' })).toHaveCount(1);
     await expect(cell(page, 0, 3)).not.toHaveText('');
+    // Og trinnet fra før kolonnen er taget tilbage (fund 2.11).
+    await expect(cell(page, 0, 0)).toHaveText('Anna');
+});
+
+test('en elev slettet ved en fejl kan hentes tilbage efter en ny og en omdøbt kolonne (fund 2.11)', async ({ page }) => {
+    await createClass(page, 'Fortryd Kolonner E2E');
+    const rows = page.locator('tbody tr');
+    const before = await rows.count();
+    await page.locator('tr').filter({ hasText: 'Bob' }).locator('.delete-row-btn').click();
+    await page.locator('.modal-content .actions button', { hasText: /^Slet$/ }).click();
+    await expect(rows).toHaveCount(before - 1);
+
+    await page.locator('#add-col-btn').click();
+    await page.getByPlaceholder('Navn på kolonne').fill('Hold');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('th.col-header').filter({ hasText: 'HOLD' })).toHaveCount(1);
+
+    await page.locator('th').filter({ hasText: 'Køn' }).first().dblclick();
+    await page.locator('.modal-content input[type="text"]').fill('Elevkøn');
+    await page.getByRole('button', { name: 'Omdøb', exact: true }).click();
+    await expect(page.locator('th.col-header').filter({ hasText: 'ELEVKØN' })).toHaveCount(1);
+
+    await page.getByRole('button', { name: /^Fortryd/ }).click();
+    await expect(rows).toHaveCount(before);
+    await expect(page.locator('tr').filter({ hasText: 'Bob' })).toHaveCount(1);
+    await expect(page.locator('th.col-header').filter({ hasText: 'HOLD' })).toHaveCount(1);
+    await expect(page.locator('th.col-header').filter({ hasText: 'ELEVKØN' })).toHaveCount(1);
+    const bob = await page.evaluate(() => (window as any).appDebug.state.currentClass.data.find((r: any) => r.Navn === 'Bob'));
+    expect(bob).toHaveProperty('Elevkøn');
+    expect(bob).toHaveProperty('Hold', '');
+    expect(bob).not.toHaveProperty('Køn');
 });
 
 test('et Ctrl+Z der ikke fortryder noget, lægger heller ikke noget på stakken', async ({ page }) => {

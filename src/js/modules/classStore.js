@@ -2,10 +2,11 @@
 // slette, og importen af en elevliste.
 
 import { readClassText } from './importData.js';
-import { ensureRowIds, isInternalField, columnsOfRows } from './students.js';
-import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, STORAGE_WARNED_KEY } from './storageKeys.js';
+import { ensureRowIds, isInternalField, columnsOfRows, pickDisplayColumn } from './students.js';
+import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, STORAGE_WARNED_KEY, GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX } from './storageKeys.js';
 import { storageRead, storageWrite, storageRemove } from './safeStorage.js';
 import { isRecord } from './classShape.js';
+import { isClassReadOnly } from './classLock.js';
 import { sameNameKey, sameNameShown } from './cells.js';
 
 /**
@@ -50,6 +51,17 @@ export const STORAGE_FULL_GENERAL = 'Browserens lagerplads er fuld, så det sene
     + '- Eksportér en backup først, hvis du vil beholde dem';
 export const STORAGE_FULL_RENAME = 'Browserens lagerplads er fuld, så det nye navn kunne ikke gemmes. ' + FREE_SPACE_HINT;
 
+/** Beskeden, når noget forsøger at skrive en klasse, en anden fane har. */
+export const READ_ONLY_MESSAGE = 'Klassen er åben i en anden fane. Tryk "Arbejd her i stedet", eller luk den anden fane, og prøv igen.';
+
+/** Hører nøglen til en klasse, der kun kan ses i denne fane? */
+function readOnlyKey(key) {
+    for (const prefix of [GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX]) {
+        if (key.startsWith(prefix)) return isClassReadOnly(key.slice(prefix.length));
+    }
+    return false;
+}
+
 /**
  * localStorage.setItem, der tåler fuld lagerplads.
  * Viser læreren en besked, når lageret er fuldt.
@@ -66,6 +78,10 @@ export const STORAGE_FULL_RENAME = 'Browserens lagerplads er fuld, så det nye n
  * @returns {boolean} true, hvis det blev gemt
  */
 function safeStorageSet(key, value, { quiet = false } = {}) {
+    // En klasse, en anden fane har låsen til, skrives ikke her: dens grupper,
+    // emner og historik ejes af den anden fane (classLock.js, fund 2.1).
+    // Svaret er "gemt", så der ikke kommer fejlbeskeder; der er intet at gemme.
+    if (readOnlyKey(key)) return true;
     try {
         localStorage.setItem(key, value);
         // Lageret kan være vokset over 80 %, mens fanen har stået åben.
@@ -245,7 +261,7 @@ class ClassStore {
         // Bruges til at opdage, at en anden fane har ændret samme klasse.
         // Se _checkForeignEdit().
         this._seenModified = new Map();
-        this._foreignEditWarned = new Set();
+        this._foreignEditWarned = new Map();   // filnavn → tidsstemplet, der er advaret om
 
         // filename -> klassens indhold (som JSON-tekst), sådan som denne fane
         // sidst læste eller skrev det. Bruges til at se, om fanen overhovedet
@@ -462,12 +478,22 @@ class ClassStore {
         const seen = this._seenModified.get(filename);
         // Første gang klassen røres i denne fane: intet at sammenligne med.
         if (seen === undefined) return;
-        if ((existing.last_modified || null) === seen) return;
+        const stamp = existing.last_modified || null;
+        if (stamp === seen) return;
 
-        // Kun én gang pr. klasse. Advarslen gentaget ved hvert eneste
-        // tastetryk ville dække skærmen, og beskeden er den samme.
-        if (this._foreignEditWarned.has(filename)) return;
-        this._foreignEditWarned.add(filename);
+        // Er indholdet det samme, som fanen kender, er klassen kun omdøbt (et
+        // omdøb sætter også et nyt tidsstempel). Det er ingen konflikt, og
+        // en advarsel her brugte før den eneste advarsel op (fund 2.2).
+        if (JSON.stringify(existing.content ?? null) === this._seenContent.get(filename)) {
+            this._seenModified.set(filename, stamp);
+            return;
+        }
+
+        // Én gang pr. ændring i den anden fane, ikke én gang i fanens levetid:
+        // før tav en senere, ægte konflikt, når den første advarsel var givet
+        // (fund 2.2). Samme ændring giver ikke advarslen to gange.
+        if (this._foreignEditWarned.get(filename) === stamp) return;
+        this._foreignEditWarned.set(filename, stamp);
 
         const name = existing.name || filename;
         const msg = `"${name}" er også åben i en anden fane, og den blev ændret dér.\n\n`
@@ -543,6 +569,14 @@ class ClassStore {
      * som de er sendt, så de skal altid med.
      */
     updateClass(filename, content = {}, options = {}) {
+        // Skrivebeskyttet i denne fane: den anden fane har låsen og ejer
+        // klassen (classLock.js, fund 2.1). Intet skrives, og der er ingen fejl.
+        // En gendannelse (allowCreate) får en fejl: den ville ellers tælle
+        // klassen som gendannet og bagefter rydde dens grupper i lageret.
+        if (isClassReadOnly(filename)) {
+            if (options.allowCreate) return { error: READ_ONLY_MESSAGE, readOnly: true };
+            return { success: true, unchanged: true, readOnly: true };
+        }
         // En kopi af det, der gemmes (viaJson), så lageret ikke holder fast i
         // skærmens objekter.
         const {
@@ -592,7 +626,19 @@ class ClassStore {
             // lavet, og må ikke ende i kolonnelisten. De ville dukke op i
             // "Vis:"-menuen og i elevtabellen.
             // __MatrixSource__ (dobbelt underscore) er et ægte input og bliver.
-            newContent.columns = columnsOfRows(data).filter(h => !isInternalField(h));
+            const fromRows = columnsOfRows(data).filter(h => !isInternalField(h));
+            // Rækkefølgen kommer fra fanens kolonneliste, når den sendes med.
+            // Nøglerne kan ikke bære den: JavaScript lægger altid en nøgle,
+            // der er et heltal ("2025"), forrest i et objekt, så en flyttet
+            // kolonne med et tal som navn hoppede forrest igen ved næste gem
+            // (kritisk gennemgang 2.10). Kolonner, kun rækkerne kender,
+            // lægges bagest i nøglernes orden.
+            const present = new Set(fromRows);
+            const ordered = [];
+            for (const c of (Array.isArray(columns) ? columns : [])) {
+                if (typeof c === 'string' && present.has(c) && !ordered.includes(c)) ordered.push(c);
+            }
+            newContent.columns = [...ordered, ...fromRows.filter(c => !ordered.includes(c))];
         } else if (Array.isArray(columns)) {
             // Ingen elever = ingen nøgler at udlede kolonnerne af. Så er den
             // liste, fanen har i hukommelsen, den eneste kilde. Uden den bliver
@@ -608,6 +654,13 @@ class ClassStore {
         }
 
         const stamp = new Date().toISOString();
+        // `allowCreate` sendes kun af gendannelsen fra backup (restoreBackup).
+        // Det er den, der afgør, at kaldet er en gendannelse, ikke `name`:
+        // en gammel eller håndrettet backup kan mangle navnet. Før blev en
+        // sådan gendannelse regnet for et almindeligt gem. Så fik den anden
+        // fane ingen besked, og kendte fanen her backuppens indhold, blev
+        // intet skrevet (351. gennemsyn).
+        const restoring = options.allowCreate === true;
 
         if (idx === -1 && !options.allowCreate) {
             // Klassen står ikke i listen. Den eneste vej hertil, hvor det
@@ -642,8 +695,9 @@ class ClassStore {
         } else {
             // Intet nyt fra denne fane: lad lageret stå, som det står, også
             // hvis en anden fane har skrevet i det (se _hasOwnChange). Ikke
-            // ved en gendannelse (den bærer et navn).
-            if (typeof options.name !== 'string' && !this._hasOwnChange(filename, newContent)) {
+            // ved en gendannelse: den skal skrive backuppen, også når fanen
+            // her kender netop det indhold.
+            if (!restoring && !this._hasOwnChange(filename, newContent)) {
                 return { success: true, unchanged: true };
             }
             // Har en anden fane ændret klassen, siden denne fane sidst så den?
@@ -657,14 +711,15 @@ class ClassStore {
             // Kun gendannelsen sender et navn med. "Erstat" betyder, at
             // backuppens udgave af klassen træder i stedet for den her,
             // også dens navn. Et almindeligt gem har ingen `name` og lader
-            // derfor omdøbninger stå.
-            if (typeof options.name === 'string' && options.name.trim()) {
+            // derfor omdøbninger stå. En backup uden navn lader også navnet stå.
+            if (restoring && typeof options.name === 'string' && options.name.trim()) {
                 classes[idx].name = options.name.trim();
-                // Et spor af gendannelsen, som en anden fane med klassen åben
-                // kan se (restoredElsewhere). Står ved siden af last_modified,
-                // ikke i content, så det ikke kommer med i en backup.
-                classes[idx].restored_at = stamp;
             }
+            // Et spor af gendannelsen, som en anden fane med klassen åben
+            // kan se (restoredElsewhere). Står ved siden af last_modified,
+            // ikke i content, så det ikke kommer med i en backup. Også når
+            // backuppen ikke har et navn (351. gennemsyn).
+            if (restoring) classes[idx].restored_at = stamp;
             classes[idx].last_modified = stamp;
         }
 
@@ -821,7 +876,8 @@ class ClassStore {
                     columns: headers,
                     data: data,
                     rules: [],
-                    id_column: headers[0]
+                    // Navn-kolonnen, ikke bare den første (fund 2.20).
+                    id_column: pickDisplayColumn(headers, data) ?? headers[0]
                 }
             };
 

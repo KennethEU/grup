@@ -108,3 +108,54 @@ test('med frø: højst maxAttempts forsøg, som før', async () => {
   const answer = await run({ ...input, seed: 3, budget: { maxSeconds: 2, maxAttempts: 4, minAttempts: 2 } }, {});
   assert.ok(answer.stats.attempts <= 4);
 });
+
+// Saml på tekst (kritisk gennemgang 2.6). 10 Lav, 10 Middel og 10 Høj i 7
+// grupper (5, 5, 4, 4, 4, 4, 4) kan ikke undgå én blandet gruppe. Før svarede
+// motoren met:false med "Prøv at danne igen" og brugte alle sine forsøg.
+function niveauSaml(count, levels, perLevel) {
+  const students = [];
+  levels.forEach((level) => {
+    for (let i = 0; i < perLevel; i++) students.push({ _rowId: `${level}${i}`, Niveau: level });
+  });
+  return {
+    contractVersion: 3,
+    view: 'home',
+    students,
+    rules: [{ type: 'group_sort', column: 'Niveau' }],
+    agreements: { avoid: [], together: [] },
+    size: { mode: 'count', count },
+    locked: [],
+    topics: [],
+  };
+}
+
+test('Saml: grænsen tager gruppernes størrelser med (to eksempler fra gennemgangen)', () => {
+  // 8 forskellige i alt er det bedste; fradraget Σ⌈10/5⌉ = 6, så 2.
+  const first = buildTask(niveauSaml(7, ['Lav', 'Middel', 'Høj'], 10));
+  assert.deepEqual(computeLayout(first).pools[0].sizes, [5, 5, 4, 4, 4, 4, 4]);
+  assert.equal(computeBounds(first, computeLayout(first)).get(0).value, 2);
+  // AAABBBCCCDDD i 3 grupper på 4: bedst 6 forskellige, fradraget er 4.
+  const second = buildTask(niveauSaml(3, ['A', 'B', 'C', 'D'], 3));
+  assert.equal(computeBounds(second, computeLayout(second)).get(0).value, 2);
+  // Går det op, er grænsen 0, som før.
+  const even = buildTask(niveauSaml(6, ['Lav', 'Middel', 'Høj'], 10));
+  assert.equal(computeBounds(even, computeLayout(even)).get(0).value, 0);
+});
+
+test('Saml: motoren stopper ved det bedste og siger "kunne ikke undgås"', async () => {
+  const input = niveauSaml(7, ['Lav', 'Middel', 'Høj'], 10);
+  const answer = await run({ ...input, seed: null, budget: { maxSeconds: 10, maxAttempts: 20 } }, {});
+  assert.equal(answer.status, 'ok');
+  assert.equal(answer.stats.attempts, 1);
+  const note = answer.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(note.unavoidable, true);
+  assert.match(note.text, /Det kunne ikke undgås/);
+});
+
+test('Saml med tal (rangeret) får ingen grænse: reglens tal er dér en varians', () => {
+  const input = niveauSaml(7, ['Lav', 'Middel', 'Høj'], 10);
+  input.columnOrders = { Niveau: ['Lav', 'Middel', 'Høj'] };
+  const task = buildTask(input);
+  assert.equal(task.rules[0].mode, 'numeric');
+  assert.equal(computeBounds(task, computeLayout(task)).has(0), false);
+});
