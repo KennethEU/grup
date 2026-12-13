@@ -39,7 +39,7 @@ test('Kort navn laver kolonnen, viser den på kortene, og en rettet celle bliver
     await expect(vis.locator('option').last()).toHaveText('+ Udfyld tomme korte navne');
     await vis.selectOption({ label: '+ Udfyld tomme korte navne' });
     await expect(vis).toHaveValue('Kort navn');
-    await expect(dialog(page).getByTestId('short-preview')).toContainText('din rettelse');
+    await expect(dialog(page).getByTestId('short-preview')).toContainText('beholdes');
     await dialog(page).getByRole('button', { name: 'Udfyld tomme celler' }).click();
     await expect(page.locator('.toast, .notification').filter({ hasText: 'Alle elever har allerede et kort navn' })).toBeVisible();
     await expect.poll(() => shortOf(page)).toEqual(['Mads', 'Emil Ha.', 'Emil Ho.', 'Anne Marie', 'Lærke-Sofie']);
@@ -99,6 +99,13 @@ test('læreren vælger selv kolonnerne, Annuller ændrer intet, og forfra kan fo
     await expect(dialog(page).getByTestId('short-first')).toHaveValue('For');
     await dialog(page).getByTestId('short-last').selectOption('Slægt');
     await expect(dialog(page).getByTestId('short-preview')).toContainText('Emil J.');
+    // Vælges "Slægt" også til fornavnet, står efternavnet ikke tomt, men på
+    // "Står i samme kolonne" (gennemsyn 372). Så tilbage til "For".
+    await dialog(page).getByTestId('short-first').selectOption('Slægt');
+    await expect(dialog(page).getByTestId('short-last')).toHaveValue('');
+    await expect(dialog(page).getByTestId('short-last').locator('option:checked')).toHaveText('Står i samme kolonne');
+    await dialog(page).getByTestId('short-first').selectOption('For');
+    await dialog(page).getByTestId('short-last').selectOption('Slægt');
     await dialog(page).getByRole('button', { name: 'Lav kolonnen' }).click();
     await expect.poll(() => shortOf(page)).toEqual(['Emil H.', 'Emil J.', 'Sara', 'Bo', 'Ida']);
 

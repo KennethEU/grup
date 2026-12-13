@@ -91,7 +91,49 @@ function revealFocused(event) {
         else if (r.right > right) el.scrollLeft += Math.min(r.right - right, r.left - left);
     }
 }
+// Bredden på datakolonnerne (Kenneth 13/12 2026: "hvorfor bliver længden
+// ikke udnyttet?"). Før var hver kolonne kun så bred som indholdet, og al den
+// ekstra plads gik til slet-krydset, så tre kolonner stod klemt til venstre.
+// Nu deles den ledige plads ud: de smalle kolonner vokser til samme bredde
+// (L), højst DATA_COL_MAX, mens de brede beholder deres. Kun det, der er
+// ledigt, deles ud, så tabellen ruller aldrig vandret af den grund. Med mange
+// kolonner er intet ledigt, og alt er som før (84 px, stilen nederst).
+const DATA_COL_MIN = 84;
+const DATA_COL_MAX = 320;
+// Slet-kolonnen: krydset og luften til højre (målt 63 px), med lidt til overs.
+const DELETE_COL = 72;
+function updateDataColumnWidth() {
+    const el = tableContainer.value;
+    const table = el?.querySelector('table');
+    const heads = table?.querySelector('thead tr')?.children;
+    if (!el || !table || !heads || heads.length < 4) return;
+    // Mål de naturlige bredder uden den forrige udvidelse (det tvinger en
+    // ny opsætning af tabellen, men kun her).
+    table.style.setProperty('--data-col-w', `${DATA_COL_MIN}px`);
+    const cells = Array.from(heads);
+    const data = cells.slice(2, -1).map(th => th.getBoundingClientRect().width);
+    const fixed = cells[0].getBoundingClientRect().width + cells[1].getBoundingClientRect().width;
+    const free = el.clientWidth - fixed - DELETE_COL;
+    // Vandstand: det største L, hvor summen af max(bredde, L) passer i free.
+    const sorted = [...data].sort((a, b) => a - b);
+    let level = 0;
+    let rest = free;
+    let count = sorted.length;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+        // Prøv at lade alle kolonner op til i (de smalleste) få samme bredde.
+        const candidate = rest / count;
+        if (candidate >= sorted[i]) { level = candidate; break; }
+        rest -= sorted[i];
+        count -= 1;
+        level = 0;
+    }
+    // 24 px er cellens luft til siderne (padding-inline 12 + 12):
+    // min-inline-size gælder indholdet.
+    const width = Math.min(DATA_COL_MAX, Math.floor(level)) - 24;
+    table.style.setProperty('--data-col-w', `${Math.max(DATA_COL_MIN, width)}px`);
+}
 function onLayoutChange() {
+    updateDataColumnWidth();
     updateStickyOffsets();
     updateScrollEdges();
 }
@@ -627,12 +669,10 @@ async function confirmDeleteRow() {
                 Indsæt fra Excel / Google Sheets
             </button>
         </div>
-        <!-- few-columns: højst 4 kolonner får lidt mere luft (se stilen nederst).
-             Ikke 6: seks kolonner à 120 px ville gøre tabellen 1.110 px bred,
-             så den ruller vandret i et vindue på 1.024 px. -->
+        <!-- Datakolonnernes bredde: --data-col-w, sat af updateDataColumnWidth. -->
         <!-- aria-label: uden et navn hedder tabellen bare "tabel" for en
              skærmlæser. -->
-        <table v-else :class="{ 'few-columns': visibleColumns.length <= 4 }" aria-label="Elevliste">
+        <table v-else aria-label="Elevliste">
             <thead>
                 <tr>
                     <!-- Hakket bruges kun til "Lav aftale" (Skal sammen / Undgå). Derfor
@@ -821,21 +861,12 @@ async function confirmDeleteRow() {
     overflow-x: auto;
 }
 .cell-data {
-    min-inline-size: 84px;
+    /* 84 px, eller mere, når der er ledig plads (updateDataColumnWidth i
+       StudentTable: den ledige bredde deles ud, højst 320 px pr. kolonne). */
+    min-inline-size: var(--data-col-w, 84px);
 }
-/* Få kolonner: datakolonnerne er kun så brede som indholdet (nedenfor),
-   så en kort kolonne som KØN får lidt mere luft. Ikke ved mange kolonner, hvor
-   det bare ville give mere vandret rulning. */
-.few-columns .cell-data {
-    min-inline-size: 120px;
-}
-/* Vis-kolonnen (navnet, altid første datakolonne): på én linje og kun så
-   bred som det længste navn, så korte fornavne ikke står med stor luft til
-   næste kolonne. Den ekstra luft for få kolonner (ovenfor) gælder ikke her:
-   navnene er sjældent så korte som KØN. */
-.cell-data:nth-child(3),
-.few-columns .cell-data:nth-child(3) {
-    min-inline-size: 84px;
+/* Vis-kolonnen (navnet, altid første datakolonne) står på én linje. */
+.cell-data:nth-child(3) {
     white-space: nowrap;
 }
 .cell-checkbox,
@@ -912,9 +943,9 @@ async function confirmDeleteRow() {
 /* Skjult kolonne: StudentTable giver den en egen tone (.col-header.col-hidden),
    som er stærkere end th-reglen ovenfor */
 .table-container th.col-hidden { background: var(--paper); }
-/* Bredden: tabellen går helt ud til kanten, men datakolonnerne er kun så
-   brede som indholdet. Al den overskydende plads går til den sidste kolonne
-   (slet-krydset), som står yderst til højre. Med mange kolonner er der intet
+/* Bredden: tabellen går helt ud til kanten. Den ledige plads deles ud
+   mellem datakolonnerne (--data-col-w, højst 320 px hver), og resten går til
+   den sidste kolonne (slet-krydset), som står yderst til højre. Med mange kolonner er der intet
    tilovers: slet-kolonnen er smal, og beholderen ruller vandret.
    NB: kun slet-kolonnen må have en bredde i %. En %-bredde andre steder
    (fx "width:1%" på fremmødet) tager pladsen fra den. */

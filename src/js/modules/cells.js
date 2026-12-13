@@ -209,6 +209,37 @@ export function cellNumber(raw) {
 }
 
 /**
+ * Cellen, som den skal stå i Excel-eksporten: et tal som et rigtigt tal,
+ * alt andet som det står (kritisk gennemgang 2.22, 13/12 2026).
+ *
+ * Før blev "12" skrevet som teksten "12", så Excel sorterede 10, 12, 2, 4, 7,
+ * og SUM gav 0. Nu bliver en celle et tal, når tallet skrives præcis som
+ * cellen ud fra værdien: "12", "-3", "7,5" og "7.5" bliver tal. Det er den
+ * samme tekst, importen skriver for en talcelle (`cellText` i
+ * importData.js), så en eksporteret fil kan lægges ind igen og give de
+ * samme celler.
+ *
+ * "7.5" bliver også tallet 7,5, og dansk Excel viser "7,5" (punktum bliver
+ * til komma, samme tal for motoren).
+ *
+ * Bliver som tekst, fordi læreren ellers ville se noget andet i Excel:
+ *  - "02" og "007" (foranstillet nul, fx karakteren 02 eller et elevnummer),
+ *  - "7,50", "+3", "1 000" og "-0" (tallet ville miste sin skrivemåde),
+ *  - over 11 tegn, fx et elevnummer på 12 cifre (Excels standardformat viser
+ *    kun 11 tegn og ville skrive 123456789012 som "1,23457E+11").
+ */
+const EXCEL_GENERAL_MAX_CHARS = 11;
+export function cellForExcel(raw) {
+    if (typeof raw !== 'string') return raw;
+    const value = cellNumber(raw);
+    if (value === null) return raw;
+    const text = raw.trim().replace('.', ',');
+    if (text.length > EXCEL_GENERAL_MAX_CHARS) return raw;
+    const canonical = String(value).replace('.', ',');
+    return canonical === text ? value : raw;
+}
+
+/**
  * Sorteringsnøglens sammenligning af to celler: tal som tal, tekst som tekst.
  *
  * `cellNumber()` siger nej til hele cellen "20 99 99 99" (et telefonnummer),

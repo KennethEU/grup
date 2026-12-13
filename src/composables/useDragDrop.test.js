@@ -17,6 +17,7 @@ import {
     getInsertIndex,
 } from './useDragDrop.js';
 import { matrixSourceById, homeGroupAbsentCounts } from '../js/modules/matrix.js';
+import { ghostRemovedMembers } from '../js/modules/students.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // dropOnTrash — cross-view lock guard
@@ -631,6 +632,49 @@ describe('fortryd af papirkurven giver pladsen tilbage (kritisk gennemgang 2.12)
         expect(state.storedStandardGroups[0].members).toEqual(['Bob']);
         expect(state.storedStandardGroups[0].absentIds).toEqual(['Anna']);
         // Og fortryd igen lægger eleven tilbage en gang til.
+        undo();
+        expect(state.storedStandardGroups[0].members).toEqual(['Anna', 'Bob']);
+    });
+
+    it('er grupperne dannet på ny (samme navne), står eleven uden gruppe efter fortryd (372. gennemsyn)', () => {
+        startDrag('Bob', state.storedStandardGroups[0]);
+        dropOnTrash('Navn');
+        // "Dan grupper" giver nye gruppeobjekter med de samme navne og
+        // tømmer ikke fortryd (engineRun.js).
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ['Carl'], locked: false },
+            { name: 'Group 2', members: ['Anna'], locked: false },
+        ];
+        state.storedMatrixGroups = [{ name: 'M1', members: ['Anna', 'Carl'], locked: false }];
+        undo();
+        expect(state.currentClass.data[1]._excluded).toBeFalsy();
+        expect(state.storedStandardGroups.map(g => g.members)).toEqual([['Carl'], ['Anna']]);
+        expect(state.storedMatrixGroups[0].members).toEqual(['Anna', 'Carl']);
+        // Og gentag rører heller ikke de nye grupper.
+        state.storedStandardGroups[0].members.push('Bob');
+        redo();
+        expect(state.storedStandardGroups[0].members).toEqual(['Carl', 'Bob']);
+    });
+
+    it('en sletning i elevlisten bagefter (spøgelser, nye gruppeobjekter) tager ikke pladsen (372. gennemsyn)', () => {
+        startDrag('Bob', state.storedStandardGroups[0]);
+        dropOnTrash('Navn');
+        // Slet Anna i elevlisten: ghostRemovedStudents() erstatter de grupper,
+        // hun står i, med { ...g, members } (classActions.js).
+        pushUndo();
+        const names = new Map([['Anna', 'Anna']]);
+        state.storedStandardGroups = ghostRemovedMembers(state.storedStandardGroups, names).groups;
+        expect(state.storedStandardGroups[0].members[0]).toMatchObject({ id: 'Anna', isGhost: true });
+        undo(); // sletningen
+        undo(); // papirkurven
+        expect(state.currentClass.data[1]._excluded).toBeFalsy();
+        expect(state.storedStandardGroups[0].members.map(m => m?.id ?? m)).toEqual(['Anna', 'Bob']);
+    });
+
+    it('en omdøbt gruppe er stadig samme gruppe: eleven kommer tilbage dertil', () => {
+        startDrag('Bob', state.storedStandardGroups[0]);
+        dropOnTrash('Navn');
+        state.storedStandardGroups[0].name = 'Ugle';
         undo();
         expect(state.storedStandardGroups[0].members).toEqual(['Anna', 'Bob']);
     });

@@ -6,6 +6,8 @@ import ExportSection from '../../components/views/ExportSection.vue';
 import * as api from './api.js';
 import { exportClasses } from './backup.js';
 import { saveAs } from 'file-saver';
+import { cellText, XLSX_READ_OPTIONS } from './importData.js';
+import { cellForExcel } from './cells.js';
 
 vi.mock('./api.js', () => ({ fetchClasses: vi.fn() }));
 vi.mock('./backup.js', () => ({ exportClasses: vi.fn() }));
@@ -226,5 +228,51 @@ describe('Excel-filerne kaldes ikke en backup', () => {
         await vi.waitFor(() => expect(window.notifyError).toHaveBeenCalledOnce());
         expect(window.notifyError.mock.calls[0][0]).toMatch(/^Excel-filerne blev ikke lavet\./);
         expect(window.notifyError.mock.calls[0][0]).not.toMatch(/ackup/);
+    });
+});
+
+// Kritisk gennemgang 2.22 (13/12 2026): tal skal være tal i Excel, så
+// sortering og SUM virker, men "02" og "7,50" skal se ud som før.
+describe('Excel-eksporten skriver tal som tal', () => {
+    it.each([
+        ['12', 12], ['-3', -3], ['0', 0], ['7,5', 7.5], ['7.5', 7.5], [' 4 ', 4],
+        ['02', '02'], ['007', '007'], ['7,50', '7,50'], ['+3', '+3'], ['-0', '-0'],
+        [',5', ',5'], ['1 000', '1 000'], ['12345678901', 12345678901], ['123456789012', '123456789012'], ['-1234567,89', -1234567.89], ['-123456789,5', '-123456789,5'],
+        ['4b', '4b'], ['', ''], ['Anna', 'Anna'],
+    ])('cellForExcel(%j) er %j', (raw, expected) => {
+        expect(cellForExcel(raw)).toBe(expected);
+    });
+
+    it('rører ikke værdier, der ikke er tekst', () => {
+        expect(cellForExcel(5)).toBe(5);
+        expect(cellForExcel(null)).toBe(null);
+        expect(cellForExcel(undefined)).toBe(undefined);
+    });
+
+    it('skriver talceller som tal, og filen giver de samme celler ved ny import', async () => {
+        const cls = makeClass();
+        const marks = ['12', '02', '7,5', '-3', '7,50', '10'];
+        cls.data = marks.map((m, i) => ({ Name: `Elev ${i}`, Karakter: m, Nr: i === 0 ? '007' : String(i), _rowId: `r${i}` }));
+        cls.groups = null;
+        await mountSelectedClass(cls);
+        buttonWithText('Download Excel-filer').click();
+        await vi.waitFor(() => expect(saveAs).toHaveBeenCalledOnce());
+        const zip = await JSZip.loadAsync(await saveAs.mock.calls[0][0].arrayBuffer());
+        const entry = Object.values(zip.files).find(e => !e.dir);
+        const sheet = XLSX.read(await entry.async('uint8array'), { ...XLSX_READ_OPTIONS, type: 'array' }).Sheets.Elever;
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+        const header = rows[0];
+        const col = header.indexOf('Karakter');
+        // Rigtige tal i filen, så Excel sorterer 2, 7, 10, 12 og ikke 10, 12, 2, 7.
+        expect(rows.slice(1).map(r => r[col])).toEqual([12, '02', 7.5, -3, '7,50', 10]);
+        // Importen læser en talcelle med cellText: præcis lærerens tekst igen.
+        const letter = XLSX.utils.encode_col(col);
+        const again = marks.map((_, i) => {
+            const cell = sheet[`${letter}${i + 2}`];
+            return cell.t === 'n' ? cellText(cell) : cell.v;
+        });
+        expect(again).toEqual(marks);
+        const nr = XLSX.utils.encode_col(header.indexOf('Nr'));
+        expect(sheet[`${nr}2`]).toMatchObject({ t: 's', v: '007' });
     });
 });

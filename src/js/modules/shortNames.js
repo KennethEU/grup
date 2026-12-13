@@ -201,7 +201,7 @@ export function shortNameInputFrom(columns, firstCol, lastCol) {
  * korte navn, de får. Regnet for hele klassen, så to Emil'er ses rigtigt.
  * Har en elev allerede et kort navn, vises det (et nyt valg fylder kun tomme
  * celler), og `kept` er sand, når det er anderledes end programmets bud:
- * læreren har rettet det.
+ * læreren har rettet det, eller det er lavet ud fra en anden kolonne.
  */
 export function previewShortNames(rows, input, target, n = 6, { overwrite = false } = {}) {
     const list = Array.isArray(rows) ? rows.filter(r => r && typeof r === 'object') : [];
@@ -216,7 +216,8 @@ export function previewShortNames(rows, input, target, n = 6, { overwrite = fals
         const shown = input.last
             ? `${String(r[input.first] ?? '').trim()} ${String(r[input.last] ?? '').trim()}`.trim()
             : fulls[i];
-        // "din rettelse" kun, hvor cellen er anderledes end programmets bud.
+        // "beholdes" kun, hvor cellen er anderledes end programmets bud (lærerens
+        // rettelse, eller et bud ud fra en anden kolonne end den valgte).
         out.push({ full: shown, short: now || shorts[i], kept: Boolean(now) && now !== shorts[i] });
     });
     return out;

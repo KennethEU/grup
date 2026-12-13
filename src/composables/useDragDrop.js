@@ -1,7 +1,7 @@
 // useDragDrop.js: træk-og-slip af elever mellem gruppekortene, den fælles
 // tilstand og logikken bag.
 
-import { ref } from 'vue';
+import { ref, toRaw } from 'vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
 import { pushUndo, attachUndoHook } from '../js/modules/state.js';
 import { saveGroupsToStorage } from '../js/modules/storage.js';
@@ -268,11 +268,43 @@ function groupSet(which) {
     return which === 'matrix' ? reactiveState.storedMatrixGroups : reactiveState.storedStandardGroups;
 }
 
+// De andre medlemmers id'er i en gruppe, sorteret, som én tekst.
+function othersKey(members, id) {
+    return (members || []).map(m => resolveMemberId(m)).filter(m => m && m !== id).sort().join('\n');
+}
+
+// Gruppen, pladsen blev husket i, hvis den stadig står i gruppesættet.
+// Først på selve objektet: "Dan grupper" laver nye grupper med de samme
+// navne ("Gruppe 1"), og så skal eleven ikke ind i en af dem (372.
+// gennemsyn). En omdøbt gruppe er stadig samme objekt. Ellers samme navn OG
+// de samme andre elever som ved papirkurven: en sletning i elevlisten
+// erstatter gruppen med en kopi, hvor den slettede står som spøgelse med
+// samme id (ghostRemovedStudents), og det er stadig lærerens gruppe.
+function placeGroup(p, id) {
+    const set = groupSet(p.set);
+    if (!Array.isArray(set)) return null;
+    const g = set.find(x => x && toRaw(x) === p.group)
+        || set.find(x => x && x.name === p.name && othersKey(x.members, id) === p.others);
+    return g && Array.isArray(g.members) ? g : null;
+}
+
+// Det, der huskes om én plads (se restorePlaces).
+function rememberPlace(set, group, index, id) {
+    return {
+        set,
+        group: toRaw(group),
+        name: group.name,
+        others: othersKey(group.members, id),
+        index,
+        member: group.members[index],
+    };
+}
+
 /**
  * Fortryd af papirkurven: læg eleven tilbage på pladsen i hver gruppe, eleven
  * sad i (kritisk gennemgang 2.12). Kun når gruppen stadig findes (samme
- * navn), ikke er låst, og eleven ikke allerede sidder i det gruppesæt. Er
- * grupperne dannet på ny siden, står eleven som før uden gruppe.
+ * gruppe, se placeGroup), ikke er låst, og eleven ikke allerede sidder i det
+ * gruppesæt. Er grupperne dannet på ny siden, står eleven som før uden gruppe.
  */
 function restorePlaces(places, id) {
     let changed = false;
@@ -280,7 +312,7 @@ function restorePlaces(places, id) {
         const set = groupSet(p.set);
         if (!Array.isArray(set)) continue;
         if (set.some(g => Array.isArray(g?.members) && g.members.some(m => resolveMemberId(m) === id))) continue;
-        const g = set.find(x => x && x.name === p.name && Array.isArray(x.members));
+        const g = placeGroup(p, id);
         if (!g || g.locked) continue;
         const member = (p.member && typeof p.member === 'object') ? { ...p.member } : p.member;
         g.members.splice(Math.min(p.index, g.members.length), 0, member);
@@ -296,7 +328,7 @@ function restorePlaces(places, id) {
 function removeFromPlaces(places, id) {
     let changed = false;
     for (const p of places) {
-        const g = (groupSet(p.set) || []).find(x => x && x.name === p.name && Array.isArray(x.members));
+        const g = placeGroup(p, id);
         if (!g || g.locked) continue;
         const i = g.members.findIndex(m => resolveMemberId(m) === id);
         if (i === -1) continue;
@@ -328,7 +360,7 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
     // Tag eleven ud af kildegruppen.
     const idx = sourceGroup.members.findIndex(m => resolveMemberId(m) === String(memberId));
     if (idx > -1) {
-        places.push({ set: sourceSet, name: sourceGroup.name, index: idx, member: sourceGroup.members[idx] });
+        places.push(rememberPlace(sourceSet, sourceGroup, idx, String(memberId)));
         sourceGroup.members.splice(idx, 1);
         if (reactiveState.activeView !== 'matrix') rememberAbsent(sourceGroup, memberId);
     }
@@ -372,7 +404,7 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
             if (g.locked) return;
             const i = g.members.findIndex(m => resolveMemberId(m) === String(memberId));
             if (i > -1) {
-                places.push({ set: sourceSet === 'matrix' ? 'standard' : 'matrix', name: g.name, index: i, member: g.members[i] });
+                places.push(rememberPlace(sourceSet === 'matrix' ? 'standard' : 'matrix', g, i, String(memberId)));
                 g.members.splice(i, 1);
                 if (reactiveState.activeView === 'matrix') rememberAbsent(g, memberId);
             }

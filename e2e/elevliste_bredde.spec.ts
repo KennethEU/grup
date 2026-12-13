@@ -4,8 +4,9 @@ import { createClass } from './helpers';
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Elevlistens bredde (4/11 2026).
 //
-// Få kolonner: tabellen går ud til kanten, men kolonnerne er kun så brede som
-// indholdet — slet-kolonnen tager resten, så krydset står yderst til højre.
+// Få kolonner: tabellen går ud til kanten, og den ledige plads deles ud
+// mellem kolonnerne, højst 320 px hver (13/12 2026); slet-kolonnen tager
+// resten, så krydset står yderst til højre.
 // Mange kolonner: tabellen ruller vandret, og slet-krydset står FAST i højre
 // kant, så man ikke skal rulle for at finde det. Til venstre står Aftale,
 // Mødt og Vis-kolonnen fast, så man kan se, hvis række krydset sidder på.
@@ -123,4 +124,16 @@ test('Tab og Skift+Tab: den fokuserede celle står aldrig bag de faste kolonner'
         if (name) hidden.push(`${key}: ${name}`);
     }
     expect(hidden).toEqual([]);
+});
+
+// Få kolonner bruger bredden (Kenneth 13/12 2026): den ledige plads deles ud
+// mellem datakolonnerne, højst 320 px hver, uden vandret rulning.
+test('tre kolonner fylder bredden ved 1.024 px og ruller ikke vandret', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await createClass(page, 'Tre kolonner', 'Navn\tKort\tKøn\nEmil Hansen\tEmil H.\td\nSara Lund\tSara\tp');
+    await expect.poll(() => page.evaluate(() => {
+        const c = document.querySelector('#table-container')!;
+        const heads = [...c.querySelectorAll('thead th.col-header')].map(th => Math.round(th.getBoundingClientRect().width));
+        return { minWidth: Math.min(...heads) >= 200, maxWidth: Math.max(...heads) <= 320, scroll: c.scrollWidth - c.clientWidth };
+    })).toEqual({ minWidth: true, maxWidth: true, scroll: 0 });
 });

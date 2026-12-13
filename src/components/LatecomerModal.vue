@@ -10,7 +10,7 @@ import { namesText } from '../js/modules/recipe.js';
 // Selve placerings-logikken (aftaler > Opdel > emne > "Adskil altid" >
 // stamgrupper > undgåelser og Adskil > størrelse > de bløde regler) bor i
 // placement.js, hvor den er dækket af unit-tests. Se placement.test.js.
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules } from '../js/modules/placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules, improveClusterPlacements } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
 import { sameNameDetailById, messageName } from '../js/modules/lookups.js';
@@ -252,8 +252,26 @@ function confirmAdd() {
     const notes    = [];
     const errors   = [];
     const placed   = [];   // { student, target }, til aftale-tjekket bagefter
+    // De nye elever, reparationsrunden må flytte (improveClusterPlacements),
+    // og hvilken linje i kvitteringen, der nævner deres gruppe.
+    const movable  = [];   // { student, group, entry, resultIndex }
+    // Id'erne på dem, en advarsel nævner. En senere elev kan blive advaret
+    // om en tidligere ("... er sat sammen med Anna i Gruppe 2"), og så må
+    // Anna ikke flyttes bagefter, ellers passer beskeden ikke.
+    const namedInWarnings = new Set();
 
-    chosen.forEach(studentId => {
+    // Hvor mange af de valgte, der venter efter hver elev, og som ikke står i
+    // nogen gruppe endnu (en tilbagevendende, der stadig står i sin gruppe,
+    // tæller allerede med i gruppens størrelse). Placeringen bruger tallet
+    // til Klyng: kan de ikke alle være under opskriftens loft, må Klyng bruge
+    // de pladser over loftet, en jævn fordeling alligevel giver
+    // (clusterRoomCheck i placement.js).
+    const seatedBefore = new Set();
+    groups.forEach(g => g.members.forEach(m => seatedBefore.add(memberIdStr(m))));
+    const unseatedAfter = chosen.map((_, i) =>
+        chosen.slice(i + 1).filter(id => !seatedBefore.has(String(id).trim())).length);
+
+    chosen.forEach((studentId, index) => {
         const student = state.currentClass.data.find(s => s[idCol.value] == studentId);
         if (!student) { errors.push(`Elev ${studentId} ikke fundet.`); return; }
 
@@ -293,7 +311,7 @@ function confirmAdd() {
             g.members = g.members.filter(m => memberIdStr(m) !== idStr);
         });
 
-        const ctx = { ...placementCtx(), homeGroup: home };
+        const ctx = { ...placementCtx(), homeGroup: home, pending: unseatedAfter[index] };
         const target = findBestGroup(student, groups, ctx);
         if (target) {
             const conflictNames = separationConflictNames(student, target);
@@ -314,7 +332,17 @@ function confirmAdd() {
             } else {
                 results.push(`${messageLabel(student)} → ${groupDisplayName(target.name)}`);
             }
-            placed.push({ student, target });
+            const entry = { student, target };
+            placed.push(entry);
+            // Kun en ny elev uden advarsler må flyttes bagefter: en elev, der
+            // bliver i sin egen gruppe, skal blive, og en advarsel nævner
+            // gruppen, eleven står i nu.
+            if (!home && !conflictNames.length && !brokenRules.length && !brokenSplit) {
+                movable.push({ student, group: target, entry, resultIndex: results.length - 1 });
+            }
+            separationConflictIds(student, target, ctx).forEach(id => namedInWarnings.add(id));
+            brokenRules.forEach(({ ids }) => ids.forEach(id => namedInWarnings.add(String(id).trim())));
+            if (brokenSplit) brokenSplit.ids.forEach(id => namedInWarnings.add(String(id).trim()));
             if (conflictNames.length > 0) {
                 warnings.push(
                     `${messageLabel(student)} er sat sammen med ${namesText(conflictNames)} i ` +
@@ -382,6 +410,24 @@ function confirmAdd() {
         }
     });
 
+    // Reparationsrunden: eleverne er placeret én ad gangen, og rækkefølgen
+    // kan have sat en ny elev alene med sin Klyng-værdi, selvom en anden
+    // fordeling af de samme nye elever havde givet selskab. Byt eller flyt
+    // dem, uden at gruppestørrelserne, emnerne eller noget over Klyng bliver
+    // dårligere (improveClusterPlacements i placement.js). Kvitteringen og
+    // aftale-tjekket nedenfor følger med.
+    const free = movable.filter(m => !namedInWarnings.has(String(m.student[idCol.value] ?? '').trim()));
+    if (free.length) {
+        const before = free.map(m => m.group);
+        if (improveClusterPlacements(free, groups, placementCtx())) {
+            free.forEach((m, i) => {
+                if (m.group === before[i]) return;
+                m.entry.target = m.group;
+                results[m.resultIndex] = `${messageLabel(m.student)} → ${groupDisplayName(m.group.name)}`;
+            });
+        }
+    }
+
     // Det modsatte: eleven er sat i en stamgruppe, og der findes en matrix,
     // som eleven ikke står i. Siden 7/12 2026 (Kenneths valg) sættes eleven
     // også i en matrixgruppe: den, der passer bedst med én fra hver stamgruppe
@@ -400,12 +446,17 @@ function confirmAdd() {
         const inHome = new Set();
         groups.forEach(g => g.members.forEach(m => inHome.add(memberIdStr(m))));
         const matrixCtx = placementCtx(true, groups);
-        chosen.forEach(studentId => {
+        // Kun dem, der står i en stamgruppe, men i ingen matrixgruppe. Antallet
+        // efter hver elev er `pending` til Klyng (se unseatedAfter ovenfor).
+        const toMatrix = chosen.filter(studentId => {
             const idStr = String(studentId).trim();
-            if (!inHome.has(idStr) || inMatrix.has(idStr)) return;
+            return inHome.has(idStr) && !inMatrix.has(idStr);
+        });
+        toMatrix.forEach((studentId, index) => {
+            const idStr = String(studentId).trim();
             const student = state.currentClass.data.find(s => s[idCol.value] == studentId);
             if (!student) return;
-            const target = findBestGroup(student, mtx, matrixCtx);
+            const target = findBestGroup(student, mtx, { ...matrixCtx, pending: toMatrix.length - index - 1 });
             if (target) {
                 // Samme advarsler som i matrix-runden ovenfor: en undgåelse
                 // eller en Adskil-regel, der må brydes, siges højt. Uden dem

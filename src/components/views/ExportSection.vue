@@ -5,6 +5,7 @@ import { exportClasses } from '../../js/modules/backup.js';
 import { CLASS_GONE } from '../../js/modules/classStore.js';
 import { CLASSES_KEY } from '../../js/modules/storageKeys.js';
 import { isInternalField, migrateRefsToRowIds, columnsOfRows } from '../../js/modules/students.js';
+import { cellForExcel } from '../../js/modules/cells.js';
 import { groupDisplayName } from '../../js/modules/groups.js';
 import { todayStamp, safeFileName } from '../../js/modules/utils.js';
 import { isChunkLoadError, reportPartUnavailable, EXCEL_UNAVAILABLE_MESSAGE } from '../../js/modules/newBuild.js';
@@ -269,7 +270,9 @@ async function exportSelected(format = 'json') {
                     const o = {};
                     for (const k of Object.keys(row)) {
                         if (isInternalField(k)) continue;
-                        o[k] = row[k];
+                        // Tal som rigtige tal, så Excel kan sortere og lægge
+                        // sammen. "02" og "7,50" bliver tekst (se cellForExcel).
+                        o[k] = cellForExcel(row[k]);
                     }
                     o[attendanceCol] = row._excluded ? 'Nej' : 'Ja';
                     // Opslaget sker på _rowId, elevens identitet. To elever

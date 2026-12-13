@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules } from './placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules, improveClusterPlacements } from './placement.js';
 import { matrixSourceById } from './matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1228,6 +1228,103 @@ describe('huller fra mutationstesten (workflow-gennemsynet 12/12)', () => {
     });
 });
 
+describe('Klyng, når alle grupper er lige store (371. gennemsyn)', () => {
+    // Står alle ulåste grupper på loftet (eller, uden loft, lige store), må
+    // eleven gøre én af dem større uanset hvad. Så skal Klyng stadig vælge
+    // blandt dem, før de bløde regler gør det. Før målte clusterRoom kun
+    // loftet, og Klyng var helt slået fra: her vandt Fordel, og eleven kom
+    // til at stå alene med Fransk (efternøler-målingen 13/12).
+    const rules = [{ type: 'cluster', column: 'Sprog' }, { type: 'distribute', column: 'Køn' }];
+    const rows = [
+        student('F1', { Sprog: 'Fransk', Køn: 'Pige' }),
+        ...['T1', 'T2', 'T3', 'T4'].map(id => student(id, { Sprog: 'Tysk', Køn: 'Pige' })),
+        ...['U1', 'U2', 'U3', 'U4', 'U5'].map(id => student(id, { Sprog: 'Tysk', Køn: 'Dreng' })),
+    ];
+    const ny = student('Ny', { Sprog: 'Fransk', Køn: 'Pige' });
+    const groups = () => [
+        group('Drenge', ['U1', 'U2', 'U3', 'U4', 'U5']),
+        group('Fransk', ['F1', 'T1', 'T2', 'T3', 'T4']),
+    ];
+
+    it('alle på opskriftens loft: Klyng vælger gruppen med selskab', () => {
+        const found = findBestGroup(ny, groups(), baseCtx({ rules, allStudents: rows, maxGroupSize: 5 }));
+        expect(found.name).toBe('Fransk');
+    });
+
+    it('uden loft og alle lige store: Klyng vælger gruppen med selskab', () => {
+        const found = findBestGroup(ny, groups(), baseCtx({ rules, allStudents: rows }));
+        expect(found.name).toBe('Fransk');
+    });
+
+    it('er én gruppe mindre, går eleven stadig dertil (ingen gruppe vokser forbi de andre)', () => {
+        const g = [group('Drenge', ['U1', 'U2', 'U3', 'U4']), group('Fransk', ['F1', 'T1', 'T2', 'T3', 'T4'])];
+        expect(findBestGroup(ny, g, baseCtx({ rules, allStudents: rows, maxGroupSize: 5 })).name).toBe('Drenge');
+        expect(findBestGroup(ny, g, baseCtx({ rules, allStudents: rows })).name).toBe('Drenge');
+    });
+});
+
+describe('Klyng ved flere efternølere, end der er plads til under loftet (371. gennemsyn)', () => {
+    // Grupperne står 4 og 5 med loftet 5. Kommer der to, skal den ene gruppe
+    // på 5 alligevel op på 6. Så må Klyng sende den første derhen, hvor
+    // eleven har selskab, og den næste fylder gruppen på 4 op.
+    const rules = [{ type: 'cluster', column: 'Sprog' }];
+    const rows = [
+        ...['F1', 'T1', 'T2', 'T3', 'T4'].map(id => student(id, { Sprog: id[0] === 'F' ? 'Fransk' : 'Tysk' })),
+        ...['U1', 'U2', 'U3', 'U4'].map(id => student(id, { Sprog: 'Tysk' })),
+    ];
+    const ny = student('Ny', { Sprog: 'Fransk' });
+    const groups = () => [group('Lille', ['U1', 'U2', 'U3', 'U4']), group('Fransk', ['F1', 'T1', 'T2', 'T3', 'T4'])];
+
+    it('én venter: Klyng må bruge pladsen over loftet', () => {
+        const found = findBestGroup(ny, groups(), baseCtx({ rules, allStudents: rows, maxGroupSize: 5, pending: 1 }));
+        expect(found.name).toBe('Fransk');
+    });
+
+    it('ingen venter: loftet holder, og eleven går til den mindste', () => {
+        const found = findBestGroup(ny, groups(), baseCtx({ rules, allStudents: rows, maxGroupSize: 5, pending: 0 }));
+        expect(found.name).toBe('Lille');
+    });
+
+    it('er der plads nok under loftet, holder det også med ventende', () => {
+        // 3 + 5 med loftet 5 og to efternølere: begge kan være under loftet.
+        const g = [group('Lille', ['U1', 'U2', 'U3']), group('Fransk', ['F1', 'T1', 'T2', 'T3', 'T4'])];
+        const found = findBestGroup(ny, g, baseCtx({ rules, allStudents: rows, maxGroupSize: 5, pending: 1 }));
+        expect(found.name).toBe('Lille');
+    });
+
+    it('ingen gruppe vokser forbi en jævn fordeling: kun én plads over loftet', () => {
+        // 5 + 5 + 4 med to efternølere giver 16 = 6 + 5 + 5. Står én gruppe
+        // allerede på 6, er den plads brugt, og eleven går til gruppen på 4.
+        const more = [...rows, ...['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map(id => student(id, { Sprog: 'Tysk' }))];
+        const g = [
+            group('Seks', ['V1', 'V2', 'V3', 'V4', 'V5', 'V6']),
+            group('Fransk', ['F1', 'T1', 'T2', 'T3', 'T4']),
+            group('Lille', ['U1', 'U2', 'U3', 'U4']),
+        ];
+        const found = findBestGroup(ny, g, baseCtx({ rules, allStudents: more, maxGroupSize: 5, pending: 0 }));
+        expect(found.name).toBe('Lille');
+        // Med ét mere på vej (6 + 5 + 4 + 2 = 17 = 6 + 6 + 5) må Fransk gerne blive 6.
+        const two = findBestGroup(ny, g, baseCtx({ rules, allStudents: more, maxGroupSize: 5, pending: 1 }));
+        expect(two.name).toBe('Fransk');
+    });
+
+    it('pladserne over loftet er brugt op: eleven går til den mindste', () => {
+        // 7 + 6 + 6 + 4 med to efternølere giver 25 = 7 + 6 + 6 + 6. Den ene
+        // plads på 7 er taget, så Fransk (6) må ikke blive 7.
+        const more = [...rows,
+            ...['V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'X1']
+                .map(id => student(id, { Sprog: 'Tysk' }))];
+        const g = [
+            group('Syv', ['V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7']),
+            group('Fransk', ['F1', 'T1', 'T2', 'T3', 'T4', 'X1']),
+            group('Seks', ['W1', 'W2', 'W3', 'W4', 'W5', 'W6']),
+            group('Lille', ['U1', 'U2', 'U3', 'U4']),
+        ];
+        const found = findBestGroup(ny, g, baseCtx({ rules, allStudents: more, maxGroupSize: 5, pending: 1 }));
+        expect(found.name).toBe('Lille');
+    });
+});
+
 describe('emnet måles pr. gruppe (workflow-gennemsynet 12/12)', () => {
     it('et emne med én gruppe ser ikke mindst ud, bare fordi det har færre grupper', () => {
         const ids = ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4'];
@@ -1242,5 +1339,186 @@ describe('emnet måles pr. gruppe (workflow-gennemsynet 12/12)', () => {
         ];
         const found = findBestGroup(student('Ny'), groups, baseCtx({ allStudents: away, classTopics: ['Klima', 'Migration'] }));
         expect(found.name).toBe('K2');
+    });
+});
+
+describe('reparationsrunden efter placeringen (efterløbet til 371.)', () => {
+    // To hold på to: Tysk-gruppen og Fransk-gruppen. Rækkefølgen har sat en
+    // fransk efternøler hos tyskerne og en tysk hos franskmændene. Begge
+    // står alene med deres sprog, og et bytte giver begge selskab.
+    const rules = [{ type: 'cluster', column: 'Sprog' }];
+    const sprog = id => (id[0] === 'T' ? 'Tysk' : 'Fransk');
+    const rows = ['T1', 'T2', 'F1', 'F2', 'T9', 'F9', 'T8', 'F7', 'F8'].map(id => student(id, { Sprog: sprog(id) }));
+    const setup = () => {
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Fransk', ['T9', 'F1', 'F2']);
+        const moves = [
+            { student: rows.find(r => r.Navn === 'F9'), group: A },
+            { student: rows.find(r => r.Navn === 'T9'), group: B },
+        ];
+        return { A, B, groups: [A, B], moves };
+    };
+    const names = g => [...g.members].sort();
+
+    it('to efternølere bytter, når begge får selskab', () => {
+        const { A, B, groups, moves } = setup();
+        const n = improveClusterPlacements(moves, groups, baseCtx({ rules, allStudents: rows }));
+        expect(n).toBe(1);
+        expect(names(A)).toEqual(['T1', 'T2', 'T9']);
+        expect(names(B)).toEqual(['F1', 'F2', 'F9']);
+        expect(moves[0].group).toBe(B);
+        expect(moves[1].group).toBe(A);
+        // Byttet tager den andens plads i kortet, så rækkefølgen holder.
+        expect(A.members).toEqual(['T1', 'T2', 'T9']);
+        expect(B.members).toEqual(['F9', 'F1', 'F2']);
+    });
+
+    it('uden Klyng i reglerne ændres intet', () => {
+        const { A, groups, moves } = setup();
+        const n = improveClusterPlacements(moves, groups, baseCtx({ rules: [{ type: 'distribute', column: 'Sprog' }], allStudents: rows }));
+        expect(n).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+    });
+
+    it('en undgåelse i den nye gruppe stopper byttet', () => {
+        const { A, B, groups, moves } = setup();
+        const n = improveClusterPlacements(moves, groups, baseCtx({ rules, allStudents: rows, separations: [{ ids: ['F9', 'F1'] }] }));
+        expect(n).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+        expect(B.members).toEqual(['T9', 'F1', 'F2']);
+        expect(moves[0].group).toBe(A);
+    });
+
+    it('en "Skal sammen"-aftale i den gamle gruppe stopper byttet', () => {
+        const { A, groups, moves } = setup();
+        const ctx = baseCtx({ rules, allStudents: rows, togetherComponents: [['F9', 'T1']] });
+        expect(improveClusterPlacements(moves, groups, ctx)).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+    });
+
+    // Gennemsyn 374: de tre niveauer over Klyng, der ikke havde en test.
+    // Hver af dem vejer over Klyng og skal stoppe byttet.
+    it('en anden elevs "Gerne med én af", som efternøleren opfylder, stopper byttet', () => {
+        // T1 sidder der i forvejen og vil gerne med F9. Flyttes F9 væk,
+        // brydes T1's aftale, selvom F9 og T9 begge ville få selskab.
+        const { A, groups, moves } = setup();
+        const ctx = baseCtx({ rules, allStudents: rows, preferGroups: [{ ids: ['T1', 'F9'] }] });
+        expect(improveClusterPlacements(moves, groups, ctx)).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+    });
+
+    it('Opdel stopper byttet: ingen kommer til at sidde ved et andet holds bord', () => {
+        // Tysk-gruppen er hold 1, Fransk-gruppen hold 2. F9 er på hold 1 og
+        // T9 på hold 2, så byttet ville give selskab på sprog, men sætte
+        // begge på det forkerte hold.
+        const hold = { T1: '1', T2: '1', F9: '1', T9: '2', F1: '2', F2: '2' };
+        const all = rows.map(r => ({ ...r, Hold: hold[r.Navn] ?? '1' }));
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Fransk', ['T9', 'F1', 'F2']);
+        const moves = [
+            { student: all.find(r => r.Navn === 'F9'), group: A },
+            { student: all.find(r => r.Navn === 'T9'), group: B },
+        ];
+        const ctx = baseCtx({ rules: [{ type: 'aggregate', column: 'Hold' }, ...rules], allStudents: all });
+        expect(improveClusterPlacements(moves, [A, B], ctx)).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+        expect(B.members).toEqual(['T9', 'F1', 'F2']);
+    });
+
+    it('"Adskil altid" stopper byttet: to ordstyrere kommer ikke i samme gruppe', () => {
+        // F9 og F1 er begge ordstyrere. Byttet ville sætte dem sammen.
+        const all = rows.map(r => ({ ...r, Rolle: (r.Navn === 'F9' || r.Navn === 'F1') ? 'Ordstyrer' : '' }));
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Fransk', ['T9', 'F1', 'F2']);
+        const moves = [
+            { student: all.find(r => r.Navn === 'F9'), group: A },
+            { student: all.find(r => r.Navn === 'T9'), group: B },
+        ];
+        const ctx = baseCtx({ rules: [{ type: 'strict_separate', column: 'Rolle', values: ['Ordstyrer'] }, ...rules], allStudents: all });
+        expect(improveClusterPlacements(moves, [A, B], ctx)).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+    });
+
+    it('i matrix stopper "én fra hver stamgruppe" byttet', () => {
+        // F9 og F1 kommer fra samme stamgruppe. Byttet ville sætte dem i samme
+        // matrixgruppe, og kilderne vejer over Klyng.
+        const { A, groups, moves } = setup();
+        const sourceById = new Map([
+            ['T1', 'grp 2'], ['T2', 'grp 3'], ['F9', 'grp 1'],
+            ['T9', 'grp 4'], ['F1', 'grp 1'], ['F2', 'grp 5'],
+        ]);
+        const ctx = baseCtx({ rules, allStudents: rows, sourceById });
+        expect(improveClusterPlacements(moves, groups, ctx)).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+    });
+
+    it('en elev, der allerede har selskab, bliver: ingen bytter for byttets skyld', () => {
+        const A = group('Tysk', ['T1', 'T2', 'T9']);
+        const B = group('Fransk', ['F1', 'F2', 'F9']);
+        const moves = [
+            { student: rows.find(r => r.Navn === 'T9'), group: A },
+            { student: rows.find(r => r.Navn === 'F9'), group: B },
+        ];
+        expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: rows }))).toBe(0);
+    });
+
+    it('et bytte, der ikke giver færre alene, tages ikke (og runden stopper)', () => {
+        // F9 står alene hos tyskerne. Byttes F9 med T9, står F9 lige så alene
+        // i den anden gruppe (der er ingen franske), og T8 har stadig T7.
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Anden', ['T8', 'T9', 'T7']);
+        const all = [...rows, student('T7', { Sprog: 'Tysk' })];
+        const moves = [
+            { student: all.find(r => r.Navn === 'F9'), group: A },
+            { student: all.find(r => r.Navn === 'T9'), group: B },
+        ];
+        expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: all }))).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+        expect(B.members).toEqual(['T8', 'T9', 'T7']);
+    });
+
+    it('flytter til en gruppe med én elev mindre, så størrelserne er de samme bagefter', () => {
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Fransk', ['F1', 'F2']);
+        const moves = [{ student: rows.find(r => r.Navn === 'F9'), group: A }];
+        expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: rows }))).toBe(1);
+        expect(names(A)).toEqual(['T1', 'T2']);
+        expect(names(B)).toEqual(['F1', 'F2', 'F9']);
+        expect(moves[0].group).toBe(B);
+    });
+
+    it('flytter ikke til en gruppe med samme størrelse (så ville størrelserne ændre sig)', () => {
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Fransk', ['F1', 'F2', 'F8']);
+        const moves = [{ student: rows.find(r => r.Navn === 'F9'), group: A }];
+        expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: rows }))).toBe(0);
+    });
+
+    it('flytter ikke til en gruppe med et andet emne (emnefordelingen skal holde)', () => {
+        const A = group('Tysk', ['T1', 'T2', 'F9'], { topic: 'Klima' });
+        const B = group('Fransk', ['F1', 'F2'], { topic: 'Energi' });
+        const moves = [{ student: rows.find(r => r.Navn === 'F9'), group: A }];
+        const ctx = baseCtx({ rules, allStudents: rows, classTopics: ['Klima', 'Energi'] });
+        expect(improveClusterPlacements(moves, [A, B], ctx)).toBe(0);
+        expect(A.members).toEqual(['T1', 'T2', 'F9']);
+    });
+
+    it('rører aldrig en låst gruppe', () => {
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Fransk', ['F1', 'F2'], { locked: true });
+        const moves = [{ student: rows.find(r => r.Navn === 'F9'), group: A }];
+        expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: rows }))).toBe(0);
+    });
+
+    it('et bytte, der lader en, der sad der i forvejen, stå alene, tages ikke', () => {
+        // T8 har kun T9 som tysker i sin gruppe, og der er ingen franske.
+        // Byttes T9 væk, står både T8 og F9 alene: to i stedet for én.
+        const A = group('Tysk', ['T1', 'T2', 'F9']);
+        const B = group('Anden', ['T8', 'T9']);
+        const moves = [
+            { student: rows.find(r => r.Navn === 'F9'), group: A },
+            { student: rows.find(r => r.Navn === 'T9'), group: B },
+        ];
+        expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: rows }))).toBe(0);
     });
 });

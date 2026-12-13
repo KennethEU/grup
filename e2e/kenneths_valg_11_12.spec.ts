@@ -125,6 +125,101 @@ test('338: en efternøler kommer i gruppen med samme værdi, når der er plads',
     expect(where.size).toBe(setup.biggestSize + 1);
 });
 
+// (371. gennemsyn) To efternølere, men kun én plads under opskriftens loft.
+// Grupperne står på 5 og 4 (Ida er fraværende), og loftet er 5. Den ene
+// gruppe skal alligevel op på 6, så Anna (Fransk) må komme til Clara (Fransk),
+// og Bob fylder den anden gruppe op. Før gik Anna til den mindste gruppe og
+// stod alene med Fransk, fordi vinduet ikke sagde, at Bob også kom.
+test('371: to efternølere bruger pladsen over loftet til Klyng', async ({ page }) => {
+    await createClass(page, 'Klyng to efternølere');
+    await goToGroups(page);
+    await generateGroups(page);
+    await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const cls = st.currentClass;
+        const id = (n: string) => cls.data.find((s: any) => s.Navn === n)._rowId;
+        cls.data.forEach((s: any) => { s.Sprog = ['Anna', 'Clara'].includes(s.Navn) ? 'Fransk' : 'Tysk'; });
+        cls.data.find((s: any) => s.Navn === 'Ida')._excluded = true;
+        cls.rules = [{ type: 'cluster', column: 'Sprog' }];
+        cls.settings = { ...(cls.settings || {}), groupTarget: 5, groupMod: '-' };
+        st.groupMode = 'size';
+        const [g1, g2] = st.storedStandardGroups;
+        g1.members = ['Clara', 'David', 'Emma', 'Frank', 'Gitte'].map(id);
+        g2.members = ['Hans', 'Ida', 'Jens', 'Karen', 'Lars'].map(id);
+        st.storedStandardGroups = [g1, g2];
+    });
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    for (const close of await page.locator('.toast .toast-close').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await page.locator('.action-pill[title="Tilføj efternøler"]').click();
+    for (const name of ['Anna', 'Bob']) {
+        await page.locator('.student-item').filter({ hasText: name }).locator('input[type="checkbox"]').check();
+    }
+    await expect(page.locator('.student-item').filter({ hasText: 'Ida' }).locator('input[type="checkbox"]')).not.toBeChecked();
+    await page.locator('.btn-confirm').click();
+
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toHaveCount(1);
+    await expect(page.locator('.toast').filter({ hasText: 'kunne ikke overholdes' })).toHaveCount(0);
+    const result = await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const name = (m: any) => st.currentClass.data.find((s: any) => s._rowId === String(m?.id ?? m))?.Navn;
+        return st.storedStandardGroups.map((g: any) => g.members.map(name).sort());
+    });
+    expect(result).toEqual([
+        ['Anna', 'Clara', 'David', 'Emma', 'Frank', 'Gitte'],
+        ['Bob', 'Hans', 'Ida', 'Jens', 'Karen', 'Lars'],
+    ]);
+});
+
+// (Efterløbet til 371.) Vinduet placerer de valgte én ad gangen. Anna
+// (Fransk) kan sidde med Emma eller Hans, og lodtrækningen sender hende til
+// Gruppe 1. Så er Gruppe 1 fuld, og Bob (Spansk) må i Gruppe 2 uden en anden
+// spansk, selvom Clara sidder i Gruppe 1. Reparationsrunden bytter dem, så
+// begge får selskab, og kvitteringen nævner de rigtige grupper.
+test('371b: reparationsrunden bytter to efternølere, så ingen står alene med Klyng', async ({ page }) => {
+    await createClass(page, 'Klyng bytte');
+    await goToGroups(page);
+    await generateGroups(page);
+    await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const cls = st.currentClass;
+        const id = (n: string) => cls.data.find((s: any) => s.Navn === n)._rowId;
+        const sprog: Record<string, string> = { Anna: 'Fransk', Bob: 'Spansk', Clara: 'Spansk', Emma: 'Fransk', Hans: 'Fransk' };
+        cls.data.forEach((s: any) => { s.Sprog = sprog[s.Navn] || 'Tysk'; });
+        ['Ida', 'Jens', 'Karen', 'Lars'].forEach(n => { cls.data.find((s: any) => s.Navn === n)._excluded = true; });
+        cls.rules = [{ type: 'cluster', column: 'Sprog' }];
+        cls.settings = { ...(cls.settings || {}), groupTarget: 3, groupMod: '-' };
+        st.groupMode = 'size';
+        const [g1, g2] = st.storedStandardGroups;
+        g1.members = ['Clara', 'David', 'Emma'].map(id);
+        g2.members = ['Frank', 'Gitte', 'Hans'].map(id);
+        st.storedStandardGroups = [g1, g2];
+        // Lodtrækningen ved lige score vælger altid den første gruppe.
+        Math.random = () => 0;
+    });
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    for (const close of await page.locator('.toast .toast-close').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await page.locator('.action-pill[title="Tilføj efternøler"]').click();
+    for (const name of ['Anna', 'Bob']) {
+        await page.locator('.student-item').filter({ hasText: name }).locator('input[type="checkbox"]').check();
+    }
+    await page.locator('.btn-confirm').click();
+
+    const toast = page.locator('.toast').filter({ hasText: 'Tilføjet' });
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText('Anna → Gruppe 2');
+    await expect(toast).toContainText('Bob → Gruppe 1');
+    await expect(page.locator('.toast').filter({ hasText: 'kunne ikke overholdes' })).toHaveCount(0);
+    const result = await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const name = (m: any) => st.currentClass.data.find((s: any) => s._rowId === String(m?.id ?? m))?.Navn;
+        return st.storedStandardGroups.map((g: any) => g.members.map(name).sort());
+    });
+    expect(result).toEqual([
+        ['Bob', 'Clara', 'David', 'Emma'],
+        ['Anna', 'Frank', 'Gitte', 'Hans'],
+    ]);
+});
+
 // (341) "Erstat elevlisten" i den åbne klasse. En ny liste fra Lectio: Bob
 // er udmeldt, Mie er ny, og "anna" står med småt (samme elev). De, der
 // bliver, beholder deres række (_rowId), celler, fravær og aftaler;

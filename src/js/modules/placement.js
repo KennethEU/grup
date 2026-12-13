@@ -38,7 +38,9 @@
 //    står alene med den. Vejer over gruppestørrelsen (forslag 338, Kenneths
 //    valg 11/12 2026), for i motoren er Klyng et af de tunge trin. Men kun
 //    så længe gruppen ikke bliver større end opskriften tillader
-//    (`maxGroupSize`, se clusterRoom nedenfor).
+//    (`maxGroupSize`, se clusterRoom nedenfor). Står alle grupper på loftet,
+//    eller venter der flere elever, end der er plads til under det, vælger
+//    Klyng blandt de grupper, der alligevel skal vokse (clusterRoomCheck).
 // 8. Mindste gruppe: balance inden for emnet.
 // 9. Øvrige regler som svag tiebreaker: Fordel, Klyng, Saml, Balancér og
 //    Ensartede, kun når alt ovenfor står lige.
@@ -438,9 +440,42 @@ function rankForPlacement(student, rules, allStudents, columnOrders) {
  *                               `maxGroupSize`: det største antal elever,
  *                               opskriften tillader i en gruppe (fx 5 ved
  *                               "4 elever, én elev ekstra"). Se clusterRoom().
+ *                               `pending`: hvor mange valgte elever, der
+ *                               venter efter denne og ikke står i en gruppe
+ *                               (valgfri). Se clusterRoomCheck().
  * @returns den valgte gruppe, eller null når ingen gruppe er ulåst
  */
 export function findBestGroup(student, groups, ctx) {
+    const scorer = makeScorer(student, groups, ctx);
+    if (!scorer) return null;
+    const random = ctx.random || Math.random;
+
+    // ALLE grupper med den højeste score. Der trækkes lod mellem dem til sidst.
+    let bestGroups = [];
+    let bestScore = null;
+    scorer.unlocked.forEach(g => {
+        const score = scorer.score(g);
+        const cmp = bestScore ? compareLevels(score, bestScore) : 1;
+        if (cmp > 0) { bestScore = score; bestGroups = [g]; }
+        else if (cmp === 0) bestGroups.push(g);
+    });
+
+    // Står flere grupper 100 % lige, trækkes der lod, så en efternøler ikke
+    // altid går til Gruppe 1. Kun helt ens scorer tæller: er én gruppe bare
+    // en smule bedre, vinder den stadig.
+    return bestGroups[Math.floor(random() * bestGroups.length)] ?? null;
+}
+
+/**
+ * Forberedelsen til findBestGroup: alt, der kun afhænger af eleven og
+ * klassen, regnes én gang. Svarer `{ unlocked, score(g) }`, hvor `score(g)`
+ * er gruppens score (én plads pr. niveau, se L_ ovenfor), som om eleven blev
+ * sat ind i `g`. Svarer null, når ingen gruppe er ulåst.
+ *
+ * Bruges også af improveClusterPlacements(), som skal kunne spørge "hvordan
+ * står eleven i DEN gruppe" uden at vælge en.
+ */
+function makeScorer(student, groups, ctx) {
     if (!groups?.length) return null;
 
     const unlocked = groups.filter(g => !g.locked);
@@ -449,7 +484,7 @@ export function findBestGroup(student, groups, ctx) {
     // `random` kan sættes af testene, så lodtrækningen nedenfor bliver
     // forudsigelig. I appen er det altid Math.random.
     const { idCol, separations = [], togetherComponents = [], sourceById = null,
-            preferGroups = [], random = Math.random } = ctx;
+            preferGroups = [] } = ctx;
     // Rækker, regler og eleven selv, med rang-kolonner, hvis klassen har
     // rangeret en tekstkolonne, som en tal-regel bruger.
     const { rules, allStudents, student: stud } = rankForPlacement(
@@ -576,7 +611,9 @@ export function findBestGroup(student, groups, ctx) {
         const studVal = normValue(student[col]);
         if (studVal !== null) clusterCols.push({ col, studVal });
     }
-    const roomFor = clusterCols.length ? clusterRoom(unlocked, byId, ctx.maxGroupSize) : 0;
+    const hasRoom = clusterCols.length
+        ? clusterRoomCheck(unlocked, byId, ctx.maxGroupSize, ctx.pending)
+        : () => false;
 
     // Elevens Gerne med én af-aftaler, hentet én gang. ids[0] er
     // hovedpersonen, resten er makkerne (som i engineInput.js).
@@ -589,11 +626,7 @@ export function findBestGroup(student, groups, ctx) {
         ? (sourceById.get(String(student[idCol]).trim()) ?? null)
         : null;
 
-    // ALLE grupper med den højeste score. Der trækkes lod mellem dem til sidst.
-    let bestGroups = [];
-    let bestScore = null;
-
-    unlocked.forEach(g => {
+    const score = g => {
         const score = new Array(LEVELS).fill(0);
         const present = countPresent(g, byId);
 
@@ -676,9 +709,9 @@ export function findBestGroup(student, groups, ctx) {
 
         // Niveau 7¾: Klyng. Én for hver Klyng-regel, hvor en anden, der
         // sidder i gruppen, har elevens værdi. Kun når gruppen har plads
-        // (`roomFor`), ellers ville Klyng kunne gøre én gruppe ved med at
+        // (`hasRoom`, clusterRoomCheck), ellers ville Klyng kunne gøre én gruppe ved med at
         // vokse, mens de andre står små.
-        if (clusterCols.length && present < roomFor) {
+        if (clusterCols.length && hasRoom(present)) {
             let kept = 0;
             for (const c of clusterCols) {
                 const company = g.members.some(m => {
@@ -766,15 +799,10 @@ export function findBestGroup(student, groups, ctx) {
         // ud lige før placeringen og giver gruppen med her som `homeGroup`.
         if (ctx.homeGroup && g === ctx.homeGroup) score[L_HOME] = 1;
 
-        const cmp = bestScore ? compareLevels(score, bestScore) : 1;
-        if (cmp > 0) { bestScore = score; bestGroups = [g]; }
-        else if (cmp === 0) bestGroups.push(g);
-    });
+        return score;
+    };
 
-    // Står flere grupper 100 % lige, trækkes der lod, så en efternøler ikke
-    // altid går til Gruppe 1. Kun helt ens scorer tæller: er én gruppe bare
-    // en smule bedre, vinder den stadig.
-    return bestGroups[Math.floor(random() * bestGroups.length)] ?? null;
+    return { unlocked, score };
 }
 
 /**
@@ -789,14 +817,234 @@ export function findBestGroup(student, groups, ctx) {
  * - Ellers (antal grupper eller matrix): den største gruppe, der sidder der
  *   i dag. Klyng må fylde en mindre gruppe op, men aldrig gøre en gruppe
  *   større end den største.
+ * - Men altid mindst den mindste gruppe plus én. Står alle grupper på loftet
+ *   (eller, uden loft, lige store), må eleven gøre en af dem større uanset
+ *   hvad, og så vælger Klyng blandt de mindste. Ellers var Klyng helt slået
+ *   fra, og en blød regel som Fordel kunne sætte eleven alene med sin værdi,
+ *   uden at nogen gruppe blev mindre (371. gennemsyn). Er én gruppe mindre end
+ *   de andre, er det stadig kun den, der har plads.
  *
  * @returns {number} loftet; en gruppe med `present < loft` har plads
  */
 export function clusterRoom(groups, byId, maxGroupSize) {
     let largest = 0;
-    for (const g of groups || []) largest = Math.max(largest, countPresent(g, byId));
+    let smallest = Infinity;
+    for (const g of groups || []) {
+        const n = countPresent(g, byId);
+        largest = Math.max(largest, n);
+        smallest = Math.min(smallest, n);
+    }
     const cap = Number(maxGroupSize);
-    return Number.isFinite(cap) && cap >= 1 ? cap : largest;
+    const room = Number.isFinite(cap) && cap >= 1 ? cap : largest;
+    return Number.isFinite(smallest) ? Math.max(room, smallest + 1) : room;
+}
+
+/**
+ * Har en gruppe med `n` elever plads til, at Klyng trækker eleven derhen?
+ * Svarer en funktion `n => true/false`.
+ *
+ * Som regel er svaret bare `n < clusterRoom(...)`. Men vinduet placerer de
+ * valgte elever én ad gangen, og `pending` er antallet, der venter efter
+ * denne (og ikke allerede står i en gruppe). Kan de ikke alle være under
+ * loftet, ender nogle grupper alligevel over det. Uden at vide det fyldte
+ * de første efternølere de små grupper op uden selskab, og de sidste kom
+ * bagefter i en fuld gruppe, også uden selskab (efternøler-målingen 13/12:
+ * 19 af 25 forsøg, nu 9).
+ *
+ * Så må Klyng bruge de pladser over loftet, som en jævn fordeling giver:
+ * med `total` elever i `G` grupper ender `big` grupper på `hi` og resten på
+ * `hi - 1`. En gruppe på `hi - 1` har plads, så længe færre end `big`
+ * grupper allerede står på `hi`. Ingen gruppe kommer over `hi`, og når alle
+ * er placeret, er størrelserne lige så jævne som uden Klyng.
+ */
+export function clusterRoomCheck(groups, byId, maxGroupSize, pending) {
+    const room = clusterRoom(groups, byId, maxGroupSize);
+    const sizes = (groups || []).map(g => countPresent(g, byId));
+    const rest = Math.max(0, Math.floor(Number(pending)) || 0);
+    const free = sizes.reduce((sum, n) => sum + Math.max(0, room - n), 0);
+    // Alle kan være under loftet (eller ingen venter): som altid.
+    if (!rest || !sizes.length || free >= 1 + rest) return n => n < room;
+    const total = sizes.reduce((a, b) => a + b, 0) + 1 + rest;
+    const hi = Math.ceil(total / sizes.length);
+    const big = total - sizes.length * (hi - 1);
+    const atTop = sizes.filter(n => n >= hi).length;
+    return n => n < room || n < hi - 1 || (n === hi - 1 && atTop < big);
+}
+
+/**
+ * Reparationsrunden efter vinduets placering (efterløbet til 371.).
+ *
+ * Vinduet placerer de valgte én ad gangen. Rækkefølgen kan gøre, at en
+ * efternøler står alene med sin Klyng-værdi, selvom en anden fordeling af de
+ * samme efternølere havde givet selskab (efternøler-målingen 13/12: 9 til 14
+ * af 25 forsøg, alle undgåelige). Her prøves to slags små ændringer, der ikke
+ * ændrer gruppestørrelserne:
+ *
+ * - Byt: to efternølere i hver sin gruppe bytter plads.
+ * - Flyt: en efternøler flytter fra en gruppe med n elever til en med n - 1
+ *   og samme emne. Størrelserne er de samme bagefter, bare på andre grupper.
+ *
+ * Emnefordelingen og gruppestørrelserne ændres altså ikke. En ændring tages
+ * kun, når færre står alene med deres Klyng-værdi i de to grupper (alle, der
+ * sidder der, også dem, der sad der i forvejen), og ingen af de flyttede
+ * står dårligere på et niveau over Klyng (aftaler, Opdel, Adskil,
+ * stamgrupper i matrix, undgåelser, egen gruppe, Gerne med én af). Fordel
+ * og de andre bløde regler står under Klyng og kan godt blive lidt dårligere,
+ * som når findBestGroup vælger.
+ *
+ * @param {Array<{student: object, group: object}>} moves  de efternølere, der
+ *        må flyttes, og gruppen, hver står i nu (samme objekt som i `groups`).
+ *        Kalderen udelader elever, der står i deres egen gruppe, og elever,
+ *        som vinduet allerede har advaret om (beskeden ville så nævne den
+ *        forkerte gruppe).
+ * @param {Array} groups  alle grupper; låste røres ikke
+ * @param {object} ctx    samme som til findBestGroup (homeGroup og pending
+ *        bruges ikke)
+ * @returns {number} antal ændringer. `groups[].members` og `moves[].group`
+ *        er rettet, så de passer.
+ */
+export function improveClusterPlacements(moves, groups, ctx) {
+    const rules = ctx?.rules || [];
+    if (!rules.some(r => (r?.type || r?.name) === RULE_TYPES.CLUSTER)) return 0;
+    const list = (moves || []).filter(m => m?.student && m.group && !m.group.locked);
+    if (!list.length) return 0;
+    const { idCol } = ctx;
+    const allStudents = ctx.allStudents || [];
+    const byId = buildIndex(allStudents, idCol);
+    const scoreCtx = { ...ctx, homeGroup: null, pending: 0 };
+    const idOf = student => String(student[idCol] ?? '').trim();
+    const classTopics = (ctx.classTopics || []).filter(t => t && String(t).trim());
+    const topicOf = g => (classTopics.length ? findTopicIndex(classTopics, g.topic) : -1);
+
+    // Klyng-kolonnerne og, pr. kolonne, hvor mange i klassen i dag, der har
+    // hver værdi. Regnet én gang: runden tæller "alene" mange gange, og med
+    // 100+ elever var det for langsomt at slå op pr. medlem.
+    const clusterCols = [...new Set(rules
+        .filter(r => (r?.type || r?.name) === RULE_TYPES.CLUSTER)
+        .map(r => r.column || r.attribute)
+        .filter(Boolean))];
+    const classCounts = clusterCols.map(col => {
+        const counts = new Map();
+        for (const row of allStudents) {
+            if (!row || row._excluded) continue;
+            const v = normValue(row[col]);
+            if (v !== null) counts.set(v, (counts.get(v) || 0) + 1);
+        }
+        return counts;
+    });
+    // Hvor mange (elev, Klyng-regel), der står alene i gruppen, talt blandt
+    // dem, der sidder der. Samme måling som aloneInClusterRules(): alene er
+    // den, der har en værdi, som ingen anden i gruppen har, men som mindst én
+    // anden i klassen har i dag.
+    const aloneIn = g => {
+        const rows = [];
+        for (const m of (g.members || [])) {
+            const mIdStr = memberIdStr(m);
+            if (!isPresentMember(mIdStr, byId)) continue;
+            const row = byId.get(mIdStr);
+            if (row) rows.push(row);
+        }
+        let n = 0;
+        clusterCols.forEach((col, c) => {
+            const here = new Map();
+            const vals = rows.map(row => normValue(row[col]));
+            vals.forEach(v => { if (v !== null) here.set(v, (here.get(v) || 0) + 1); });
+            vals.forEach(v => {
+                if (v !== null && here.get(v) === 1 && (classCounts[c].get(v) || 0) >= 2) n++;
+            });
+        });
+        return n;
+    };
+    // Niveauerne over Klyng, emnet undtaget (det ændrer en byt eller flyt
+    // ikke). Eleven må ikke stå dårligere på nogen af dem. Elevens scorer
+    // gemmes: niveauerne her læser gruppens medlemmer, når der spørges, og
+    // forberedelsen (rangeringen af kolonner) er det dyre.
+    const HIGHER = [L_TOGETHER, L_AGGREGATE, L_STRICT, L_SOURCE, L_AVOID, L_HOME, L_PREFER];
+    const scorers = new Map();
+    const notWorse = (student, from, to) => {
+        if (!scorers.has(student)) scorers.set(student, makeScorer(student, groups, scoreCtx));
+        const scorer = scorers.get(student);
+        if (!scorer) return false;
+        const before = scorer.score(from);
+        const after = scorer.score(to);
+        return HIGHER.every(l => after[l] >= before[l]);
+    };
+    // Tag medlemmet ud og husk både pladsen og selve medlemmet, så det kan
+    // sættes tilbage uændret, hvis ændringen ikke hjælper.
+    const take = (g, id) => {
+        const at = g.members.findIndex(m => memberIdStr(m) === id);
+        const item = at >= 0 ? g.members.splice(at, 1)[0] : id;
+        return { at, item };
+    };
+    const put = (g, { at, item }) => {
+        if (at >= 0 && at <= g.members.length) g.members.splice(at, 0, item);
+        else g.members.push(item);
+    };
+
+    // Én ændring ad gangen, den første, der hjælper. Hver ændring gør antallet
+    // af elever alene mindre, så løkken stopper. Loftet er en ekstra sikring.
+    let changes = 0;
+    for (let round = 0; round < 50; round++) {
+        let improved = false;
+        // Byt to efternølere.
+        for (let i = 0; i < list.length && !improved; i++) {
+            for (let j = i + 1; j < list.length && !improved; j++) {
+                const a = list[i];
+                const b = list[j];
+                const A = a.group;
+                const B = b.group;
+                if (A === B) continue;
+                const before = aloneIn(A) + aloneIn(B);
+                if (!before) continue;
+                const aId = idOf(a.student);
+                const bId = idOf(b.student);
+                const aOut = take(A, aId);
+                const bOut = take(B, bId);
+                const ok = notWorse(a.student, A, B) && notWorse(b.student, B, A);
+                // Byt pladserne: eleven a får b's plads i kortet og omvendt.
+                put(B, { at: bOut.at, item: aOut.item });
+                put(A, { at: aOut.at, item: bOut.item });
+                if (ok && aloneIn(A) + aloneIn(B) < before) {
+                    a.group = B;
+                    b.group = A;
+                    improved = true;
+                } else {
+                    take(B, aId);
+                    take(A, bId);
+                    put(A, aOut);
+                    put(B, bOut);
+                }
+            }
+        }
+        // Flyt én efternøler til en gruppe med én elev mindre og samme emne.
+        for (let i = 0; i < list.length && !improved; i++) {
+            const a = list[i];
+            const A = a.group;
+            const sizeA = countPresent(A, byId);
+            for (const B of groups) {
+                if (improved) break;
+                if (B === A || B.locked) continue;
+                if (countPresent(B, byId) !== sizeA - 1) continue;
+                if (topicOf(B) !== topicOf(A)) continue;
+                const before = aloneIn(A) + aloneIn(B);
+                if (!before) continue;
+                const aId = idOf(a.student);
+                const aOut = take(A, aId);
+                const ok = notWorse(a.student, A, B);
+                put(B, { at: -1, item: aOut.item });
+                if (ok && aloneIn(A) + aloneIn(B) < before) {
+                    a.group = B;
+                    improved = true;
+                } else {
+                    take(B, aId);
+                    put(A, aOut);
+                }
+            }
+        }
+        if (!improved) break;
+        changes++;
+    }
+    return changes;
 }
 
 /**

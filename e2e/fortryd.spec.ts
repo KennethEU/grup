@@ -242,6 +242,13 @@ test('papirkurven kan fortrydes — og tager ikke en ældre rettelse med', async
     await expect(row).not.toHaveClass(/row-excluded/);
     // …og lader celleredigeringen stå.
     await expect(cell(page, 1, 0)).toHaveText('TESTNAVN');
+    // Eleven står i sin gruppe igen (fund 2.12). Gruppen findes på selve
+    // objektet, ikke navnet (372. gennemsyn), så det skal også holde for den
+    // gruppe, kortet i appen viser.
+    await goToGroups(page);
+    await expect(page.locator('.group-card:not(.group-list-leave-active)').nth(0).locator('li', { hasText: name })).toHaveCount(1);
+    await tab(page, 'Elevliste').click();
+    await expect(row).toBeVisible();
 
     // Andet Ctrl+Z tager celleredigeringen.
     await page.keyboard.press('ControlOrMeta+z');

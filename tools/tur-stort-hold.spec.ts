@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createClass, goToGroups, generateGroups, addRecipeRule, setGroupSize, closeRecipe, goToMatrix, openSaveSession } from '../e2e/helpers';
+import { createClass, goToGroups, generateGroups, addRecipeRule, setGroupSize, closeRecipe, goToMatrix, goToStandard, openSaveSession } from '../e2e/helpers';
 
 // Lærertur med et stort hold, målt trin for trin (361. gennemsyn, 12/12 2026).
 // Klassen er realistisk_klasse.json ganget op til TUR_N elever (opdigtede navne
@@ -15,10 +15,17 @@ import { createClass, goToGroups, generateGroups, addRecipeRule, setGroupSize, c
 //
 // Målt 12/12 (TUR_N=240): intet trin over 1,5 sek. i Chromium (×4) og WebKit,
 // "Dan grupper" 3,6 sek. i Firefox; største lange opgave 245 ms (opret klasse).
+// Efternøler-trinnet kom til 13/12 (375.): TUR_EFTER elever (standard 20)
+// meldes fraværende, grupperne dannes igen, og alle sættes ind på én gang.
+// Målt 13/12 (TUR_N=240, TUR_EFTER=40): 243 ms i Chromium (×4, største lange
+// opgave 172 ms), 161 ms i Firefox og 126 ms i WebKit. NB: "klik en elev"
+// tager 450 til 980 ms i Firefox her, men det er Playwrights klik; i siden
+// selv (li.click() til næste billede) tager markeringen ca. 15 ms i alle tre.
 const DATA = resolve(import.meta.dirname, '..', 'testdata');
 const C = JSON.parse(readFileSync(resolve(DATA, 'realistisk_klasse.json'), 'utf8'));
 const N = Number(process.env.TUR_N || 120);
 const THROTTLE = Number(process.env.TUR_CPU || 4);
+const LATE = Number(process.env.TUR_EFTER || 20);   // efternølere til sidst
 
 function paste(): string {
     const cols: string[] = C.columns;
@@ -128,5 +135,31 @@ test('lærertur med stort hold', async ({ page, browserName }) => {
         await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
         await expect(page.locator('tbody tr').nth(N - 1)).toBeAttached();
     });
+
+    // Efternølere (375. gennemsyn): LATE elever meldes fraværende, grupperne
+    // dannes uden dem, og alle sættes ind på én gang i vinduet. Trinnet måler
+    // placeringen med reparationsrunden (improveClusterPlacements), da Klyng
+    // Sprog står i opskriften.
+    const rows = page.locator('tbody tr');
+    for (let i = 0; i < LATE; i++) {
+        await rows.nth(i * Math.floor(N / LATE)).locator('.cell-checkbox input').nth(1).uncheck();
+    }
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await goToStandard(page);
+    await closeRecipe(page).catch(() => {});
+    await page.locator('.recipe-bar .recipe__go').click();
+    await page.waitForTimeout(200);
+    await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating), { timeout: 120000 }).toBe(false);
+    await page.locator('button.action-pill[title="Tilføj efternøler"]').click();
+    const boxes = page.locator('.student-item input[type="checkbox"]');
+    await expect(boxes.first()).toBeVisible();
+    const nLate = await boxes.count();
+    for (let i = 0; i < nLate; i++) await boxes.nth(i).check();
+    await step(`Tilføj ${nLate} efternølere`, async () => {
+        await page.locator('.btn-confirm').click();
+        await expect(page.locator('.student-item')).toHaveCount(0, { timeout: 60000 });
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    });
+    expect(nLate).toBe(LATE);
     console.log(`\n[${browserName}, N=${N}, cpu×${browserName === 'chromium' ? THROTTLE : 1}]\n` + log.join('\n'));
 });

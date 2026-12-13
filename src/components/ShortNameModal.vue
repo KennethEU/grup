@@ -6,7 +6,7 @@
 // vælge en anden kolonne til fornavnet (eller hele navnet) og en kolonne til
 // efternavnet, når de står hver for sig. Forhåndsvisningen viser de første
 // elever med det korte navn, de får, før noget bliver ændret.
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, watch, onMounted } from 'vue';
 import { ChevronDown } from 'lucide-vue-next';
 import { useModalFocus, focusOnOpen } from '../composables/useModalFocus.js';
 import { shortNameInputFrom, previewShortNames, looksLikeNames } from '../js/modules/shortNames.js';
@@ -27,6 +27,10 @@ const lastCol = ref(props.initialLast || '');
 // kolonne, kan læreren lave alle forfra (rettelserne forsvinder; fortryd
 // virker).
 const overwrite = ref(false);
+// Vælges efternavnets kolonne som fornavnets, forsvinder den fra listen
+// "Efternavn fra", og feltet ville stå tomt. Så står der "Står i samme
+// kolonne", som er det, programmet alligevel gør.
+watch(firstCol, (c) => { if (lastCol.value === c) lastCol.value = ''; });
 
 const input = computed(() => shortNameInputFrom(props.columns, firstCol.value, lastCol.value));
 const preview = computed(() => previewShortNames(props.rows, input.value, props.target, 6, { overwrite: overwrite.value }));
@@ -82,7 +86,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('ca
               <span class="full">{{ p.full }}</span>
               <span class="arrow" aria-hidden="true">&rarr;</span>
               <span class="short">{{ p.short }}</span>
-              <span v-if="p.kept" class="kept">din rettelse</span>
+              <span v-if="p.kept" class="kept">beholdes</span>
             </div>
             <div v-if="!preview.length" class="preview-row empty">Ingen elever har et navn i kolonnen.</div>
           </div>
