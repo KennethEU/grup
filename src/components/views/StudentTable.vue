@@ -91,46 +91,33 @@ function revealFocused(event) {
         else if (r.right > right) el.scrollLeft += Math.min(r.right - right, r.left - left);
     }
 }
-// Bredden på datakolonnerne (Kenneth 13/12 2026: "hvorfor bliver længden
-// ikke udnyttet?"). Før var hver kolonne kun så bred som indholdet, og al den
-// ekstra plads gik til slet-krydset, så tre kolonner stod klemt til venstre.
-// Nu deles den ledige plads ud: de smalle kolonner vokser til samme bredde
-// (L), højst DATA_COL_MAX, mens de brede beholder deres. Kun det, der er
-// ledigt, deles ud, så tabellen ruller aldrig vandret af den grund. Med mange
-// kolonner er intet ledigt, og alt er som før (84 px, stilen nederst).
-const DATA_COL_MIN = 84;
-const DATA_COL_MAX = 320;
+// Bredden på datakolonnerne (Kenneth 13/12 2026). Først: "hvorfor bliver
+// længden ikke udnyttet?" Hver kolonne var kun så bred som indholdet, så tre
+// kolonner stod klemt til venstre. Så delte vi al den ledige plads ud (op til
+// 320 px hver), og det blev "for langt". Nu følger hver kolonne sit indhold
+// og får lige meget ekstra luft, højst EXTRA_MAX. Resten går til slet-krydset.
+// Kun det, der er ledigt, deles ud, så tabellen ruller aldrig vandret af den
+// grund. Med mange kolonner er intet ledigt, og alt er som før.
+const EXTRA_MAX = 64;
 // Slet-kolonnen: krydset og luften til højre (målt 63 px), med lidt til overs.
 const DELETE_COL = 72;
 function updateDataColumnWidth() {
     const el = tableContainer.value;
-    const table = el?.querySelector('table');
-    const heads = table?.querySelector('thead tr')?.children;
-    if (!el || !table || !heads || heads.length < 4) return;
-    // Mål de naturlige bredder uden den forrige udvidelse (det tvinger en
-    // ny opsætning af tabellen, men kun her).
-    table.style.setProperty('--data-col-w', `${DATA_COL_MIN}px`);
+    const heads = el?.querySelector('table thead tr')?.children;
+    if (!el || !heads || heads.length < 4) return;
     const cells = Array.from(heads);
-    const data = cells.slice(2, -1).map(th => th.getBoundingClientRect().width);
+    const dataHeads = cells.slice(2, -1);
+    // Mål de naturlige bredder uden den forrige luft (det tvinger en ny
+    // opsætning af tabellen, men kun her).
+    dataHeads.forEach(th => { th.style.minInlineSize = ''; });
+    const natural = dataHeads.map(th => th.getBoundingClientRect().width);
     const fixed = cells[0].getBoundingClientRect().width + cells[1].getBoundingClientRect().width;
-    const free = el.clientWidth - fixed - DELETE_COL;
-    // Vandstand: det største L, hvor summen af max(bredde, L) passer i free.
-    const sorted = [...data].sort((a, b) => a - b);
-    let level = 0;
-    let rest = free;
-    let count = sorted.length;
-    for (let i = sorted.length - 1; i >= 0; i--) {
-        // Prøv at lade alle kolonner op til i (de smalleste) få samme bredde.
-        const candidate = rest / count;
-        if (candidate >= sorted[i]) { level = candidate; break; }
-        rest -= sorted[i];
-        count -= 1;
-        level = 0;
-    }
+    const free = el.clientWidth - fixed - DELETE_COL - natural.reduce((a, b) => a + b, 0);
+    const extra = Math.min(EXTRA_MAX, Math.floor(free / dataHeads.length));
+    if (extra <= 0) return;
     // 24 px er cellens luft til siderne (padding-inline 12 + 12):
     // min-inline-size gælder indholdet.
-    const width = Math.min(DATA_COL_MAX, Math.floor(level)) - 24;
-    table.style.setProperty('--data-col-w', `${Math.max(DATA_COL_MIN, width)}px`);
+    dataHeads.forEach((th, i) => { th.style.minInlineSize = `${Math.floor(natural[i]) - 24 + extra}px`; });
 }
 function onLayoutChange() {
     updateDataColumnWidth();
@@ -669,7 +656,7 @@ async function confirmDeleteRow() {
                 Indsæt fra Excel / Google Sheets
             </button>
         </div>
-        <!-- Datakolonnernes bredde: --data-col-w, sat af updateDataColumnWidth. -->
+        <!-- Datakolonnernes ekstra luft sættes på overskrifterne af updateDataColumnWidth. -->
         <!-- aria-label: uden et navn hedder tabellen bare "tabel" for en
              skærmlæser. -->
         <table v-else aria-label="Elevliste">
@@ -861,9 +848,9 @@ async function confirmDeleteRow() {
     overflow-x: auto;
 }
 .cell-data {
-    /* 84 px, eller mere, når der er ledig plads (updateDataColumnWidth i
-       StudentTable: den ledige bredde deles ud, højst 320 px pr. kolonne). */
-    min-inline-size: var(--data-col-w, 84px);
+    /* Mindst 84 px. Er der ledig plads, får hver kolonne lidt ekstra luft
+       (updateDataColumnWidth: højst 64 px, sat på overskriften). */
+    min-inline-size: 84px;
 }
 /* Vis-kolonnen (navnet, altid første datakolonne) står på én linje. */
 .cell-data:nth-child(3) {
@@ -944,7 +931,7 @@ async function confirmDeleteRow() {
    som er stærkere end th-reglen ovenfor */
 .table-container th.col-hidden { background: var(--paper); }
 /* Bredden: tabellen går helt ud til kanten. Den ledige plads deles ud
-   mellem datakolonnerne (--data-col-w, højst 320 px hver), og resten går til
+   mellem datakolonnerne (højst 64 px ekstra hver), og resten går til
    den sidste kolonne (slet-krydset), som står yderst til højre. Med mange kolonner er der intet
    tilovers: slet-kolonnen er smal, og beholderen ruller vandret.
    NB: kun slet-kolonnen må have en bredde i %. En %-bredde andre steder
