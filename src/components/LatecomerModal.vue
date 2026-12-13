@@ -452,6 +452,10 @@ function confirmAdd() {
             const idStr = String(studentId).trim();
             return inHome.has(idStr) && !inMatrix.has(idStr);
         });
+        // Som `movable` og `namedInWarnings` i stamgruppe-runden ovenfor: de
+        // nye elever, reparationsrunden må flytte, og dem en advarsel nævner.
+        const matrixMovable = [];   // { student, group, entry, resultIndex }
+        const matrixNamed = new Set();
         toMatrix.forEach((studentId, index) => {
             const idStr = String(studentId).trim();
             const student = state.currentClass.data.find(s => s[idCol.value] == studentId);
@@ -471,8 +475,14 @@ function confirmAdd() {
                 target.members.push(String(studentId));
                 inMatrix.add(idStr);
                 matrixPlaced.push(idStr);
-                matrixPlacedPairs.push({ student, target });
+                const entry = { student, target };
+                matrixPlacedPairs.push(entry);
                 results.push(`${messageLabel(student)} → ${where}`);
+                if (!conflictNames.length && !brokenRules.length) {
+                    matrixMovable.push({ student, group: target, entry, resultIndex: results.length - 1 });
+                }
+                separationConflictIds(student, target, matrixCtx).forEach(id => matrixNamed.add(id));
+                brokenRules.forEach(({ ids }) => ids.forEach(id => matrixNamed.add(String(id).trim())));
                 if (conflictNames.length > 0) {
                     warnings.push(
                         `${messageLabel(student)} er sat sammen med ${namesText(conflictNames)} i ${where}, `
@@ -497,6 +507,26 @@ function confirmAdd() {
                 );
             }
         });
+        // Reparationsrunden, også her: de nye elever er sat i matrixgrupperne
+        // én ad gangen, og rækkefølgen kan have sat én alene med sin
+        // Klyng-værdi. Samme runde som i stamgrupperne (improveClusterPlacements);
+        // "Én fra hver stamgruppe" er et niveau over Klyng, så en byt eller
+        // flyt gør det aldrig dårligere. Matrixen har ingen emner her
+        // (classTopics er tom), så emnet stopper ingen flytning. Målt 13/12 på
+        // realistisk_klasse.json med matrixgrupper på 4 og 2 til 6 nye: en ny
+        // elev alene i 14, 18 og 20 af 25 forsøg uden runden, 9, 11 og 17 med.
+        const freeInMatrix = matrixMovable.filter(m =>
+            !matrixNamed.has(String(m.student[idCol.value] ?? '').trim()));
+        if (freeInMatrix.length) {
+            const before = freeInMatrix.map(m => m.group);
+            if (improveClusterPlacements(freeInMatrix, mtx, matrixCtx)) {
+                freeInMatrix.forEach((m, i) => {
+                    if (m.group === before[i]) return;
+                    m.entry.target = m.group;
+                    results[m.resultIndex] = `${messageLabel(m.student)} → matrixgruppe ${groupDisplayName(m.group.name)}`;
+                });
+            }
+        }
     }
 
     // En aftale, der ikke kunne opfyldes, typisk fordi de andre sidder i en

@@ -18,6 +18,12 @@
 export const NEWS = [
     {
         date: '2026-12-13',
+        title: 'Matrixopskriften siger det, når matrixgrupperne bliver store',
+        type: 'feature',
+        body: 'Med "én fra hver stamgruppe" får hver matrixgruppe lige så mange elever, som der er stamgrupper. 40 elever i grupper på 4 giver altså 4 matrixgrupper på 10. Bliver det over 8 elever pr. matrixgruppe, står der nu "Store grupper" under opskriften, og "Skift til grupper på 4" gør det med ét klik. Vil du have de store grupper, så lad den bare stå.'
+    },
+    {
+        date: '2026-12-13',
         title: 'Kort navn: kun fornavnet på gruppekortene',
         type: 'feature',
         body: 'Står eleverne med fulde navne, fx "Mads Peter Lund", så åbn "Vis:" øverst i elevlisten, og vælg "+ Lav kort navn (fornavn)" nederst. Et vindue viser, hvilken kolonne navnene tages fra, og hvordan de korte navne bliver. Er du ikke enig, så vælg selv kolonnen til fornavnet og til efternavnet. Tryk "Lav kolonnen", så kommer der en ny kolonne med fornavnet, og gruppekortene, Vis for klassen og udskriften viser den. Har to elever samme fornavn, får de et bogstav fra efternavnet med, fx "Emil H." og "Emil J.". Står fornavn og efternavn i hver sin kolonne, bruges de begge.\nVil en elev hedde sit fulde fornavn, fx "Anne Marie", så ret elevens celle i kolonnen. Vælger du "+ Udfyld tomme korte navne" senere, fx efter nye elever, fyldes kun de tomme celler, så dine rettelser bliver stående. Vil du lave dem alle forfra, så sæt flueben i vinduet. Under "Vis:" kan du altid skifte tilbage til hele navnet.'

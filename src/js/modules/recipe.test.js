@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ruleSentence, ruleIsIncomplete, sizeSentence, namesText, recipeSummary, ruleTypeLabel, findTwinRule, ruleValueExists, expectedNewGroups, typingOutsideRecipe, perGroupEstimate, ruleShortName } from './recipe.js';
+import { ruleSentence, ruleIsIncomplete, sizeSentence, namesText, recipeSummary, ruleTypeLabel, findTwinRule, ruleValueExists, expectedNewGroups, typingOutsideRecipe, perGroupEstimate, ruleShortName, isLargeMatrix } from './recipe.js';
 import { RULE_TYPES, RULE_OPTIONS } from './ruleTypes.js';
 
 const plain = (parts) => parts.map(p => p.text).join('');
@@ -472,5 +472,16 @@ describe('countsAsWarning', () => {
         expect(countsAsWarning({ id: 'conflict:x', unavoidable: false })).toBe(true);
         expect(countsAsWarning({ id: 'hint:broken-together:x' })).toBe(false);
         expect(countsAsWarning(null)).toBe(false);
+    });
+});
+
+describe('isLargeMatrix (361.)', () => {
+    it('kun ved Én fra hver og over 8 elever pr. matrixgruppe', () => {
+        expect(isLargeMatrix('full_strict', { numGroups: 4, avgSize: 30 })).toBe(true);
+        expect(isLargeMatrix('full_strict', { numGroups: 3, avgSize: 9 })).toBe(true);
+        expect(isLargeMatrix('full_strict', { numGroups: 7, avgSize: 8 })).toBe(false);
+        expect(isLargeMatrix('size', { numGroups: 2, avgSize: 30 })).toBe(false);
+        expect(isLargeMatrix('full_strict', { numGroups: 0, avgSize: 30 })).toBe(false);
+        expect(isLargeMatrix('full_strict', null)).toBe(false);
     });
 });

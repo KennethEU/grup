@@ -11,7 +11,7 @@ import { Users } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
 import { splitByLockedGroups } from '../../js/modules/groups.js';
-import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule, recipeHintText, clampTarget, namesText, isRecipeHint, countsAsWarning, expectedNewGroups } from '../../js/modules/recipe.js';
+import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule, recipeHintText, clampTarget, namesText, isRecipeHint, countsAsWarning, expectedNewGroups, isLargeMatrix } from '../../js/modules/recipe.js';
 import { fullMatrixInfo } from '../../js/modules/matrixInfo.js';
 import { getTopic } from '../../js/modules/storage.js';
 import { registerPendingWrite } from '../../js/modules/classActions.js';
@@ -182,6 +182,15 @@ const estimate = computed(() => {
     return { numGroups: fresh + locked.length, avgSize: Math.round(free / fresh) };
 });
 
+// Store matrixgrupper (361.): en stille tekst med vejen ud, grupper på 4.
+const largeMatrix = computed(() => isLargeMatrix(strategy.value, estimate.value));
+function useGroupsOfFour() {
+    groupMode.value = 'size';
+    groupTarget.value = 4;
+    strategy.value = 'size';
+    saveSoon();
+}
+
 const parts = computed(() => matrixSentence({
     strategy: strategy.value, repType: repType.value, target: clampedTarget(), mod: groupMod.value,
 }));
@@ -288,6 +297,9 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
                         </span>
                         <span v-if="estimate" class="recipe__hints recipe__note" :class="{ 'is-warning': estimate.numGroups <= 0 }">
                             → {{ estimate.numGroups }} {{ estimate.numGroups === 1 ? 'matrixgruppe' : 'matrixgrupper' }}<template v-if="estimate.numGroups > 0"> · ca. {{ estimate.avgSize }} {{ String(estimate.avgSize) === '1' ? 'elev' : 'elever' }}</template>
+                        </span>
+                        <span v-if="largeMatrix" class="recipe__hints recipe__note" data-testid="large-matrix">
+                            <span>Store grupper. <button type="button" class="recipe__textbtn recipe__textbtn--inline" @click="useGroupsOfFour">Skift til grupper på 4</button> for mindre grupper.</span>
                         </span>
                         <span v-if="targetHints.length" class="recipe__hints">
                             <span v-for="h in targetHints" :key="h.id">{{ recipeHintText(h.text) }}</span>

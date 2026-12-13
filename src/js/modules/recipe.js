@@ -559,3 +559,16 @@ export function revealRule(index) {
     row.scrollIntoView({ block: 'nearest' });
     row.querySelector('button')?.focus({ preventScroll: true });
 }
+
+// ─── Store matrixgrupper (361., Kenneths ja 13/12 2026) ─────────────────────
+// Med "Én fra hver" er matrixgruppens størrelse antallet af stamgrupper: 120
+// elever i grupper på 4 giver 4 matrixgrupper på 30. Over grænsen siger
+// opskriften det stille (uden farve) og tilbyder grupper på 4. Nogle lærere
+// vil netop have store grupper, så det er ikke en advarsel.
+export const LARGE_MATRIX_SIZE = 8;
+
+/** Bliver matrixgrupperne så store, at opskriften skal sige det? */
+export function isLargeMatrix(strategy, estimate) {
+    return strategy === 'full_strict' && Number(estimate?.numGroups) > 0
+        && Number(estimate?.avgSize) > LARGE_MATRIX_SIZE;
+}
