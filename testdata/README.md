@@ -79,3 +79,12 @@ backup (Import & backup). Kenneth lavede den 3/11 2026 til at prøve den nye
 motor af.
 
 **Brugt af:** `e2e/motor_beta.spec.ts` ("hvad blev opfyldt").
+
+## `libreoffice_skjult.ods` — en .ods gemt af LibreOffice
+
+Arket "Elever" (Anna, Bo, Ce, Dan, Eva) har Klasse "2a" flettet ned over
+tre elever, Eva i en skjult række og kolonne C (Køn) skjult. Arket "Lister"
+er skjult. SheetJS ser intet af det skjulte i en .ods, så filen prøver
+`odsHiddenParts` og `markOdsHidden` (importData.js) på en rigtig fil fra
+LibreOffice, ikke på SheetJS' egen skriver. Lavet 13/12 2026 med
+`soffice --headless --convert-to ods` fra en .xlsx med det samme indhold.

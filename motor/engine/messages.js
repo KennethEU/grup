@@ -158,23 +158,38 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
   const poolCount = (p) => (layout.wholeTask ? layout.total : perPool[p]);
 
   // Opdel (3.5): tomme celler og små puljer.
+  const smallest =
+    task.splitRules.length && task.size.mode === 'perGroup'
+      ? task.size.adjust === 'minus' ? task.size.target - 1 : task.size.target
+      : 0;
+  // Med én Opdel-regel er de tomme celler selv en pulje. Er den for lille til
+  // en hel gruppe, siger beskeden om tomme celler det, og "har kun 1 elev"
+  // springes over for den pulje. Før kom to advarsler om den samme ene elev
+  // (417. gennemsyn: én ny elev uden Emne gav "2 advarsler").
+  const emptyPoolIsSmall = (members) => task.splitRules.length === 1 && members.length < smallest;
   for (const rule of task.splitRules) {
     const empty = [];
     for (let s = 0; s < task.n; s++) if (rule.textId[s] < 0) empty.push(s);
     if (empty.length) {
+      const who = empty.length === 1 ? '1 elev har' : `${empty.length} elever har`;
+      const what = !emptyPoolIsSmall(empty)
+        ? 'danner grupper for sig'
+        : empty.length === 1
+          ? 'står derfor alene i en gruppe'
+          : 'danner derfor en mindre gruppe for sig';
       out.push(
         message(
           task,
           { type: 'note', code: 'split-empty-cells', rule: rule.index, students: empty },
-          `Opdel på ${quote(rule.column)}: ${empty.length === 1 ? '1 elev har' : `${empty.length} elever har`} ikke udfyldt ${quote(rule.column)} og danner grupper for sig ({elever}).`,
+          `Opdel på ${quote(rule.column)}: ${who} ikke udfyldt ${quote(rule.column)} og ${what} ({elever}).`,
         ),
       );
     }
   }
-  if (task.splitRules.length && task.size.mode === 'perGroup') {
-    const smallest = task.size.adjust === 'minus' ? task.size.target - 1 : task.size.target;
+  if (smallest) {
     task.pools.forEach((pool, p) => {
-      if (pool.members.length < smallest) {
+      const emptyPool = task.splitRules.length === 1 && pool.values[0] === '';
+      if (pool.members.length < smallest && !emptyPool) {
         // Én elev i puljen står alene i sin gruppe. "Gruppen bliver mindre"
         // sagde det ikke tydeligt nok (237. gennemsyn: den eneste med "Andet"
         // i en Køn-kolonne stod alene, og beskeden lød som en lille skævhed).
@@ -279,12 +294,15 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
       }
     }
     if (task.matrix.outside.length) {
+      // Uden tid i teksten: noten står også i prøvekørslen før "Dan matrixgrupper",
+      // hvor eleven endnu ikke er placeret ("er placeret" stod ved siden af
+      // beskeden om, at eleven ikke står i nogen matrixgruppe).
       const k = task.matrix.outside.length;
       out.push(
         message(
           task,
           { type: 'note', code: 'not-in-home-group', students: task.matrix.outside },
-          `${k === 1 ? '1 elev står' : `${k} elever står`} ikke i nogen stamgruppe ({elever}) og er placeret alligevel.`,
+          `${k === 1 ? '1 elev står' : `${k} elever står`} ikke i nogen stamgruppe ({elever}) og kommer alligevel med i en matrixgruppe.`,
         ),
       );
     }
@@ -673,7 +691,7 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
             ? Math.max(r.best, bound?.value ?? 0)
             : Math.max(clusterPoolBest(task, rule, p), bound?.pools?.[p] ?? 0);
           unavoidable = value <= best;
-          text = `Klyng på ${quote(rule.column)}${inPool(task, p)}: ${value === 1 ? '1 elev står' : `${value} elever står`} alene med sin værdi (${groupList(bad)}).`;
+          text = `Klyng på ${quote(rule.column)}${inPool(task, p)}: ${value === 1 ? '1 elev står alene med sin værdi' : `${value} elever står alene med deres værdi`} (${groupList(bad)}).`;
         } else {
           const best = p === null ? r.best : separatePoolBest(task, rule, info.blocks || [], p, poolCount(p));
           unavoidable = value <= best;

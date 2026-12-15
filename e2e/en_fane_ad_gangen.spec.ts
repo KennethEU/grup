@@ -236,3 +236,40 @@ for (const otherClassInB of [false, true]) {
         await expect(a.getByText(/gendannet fra en backup i en anden fane/)).toHaveCount(0);
     });
 }
+
+// Et vindue, komponenten selv åbner ("Omdøb kolonne", "Slet elev"), ligger i
+// <body>, uden for det spærrede område. Det blev stående, når låsen gik til
+// den anden fane, og OK omdøbte kolonnen på skærmen uden at gemme den og
+// uden en besked (398. gennemsyn). Nu lukkes det (useCloseOnReadOnly.js).
+test('et åbent "Omdøb kolonne" lukkes, når den anden fane tager låsen', async ({ context }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Vindue laas');
+    const b = await openSecondTab(context, 'Vindue laas');
+    await expect(banner(b)).toBeVisible();
+
+    await a.locator('th').filter({ hasText: 'Navn' }).first().dblclick();
+    const input = a.locator('.modal-content input[type="text"]');
+    await expect(input).toBeVisible();
+    await input.fill('Elevnavn');
+
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(a)).toBeVisible();
+    await expect(a.locator('.modal-content')).toHaveCount(0);
+    expect(await a.evaluate(() => (window as any).appDebug.state.currentClass.columns)).toContain('Navn');
+});
+
+test('et åbent "Slet elev" lukkes, når den anden fane tager låsen', async ({ context }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Slet laas');
+    const b = await openSecondTab(context, 'Slet laas');
+    await expect(banner(b)).toBeVisible();
+    const before = await a.evaluate(() => (window as any).appDebug.state.currentClass.data.length);
+
+    await a.locator('tbody tr').first().locator('.delete-row-btn').click();
+    await expect(a.locator('.modal-content')).toBeVisible();
+
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(a)).toBeVisible();
+    await expect(a.locator('.modal-content')).toHaveCount(0);
+    expect(await a.evaluate(() => (window as any).appDebug.state.currentClass.data.length)).toBe(before);
+});

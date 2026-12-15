@@ -191,13 +191,13 @@ describe('parseGroupsText', () => {
 
     it('skræller "(fraværende)" af og husker det', () => {
         const { groups } = parseGroupsText('Gruppe 1\nAnna Quist Fassov (fraværende)');
-        expect(groups[0].names[0]).toEqual({ raw: 'Anna Quist Fassov', absent: true });
+        expect(groups[0].names[0]).toEqual({ raw: 'Anna Quist Fassov', absent: true, gone: false });
     });
 
     it('skræller matrix-kopiens kilde-parentes af — også med fravær bagefter', () => {
         const { groups } = parseGroupsText(
             'Gruppe 1\nAnna Quist Fassov (Grp 3 - Klima) (fraværende)');
-        expect(groups[0].names[0]).toEqual({ raw: 'Anna Quist Fassov', absent: true });
+        expect(groups[0].names[0]).toEqual({ raw: 'Anna Quist Fassov', absent: true, gone: false });
     });
 
     it('rører ikke en parentes midt i navnet', () => {
@@ -1049,5 +1049,53 @@ describe('udmeldte elever (forslag W1)', () => {
         expect(groups[0].names.map(n => n.raw)).toEqual(['Anna', 'Dorte']);
         expect(groups[1].names.map(n => n.raw)).toEqual(['Bo']);
         expect(groups[0].names[1].absent).toBe(false);
+    });
+});
+
+// En elev, der er slettet fra klassen, står i Kopiér-teksten som "Dorte
+// (ikke i klassen)". Gendannes teksten senere, findes rækken ikke. Før blev
+// linjen et ukendt navn med "Tilføj som ny elev" valgt, så den slettede elev
+// kom tilbage i elevlisten, eller "Er det …?" valgt med en ANDEN elev, der
+// staves næsten ens (404. gennemsyn).
+describe('udmeldte elever i en gendannet tekst (404. gennemsyn)', () => {
+    const data = [student('r1', 'Anna Quist Fassov'), student('r2', 'Dorthe Hansen')];
+
+    it('en udmeldt elev uden række springes over, ikke tilføjet', () => {
+        const { groups } = parseGroupsText('Gruppe 1\nAnna Quist Fassov\nBo Jensen (ikke i klassen)');
+        const r = resolveTextGroups(groups, data, 'Navn');
+        const bo = r.groups[0].items[1];
+        expect(bo).toMatchObject({ raw: 'Bo Jensen', gone: true, status: 'unmatched', action: 'skip' });
+        const plan = buildPlan({ groups: r.groups, data, displayColumn: 'Navn' });
+        expect(plan.newStudents).toEqual([]);
+        expect(plan.groups[0].members).toEqual([{ rowId: 'r1' }]);
+    });
+
+    it('en udmeldt elev bliver ikke foreslået som en anden elev med næsten samme navn', () => {
+        const { groups } = parseGroupsText('Gruppe 1\nDorte Hansen ikke i klassen');
+        const r = resolveTextGroups(groups, data, 'Navn');
+        const dorte = r.groups[0].items[0];
+        expect(dorte.suggestion).toBeNull();
+        expect(dorte.action).toBe('skip');
+        expect(dorte.rowId).toBeNull();
+    });
+
+    it('er sletningen fortrudt, og eleven står i klassen igen, bindes eleven som før', () => {
+        const { groups } = parseGroupsText('Gruppe 1\nDorthe Hansen (ikke i klassen)');
+        const r = resolveTextGroups(groups, data, 'Navn');
+        expect(r.groups[0].items[0]).toMatchObject({ status: 'bound', rowId: 'r2' });
+    });
+
+    it('læreren kan stadig vælge "Tilføj som ny elev"', () => {
+        const { groups } = parseGroupsText('Gruppe 1\nBo Jensen (ikke i klassen)');
+        const r = resolveTextGroups(groups, data, 'Navn');
+        r.groups[0].items[0].action = 'add';
+        const plan = buildPlan({ groups: r.groups, data, displayColumn: 'Navn' });
+        expect(plan.newStudents).toEqual([{ name: 'Bo Jensen', group: 1 }]);
+    });
+
+    it('et almindeligt ukendt navn er stadig "Tilføj som ny elev"', () => {
+        const { groups } = parseGroupsText('Gruppe 1\nBo Jensen');
+        const r = resolveTextGroups(groups, data, 'Navn');
+        expect(r.groups[0].items[0]).toMatchObject({ gone: false, action: 'add' });
     });
 });

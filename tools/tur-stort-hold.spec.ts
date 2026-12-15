@@ -21,6 +21,10 @@ import { createClass, goToGroups, generateGroups, addRecipeRule, setGroupSize, c
 // opgave 172 ms), 161 ms i Firefox og 126 ms i WebKit. NB: "klik en elev"
 // tager 450 til 980 ms i Firefox her, men det er Playwrights klik; i siden
 // selv (li.click() til næste billede) tager markeringen ca. 15 ms i alle tre.
+// Målt 15/12 (421., TUR_N=240): ca. 1 sek. for "klik en elev" i alle tre var
+// Playwright, der ventede på kortenes indgang. Turen venter nu på ro først.
+// Intet trin over 1,4 sek. i Chromium (×4) og WebKit, "Dan grupper" 2,6 til 3,9 sek.
+// i Firefox, største lange opgave 211 ms (opret klasse, kold Vite).
 const DATA = resolve(import.meta.dirname, '..', 'testdata');
 const C = JSON.parse(readFileSync(resolve(DATA, 'realistisk_klasse.json'), 'utf8'));
 const N = Number(process.env.TUR_N || 120);
@@ -91,6 +95,10 @@ test('lærertur med stort hold', async ({ page, browserName }) => {
 
     const groupsNow = () => page.evaluate(() => JSON.stringify((window as any).appDebug.state.storedStandardGroups.map((g: any) => g.members.map((m: any) => typeof m === 'object' ? m.id : m))));
     const before = await groupsNow();   // før trækket
+    // Vent, til kortenes indgang er færdig. Ellers venter Playwrights klik på,
+    // at kortet står stille, og trinnet målte ca. 1 sek. i alle tre browsere
+    // (421. gennemsyn, 15/12 2026). I siden selv tager markeringen 29 til 43 ms.
+    await expect(page.locator('.group-list-enter-active, .group-list-move, .group-list-leave-active')).toHaveCount(0, { timeout: 10000 });
     await step('klik en elev (markér)', async () => {
         await page.locator('.group-card').nth(2).locator('.group-members-list li').first().click();
         await page.waitForTimeout(50);

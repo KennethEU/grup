@@ -17,7 +17,7 @@ import { computed } from 'vue';
 import { state } from './state.js';
 import { buildStudentIndex, memberIdStr, memberDisplayName } from './students.js';
 import { brokenSeparations } from './groups.js';
-import { getTopic } from './storage.js';
+import { groupTopic } from './groupTopic.js';
 import { sameNameDetails } from './cells.js';
 import { shownRows } from './columnOrders.js';
 
@@ -54,21 +54,17 @@ export function messageName(m) {
  * _rowId → hvad eleven skal have stemplet som oprindelse i Matrix-visningen:
  * stamgruppens emne, ellers dens navn.
  *
- * BEMÆRK `const topic = sg.topic`: den læses ubetinget, også når emne-kortet i
+ * BEMÆRK: groupTopic() læser `sg.topic` ubetinget, også når emne-kortet i
  * lageret allerede svarede. Vue husker kun de felter, der faktisk blev læst,
  * og alle veje, der ændrer et emne (emne-bytte, generering, historik,
  * gendannelse), sætter `g.topic` på de gemte grupper. Læses den kun i
- * else-grenen, opdager kortet ikke ændringen, og badget viser det gamle emne.
+ * reserven, opdager kortet ikke ændringen, og badget viser det gamle emne.
  */
 export const homeGroupOriginById = computed(() => {
     const map = new Map();
     for (const sg of state.storedStandardGroups || []) {
         if (!sg) continue;
-        const topic = sg.topic;
-        const stored = getTopic(sg.name, 'S_');
-        const origin = (stored && stored.trim()) ? stored.trim()
-            : (topic && String(topic).trim()) ? String(topic).trim()
-                : sg.name;
+        const origin = groupTopic(sg, 'S_') || sg.name;
         for (const m of sg.members || []) {
             const id = memberIdStr(m);
             // Står en elev i to stamgrupper, vinder den første.

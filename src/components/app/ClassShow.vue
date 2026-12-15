@@ -17,7 +17,7 @@ import { groupDisplayName, groupShortName } from '../../js/modules/groups.js';
 import { memberDisplayName, isMemberAbsent, isMemberGone, memberIdStr } from '../../js/modules/students.js';
 import { studentById, homeGroupOriginById } from '../../js/modules/lookups.js';
 import { sameNameKey } from '../../js/modules/cells.js';
-import { getTopic } from '../../js/modules/storage.js';
+import { groupTopic } from '../../js/modules/groupTopic.js';
 
 const emit = defineEmits(['close']);
 const closeBtn = ref(null);
@@ -51,7 +51,7 @@ const groups = computed(() => {
     }
     const origins = twice.size ? homeGroupOriginById.value : null;
     return list.map((g, i) => {
-        const topic = (getTopic(g.name, prefix) || g.topic || '').trim();
+        const topic = groupTopic(g, prefix);
         const label = groupDisplayName(g.name);
         // Nummeret og titlen skal være ÉN sandhed: en låst gruppe beholder sit
         // nummer, og "Tilføj gruppe" giver et nyt, så pladsen i listen kan
@@ -329,7 +329,12 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
 .show__grid {
     flex: 1;
     display: grid;
-    column-gap: clamp(24px, 3vw, 56px);
+    /* Afstanden mellem kolonnerne følger skriften ned, ligesom afstanden
+       mellem rækkerne. Ellers tog den fulde afstand pladsen fra en kolonne
+       mere: 108 elever (27 grupper) på 1440×900 kunne være i syv kolonner,
+       men med 43 px imellem blev hver kolonne under MIN_COLUMN_WIDTH, og
+       arket rullede (399. gennemsyn). */
+    column-gap: calc(clamp(24px, 3vw, 56px) * var(--fit, 1));
     row-gap: calc(clamp(18px, min(2.6vw, 4vh), 44px) * var(--fit, 1));
     align-content: start;
     margin-block-start: calc(clamp(16px, min(2.6vw, 4vh), 44px) * var(--fit, 1));

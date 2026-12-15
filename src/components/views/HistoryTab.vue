@@ -12,6 +12,7 @@ import { retryFailedSave } from '../../js/modules/classActions.js';
 import { FolderOpen, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
 import PromptModal from '../PromptModal.vue';
+import { useCloseOnReadOnly } from '../../composables/useCloseOnReadOnly.js';
 
 // Tilstand for de tre vinduer
 const showRestoreConfirm = ref(false);
@@ -154,6 +155,9 @@ async function clearSelection() {
 watch(() => reactiveState.currentClass?.filename, () => { selectedIds.value = new Set(); });
 
 const showBulkConfirm = ref(false);
+// Mister fanen låsen til klassen, lukkes Historiks fire vinduer
+// (useCloseOnReadOnly.js).
+useCloseOnReadOnly(showRestoreConfirm, showDeleteConfirm, showBulkConfirm, showRenamePrompt);
 // Bekræftelsen nævner de valgte ved navn (forslag 247), fordi vinduet dækker
 // listen: læreren skal kunne se, hvad der slettes, uden at lukke det.
 // Højst tre navne, i listens rækkefølge; resten bliver "og 5 til".

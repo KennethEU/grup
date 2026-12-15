@@ -296,7 +296,10 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
               De øvrige kolonner er tomme, og reglerne kan ikke måle på eleven.
             </p>
             <div v-for="(row, i) in unmatchedItems" :key="'unm' + i" class="row">
-              <div :id="'rg-unm-' + i" class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
+              <!-- "ikke i klassen": eleven var slettet, da listen blev kopieret,
+                   og findes ikke nu. Derfor står "Spring over" valgt
+                   (resolveTextGroups i restoreGroups.js). -->
+              <div :id="'rg-unm-' + i" class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}<template v-if="row.it.gone"> · ikke i klassen</template></span></div>
               <!-- Radiogruppen får navnet fra rækken. Ellers hed hver række
                    bare "Tilføj som ny elev", "Spring over", uden at sige for
                    hvilket navn. -->

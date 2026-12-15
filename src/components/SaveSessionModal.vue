@@ -39,6 +39,21 @@ onMounted(() => {
     }
 });
 
+// Sætningen om de sessioner, udrensningen tog, eller ingenting. Højst tre
+// navne, som "Slet de valgte" i Historik.
+const PRUNE_REASON = 'fordi Historik højst gemmer 50 sessioner pr. klasse og ingen over 90 dage.';
+function prunedNote(names) {
+    const list = Array.isArray(names) ? names : [];
+    if (list.length === 0) return '';
+    if (list.length === 1) return ` Den ældste session, "${list[0]}", er slettet, ${PRUNE_REASON}`;
+    const shown = list.slice(0, 3).map(n => `"${n}"`);
+    const rest = list.length - shown.length;
+    const named = rest > 0
+        ? `${shown.join(', ')} og ${rest} til`
+        : `${shown.slice(0, -1).join(', ')} og ${shown[shown.length - 1]}`;
+    return ` ${list.length} ældre sessioner (${named}) er slettet, ${PRUNE_REASON}`;
+}
+
 const save = () => {
     const name = sessionName.value.trim() || "Uden navn";
     const isMatrix = sessionType.value === 'matrix';
@@ -58,8 +73,10 @@ const save = () => {
     // `saved.name`, ikke det skrevne navn: findes navnet i forvejen, får
     // sessionen et tal bag ("Uge 34 (2)"), og kvitteringen skal nævne det
     // navn, læreren skal lede efter i Historik.
+    // Lugede lofterne en ældre session ud (saveCurrentSession), siges det her
+    // i samme kvittering. Før forsvandt den ældste uden et ord (386.).
     if (window.notifySuccess) {
-        window.notifySuccess(`Session "${saved.name}" gemt i historikken!`);
+        window.notifySuccess(`Session "${saved.name}" gemt i historikken!` + prunedNote(saved.prunedNames));
     }
 
     emit('close');

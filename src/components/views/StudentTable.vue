@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from '
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, undo, redo, discardLastUndo, undoShortcut, undoRenameColumn, pruneSelection } from '../../js/modules/state.js';
 import { renameColumn } from '../../js/modules/columnActions.js';
+import { useCloseOnReadOnly } from '../../composables/useCloseOnReadOnly.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { debounce } from '../../js/modules/utils.js';
 import { shownRows, rankSteps } from '../../js/modules/columnOrders.js';
@@ -20,6 +21,8 @@ const renameColTarget = ref('');
 const showDeleteRow = ref(false);
 const deleteRowTarget = ref(null);
 const deleteRowName = ref('');
+// Mister fanen låsen til klassen, lukkes de to vinduer (useCloseOnReadOnly.js).
+useCloseOnReadOnly(showRenameCol, showDeleteRow);
 
 const props = defineProps({
     idColumn: { type: String, required: true }

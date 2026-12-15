@@ -256,6 +256,31 @@ test('21 grupper kan ses i ét billede: arket får en kolonne mere', async ({ pa
     expect(last!.y + last!.height).toBeLessThanOrEqual(768);
 });
 
+// 108 elever er 27 grupper. På 1440×900 kunne de være i syv kolonner, men
+// afstanden mellem kolonnerne blev ikke mindre med skriften (43 px), så hver
+// kolonne blev smallere end MIN_COLUMN_WIDTH, og arket rullede 180 px med
+// gruppe 22–27 under kanten. Nu følger afstanden skriften (399. gennemsyn).
+test('27 grupper på 1440×900 kan ses i ét billede: afstanden følger skriften', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const names = Array.from({ length: 108 }, (_, i) => `Elev ${i + 1}`);
+    await createClass(page, 'Hele årgangen', 'Navn\n' + names.join('\n'));
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).appDebug.state.storedStandardGroups.length)).toBe(27);
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    const sheet = page.locator('.show');
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => sheet.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    const columns = await page.locator('.show__grid').evaluate(el =>
+        getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(7);
+    const last = await page.locator('.show__group').last().boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual(900);
+});
+
 // Med få grupper er alt som før: fem kolonner, også når skriften er skruet ned.
 test('16 grupper beholder fem kolonner', async ({ page }) => {
     test.setTimeout(120000);
@@ -273,4 +298,33 @@ test('16 grupper beholder fem kolonner', async ({ page }) => {
     const columns = await page.locator('.show__grid').evaluate(el =>
         getComputedStyle(el).gridTemplateColumns.split(' ').length);
     expect(columns).toBe(5);
+});
+
+// Kritisk gennemgang 2.23: arket læser gruppens emne med groupTopic(), samme
+// læsning som udskriften og eksporten. Emnet rettes på kortet, mens arket er
+// lukket; åbnes det igen, står det nye emne der, ikke det gamle.
+test('et emne rettet på kortet står på arket, også når kortet havde et før', async ({ page }) => {
+    test.setTimeout(120000);
+    await createClass(page, 'Emne på arket');
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+    const field = page.locator('.group-card').first().locator('.group-topic-input');
+    const title = page.locator('.show__group-title').first();
+    const showBtn = page.getByRole('button', { name: /Vis for klassen/ });
+
+    await field.fill('Klima');
+    await field.blur();
+    await showBtn.click();
+    await expect(title).toContainText('Klima');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.show')).toHaveCount(0);
+
+    await field.fill('Energi');
+    await field.blur();
+    await showBtn.click();
+    await expect(title).toContainText('Energi');
+    await expect(title).not.toContainText('Klima');
 });

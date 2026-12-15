@@ -97,3 +97,55 @@ test('fravær med papirkurven: stamgruppen husker eleven, og efternøleren lande
         return s.storedMatrixGroups.map((g: any) => g.members.map(id).filter((x: string) => home.includes(x)).length).join(',');
     }, ids)).toBe('1,1,1,1');
 });
+
+// 391.: eleven i papirkurven kommer på matrixdagen, mens læreren står i
+// matrixen. Vinduet sætter eleven tilbage i Gruppe 1, som husker hende, også
+// når en anden gruppe er mindre, og i en matrixgruppe (Kenneths ja 15/12
+// 2026: ét tryk, ingen tur forbi Stamgrupperne). Før landede hun i den
+// mindste gruppe, og matrixgruppen fik to fra den og ingen fra Gruppe 1.
+test('papirkurv-elev på matrixdagen: tilbage i sin egen stamgruppe, ikke den mindste', async ({ page }) => {
+    await homeGroupsOfFour(page);
+    const { name } = await firstOfGroupOne(page);
+    const card = (n: string) => page.locator('.group-card li', { hasText: new RegExp(`^\\s*${n}\\b(?!\\d)`) }).first();
+    await card(name).click();
+    await page.getByRole('button', { name: 'Meld fraværende' }).click();
+    // To fra Gruppe 2 i papirkurven: nu er Gruppe 2 den mindste.
+    const twoFromGroupTwo = await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const id = (m: any) => String(typeof m === 'object' ? m.id : m);
+        return s.storedStandardGroups[1].members.slice(0, 2).map(id)
+            .map((o: string) => s.currentClass.data.find((r: any) => String(r._rowId) === o).Navn);
+    });
+    for (const other of twoFromGroupTwo) {
+        await card(other).click();
+        await page.getByRole('button', { name: 'Meld fraværende' }).click();
+        await expect(page.locator('.group-card li', { hasText: new RegExp(`^\\s*${other}\\b(?!\\d)`) })).toHaveCount(0);
+    }
+
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await expect(matrixCards(page)).toHaveCount(4, { timeout: 90000 });
+    await page.getByRole('button', { name: 'Tilføj efternøler' }).click();
+    await page.getByRole('checkbox', { name: `${name} fraværende`, exact: true }).check();
+    await page.locator('.btn-confirm').click();
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toContainText(`${name} → stamgruppe Gruppe 1`);
+    await expect(page.getByText('ikke i sin stamgruppe')).toHaveCount(0);
+    // Matrixen passer stadig til stamgrupperne: eleven kom i begge, og
+    // matrixens aftryk fik hendes stamgruppe med.
+    // (Nyhedsvinduets overskrift "… når stamgrupperne er ændret …" står skjult
+    // på siden; derfor hele advarslens start.)
+    await expect(page.getByText('Stamgrupperne er ændret, siden matrixen blev dannet')).toHaveCount(0);
+    // Aftrykket kender nu elevens stamgruppe, så en senere flytning af hende
+    // i Stamgrupperne giver advarslen (extendMatrixOrigins).
+    expect(await page.evaluate((n) => {
+        const s = (window as any).appDebug.state;
+        const rid = String(s.currentClass.data.find((r: any) => r.Navn === n)._rowId);
+        return JSON.parse(s.matrixSourceFingerprint).find(([id]: [string]) => id === rid)?.[1] ?? null;
+    }, name)).toMatch(/^Gruppe 1:|^Group 1:/);
+    await expect.poll(() => page.evaluate((n) => {
+        const s = (window as any).appDebug.state;
+        const id = (m: any) => String(typeof m === 'object' ? m.id : m);
+        const rid = String(s.currentClass.data.find((r: any) => r.Navn === n)._rowId);
+        return s.storedStandardGroups.findIndex((g: any) => g.members.map(id).includes(rid));
+    }, name)).toBe(0);
+});

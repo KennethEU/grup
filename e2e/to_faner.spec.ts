@@ -849,8 +849,12 @@ test('"Overskriv mine" overskriver ikke en klasse, der blev oprettet i den anden
     await tabA.getByRole('button', { name: /Importér Filer/i }).click();
     const overwrite = tabA.getByRole('button', { name: /Overskriv mine/i });
     await expect(overwrite).toBeVisible();
-    // Kun 2a står på listen.
-    await expect(tabA.locator('.collision-list li')).toHaveText(['2a Gendan']);
+    // Kun 2a står på listen. Siden 410. siger linjen også, at klassens 12
+    // elever ikke er i backup-filen (den har kun Backup-Anna).
+    const listed = tabA.locator('.collision-list li');
+    await expect(listed).toHaveCount(1);
+    await expect(listed).toContainText('2a Gendan');
+    await expect(listed).toContainText('12 elever i klassen er ikke i backup-filen');
 
     // Imens: fane B opretter "3b Ny" (filnavn 3b_ny.csv).
     const tabB = await context.newPage();

@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
+import { groupTopic } from './groupTopic.js';
 import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex, teacherColumns } from './students.js';
 import { joinNames } from './nameList.js';
 import { messageName } from './lookups.js';
@@ -162,7 +163,10 @@ export function saveCurrentSession(baseName, includeMatrix) {
         name: g.name,
         members: mapMembers(g.members),
         locked: !!g.locked,
-        topic: storage.getTopic(g.name, prefix) || g.topic || ""
+        // Samme læsning som udskriften og eksporten (groupTopic.js): trimmet,
+        // og pladsholderen 'MATRIX' er intet emne. Ellers kunne en session
+        // bære pladsholderen med og gendanne den som et rigtigt emne.
+        topic: groupTopic(g, prefix)
     }));
 
     // Matrixen kommer kun med, hvis der ER en, og den passer til stamgrupperne.
@@ -210,6 +214,25 @@ export function saveCurrentSession(baseName, includeMatrix) {
     };
 
     historyMeta.push(meta);
+
+    // Lofterne (50 pr. klasse, ingen over 90 dage) luger ud i samme
+    // skrivning (saveHistory). Før skete det uden et ord: session nummer 51
+    // slettede den ældste, og kvitteringen sagde bare "gemt" (386.
+    // gennemsyn). Nu siger svaret, hvad der ryger, så SaveSessionModal kan
+    // sige det. Ryger den NYE selv (en ulæselig dato tæller som nyeste, så
+    // 50 af dem skubber den nye ud), er intet gemt: så ryddes payloaden, og
+    // listen skrives ikke.
+    const { dropped } = storage.pruneHistoryMeta(historyMeta);
+    if (dropped.includes(meta)) {
+        storage.deleteSessionPayload(id);
+        if (window.notifyError) {
+            window.notifyError('Kunne ikke gemme sessionen. Historik har allerede 50 sessioner '
+                + 'uden en dato, grup.dk kan læse (de står uden dato i listen). '
+                + 'Slet nogle af dem og prøv igen.');
+        }
+        return null;
+    }
+
     // Payloaden ligger allerede i lageret (trin 2). Kommer LISTEN ikke med,
     // findes sessionen ikke for nogen: Historik-fanen læser listen, ikke
     // payloadsene. Så må læreren ikke få kvitteringen "Session gemt". Payloaden
@@ -219,7 +242,9 @@ export function saveCurrentSession(baseName, includeMatrix) {
         if (window.notifyError) window.notifyError(SESSION_STORAGE_FULL);
         return null;
     }
-    return meta;
+    // Navnene på dem, udrensningen tog, i den rækkefølge listen havde dem.
+    // Ikke en del af det gemte (meta står allerede i listen ovenfor).
+    return { ...meta, prunedNames: dropped.map(e => topicText(e.name).trim() || 'Uden navn') };
 }
 
 /**

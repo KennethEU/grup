@@ -80,7 +80,7 @@ function closeAgreements() {
       <ColumnOrderModal
         v-if="modalState.showColumnOrder"
         :column="modalState.columnOrderColumn"
-        @close="modalActions.closeColumnOrder"
+        @close="saved => modalActions.closeColumnOrder(saved)"
       />
 
       <ColumnLayoutModal

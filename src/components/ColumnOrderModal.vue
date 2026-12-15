@@ -135,7 +135,9 @@ function save() {
     if (window.notifySuccess) {
         window.notifySuccess(`"${col}" er nu rangeret: ${order.value.join(' → ')} (lavest først).`);
     }
-    emit('close');
+    // true: rækkefølgen er gemt. Kom læreren fra opskriften, får reglen så
+    // kolonnen (modalActions.closeColumnOrder).
+    emit('close', true);
 }
 
 function remove() {

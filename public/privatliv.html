@@ -446,13 +446,8 @@
     <p>grup.dk: gratis gruppedannelse til undervisningen. Søsterværktøjerne bor på <a href="https://dida.dk/">dida.dk</a>, med <a href="https://dida.dk/privatliv.html">deres egen privatlivspolitik</a>.</p>
   </footer>
 
-  <script>
-    // Byg mailto-links i JS, så spambots ikke finder adressen i HTML'en
-    const u = 'km', d = 'dida.dk';
-    document.querySelectorAll('.contact-link').forEach(el => {
-      el.href = 'mailto:' + u + '@' + d;
-      el.textContent = u + '@' + d;
-    });
-  </script>
+  <!-- Byg mailto-links i JS, så spambots ikke finder adressen i HTML'en.
+       Koden står i en fil, ikke her i siden: se privatliv.js. -->
+  <script src="/privatliv.js"></script>
 </body>
 </html>

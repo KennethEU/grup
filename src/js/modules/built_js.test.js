@@ -39,6 +39,23 @@ const TOO_NEW_GLOBALS = {
     OffscreenCanvas: 'Safari 16.4', CloseWatcher: 'findes ikke i Safari',
 };
 
+// Statiske metoder på et bestemt globalt navn (13/12 2026, 387. gennemsyn).
+// Navnene alene (`timeout`, `any`, `try`) er for almindelige til listen ovenfor.
+const TOO_NEW_STATICS = {
+    'AbortSignal.timeout': 'Safari 16', 'AbortSignal.any': 'Safari 17.4, Firefox 124',
+    'Promise.try': 'Safari 18.2, Firefox 134', 'RegExp.escape': 'Safari 18.2, Firefox 134',
+    'Iterator.from': 'Safari 18.4, Firefox 131', 'Uint8Array.fromBase64': 'Safari 18.2',
+    'Error.isError': 'findes ikke i Safari', 'Math.sumPrecise': 'findes ikke i Safari',
+};
+
+// Iterator-hjælpere (Safari 18.4, Firefox 131): `m.values().map(f)` læses
+// som en Array-metode, men `.values()`, `.keys()` og `.entries()` giver en
+// iterator, og dens `.map` findes ikke i Firefox 115 ESR eller Safari før
+// 18.4. Playwrights nye browsere kører det uden fejl, så kun testen ser det.
+const ITERATOR_SOURCES = new Set(['values', 'keys', 'entries', 'matchAll']);
+const ITERATOR_HELPERS = new Set(['map', 'filter', 'take', 'drop', 'flatMap', 'reduce',
+    'toArray', 'forEach', 'some', 'every', 'find']);
+
 // Vues reaktivitet pakker ALLE Array-metoder ind, også de nye, men kalder
 // dem kun, hvis appen selv gør. requestIdleCallback bruges kun, hvis den
 // findes (hydrering, som appen ikke bruger).
@@ -69,6 +86,17 @@ function tooNew(code, fileName = '') {
         const list = node.type === 'MemberExpression' ? TOO_NEW_METHODS : TOO_NEW_GLOBALS;
         const why = name && Object.hasOwn(list, name) ? list[name] : null;
         if (why && !allowed.has(name)) found.push(`${name} (${why})`);
+        if (node.type === 'MemberExpression' && !node.computed && node.object.type === 'Identifier') {
+            const full = `${node.object.name}.${node.property.name}`;
+            if (Object.hasOwn(TOO_NEW_STATICS, full)) found.push(`${full} (${TOO_NEW_STATICS[full]})`);
+        }
+        if (node.type === 'MemberExpression' && !node.computed && ITERATOR_HELPERS.has(node.property.name)
+            && node.object.type === 'CallExpression' && node.object.callee.type === 'MemberExpression'
+            && !node.object.callee.computed && ITERATOR_SOURCES.has(node.object.callee.property.name)
+            // Object.keys/values/entries giver et array, ikke en iterator.
+            && !(node.object.callee.object.type === 'Identifier' && node.object.callee.object.name === 'Object')) {
+            found.push(`.${node.object.callee.property.name}().${node.property.name} (iterator-hjælper, Safari 18.4, Firefox 131)`);
+        }
         for (const key of Object.keys(node)) {
             if (key === 'loc' || key === 'start' || key === 'end') continue;
             const child = node[key];
@@ -92,6 +120,12 @@ describe('det byggede JavaScript', () => {
             + 'requestIdleCallback(g); e.showPopover();\n'
             + 'new CompressionStream("gzip"); document.adoptedStyleSheets = [];';
         expect(tooNew(code)).toHaveLength(10);
+        // Iterator-hjælpere og statiske metoder (387.).
+        expect(tooNew('m.values().map(f); s.keys().filter(g); a.entries().toArray(); t.matchAll(r).forEach(h);\n'
+            + 'AbortSignal.timeout(5); Promise.try(f); Iterator.from(x);')).toHaveLength(7);
+        // Det samme gennem et array er fint: Array.from(m.values()).map(f), [...m.keys()].filter(g).
+        expect(tooNew('Array.from(m.values()).map(f); [...m.keys()].filter(g); x.timeout; p.try; Promise.all(a);\n'
+            + 'Object.keys(o).map(f); Object.entries(o).filter(g); Object.values(o).some(h);')).toEqual([]);
         // Det, Safari 15.4 kan, må gerne stå der.
         expect(tooNew('a.at(-1); Object.hasOwn(o, "k"); structuredClone(o); a.findLast(f); crypto.randomUUID();')).toEqual([]);
         // Undtagelsen gælder kun Vues egen fil.

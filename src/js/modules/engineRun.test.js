@@ -186,7 +186,7 @@ describe('buildEngineInput — kontraktens input', () => {
         const input = buildEngineInput({ cls, isMatrix: false, groupMode: 'size',
             viewGroups: [{ ...locked[0], topic: 'A\u030arhus' }] });
         expect(input.lockedGroups[0].topic).toBe('\u00c5rhus');
-        const { lockedTopics } = assignTopics(buildTask(input), [2]);
+        const { lockedTopics } = assignTopics(buildTask(input), [[0, 1]]);   // én ny gruppe med to elever
         expect(lockedTopics).toEqual({});   // tom: den låste beholdt sit emne
     });
 

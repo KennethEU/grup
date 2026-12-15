@@ -261,6 +261,15 @@ function undoRemove(filename, key, agreement, removed) {
         <p v-if="prefer && separations.length === 0" class="avoid-hint">
             Luk vinduet, markér mindst to elever og vælg <strong>Lav aftale → Gerne med én af</strong>.
         </p>
+        <!-- Som de to andre faner: hvad aftalen gør, også når der er nogen
+             (415. gennemsyn). Undgåelser sendes også til matrixgrupper
+             (engineInput.js), og en brudt undgåelse står med rødt på kortene
+             (brokenSeparations i groups.js). -->
+        <p v-if="!together && !prefer && separations.length > 0" class="avoid-hint">
+            Eleverne kommer ikke i gruppe sammen, heller ikke i matrixgrupper. Aftalen bliver gemt,
+            til du fjerner den. Fraværende elever springes over. Står de alligevel sammen, fx efter
+            en flytning i hånden, står de med rødt på gruppekortene.
+        </p>
         <p v-if="!together && !prefer && separations.length === 0" class="avoid-hint">
             Luk vinduet, markér mindst to elever og vælg <strong>Lav aftale → Undgå hinanden</strong>.
             Så kommer de aldrig i gruppe sammen.

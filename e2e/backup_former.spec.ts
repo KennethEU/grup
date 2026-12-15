@@ -309,3 +309,29 @@ test('Historik viser en session med et navn, der ikke er tekst, som "Uden navn" 
     await expect(preview).not.toContainText('[object Object]');
     expect(errors).toEqual([]);
 });
+
+// 407. gennemsyn: en tom eller afkortet backup-fil (fx en hentning, der blev
+// afbrudt) skriver intet og siges på dansk, ikke med browserens engelske
+// fejl fra JSON.parse, som er forskellig i hver browser.
+test('en tom eller afkortet backup-fil skriver intet og siges på dansk', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await createClass(page, '2a');
+    const before = await page.evaluate(() => localStorage.getItem('grupdk_classes'));
+    const whole = JSON.stringify([{ filename: 'x.csv', name: 'x', data: [{ Navn: 'Bo', _rowId: 'r1' }], id_column: 'Navn' }]);
+
+    for (const [content, expected] of [[whole.slice(0, 40), 'afkortet'], ['', 'filen er tom']] as const) {
+        await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+        await page.getByRole('button', { name: 'Importér', exact: true }).click();
+        await page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
+        await page.setInputFiles('input[type=file]', {
+            name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(content),
+        });
+        await page.getByRole('button', { name: /Importér Filer/i }).click();
+        const toast = page.locator('.toast').filter({ hasText: 'Ugyldig backup-fil' }).last();
+        await expect(toast).toContainText(expected);
+        await expect(toast).not.toContainText(/JSON|Unexpected|EOF/);
+    }
+    expect(await page.evaluate(() => localStorage.getItem('grupdk_classes'))).toBe(before);
+    expect(errors).toEqual([]);
+});

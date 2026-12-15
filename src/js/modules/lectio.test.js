@@ -182,6 +182,15 @@ describe('genkendelsen giver samme svar som det gamle mønster', () => {
         // maskine ikke gør testen rød.
         expect(performance.now() - start).toBeLessThan(100);
     });
+
+    it('en lang linje med "(" og intet ")" tager ikke lang tid', () => {
+        // Indholdet i parentesen var kvadratisk: ca. 350 ms ved 32.000 tegn
+        // og over et sekund ved 64.000. Nu under 1 ms.
+        const long = 'Ida, a 1 (' + 'x '.repeat(32000);
+        const start = performance.now();
+        isLectioFormat(long + '\nBo');
+        expect(performance.now() - start).toBeLessThan(100);
+    });
 });
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

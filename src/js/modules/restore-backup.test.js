@@ -238,6 +238,90 @@ describe('restoreBackup', () => {
         expect(res.lostSessions).toEqual([]);
     });
 
+    // Elever, læreren har tilføjet efter backuppen, forsvinder også ved
+    // "Overskriv mine". Vinduet skal sige det (410. gennemsyn).
+    const localRows = (file) => classStore.getClass(file).content.data;
+    const backupOfRows = (file, rows) => [{ ...BACKUP(file, 'Bo')[0], data: rows }];
+
+    it('en elev tilføjet efter backuppen tælles i studentsAtRisk', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\nBo\nCille\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const rows = localRows(file);
+        // Backuppen er taget, før Cille kom til: samme _rowId'er for de to andre.
+        const backup = backupOfRows(file, rows.slice(0, 2));
+        expect((await inspectBackup(backup)).studentsAtRisk).toEqual([{ filename: file, count: 1 }]);
+    });
+
+    // Kvitteringen efter "Overskriv mine" siger, hvem der blev fjernet
+    // (414. gennemsyn). Navnene læses før skrivningen.
+    it('"Overskriv mine" svarer med navnene på de fjernede elever', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\nBo\nCille\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const rows = localRows(file);
+        const res = await restoreBackup(backupOfRows(file, rows.slice(0, 2)), { collisionMode: 'overwrite' });
+        expect(res.lostStudents).toEqual([{ filename: file, names: ['Cille'] }]);
+        expect(localRows(file).map(r => r.Navn)).toEqual(['Anna', 'Bo']);
+    });
+
+    it('"Importér som kopi" og "Spring over" melder ingen fjernede elever', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
+        for (const collisionMode of ['rename', 'skip']) {
+            const res = await restoreBackup(backupOfRows(file, []), { collisionMode });
+            expect(res.lostStudents).toEqual([]);
+        }
+    });
+
+    it('samme navne med nye _rowId\'er (klassen oprettet på ny) mister ingen', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const backup = backupOfRows(file, [
+            { Navn: ' anna ', _rowId: 'x1' }, { Navn: 'Bo', _rowId: 'x2' },
+        ]);
+        expect((await inspectBackup(backup)).studentsAtRisk).toEqual([]);
+    });
+
+    it('samme _rowId med et rettet navn mister ingen', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const rows = localRows(file);
+        const backup = backupOfRows(file, rows.map(r => ({ ...r, Navn: r.Navn + ' Holm' })));
+        expect((await inspectBackup(backup)).studentsAtRisk).toEqual([]);
+    });
+
+    // To elever med samme navn: backuppen har kun den ene. Navnet må ikke
+    // dække begge (412. gennemsyn).
+    it('to ens navne, men backuppen har kun den ene: én tælles som tabt', async () => {
+        classStore.createClass('3a', 'Navn\nAnna Holm\nAnna Holm\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const rows = localRows(file);
+        // Ny klasse fra samme liste: nye _rowId'er, så kun navnet parrer.
+        const fresh = [{ Navn: 'Anna Holm', _rowId: 'n1' }, { Navn: 'Bo', _rowId: 'n2' }];
+        expect((await inspectBackup(backupOfRows(file, fresh))).studentsAtRisk)
+            .toEqual([{ filename: file, count: 1 }]);
+        // Samme _rowId for den første Anna: den anden mangler stadig.
+        const byId = [rows[0], { Navn: 'Bo', _rowId: 'n2' }];
+        expect((await inspectBackup(backupOfRows(file, byId))).studentsAtRisk)
+            .toEqual([{ filename: file, count: 1 }]);
+        // Begge med (den ene på id, den anden på navn): intet tab.
+        const both = [rows[0], { Navn: 'Anna Holm', _rowId: 'n9' }, rows[2]];
+        expect((await inspectBackup(backupOfRows(file, both))).studentsAtRisk).toEqual([]);
+    });
+
+    it('står klassen to gange i filen, tælles tabet kun for den første udgave', async () => {
+        classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const rows = localRows(file);
+        const old = sessionMeta('s1', '2026-12-01T10:00:00.000Z', 'Uge 1');
+        storeSessions(file, [old]);
+        // Første udgave har alt; den anden (som gendannes som kopi) mangler alt.
+        const first = { ...backupWith(file, [old])[0], data: rows };
+        const second = { ...backupWith(file, [])[0], data: [{ Navn: 'Ny', _rowId: 'z' }] };
+        const inspected = await inspectBackup([first, second]);
+        expect(inspected.studentsAtRisk).toEqual([]);
+        expect(inspected.sessionsAtRisk).toEqual([]);
+    });
+
     it('en gammel backup uden felterne siges kun én gang (emptied, ikke også lostSessions)', async () => {
         classStore.createClass('3a', 'Navn\nAnna\n', true);
         const file = classStore.getClasses()[0].filename;

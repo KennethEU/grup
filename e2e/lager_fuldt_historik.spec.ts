@@ -140,3 +140,37 @@ test('Slet en session med fuldt lager: det, der ikke kunne gemmes, gemmes nu', a
     await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toHaveCount(0);
     await expect(page.locator('.toast.success', { hasText: 'er gemt nu' })).toBeVisible();
 });
+
+// 386. gennemsyn: session nummer 51 lugede den ældste ud uden et ord.
+test('Gem nummer 51: kvitteringen nævner den session, der blev slettet', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Loftet');
+    await generateGroups(page);
+    await saveSession(page, 'Første');
+    await expect(page.locator('.toast.success', { hasText: 'Session "Første" gemt' })).toBeVisible();
+    await page.locator('.toast.success').evaluateAll(els => els.forEach(e => e.remove()));
+
+    // 49 ældre sessioner ved siden af, så listen har 50. "Uge 1" er ældst.
+    await page.evaluate(() => {
+        const key = Object.keys(localStorage).find(k => k.startsWith('grupdk_history_'))!;
+        const list = JSON.parse(localStorage.getItem(key)!);
+        for (let i = 0; i < 49; i++) {
+            const id = `e2e-old-${i}`;
+            const date = new Date(Date.now() - (60 - i) * 3600 * 1000).toISOString();
+            const entry = { id, date, name: `Uge ${i + 1}`, type: 'STANDARD_ONLY', stats: { groupCount: 1, matrixCount: 0 } };
+            list.push(entry);
+            localStorage.setItem(`grupdk_session_${id}`, JSON.stringify({ ...entry, groups: [] }));
+        }
+        localStorage.setItem(key, JSON.stringify(list));
+    });
+
+    await saveSession(page, 'Nummer 51');
+    await expect(page.locator('.toast.success', {
+        hasText: 'Den ældste session, "Uge 1", er slettet, fordi Historik højst gemmer 50 sessioner',
+    })).toBeVisible();
+    await page.locator('.nav-tab').filter({ hasText: 'Historik' }).click();
+    const rows = page.locator('#history-list-view .history-item-row');
+    await expect(rows).toHaveCount(50);
+    await expect(page.locator('#history-list-view .cell-name').getByText('Uge 1', { exact: true })).toHaveCount(0);
+    await expect(page.locator('#history-list-view .cell-name').getByText('Uge 2', { exact: true })).toHaveCount(1);
+    expect(await page.evaluate(() => localStorage.getItem('grupdk_session_e2e-old-0'))).toBeNull();
+});

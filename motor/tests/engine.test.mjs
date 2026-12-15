@@ -220,3 +220,52 @@ test('en hel stamgruppe fraværende stopper ikke matrixen (255)', async () => {
   assert.match(answer.messages.find((m) => m.code === 'matrix-absent').text, /4 matrixgrupper ingen fra "S1"/);
   assert.deepEqual(judge(input, answer, { samples: 1 }).failures, []);
 });
+
+// 413. (Kenneths ja 15/12 2026): Opdel på Emne, og emnerne hedder det samme
+// som værdierne. Hver gruppe får sine elevers emne, også når listen er skrevet
+// med andre store/små bogstaver. En værdi, der ikke står på listen
+// ("Demokrati"), fordeles som før; dommeren regner det samme ud.
+function splitTopicInput(topics) {
+  const values = ['Klima', 'Klima', 'Klima', 'Klima', 'Klima', 'Klima', 'Klima', 'Klima',
+    'Energi', 'Energi', 'Energi', 'Energi', 'Migration', 'Migration', 'Migration', 'Migration',
+    'Demokrati', 'Demokrati', 'Demokrati', 'Demokrati'];
+  return {
+    contractVersion: 3, view: 'home',
+    students: values.map((v, i) => ({ _rowId: `e${i}`, Emne: v })),
+    rules: [{ type: 'aggregate', column: 'Emne' }], columnOrders: {},
+    agreements: { together: [], avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics, matrix: null,
+    seed: 3, budget: { maxSeconds: 1, maxAttempts: 2, minAttempts: 1 },
+  };
+}
+
+test('emnet følger Opdel, når værdien står på emnelisten (413.)', async () => {
+  const input = splitTopicInput(['energi', 'Klima', 'Migration', 'Teknologi']);
+  const answer = await run(input, {});
+  assert.equal(answer.status, 'ok');
+  const valueOf = new Map(input.students.map((s) => [s._rowId, s.Emne]));
+  let checked = 0;
+  for (const g of answer.groups) {
+    const value = valueOf.get(g.members[0]);
+    if (value === 'Demokrati') {
+      // Ikke på listen: får et emne efter antal, aldrig et af de tre "optagne" først.
+      assert.ok(input.topics.includes(g.topic));
+      continue;
+    }
+    assert.equal(g.topic.toLowerCase(), value.toLowerCase(), `gruppen med ${value}`);
+    checked++;
+  }
+  assert.equal(checked, 4);
+  // "Demokrati"-gruppen får det emne, der har færrest elever: Teknologi.
+  const demo = answer.groups.find((g) => valueOf.get(g.members[0]) === 'Demokrati');
+  assert.equal(demo.topic, 'Teknologi');
+  assert.deepEqual(judge(input, answer, { samples: 1 }).failures, []);
+});
+
+test('uden Opdel-match fordeles emnerne som før (413.)', async () => {
+  const input = splitTopicInput(['Sport', 'Musik']);
+  const answer = await run(input, {});
+  assert.equal(answer.status, 'ok');
+  assert.ok(answer.groups.every((g) => ['Sport', 'Musik'].includes(g.topic)));
+  assert.deepEqual(judge(input, answer, { samples: 1 }).failures, []);
+});

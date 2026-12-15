@@ -417,6 +417,23 @@ function rankForPlacement(student, rules, allStudents, columnOrders) {
 }
 
 /**
+ * Den ulåste stamgruppe, der husker en elev lagt i papirkurven (`absentIds`,
+ * se rememberAbsent i useDragDrop.js), eller null. En elev har kun én
+ * stamgruppe, så den første gruppe, der husker hende, er hendes. Bruges som
+ * `homeGroup` (niveau 7), når eleven kommer igen.
+ *
+ * @param {Array}  groups  stamgrupperne
+ * @param {string} idStr   elevens id (trimmet streng)
+ */
+export function rememberedHomeGroup(groups, idStr) {
+    for (const g of groups || []) {
+        if (!g || g.locked || !Array.isArray(g.absentIds)) continue;
+        if (g.absentIds.some(a => memberIdStr(a) === idStr)) return g;
+    }
+    return null;
+}
+
+/**
  * Find den bedste ulåste gruppe til `student`.
  *
  * @param {object} student     - elevens række i klassens data

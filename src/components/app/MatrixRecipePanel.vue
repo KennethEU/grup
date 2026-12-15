@@ -14,6 +14,7 @@ import { splitByLockedGroups } from '../../js/modules/groups.js';
 import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule, recipeHintText, clampTarget, namesText, isRecipeHint, countsAsWarning, expectedNewGroups, isLargeMatrix } from '../../js/modules/recipe.js';
 import { fullMatrixInfo } from '../../js/modules/matrixInfo.js';
 import { getTopic } from '../../js/modules/storage.js';
+import { groupTopic } from '../../js/modules/groupTopic.js';
 import { registerPendingWrite } from '../../js/modules/classActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import { hintsFor, ANCHOR_TARGET, bannerHints } from '../../js/modules/hints.js';
@@ -59,11 +60,7 @@ const strategy = ref('full_strict');
 const repType = ref('topic');
 
 // Uden emner på stamgrupperne kan der ikke blandes på emner.
-const hasTopics = computed(() => homeGroups.value.some(g => {
-    if (g.topic && g.topic.trim()) return true;
-    const stored = getTopic(g.name, 'S_');
-    return !!(stored && stored.trim());
-}));
+const hasTopics = computed(() => homeGroups.value.some(g => !!groupTopic(g, 'S_')));
 
 function clampedTarget() {
     return clampTarget(groupTarget.value);

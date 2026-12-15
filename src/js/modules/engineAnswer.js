@@ -64,13 +64,18 @@ export function contractProblem(input, answer) {
  * En beskeds tekst med navne: `{elever}` → elevernes navne, `{gruppe:N}` →
  * navnet på gruppe N i svaret ("Gruppe 3"). Motoren kender ingen navne.
  */
-export function fillMessageText(msg, { studentName, groupName }) {
+export function fillMessageText(msg, { studentName, groupName, order = (ids) => ids }) {
     const text = String(msg.text || '');
     // Navnene slås kun op, når teksten har en plads til dem. "1 elev har en
     // værdi i …, der ikke er et tal" og lignende bærer alle eleverne med i
     // `students` (til mærkerne og nøglen), men nævner dem ikke.
+    // `order` (valgfri) stiller {elever} i elevlistens rækkefølge. Motoren
+    // sender en Skal sammen i aftalernes rækkefølge, og så stod "Skal sammen
+    // samler 7 elever (…)" i en anden orden end advarslen over grupperne og
+    // kvitteringen bagefter (422. gennemsyn). {elev} og {andre} røres ikke:
+    // i Gerne med én af er den første hovedpersonen.
     const names = text.includes('{elever}')
-        ? shortNameList((msg.students || []).map(studentName).filter(Boolean))
+        ? shortNameList(order([...(msg.students || [])]).map(studentName).filter(Boolean))
         : '';
     // Gerne med én af: {elev} er hovedpersonen (den første i students) og
     // {andre} er makkerne, bundet sammen med "eller".

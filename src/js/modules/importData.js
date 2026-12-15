@@ -59,7 +59,10 @@ export function fillMergedCells(sheet, utils) {
     const merges = Array.isArray(sheet?.['!merges']) ? sheet['!merges'] : [];
     if (!merges.length) return { sheet, filled: 0 };
     const rowsWithData = new Set(sheetDataCells(sheet).map(([key]) => utils.decode_cell(key).r));
-    const topRow = Math.min(...rowsWithData);
+    // En løkke, ikke Math.min(...rækker): et kæmpe ark ville sprænge
+    // argumentlisten, før compactImportSheet når at sige "for mange rækker".
+    let topRow = Infinity;
+    for (const r of rowsWithData) if (r < topRow) topRow = r;
     const copy = { ...sheet };
     let filled = 0;
     for (const merge of merges) {
@@ -179,6 +182,151 @@ export function hiddenSheetNote(sheet, utils) {
             'i elevlisten (eller skjul indholdet med højreklik på kolonnenavnet).');
     }
     return parts.length ? parts.join(' ') : null;
+}
+
+// ── Skjult i en .ods (LibreOffice) ──
+// SheetJS læser ikke, hvad der er skjult i en .ods: et skjult ark, en skjult
+// eller filtreret række og en skjult kolonne kommer ud præcis som synlige.
+// Så ville sheetsToOffer tilbyde et skjult opslagsark, og hiddenSheetNote
+// tie om en årgang, der er filtreret til én klasse (390. gennemsyn).
+// Derfor læses filens content.xml her, og det skjulte skrives ind i de
+// samme felter, SheetJS bruger for en .xlsx (Workbook.Sheets[i].Hidden,
+// !rows[r].hidden og !cols[c].hidden). Så siger importen det samme for begge.
+
+// Afkod de fem faste XML-tegn i et attributværdi.
+function xmlText(value) {
+    return String(value ?? '').replace(/&(lt|gt|quot|apos|amp);/g, (m, name) =>
+        ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[name]);
+}
+
+// Værdien af én attribut i et XML-tag, fx attr(tag, 'table:name').
+function xmlAttr(tag, name) {
+    const match = tag.match(new RegExp(`\\s${name}="([^"]*)"`));
+    return match ? xmlText(match[1]) : null;
+}
+
+/**
+ * Hvad er skjult i en .ods? Læser content.xml som tekst (kun de tags, der
+ * betyder noget) og tæller rækker og kolonner, som SheetJS gør: hver
+ * <table:table-row> rykker number-rows-repeated rækker frem, også inde i en
+ * gruppe eller i kolonnenavne-rækkerne. "collapse" (skjult eller
+ * sammenklappet) og "filter" (filtreret fra) er begge skjult.
+ *
+ * @param {string} xml  content.xml
+ * @returns {{ hidden: boolean, rows: number[][], columns: number[][] }[]}
+ *          ét element pr. ark i filens rækkefølge (samme som SheetNames);
+ *          rows og columns er intervaller [fra, til] med til ikke medregnet
+ */
+export function odsHiddenParts(xml) {
+    const text = String(xml ?? '').replace(/<!--[\s\S]*?-->/g, '');
+    // Tabel-stilene, der skjuler et ark: <style:style style:name="ta2"
+    // style:family="table"> med <style:table-properties table:display="false"/>.
+    const hiddenStyles = new Set();
+    // Et selvlukkende <style:style …/> har ingen krop og springes over: ellers
+    // strakte "kroppen" sig til den næste stils slut-tag og slugte den stil.
+    for (const [, open, body] of text.matchAll(/(<style:style\b(?:[^>]*[^/>])?>)([\s\S]*?)<\/style:style>/g)) {
+        if (xmlAttr(open, 'style:family') !== 'table') continue;
+        if (/<style:table-properties\b[^>]*\stable:display="false"/.test(body)) {
+            hiddenStyles.add(xmlAttr(open, 'style:name'));
+        }
+    }
+    const sheets = [];
+    let sheet = null;
+    let row = -1;
+    let rowRepeat = 1;
+    let column = 0;
+    // (?=[\s/>]): "table" må ikke ramme <table:table-row> eller <table:table-cell>.
+    const tags = /<(\/?)table:(table|table-row|table-column)(?=[\s/>])([^>]*?)(\/?)>/g;
+    for (const [tag, closing, kind, , selfClosing] of text.matchAll(tags)) {
+        if (kind === 'table') {
+            if (closing) { sheet = null; continue; }
+            if (selfClosing) continue;
+            sheet = { hidden: hiddenStyles.has(xmlAttr(tag, 'table:style-name')), rows: [], columns: [] };
+            sheets.push(sheet);
+            row = -1;
+            rowRepeat = 1;
+            column = 0;
+            continue;
+        }
+        if (!sheet) continue;
+        const visibility = xmlAttr(tag, 'table:visibility');
+        const hidden = visibility === 'collapse' || visibility === 'filter';
+        if (kind === 'table-column') {
+            if (closing) continue;
+            const repeat = Math.max(1, parseInt(xmlAttr(tag, 'table:number-columns-repeated') || '1', 10) || 1);
+            if (hidden) sheet.columns.push([column, column + repeat]);
+            column += repeat;
+            continue;
+        }
+        // table-row: samme tælling som SheetJS (rækken rykker frem ved
+        // slut-tagget), så rækkenumrene passer til arkets celler.
+        if (closing) { row += rowRepeat; rowRepeat = 1; continue; }
+        if (row === -1) row = 0;
+        rowRepeat = Math.max(1, parseInt(xmlAttr(tag, 'table:number-rows-repeated') || '1', 10) || 1);
+        if (hidden) sheet.rows.push([row, row + rowRepeat]);
+    }
+    return sheets;
+}
+
+/**
+ * Skriv det skjulte fra odsHiddenParts ind i arbejdsbogen, i de felter
+ * sheetsToOffer og hiddenSheetParts læser. Kun rækker og kolonner med
+ * indhold markeres: LibreOffice gemmer arkets resterende million rækker som
+ * én gentaget række, og den kan godt være skjult.
+ */
+export function markOdsHidden(wb, parts, utils) {
+    const names = wb?.SheetNames || [];
+    if (!Array.isArray(parts) || parts.length !== names.length) return;
+    wb.Workbook = wb.Workbook || {};
+    wb.Workbook.Sheets = wb.Workbook.Sheets || [];
+    names.forEach((name, index) => {
+        const part = parts[index];
+        const sheet = wb.Sheets?.[name];
+        if (!part || !sheet) return;
+        if (part.hidden) wb.Workbook.Sheets[index] = { ...(wb.Workbook.Sheets[index] || {}), name, Hidden: 1 };
+        if (!part.rows.length && !part.columns.length) return;
+        const cells = sheetDataCells(sheet).map(([key]) => utils.decode_cell(key));
+        // Intervallerne foldes ud til et sæt, men kun op til den sidste
+        // række og kolonne med indhold. Et filter giver ét interval pr.
+        // skjult række, og et opslag pr. celle skal ikke gennemløbe dem alle.
+        const expand = (ranges, last) => {
+            const set = new Set();
+            for (const [from, to] of ranges) for (let n = from; n < Math.min(to, last + 1); n++) set.add(n);
+            return set;
+        };
+        let lastRow = -1;
+        let lastColumn = -1;
+        for (const { r, c } of cells) {
+            if (r > lastRow) lastRow = r;
+            if (c > lastColumn) lastColumn = c;
+        }
+        const hiddenRows = expand(part.rows, lastRow);
+        const hiddenColumns = expand(part.columns, lastColumn);
+        for (const { r, c } of cells) {
+            if (hiddenRows.has(r)) {
+                if (!Array.isArray(sheet['!rows'])) sheet['!rows'] = [];
+                sheet['!rows'][r] = { ...(sheet['!rows'][r] || {}), hidden: true };
+            }
+            if (hiddenColumns.has(c)) {
+                if (!Array.isArray(sheet['!cols'])) sheet['!cols'] = [];
+                sheet['!cols'][c] = { ...(sheet['!cols'][c] || {}), hidden: true };
+            }
+        }
+    });
+}
+
+/**
+ * content.xml fra en .ods, som tekst, eller null. CFB er SheetJS' zip-læser
+ * (XLSX.CFB), så ingen ny afhængighed.
+ */
+export function odsContentXml(buffer, CFB) {
+    try {
+        const zip = CFB.read(new Uint8Array(buffer), { type: 'array' });
+        const file = CFB.find(zip, 'content.xml');
+        return file?.content ? new TextDecoder('utf-8').decode(new Uint8Array(file.content)) : null;
+    } catch {
+        return null;
+    }
 }
 
 /**

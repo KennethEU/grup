@@ -162,6 +162,25 @@ describe('Excel-eksporten følger gruppernes aktuelle tilstand', () => {
         expect(rows.map(row => row.Matrixgruppe)).toEqual(['Gruppe 2', 'Gruppe 1']);
     });
 
+    // 401. gennemsyn: står en elev i to grupper, vinder den første, som i
+    // Del-menuens Excel (sourceById i groupExport.js).
+    it('tager den første gruppe, når en elev står i to', async () => {
+        const cls = makeClass();
+        cls.groups.standard[1].members.push('r1');
+        await mountSelectedClass(cls);
+        const rows = await downloadWorkbook();
+        expect(rows.map(row => row.Stamgruppe)).toEqual(['Gruppe 1 (Klima)', 'Gruppe 2']);
+    });
+
+    // 401. gennemsyn: resten af appen (groupTopic) viser ikke pladsholderen.
+    it.each(['MATRIX', ' M_ '])('skriver ikke pladsholderen %s som emne', async placeholder => {
+        const cls = makeClass();
+        cls.groupTopics = { 'S_Group 1': 'Klima', 'M_Group 1': placeholder };
+        await mountSelectedClass(cls);
+        const rows = await downloadWorkbook();
+        expect(rows.map(row => row.Matrixgruppe)).toEqual(['Gruppe 2', 'Gruppe 1']);
+    });
+
     it('fjerner mellemrum omkring de aktuelle emner i begge gruppesæt', async () => {
         const cls = makeClass();
         cls.groupTopics = { 'S_Group 1': '  Nyt stamemne\n', 'M_Group 1': '\tNyt matrixemne  ' };

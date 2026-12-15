@@ -11,7 +11,7 @@
 // rækkefølgen "(kilde) (fraværende)" bag navnet.
 
 import { state } from './state.js';
-import * as storage from './storage.js';
+import { groupTopic } from './groupTopic.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, reportPartUnavailable } from './newBuild.js';
 import { memberDisplayName, memberIdStr, isMemberAbsent, isMemberGone, buildStudentIndex } from './students.js';
 import { groupDisplayName, groupShortName } from './groups.js';
@@ -49,8 +49,7 @@ export function buildGroupTable(isMatrix, includeSource = false) {
         sourceById = new Map();
         state.storedStandardGroups.forEach(sg => {
             const sName = groupShortName(sg.name);
-            const sTopic = storage.getTopic(sg.name, 'S_')
-                || ((sg.topic && sg.topic.trim().length > 0) ? sg.topic.trim() : null);
+            const sTopic = groupTopic(sg, 'S_');
             const info = sTopic ? `${sName} - ${sTopic}` : sName;
             (sg.members || []).forEach(m => {
                 const id = memberIdStr(m);
@@ -61,10 +60,7 @@ export function buildGroupTable(isMatrix, includeSource = false) {
     }
 
     return groups.map(g => {
-        const resolvedTopic = storage.getTopic(g.name, topicPrefix) || g.topic || '';
-        // 'MATRIX' og 'M_' er pladsholdere på et matrixkort uden emne, ikke emner.
-        const topic = (resolvedTopic && resolvedTopic !== 'MATRIX' && resolvedTopic !== 'M_')
-            ? resolvedTopic : '';
+        const topic = groupTopic(g, topicPrefix);
         const name = groupDisplayName(g.name);
 
         const members = (g.members || []).map(m => {

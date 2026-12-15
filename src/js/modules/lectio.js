@@ -15,7 +15,13 @@ import { HEADER_WORDS } from './headerWords.js';
 // parentes. Så kan mønstret ikke række ind i selve navnet. Parentesen skal
 // ikke være ens med holdet foran; vi ved ikke, om Lectio altid skriver det
 // samme begge steder.
-const LECTIO_SUFFIX = /,\s*[^,()]*\S\s+\d+\s+\([^()]*\S[^()]*\)\s*$/;
+//
+// Indholdet i parentesen er "\s*[^()\s][^()]*": blanktegn, så det første
+// tegn, der ikke er blankt, og så resten. Det betyder det samme som
+// "[^()]*\S[^()]*", men den form prøver alle pladser for \S og bliver
+// kvadratisk på en lang linje med "(" og intet ")" (350 ms ved 32.000 tegn,
+// ved hvert tastetryk).
+const LECTIO_SUFFIX = /,\s*[^,()]*\S\s+\d+\s+\(\s*[^()\s][^()]*\)\s*$/;
 
 /**
  * Har linjen holdet til sidst OG et navn foran? To trin og ikke ét mønster

@@ -47,7 +47,7 @@ import { lastRunApplies, inputFingerprint, currentRecipeHintIds } from './engine
 import { makeEngineWorker, ruleSources } from './engineInput.js';
 import { contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, fillMessageText, severityOf, issueKey, resultSlot, noteKeys, ruleAnchorFor } from './engineAnswer.js';
 import { ruleMarks } from './ruleMarks.js';
-import { nameLookup } from './students.js';
+import { nameLookup, orderIdsByRow } from './students.js';
 import { messageName } from './lookups.js';
 import { checkForNewBuild } from './newBuild.js';
 
@@ -166,9 +166,11 @@ export function trialFor(isMatrix) {
     return got.key === wanted.value ? got : null;
 }
 
-/** En note med navnene sat ind. `studentName`: id → navn. */
+/** En note med navnene sat ind. `studentName`: id → navn. {elever} i
+ *  elevlistens rækkefølge, som i den fulde kørsel (422. gennemsyn). */
 export function trialNoteText(note, studentName) {
-    return fillMessageText(note, { studentName, groupName: () => null });
+    const order = (ids) => orderIdsByRow(ids, state.currentClass?.data);
+    return fillMessageText(note, { studentName, groupName: () => null, order });
 }
 
 /**

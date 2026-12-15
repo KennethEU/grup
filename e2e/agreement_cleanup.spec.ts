@@ -42,6 +42,8 @@ test('Sletning tager markeringen med — "Lav aftale" tæller ikke slettede elev
     await createClass(page, 'Markering og sletning', CSV);
     await select(page, ['Anna', 'Bo', 'Carl']);
     await expect(page.locator('#create-agreement-btn')).toBeVisible();
+    // 422.: knappen siger, hvor mange der er markeret, også dem uden for skærmen.
+    await expect(page.locator('#create-agreement-btn')).toContainText('Lav aftale (3)');
 
     // To af de tre markerede forsvinder. Før blev id'erne liggende, så knappen
     // (der kræver to markerede) stod tilbage med én elev tilbage i klassen.
@@ -49,6 +51,7 @@ test('Sletning tager markeringen med — "Lav aftale" tæller ikke slettede elev
     await expect(page.locator('#create-agreement-btn')).not.toHaveAttribute('aria-disabled', 'true');   // Anna + Carl
     await deleteStudent(page, 'Carl');
     await expect(page.locator('#create-agreement-btn')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('#create-agreement-btn')).toContainText('Lav aftale (1)');
 
     const selected = await page.evaluate(() => [...(window as any).appDebug.state.selectedForAction].length);
     expect(selected).toBe(1);

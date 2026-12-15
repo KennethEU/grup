@@ -116,7 +116,7 @@ test('ens navne skilles ad i motorens note efter Dan grupper', async ({ page }) 
         cls.rules = [{ type: 'aggregate', column: 'Karakter' }];
     });
     await generateGroups(page);
-    const note = page.locator('.gh-hint--last').filter({ hasText: 'danner grupper for sig' });
+    const note = page.locator('.gh-hint--last').filter({ hasText: 'ikke udfyldt' });
     await expect(note).toContainText('Emil Hansen (nr. 2 i elevlisten), Emil Hansen (nr. 4 i elevlisten)');
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/motor.png` });
 });

@@ -12,6 +12,7 @@ import { autoSave } from '../../js/modules/classActions.js';
 import { Eye, EyeOff, Zap, Ban, UserPlus, ListPlus, Trash2, ChevronDown, ArrowDownWideNarrow, Columns3, Link2, Handshake, Undo2, Redo2, Shuffle } from 'lucide-vue-next';
 import PromptModal from '../PromptModal.vue';
 import ShortNameModal from '../ShortNameModal.vue';
+import { useCloseOnReadOnly } from '../../composables/useCloseOnReadOnly.js';
 
 const showAddColPrompt = ref(false);
 const showAgreementMenu = ref(false);
@@ -26,6 +27,10 @@ const columns = computed(() =>
 const hasSelection = computed(() => {
     return reactiveState.selectedForAction.size >= 2;
 });
+// Hvor mange der er markeret, står på knappen: "Lav aftale (2)" (422.). En
+// markeret elev kan stå uden for skærmen, og så tager næste aftale hende med,
+// uden at læreren ser det.
+const selectedCount = computed(() => reactiveState.selectedForAction.size);
 
 const agreementCount = computed(() => {
     const cls = reactiveState.currentClass;
@@ -84,6 +89,9 @@ function onRankValues() {
 // forhåndsvisning, så læreren kan vælge en anden kolonne, eller Fornavn og
 // Efternavn hver for sig, før noget ændres (Kenneth 13/12 2026).
 const shortNameDialog = ref(null);
+// Mister fanen låsen til klassen, lukkes "Ny kolonne" og "Kort navn"
+// (useCloseOnReadOnly.js).
+useCloseOnReadOnly(showAddColPrompt, shortNameDialog);
 
 function shortNameColumns(cls) {
     return teacherColumns(cls.columns).filter(c => c !== SHORT_NAME_COLUMN);
@@ -348,7 +356,7 @@ function onColumnLayout() {
                             :title="hasSelection ? 'Lav en aftale for de markerede elever' : 'Markér mindst to elever'"
                         >
                             <Link2 :size="13" />
-                            <span>Lav aftale</span>
+                            <span>Lav aftale<template v-if="selectedCount"> ({{ selectedCount }})</template></span>
                             <ChevronDown :size="13" :class="{ 'menu-chevron-open': showAgreementMenu }" />
                         </button>
                         <div v-if="showAgreementMenu && hasSelection" class="agreement-menu" v-popup-menu role="menu"

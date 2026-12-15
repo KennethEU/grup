@@ -4,7 +4,7 @@
 // (`matrixRules`). Ændringerne sker på listen selv via recipe.js, med de
 // samme regler som den almindelige regelliste (kun én Opdel, øverst, og ingen
 // Opdel i matrix). Forælderen gemmer, når der kommer `changed`.
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onUnmounted, ref } from 'vue';
 import { ChevronUp, ChevronDown, GripVertical, Info, X } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { RULE_OPTIONS, RULE_TYPES, RULE_DESCRIPTIONS, RULE_WEIGHT_NOTES, MATRIX_EXCLUDED_RULES } from '../../js/modules/ruleTypes.js';
@@ -144,13 +144,35 @@ function columnChoices(rule, index) {
         return { name: c, ok, note, rankable: !f.ok && f.reason === 'tekst' };
     });
 }
-function rank(column, close) {
+function rank(column, close, index) {
     close?.(false);
     // Opskriften lukkes først. Ranger-vinduet er et almindeligt lag og ville
     // ellers åbne usynligt bag opskriftens vindue (browserens øverste lag).
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
-    modalActions.openColumnOrder(column);
+    // Når Ranger lukker, kommer læreren tilbage til opskriften, ligesom fra
+    // Aftaler (424. gennemsyn). Før stod hun på siden med reglen på "vælg
+    // kolonne" og skulle åbne opskriften og vælge kolonnen igen. Er
+    // rækkefølgen gemt, får reglen kolonnen, hun trykkede "Ranger" ved, men
+    // kun hvis det er den samme regel, og kolonnen nu passer til den.
+    const rule = props.rules[index];
+    modalActions.openColumnOrder(column, (saved) => {
+        if (!alive) return;
+        if (saved && rule && props.rules[index] === rule && rule.column !== column
+            && fit(column, rule.type).ok && !twinLine(rule.type, column, '', index)
+            && !updateRuleField(props.rules, index, 'column', column)) {
+            emit('changed');
+        }
+        // Udskudt: lukkes Ranger med Escape, ville browserens egen
+        // Escape-håndtering ellers lukke opskriften igen i samme øjeblik.
+        setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: true } }));
+        }, 0);
+    });
 }
+// Linjerne kan forsvinde, mens Ranger er åben (fx klasseskift). Så skal
+// tilbagekaldet hverken rette reglen eller åbne opskriften.
+let alive = true;
+onUnmounted(() => { alive = false; });
 
 // Fokus efter en ændring med tastaturet. Linjerne har nøgle efter deres plads
 // i listen, så efter en flytning står den knap, man trykkede på, ved en ANDEN
@@ -315,7 +337,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                                 @click="setField(index, 'column', c.name, close, $event)">
                             {{ c.name }}<small v-if="!c.ok" class="recipe-opt__why">{{ c.note }}</small>
                         </button>
-                        <button v-if="!c.ok && c.rankable" type="button" class="recipe-opt__rank" @click="rank(c.name, close)">Ranger</button>
+                        <button v-if="!c.ok && c.rankable" type="button" class="recipe-opt__rank" @click="rank(c.name, close, index)">Ranger</button>
                     </span>
                     <span v-if="!columnOptions.length" class="recipe-pop-note">Klassen har ingen kolonner at vælge.</span>
                 </RecipeToken>

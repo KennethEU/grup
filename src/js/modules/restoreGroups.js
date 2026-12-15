@@ -141,7 +141,9 @@ const SOURCE_RE = /\s*\((?:grp|gruppe|group)\s*\d+[^)]*\)\s*$/i;
 const PRINT_ABSENT_RE = /\s+(?:fraværende|fravaerende)\s*$/i;
 
 // En udmeldt elev (forslag W1): "(ikke i klassen)" fra Kopiér og Excel,
-// "ikke i klassen" fra udskriften. Mærket fjernes, så navnet kan slås op.
+// "ikke i klassen" fra udskriften. Mærket fjernes, så navnet kan slås op, og
+// linjen husker det (`gone`): findes eleven ikke i klassen, springes navnet
+// over i stedet for at blive en ny elev (se resolveTextGroups).
 const GONE_RE = /\s*\(?ikke i klassen\)?\s*$/i;
 
 // Udskriftens egne linjer, der aldrig er en elev.
@@ -162,6 +164,7 @@ function cleanMemberLine(line) {
     let s = String(line).trim();
     let absent = false;
 
+    const gone = GONE_RE.test(s);
     s = s.replace(GONE_RE, '');
     while (ABSENT_RE.test(s) || PRINT_ABSENT_RE.test(s)) {
         absent = true;
@@ -169,7 +172,7 @@ function cleanMemberLine(line) {
     }
     s = s.replace(SOURCE_RE, '').trim();
 
-    return { raw: s, absent };
+    return { raw: s, absent, gone };
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -441,7 +444,7 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
         number: g.number,
         topic: g.topic,
         explicitTopic: !!g.explicitTopic,
-        items: g.names.map(n => ({ raw: n.raw, absent: n.absent }))
+        items: g.names.map(n => ({ raw: n.raw, absent: n.absent, gone: !!n.gone }))
     }));
 
     // Emnet på sin egen linje lige under overskriften (udskriften). Kun når
@@ -483,6 +486,16 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
     for (const g of groups) {
         for (const it of g.items) {
             if (it.status !== 'unmatched') continue;
+            // Stod eleven som "ikke i klassen" på listen, og er der ingen
+            // elev med navnet nu, er eleven slettet. Så springes navnet over:
+            // "Tilføj som ny elev" ville hente den slettede elev tilbage i
+            // elevlisten, og et forslag ville pege på en ANDEN elev, der
+            // staves næsten ens. Læreren kan stadig vælge "Tilføj som ny elev".
+            if (it.gone) {
+                it.suggestion = null;
+                it.action = 'skip';
+                continue;
+            }
             const s = nearestStudent(it.raw, index, taken);
             it.suggestion = s;
             // Er der et forslag, står det som det valgte, men det er synligt

@@ -244,6 +244,21 @@ test('fravær i mange stamgrupper: én kort sætning (318)', async () => {
   assert.equal(m.values.length, 3);
 });
 
+// En efternøler uden stamgruppe: noten står både i prøvekørslen (check),
+// før eleven er placeret, og efter dannelsen. Den må derfor ikke sige "er
+// placeret" (lærertur 13/12 2026 kl. 23: stod ved siden af beskeden om, at
+// eleven ikke står i nogen matrixgruppe).
+test('elev uden stamgruppe: noten passer før og efter dannelsen', async () => {
+  const input = bigMatrix([4, 4, 4], { mode: 'full' });
+  input.students.push({ _rowId: 'ny' });
+  const before = check(input).messages.find((x) => x.code === 'not-in-home-group');
+  assert.equal(before.text, '1 elev står ikke i nogen stamgruppe ({elever}) og kommer alligevel med i en matrixgruppe.');
+  const answer = await run(input, {});
+  const after = answer.messages.find((x) => x.code === 'not-in-home-group');
+  assert.equal(after.text, before.text);
+  assert.ok(answer.groups.some((g) => g.members.includes('ny')));
+});
+
 test('"Antal" med mange store stamgrupper: ét led pr. spænd (318)', async () => {
   const mixed = bigMatrix([...Array(30).fill(4), ...Array(4).fill(6)], { mode: 'count', count: 3 });
   const [m] = check(mixed).messages.filter((x) => x.code === 'matrix-sources-spread');
@@ -326,4 +341,75 @@ test('Opdel: en pulje med én elev siger "står alene" og nævner eleven', () =>
   assert.equal(small.length, 1);
   assert.equal(small[0].text, 'Opdel: "A" har kun 1 elev, som derfor står alene i en gruppe ({elever}).');
   assert.deepEqual(small[0].students, ['r8']);
+});
+
+// 417. gennemsyn: én elev med en tom celle i Opdel-kolonnen gav to advarsler
+// om det samme ("1 elev har ikke udfyldt …" og ""ikke udfyldt" har kun 1
+// elev …"). Nu siger den første det hele, og "har kun" kommer ikke.
+test('Opdel: en lille pulje af tomme celler giver én besked, ikke to', () => {
+  const base = {
+    contractVersion: 3,
+    view: 'home',
+    rules: [{ type: 'aggregate', column: 'Emne' }],
+    columnOrders: {},
+    agreements: { together: [], avoid: [] },
+    lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' },
+    topics: [],
+    budget: { maxSeconds: 1, maxAttempts: 2 },
+    seed: 1,
+  };
+  const make = (values) => ({ ...base, students: values.map((v, i) => ({ _rowId: `r${i}`, Emne: v })) });
+  const codes = (input) => check(input).messages.filter((m) => m.code === 'small-pool' || m.code === 'split-empty-cells');
+
+  const one = codes(make(['K', 'K', 'K', 'K', 'E', 'E', 'E', 'E', '']));
+  assert.deepEqual(one.map((m) => m.code), ['split-empty-cells']);
+  assert.equal(one[0].text, 'Opdel på "Emne": 1 elev har ikke udfyldt "Emne" og står derfor alene i en gruppe ({elever}).');
+  assert.deepEqual(one[0].students, ['r8']);
+
+  const two = codes(make(['K', 'K', 'K', 'K', 'E', 'E', 'E', 'E', '', '']));
+  assert.deepEqual(two.map((m) => m.code), ['split-empty-cells']);
+  assert.match(two[0].text, /2 elever har ikke udfyldt "Emne" og danner derfor en mindre gruppe for sig/);
+
+  // Nok tomme til en hel gruppe: som før.
+  const many = codes(make(['K', 'K', 'K', 'K', '', '', '', '', '']));
+  assert.deepEqual(many.map((m) => m.code), ['split-empty-cells']);
+  assert.match(many[0].text, /5 elever har ikke udfyldt "Emne" og danner grupper for sig/);
+
+  // En lille pulje med en værdi siger stadig "har kun".
+  const value = codes(make(['K', 'K', 'K', 'K', 'E', '']));
+  assert.deepEqual(value.map((m) => m.code).sort(), ['small-pool', 'split-empty-cells']);
+
+  // To Opdel-regler: puljerne er kombinationer, og begge beskeder bliver.
+  const both = check({
+    ...base,
+    rules: [{ type: 'aggregate', column: 'Emne' }, { type: 'aggregate', column: 'Køn' }],
+    students: ['K', 'K', 'K', 'K', ''].map((v, i) => ({ _rowId: `r${i}`, Emne: v, Køn: 'P' })),
+  }).messages.filter((m) => m.code === 'small-pool' || m.code === 'split-empty-cells');
+  assert.deepEqual(both.map((m) => m.code).sort(), ['small-pool', 'split-empty-cells']);
+});
+
+// Klyng i flertal (385. gennemsyn): "2 elever står alene med deres værdi",
+// ikke "med sin værdi". To værdier med tre elever hver og en undgåelse
+// inden for hver: i to grupper på 4 må én af hver stå alene.
+test('Klyng: flere alene siger "med deres værdi"', async () => {
+  const values = ['A', 'A', 'A', 'B', 'B', 'B', 'C', 'C'];
+  const students = values.map((v, i) => ({ _rowId: `e${i}`, Sprog: v }));
+  const result = await run({
+    contractVersion: 3,
+    view: 'home',
+    students,
+    rules: [{ type: 'cluster', column: 'Sprog' }],
+    columnOrders: {},
+    agreements: { together: [], avoid: [['e0', 'e1'], ['e3', 'e4']] },
+    lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' },
+    topics: [],
+    matrix: null,
+    budget: { maxSeconds: 2, maxAttempts: 5 },
+    seed: 1,
+  });
+  const note = result.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.ok(note, JSON.stringify(result.messages));
+  assert.match(note.text, /^Klyng på "Sprog": 2 elever står alene med deres værdi \(/);
 });

@@ -10,7 +10,7 @@ import { namesText } from '../js/modules/recipe.js';
 // Selve placerings-logikken (aftaler > Opdel > emne > "Adskil altid" >
 // stamgrupper > undgåelser og Adskil > størrelse > de bløde regler) bor i
 // placement.js, hvor den er dækket af unit-tests. Se placement.test.js.
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules, improveClusterPlacements } from '../js/modules/placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules, improveClusterPlacements, rememberedHomeGroup } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
 import { sameNameDetailById, messageName } from '../js/modules/lookups.js';
@@ -247,6 +247,44 @@ function confirmAdd() {
         if (s) s._excluded = true;
     };
 
+    // I matrixen kommer eleven OGSÅ i en stamgruppe (391., Kenneths ja 15/12
+    // 2026), ligesom stamgruppe-vejen nedenfor sætter eleven i en
+    // matrixgruppe. Før skulle læreren skifte til Stamgrupperne og tilføje
+    // eleven dér også. En elev fra papirkurven kommer tilbage i den
+    // stamgruppe, der husker hende (rememberedHomeGroup); en helt ny elev i
+    // den stamgruppe, der passer bedst. Det sker FØR matrixplaceringen, så
+    // "én fra hver stamgruppe" kender elevens stamgruppe. Kvitteringen siger
+    // det ("→ stamgruppe Gruppe 3"). Kan eleven ikke komme i en matrixgruppe,
+    // tages hun ud af stamgruppen igen (unplaceHome).
+    const homes = state.storedStandardGroups;
+    const homePlaced = new Map();   // id → { group, line }: stamgruppen og kvitteringens linje
+    if (isMatrixMode.value && Array.isArray(homes) && homes.some(g => !g.locked)) {
+        const inHome = new Set();
+        homes.forEach(g => g.members.forEach(m => inHome.add(memberIdStr(m))));
+        const toHome = chosen.filter(id => !inHome.has(String(id).trim()));
+        const homeCtx = placementCtx(false);
+        toHome.forEach((studentId, index) => {
+            const idStr = String(studentId).trim();
+            const student = state.currentClass.data.find(s => s[idCol.value] == studentId);
+            if (!student) return;
+            const remembered = rememberedHomeGroup(homes, idStr);
+            const target = findBestGroup(student, homes,
+                { ...homeCtx, homeGroup: remembered, pending: toHome.length - index - 1 });
+            if (!target) return;
+            target.members.push(String(studentId));
+            const line = `${messageLabel(student)} → stamgruppe ${groupDisplayName(target.name)}`;
+            // Linjen kommer først i kvitteringen til sidst (se homeLines): her
+            // ville den flytte numrene på de linjer, reparationsrunden retter.
+            homePlaced.set(idStr, { group: target, line });
+        });
+    }
+    const unplaceHome = idStr => {
+        const placedHome = homePlaced.get(idStr);
+        if (!placedHome) return;
+        placedHome.group.members = placedHome.group.members.filter(m => memberIdStr(m) !== idStr);
+        homePlaced.delete(idStr);
+    };
+
     const results  = [];
     const warnings = [];
     const notes    = [];
@@ -289,6 +327,7 @@ function confirmAdd() {
         }
 
         if (!groups.some(g => !g.locked)) {
+            unplaceHome(idStr);
             stillAway(idStr);
             errors.push(`Kunne ikke placere ${messageLabel(student)}. Alle grupper er låst.`);
             return;
@@ -311,7 +350,15 @@ function confirmAdd() {
             g.members = g.members.filter(m => memberIdStr(m) !== idStr);
         });
 
-        const ctx = { ...placementCtx(), homeGroup: home, pending: unseatedAfter[index] };
+        // En elev, der er lagt i papirkurven, står ikke længere i stamgruppen,
+        // men gruppen husker hende (`absentIds`, forslag 255). Den gruppe er
+        // også elevens egen (niveau 7 i placement.js). Ellers landede hun i
+        // den mindste gruppe, og på en matrixdag passede hendes matrixgruppe
+        // så ikke længere til stamgruppen (391. gennemsyn). Kun i
+        // stamgrupperne og kun en ulåst gruppe. `home` bruges stadig alene
+        // til kvitteringen: eleven stod ikke i gruppen, så hun "bliver" ikke.
+        const remembered = (!home && !isMatrixMode.value) ? rememberedHomeGroup(groups, idStr) : null;
+        const ctx = { ...placementCtx(), homeGroup: home || remembered, pending: unseatedAfter[index] };
         const target = findBestGroup(student, groups, ctx);
         if (target) {
             const conflictNames = separationConflictNames(student, target);
@@ -337,7 +384,7 @@ function confirmAdd() {
             // Kun en ny elev uden advarsler må flyttes bagefter: en elev, der
             // bliver i sin egen gruppe, skal blive, og en advarsel nævner
             // gruppen, eleven står i nu.
-            if (!home && !conflictNames.length && !brokenRules.length && !brokenSplit) {
+            if (!home && !remembered && !conflictNames.length && !brokenRules.length && !brokenSplit) {
                 movable.push({ student, group: target, entry, resultIndex: results.length - 1 });
             }
             separationConflictIds(student, target, ctx).forEach(id => namedInWarnings.add(id));
@@ -398,13 +445,20 @@ function confirmAdd() {
                 const inHomeGroup = (state.storedStandardGroups || [])
                     .some(g => g.members.some(m => memberIdStr(m) === idStr));
                 if (!inHomeGroup) {
-                    notes.push(
-                        `${messageLabel(student)} står nu i en matrixgruppe, men i ingen stamgruppe. ` +
-                        `Gå til Stamgrupperne og tilføj eleven dér også, hvis der skal være en.`
+                    // En stamgruppe, der husker eleven fra papirkurven, nævnes:
+                    // tilføjer læreren eleven i Stamgrupperne, kommer eleven
+                    // tilbage dér (rememberedHomeGroup).
+                    const own = rememberedHomeGroup(state.storedStandardGroups, idStr);
+                    notes.push(own
+                        ? `${messageLabel(student)} står nu i en matrixgruppe, men ikke i sin stamgruppe ` +
+                          `${groupDisplayName(own.name)}. Gå til Stamgrupperne og tilføj eleven dér også.`
+                        : `${messageLabel(student)} står nu i en matrixgruppe, men i ingen stamgruppe. ` +
+                          `Gå til Stamgrupperne og tilføj eleven dér også, hvis der skal være en.`
                     );
                 }
             }
         } else {
+            unplaceHome(idStr);
             stillAway(idStr);
             errors.push(`Kunne ikke placere ${messageLabel(student)}.`);
         }
@@ -573,9 +627,19 @@ function confirmAdd() {
         });
     }
 
+    // Stamgrupperne først i kvitteringen (391.).
+    results.unshift(...[...homePlaced.values()].map(p => p.line));
+
     if (results.length > 0) {
         if (isMatrixMode.value) state.storedMatrixGroups = [...groups];
         else                    state.storedStandardGroups = [...groups];
+        // 391.: eleverne, der også kom i en stamgruppe. Matrixens aftryk får
+        // deres oprindelse med, så det ikke ligner "Stamgrupperne er ændret".
+        if (homePlaced.size) {
+            state.storedStandardGroups = [...homes];
+            state.matrixSourceFingerprint = extendMatrixOrigins(
+                state.matrixSourceFingerprint, state.storedStandardGroups, state.storedMatrixGroups, [...homePlaced.keys()]);
+        }
         if (matrixPlaced.length) {
             state.storedMatrixGroups = [...mtx];
             // Matrixens aftryk får de nye elever med, så de ikke ser ud som en

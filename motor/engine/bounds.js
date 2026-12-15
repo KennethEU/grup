@@ -152,18 +152,25 @@ export function clusterMinAlone(valueCounts, sizes) {
 export function collectBound(task, layout, rule) {
   const counts = poolValueCounts(task, rule);
   const pools = task.pools.map(() => 0);
-  for (const pool of layout.pools) {
+  // Puljerne deler ét budget af skridt, så Opdel i flere puljer ikke koster
+  // det mangedobbelte (402. gennemsyn). Hver pulje får en lige stor del af
+  // det, der er tilbage, så en dyr pulje ikke tager det hele fra de andre.
+  let left = COLLECT_WORK_LIMIT;
+  const todo = layout.pools.filter((pool) => pool.sizes.some((size) => size > 0) && counts[pool.index].size > 0);
+  todo.forEach((pool, i) => {
     const sizes = pool.sizes.filter((size) => size > 0);
     const values = [...counts[pool.index].values()];
-    if (!sizes.length || !values.length) continue;
-    const least = collectMinDistinct(values, sizes);
+    const budget = { steps: Math.floor(left / (todo.length - i)) };
+    const share = budget.steps;
+    const least = collectMinDistinct(values, sizes, budget);
+    left -= share - Math.max(0, budget.steps);
     // For meget arbejde: puljen får 0, som før (tallet er aldrig under 0).
-    if (least === null) continue;
+    if (least === null) return;
     const maxSize = Math.max(...sizes);
     let naive = 0;
     for (const c of values) naive += Math.ceil(c / maxSize);
     pools[pool.index] = Math.max(0, least - naive);
-  }
+  });
   return { value: pools.reduce((sum, v) => sum + v, 0), pools };
 }
 
@@ -187,7 +194,8 @@ export function collectBound(task, layout, rule) {
 // så få grupper som muligt. Værdier med samme antal er ens, og grupper med
 // samme størrelse er ens, så der regnes på antal af hver slags, ikke på
 // hver enkelt. Svarer null, hvis det kræver for mange regneskridt.
-export function collectMinDistinct(valueCounts, sizes) {
+// budget.steps (valgfri) er de skridt, der er tilbage; det tælles ned.
+export function collectMinDistinct(valueCounts, sizes, budget = { steps: COLLECT_WORK_LIMIT }) {
   // Værdierne som slags: antal → hvor mange værdier har det antal.
   const valueKinds = countKinds(valueCounts);
   const groupKinds = countKinds(sizes);
@@ -197,8 +205,10 @@ export function collectMinDistinct(valueCounts, sizes) {
   const gRadix = radixes(gHave);
   const vStates = vRadix.total;
   const gStates = gRadix.total;
-  // Hvert stykke: et udvalg af værdier og et udvalg af grupper.
-  if (vStates * vStates * gStates * gStates > COLLECT_WORK_LIMIT) return null;
+  // Hvert stykke: et udvalg af værdier og et udvalg af grupper. Alle udvalg
+  // skrives op først, så der må ikke være for mange af hver slags (fx 2^k for
+  // k værdier, der alle har forskellige antal).
+  if (vStates > COLLECT_PICK_LIMIT || gStates > COLLECT_PICK_LIMIT) return null;
 
   // Alle udvalg af grupper én gang: plads i alt, antal og mindste størrelse.
   const groupPicks = [];
@@ -223,19 +233,35 @@ export function collectMinDistinct(valueCounts, sizes) {
   });
 
   // best(rest af værdierne, rest af grupperne) = mindste Σ (b − 1).
+  // Arbejdet tælles i skridt (aldrig i tid), så grænsen er den samme på
+  // enhver maskine. Bliver det for meget, gives der op (null).
   const memo = new Map();
+  let tooMuch = false;
   const best = (vLeft, gLeft) => {
+    if (tooMuch) return Infinity;
     const vCode = encode(vLeft, vRadix);
     if (vCode === 0) return 0;
     const key = vCode * gStates + encode(gLeft, gRadix);
     if (memo.has(key)) return memo.get(key);
+    if (memo.size >= COLLECT_MEMO_LIMIT) {
+      tooMuch = true;
+      return Infinity;
+    }
     // Stykket med den første værdi, der er tilbage. Så tælles hver opdeling
     // én gang (rækkefølgen af stykkerne er ligegyldig).
     const first = vLeft.findIndex((k) => k > 0);
     let result = Infinity;
     for (const v of valuePicks) {
+      if (--budget.steps < 0) {
+        tooMuch = true;
+        return Infinity;
+      }
       if (!v.pick[first] || v.pick.some((k, i) => k > vLeft[i])) continue;
       for (const g of groupPicks) {
+        if (--budget.steps < 0) {
+          tooMuch = true;
+          return Infinity;
+        }
         if (g.room < v.sum) continue;
         // Kun udvalg, hvor ingen gruppe kan undværes: en gruppe mere koster
         // én mere og tager plads fra de andre stykker.
@@ -250,14 +276,29 @@ export function collectMinDistinct(valueCounts, sizes) {
     return result;
   };
   const extra = best(vNeed, gHave);
+  // Et delresultat fra før opgivelsen kan være for højt (ikke det mindste),
+  // så det må aldrig bruges som grænse.
+  if (tooMuch) return null;
   // Ingen opdeling, der kan rummes: tallene passer ikke sammen (flere elever
   // med værdi end pladser). Så siger vi intet.
   if (!Number.isFinite(extra)) return null;
   return valueCounts.length + extra;
 }
 
-// Højst så mange regneskridt for Saml-grænsen pr. pulje (groft overslag).
-const COLLECT_WORK_LIMIT = 4000000;
+// Lofterne for Saml-grænsen pr. pulje. Før var loftet et groft overslag
+// (udvalg af værdier² × udvalg af grupper²), og det afviste store hold, der i
+// praksis regnes på få ms. Så stod grænsen på 0, motoren kunne ikke se, at den
+// var ved det bedste: den brugte alle forsøg, og beskeden sagde aldrig "Det
+// kunne ikke undgås" (402. gennemsyn).
+// Nu tælles de skridt, der faktisk tages (begge løkker), og alle puljer i
+// én regel deler budgettet. Målt i node: 300 elever med op til 5 værdier og
+// to gruppestørrelser regnes færdige i alle prøvede (6 til 8 på mindre hold); det
+// værste fundne (14 værdier med hver sit antal, også i 3 puljer) giver op
+// efter omkring 50 ms. Loftet for udvalg holder optællingen nede (2^k for k
+// forskellige antal).
+const COLLECT_PICK_LIMIT = 20000; // udvalg af værdier eller af grupper
+const COLLECT_MEMO_LIMIT = 200000; // delresultater, der huskes
+const COLLECT_WORK_LIMIT = 5000000; // skridt pr. regel, alle puljer tilsammen
 
 // [værdi, hvor mange gange] for hver forskellig værdi, største først.
 function countKinds(list) {

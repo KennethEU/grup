@@ -211,3 +211,22 @@ export function splitTopicList(text) {
     }
     return out;
 }
+
+/**
+ * Følger emnerne Opdel? (413., Kenneths ja 15/12 2026.) Motoren giver en ny
+ * gruppe sine elevers Opdel-værdi som emne, når værdien står på emnelisten
+ * (`splitTopic` i motor/engine/topics.js). Så får emnerne IKKE lige mange
+ * grupper: det afgør eleverne. Beskederne om "lige mange grupper pr. emne"
+ * tier derfor, når mindst ét emne står som værdi i en Opdel-kolonne.
+ *
+ * @param {object} cls  klassen (rules, data, topics)
+ * @returns {boolean}
+ */
+export function topicsFollowSplit(cls) {
+    const topics = (cls?.topics || []).map(topicKey).filter(Boolean);
+    if (!topics.length) return false;
+    const columns = (cls?.rules || []).filter(r => r?.type === 'aggregate' && r.column).map(r => r.column);
+    if (!columns.length) return false;
+    const wanted = new Set(topics);
+    return (cls.data || []).some(row => columns.some(col => wanted.has(topicKey(row?.[col]))));
+}

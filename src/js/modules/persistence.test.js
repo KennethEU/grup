@@ -555,6 +555,57 @@ describe('gem session — listen er det der tæller', () => {
         }
         expect(leftBehind).toEqual([]);
     });
+
+    // 386. gennemsyn: session nummer 51 lugede den ældste ud uden et ord.
+    // Kvitteringen sagde bare "gemt i historikken!".
+    const fiftySessions = (date) => Array.from({ length: 50 }, (_, i) => ({
+        id: `old${i}`,
+        name: `Uge ${i + 1}`,
+        type: 'STANDARD_ONLY',
+        date: typeof date === 'function' ? date(i) : date,
+    }));
+
+    it('session nummer 51 siger, hvilken session der blev luget ud', async () => {
+        const history = await import('./history.js');
+        // Den ældste er "Uge 1" (i = 0), de andre er nyere.
+        const list = fiftySessions(i => new Date(Date.now() - (50 - i) * 3600 * 1000).toISOString());
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify(list));
+        list.forEach(e => storage.saveSessionPayload({ ...e, groups: [] }));
+
+        const res = history.saveCurrentSession('Onsdag', false);
+        expect(res).toBeTruthy();
+        expect(res.prunedNames).toEqual(['Uge 1']);
+        expect(storage.getHistory().map(e => e.name)).not.toContain('Uge 1');
+        expect(storage.loadSessionPayload('old0')).toBeNull();
+    });
+
+    it('et almindeligt gem siger ikke, at noget er luget ud', async () => {
+        const history = await import('./history.js');
+        const res = history.saveCurrentSession('Onsdag', false);
+        expect(res.prunedNames).toEqual([]);
+    });
+
+    it('lugede udrensningen den NYE session ud, meldes den ikke som gemt', async () => {
+        // En ulæselig dato tæller som nyeste (pruneHistoryMeta). Med 50 af
+        // dem er den nye session den ældste og ryger selv ud.
+        const history = await import('./history.js');
+        const errors = [];
+        window.notifyError = (msg) => errors.push(msg);
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify(fiftySessions('ikke en dato')));
+
+        const res = history.saveCurrentSession('Onsdag', false);
+        expect(res).toBeNull();
+        expect(errors).toHaveLength(1);
+        // Listen er urørt, og ingen payload står tilbage for den nye.
+        expect(storage.getHistory()).toHaveLength(50);
+        expect(storage.getHistory().map(e => e.name)).not.toContain('Onsdag');
+        const payloads = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('grupdk_session_')) payloads.push(k);
+        }
+        expect(payloads).toEqual([]);
+    });
 });
 
 describe('oprydning i gemte sessioner', () => {

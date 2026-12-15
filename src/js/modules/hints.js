@@ -16,11 +16,11 @@ import { brokenTogether } from './together.js';
 import { computed, toRaw, watch } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
 import { modalActions } from './modalState.js';
-import { computeTopicAdjustedTarget, suggestTopicMultiple } from './topics.js';
+import { computeTopicAdjustedTarget, suggestTopicMultiple, topicsFollowSplit } from './topics.js';
 import { plannedNewGroups, poolSizesFor, splitByLockedGroups, brokenSeparations, groupDisplayName, groupCountText } from './groups.js';
 import { matrixOriginDrift } from './matrix.js';
 import { columnIsNumeric, cellNumber, valueKey } from './cells.js';
-import { memberDisplayName, memberIdStr, ROW_ID } from './students.js';
+import { memberDisplayName, memberIdStr, ROW_ID, orderIdsByRow } from './students.js';
 import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
 import { MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
 import { ruleTypeLabel, namesText } from './recipe.js';
@@ -228,6 +228,9 @@ const topicRoundingHint = computed(() => {
     if (!adj.didAdjust) {
         const total = adj.adjustedTotal;
         if (total < topics.length || total % topics.length === 0) return null;
+        // Følger emnerne Opdel (413.), afgør eleverne, hvor mange grupper hvert
+        // emne får. "Lige mange" er så ikke et løfte, opskriften kan give.
+        if (topicsFollowSplit(state.currentClass)) return null;
         const below = Math.floor(total / topics.length) * topics.length;
         const actions = [below, below + topics.length]
             .filter(n => n > locked.length && n - locked.length <= studentCount)
@@ -356,6 +359,8 @@ const topicCountMismatchHint = computed(() => {
 
     const t = topics.length;
     const locked = (state.storedStandardGroups || []).filter(g => g.locked);
+    // Følger emnerne Opdel (413.), giver lige mange grupper ingen mening.
+    if (topicsFollowSplit(state.currentClass)) return null;
 
     // Ti stille, når læreren selv har tilføjet eller fjernet grupper, så det
     // faktiske antal allerede går op (fx "+ Gruppe" i bundbjælken), men kun
@@ -790,7 +795,10 @@ const brokenTogetherHint = computed(() => {
     const listNames = (list) => namesText(list);
     const where = new Map();
     groups.forEach(g => (g.members || []).forEach(m => where.set(memberIdStr(m), g)));
-    const describe = (ids) => {
+    // Eleverne i elevlistens rækkefølge, ikke aftalernes (de samles på tværs
+    // af aftalerne i togetherComponents), som motorens advarsel (422.).
+    const describe = (unordered) => {
+        const ids = orderIdsByRow(unordered, cls.data || []);
         const spread = [...new Set(ids.map(id => where.get(id)).filter(Boolean))];
         const places = spread.map(g => groupDisplayName(g.name));
         return `${listNames(ids.map(nameOf))} (${places.length ? 'i ' + listNames(places) : 'står ikke i nogen gruppe'})`;
@@ -865,7 +873,7 @@ const engineCheckHints = computed(() => {
     // Teksten har detaljen ved ens navne (messageName: "Emil Hansen (Dreng,
     // 4)"). Id'et bygges af navnet alene: "nr. 3 i elevlisten" skifter, når
     // læreren sorterer, og så kom en lukket advarsel ellers igen.
-    const fill = { studentName: messageName, groupName: () => null };
+    const fill = { studentName: messageName, groupName: () => null, order: (ids) => orderIdsByRow(ids, data) };
     const plainFill = {
         // Det fælles opslagskort: motorens besked kan nævne hele holdet, og
         // tjekket regnes om ved hver ændring af opskriften.

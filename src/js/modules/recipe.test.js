@@ -236,6 +236,15 @@ describe('passer kolonnen til reglen?', () => {
         expect(columnFitness(cls, 'Navn', RULE_TYPES.DISTRIBUTE)).toMatchObject({ ok: false, reason: 'unik', note: 'næsten alle har hver sin værdi' });
         expect(columnFitness(cls, 'Navn', RULE_TYPES.CLUSTER).ok).toBe(false);
         expect(columnFitness(cls, 'Køn', RULE_TYPES.DISTRIBUTE).ok).toBe(true);
+        // 419. gennemsyn: Balancér og Ensartede tilbød "Ranger" på Navn. Det
+        // ville bede læreren stille alle navnene i rækkefølge.
+        expect(columnFitness(cls, 'Navn', RULE_TYPES.BALANCE)).toMatchObject({ ok: false, reason: 'unik', note: 'næsten alle har hver sin værdi' });
+        expect(columnFitness(rows, 'Navn', RULE_TYPES.MINIMIZEDIFF)).toMatchObject({ ok: false, reason: 'unik' });
+        // En talkolonne med hver sin værdi (fx Snit) er netop det, Balancér skal bruge.
+        const snit = names.map((Navn, i) => ({ Navn, Snit: `${i + 2},${i}` }));
+        expect(columnFitness(snit, 'Snit', RULE_TYPES.BALANCE).ok).toBe(true);
+        // Og en tekstkolonne med gentagelser kan stadig rangeres.
+        expect(columnFitness(rows, 'Niveau', RULE_TYPES.BALANCE)).toMatchObject({ ok: false, reason: 'tekst' });
         // En tynd kolonne med få gentagelser kan stadig bruges.
         expect(columnFitness(cls, 'Rolle', RULE_TYPES.DISTRIBUTE).ok).toBe(true);
     });

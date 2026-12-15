@@ -130,11 +130,11 @@ test('Færre grupper end emner ved "én elev ekstra": skønnet, beskeden og grup
     await expect(page.locator('.group-card')).toHaveCount(2);
 });
 
-// Matrixgrupper dannes PÅ TVÆRS af stamgrupperne. Tilføjer læreren en elev
-// mens hun står i matrixvisningen, placerer modalen kun i matrixen — eleven
-// har så ingen stamgruppe, står uden oprindelses-mærke på matrixkortet, og
-// i stamgruppe-visningen står hun slet ikke. Det skal siges højt.
-test('En elev tilføjet i matrixvisningen får besked om at hun mangler en stamgruppe', async ({ page }) => {
+// Matrixgrupper dannes PÅ TVÆRS af stamgrupperne. Tilføjer læreren en elev,
+// mens hun står i matrixvisningen, kommer eleven siden 391. (Kenneths ja
+// 15/12 2026) i en stamgruppe OG en matrixgruppe. Før kom eleven kun i
+// matrixen, og en besked bad læreren tilføje eleven i Stamgrupperne også.
+test('En elev tilføjet i matrixvisningen kommer også i en stamgruppe', async ({ page }) => {
     await createClass(page, 'Matrix efternøler');
     await goToGroups(page);
     await generateGroups(page);
@@ -157,7 +157,16 @@ test('En elev tilføjet i matrixvisningen får besked om at hun mangler en stamg
 
     await addLatecomer(page, 'David');
 
-    await expect(page.getByText(/i ingen stamgruppe/)).toBeVisible({ timeout: 10000 });
+    const toast = page.locator('.toast').filter({ hasText: 'Tilføjet' });
+    await expect(toast).toContainText(/David → stamgruppe Gruppe \d/, { timeout: 10000 });
+    await expect(page.getByText(/i ingen stamgruppe/)).toHaveCount(0);
+    const where = await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const id = String(st.currentClass.data.find((r: any) => r.Navn === 'David')._rowId);
+        const has = (g: any) => g.members.some((m: any) => String(typeof m === 'object' ? m.id : m) === id);
+        return { home: st.storedStandardGroups.filter(has).length, matrix: st.storedMatrixGroups.filter(has).length };
+    });
+    expect(where).toEqual({ home: 1, matrix: 1 });
 });
 
 // Emnenavne er nøgler i et opslag, og læreren bestemmer dem. Et almindeligt

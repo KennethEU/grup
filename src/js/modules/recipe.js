@@ -344,8 +344,18 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
     if (!filled.length) return { ok: false, reason: 'tom', note: 'kolonnen er tom' };
     if (NUMBER_TYPES.has(type)) {
         if (columnIsNumeric(rows, column) || rankingAffectsColumn(rows, column, columnOrders?.[column])) return fine;
+        // En tekstkolonne, hvor (næsten) alle har hver sin værdi (fx Navn),
+        // giver ingen mening at rangere: læreren skulle stille alle navnene i
+        // rækkefølge. Derfor ingen Ranger-knap, men samme grund som Fordel.
+        const unique = uniqueness(rows, filled);
+        if (unique) return unique;
         return { ok: false, reason: 'tekst', note: 'tekst (ranger værdierne først)' };
     }
+    return uniqueness(rows, filled) || fine;
+}
+
+// Har (næsten) alle elever hver sin værdi? Svarer med grunden, eller null.
+function uniqueness(rows, filled) {
     const counts = new Map();
     for (const v of filled.map(valueKey)) counts.set(v, (counts.get(v) || 0) + 1);
     if (filled.length > 3 && counts.size === filled.length) {
@@ -360,7 +370,7 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
     if (filled.length > 3 && alone >= 0.8 * rows.length) {
         return { ok: false, reason: 'unik', note: 'næsten alle har hver sin værdi' };
     }
-    return fine;
+    return null;
 }
 
 // ─── Hvor mange grupper giver størrelsen? ───────────────────────────────────

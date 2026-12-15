@@ -111,6 +111,23 @@ describe('saveCurrentSession', () => {
     // Valget "Matrixgrupper" stod åbent, også når der ingen matrix var —
     // og så kastede `null.map` en fejl midt i gemningen. Vinduet blev
     // stående, og der skete ingenting.
+    // Emnet gemmes, som udskriften og eksporten viser det (groupTopic.js):
+    // trimmet, og matrixkortets pladsholder 'MATRIX' er intet emne. Ellers
+    // kom pladsholderen tilbage som et rigtigt emne ved en gendannelse.
+    it('gemmer emnet trimmet og uden pladsholderen MATRIX', () => {
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ['Anna'], topic: '  Tema A  ' },
+            { name: 'Group 2', members: ['Bob'], topic: 'Tema B' },
+        ];
+        state.storedMatrixGroups = [{ name: 'Group 1', members: ['Anna', 'Bob'], topic: 'MATRIX' }];
+
+        const meta = saveCurrentSession('Pladsholder', true);
+
+        const payload = JSON.parse(localStorage.getItem(`grupdk_session_${meta.id}`));
+        expect(payload.groups.map(g => g.topic)).toEqual(['Tema A', 'Tema B']);
+        expect(payload.matrixGroups[0].topic).toBe('');
+    });
+
     it('kaster ikke, når der ingen matrix er', () => {
         state.storedMatrixGroups = null;
 

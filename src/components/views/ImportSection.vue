@@ -2,10 +2,11 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import * as api from '../../js/modules/api.js';
-import { inspectBackup, restoreBackup } from '../../js/modules/backup.js';
+import { inspectBackup, parseBackupText, restoreBackup } from '../../js/modules/backup.js';
 import { decodeTextFile } from '../../js/modules/csv.js';
-import { IMPORT_FILE, SHEET_EXTENSIONS, planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS } from '../../js/modules/importData.js';
+import { IMPORT_FILE, SHEET_EXTENSIONS, planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS, odsContentXml, odsHiddenParts, markOdsHidden } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
+import { namesText, joinNames } from '../../js/modules/nameList.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
 import { MAX_ROWS_PER_CLASS, getStoragePressureWarning, withoutPressureCheck, READ_ONLY_MESSAGE } from '../../js/modules/classStore.js';
 import { isClassReadOnly } from '../../js/modules/classLock.js';
@@ -61,6 +62,7 @@ const collisionDialog = ref({
     invalid: [],
     collisions: [],
     sessionsAtRisk: [],
+    studentsAtRisk: [],
 });
 const collisionDialogEl = ref(null);
 
@@ -207,18 +209,21 @@ async function handleImport() {
 
 /** @returns {Promise<string[]>} filnavnene på de klasser, der blev skrevet */
 async function processBackupFile(file) {
-    let data;
+    let text;
     try {
-        const text = await file.text();
-        data = JSON.parse(text);
+        text = await file.text();
     } catch (err) {
         console.error(err);
-        const reason = err && err.message ? err.message : 'kunne ikke læses';
-        if (window.notifyError) {
-            window.notifyError(`Ugyldig backup-fil "${file.name}": ${reason}`);
-        }
+        if (window.notifyError) window.notifyError(`Ugyldig backup-fil "${file.name}": filen kunne ikke læses.`);
         return [];
     }
+    // Tom eller afkortet fil: en dansk begrundelse, ikke browserens egen.
+    const parsed = parseBackupText(text);
+    if (parsed.error) {
+        if (window.notifyError) window.notifyError(`Ugyldig backup-fil "${file.name}": ${parsed.error}`);
+        return [];
+    }
+    const data = parsed.data;
 
     if (disposed) return [];
     const inspected = await inspectBackup(data);
@@ -338,6 +343,24 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
             + ' og er fjernet fra Historik sammen med den gamle udgave af klassen.';
     }
 
+    // "Overskriv mine" har fjernet elever, som backuppen ikke havde med,
+    // typisk tilføjet efter backuppen (se `lostStudents` i restoreBackup).
+    // Vinduet sagde tallet før klikket; her står også, hvem det var, så
+    // læreren kan tilføje dem igen. Højst fem navne, så beskeden kan læses.
+    const lostStudents = Array.isArray(res.lostStudents) ? res.lostStudents : [];
+    for (const l of lostStudents) {
+        const names = (Array.isArray(l.names) ? l.names : []).filter(Boolean);
+        const count = Array.isArray(l.names) ? l.names.length : 0;
+        if (count === 0) continue;
+        // Navnene kun, når alle har et. Ellers ville "2 elever …: Anna"
+        // se ud, som om tallet og listen var uenige.
+        let who = '';
+        if (names.length === count && count <= 5) who = `: ${namesText(names)}`;
+        else if (names.length === count) who = `: ${joinNames(names.slice(0, 5))} og ${count - 5} mere`;
+        msg += ` ${plural(count, 'elev', 'elever')} i ${nameOf(l.filename)} var ikke i backup-filen`
+            + ` og er fjernet sammen med den gamle udgave af klassen${who}.`;
+    }
+
     // Nogle klasser kunne ikke skrives (typisk fyldt lagerplads). Det må ikke
     // kvitteres som en succes, for læreren gendanner netop en backup, fordi
     // hen ikke har dataene andre steder.
@@ -380,7 +403,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
         // klikkes væk, som advarslen ved opstart. Den kræver en handling.
         if (window.notifyError) window.notifyError(msg);
     } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0
-        || repeated.length > 0 || lostSessions.length > 0) {
+        || repeated.length > 0 || lostSessions.length > 0 || lostStudents.length > 0) {
         // Grøn kvittering ville skjule, at noget mangler, også når det
         // manglende er de sessioner, lofterne lugede væk. notifyInfo bliver
         // stående længe nok til at blive læst.
@@ -395,15 +418,25 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
 // er intern og siger læreren ingenting.
 // `lost`: så mange af klassens gemte sessioner er ikke i backup-filen og
 // forsvinder ved "Overskriv mine" (sessionsAtRisk i inspectBackup).
+// `lostStudents`: det samme for elever i klassen, som backuppen ikke har
+// (studentsAtRisk, 410. gennemsyn).
 const collisionNames = computed(() => (collisionDialog.value.collisions || []).map(filename => ({
     filename,
     name: (collisionDialog.value.valid || []).find(e => e.filename === filename)?.name || filename,
     lost: (collisionDialog.value.sessionsAtRisk || []).find(r => r.filename === filename)?.count || 0,
+    lostStudents: (collisionDialog.value.studentsAtRisk || []).find(r => r.filename === filename)?.count || 0,
 })));
+
+// Fjerner "Overskriv mine" noget, backuppen ikke har (elever eller gemte
+// sessioner), er det "Importér som kopi", der er fremhævet som hovedknap.
+// Så peger den blå knap på det sikre valg, når vinduet selv advarer om et tab
+// (418. gennemsyn). Uden risiko er "Overskriv mine" fremhævet som før.
+const overwriteLoses = computed(() =>
+    collisionNames.value.some(c => c.lost > 0 || c.lostStudents > 0));
 
 function resolveCollision(mode) {
     const done = collisionDialog.value.resolve;
-    collisionDialog.value = { open: false, valid: [], invalid: [], collisions: [], sessionsAtRisk: [] };
+    collisionDialog.value = { open: false, valid: [], invalid: [], collisions: [], sessionsAtRisk: [], studentsAtRisk: [] };
     if (done) done(mode);
 }
 
@@ -470,6 +503,12 @@ async function importExcelOrCsv(excelFiles, options) {
                 if (disposed) break;
                 // XLSX_READ_OPTIONS: bl.a. danske datoer (importData.js).
                 const wb = XLSX.read(buffer, XLSX_READ_OPTIONS);
+                // SheetJS ser ikke, hvad der er skjult i en .ods. Det læses
+                // her og skrives ind, som var det en .xlsx (odsHiddenParts).
+                if (ext === 'ods') {
+                    const xml = odsContentXml(buffer, XLSX.CFB);
+                    if (xml) markOdsHidden(wb, odsHiddenParts(xml), XLSX.utils);
+                }
 
                 // Kun ark med data, og ikke skjulte ark (sheetsToOffer i importData.js).
                 const names = sheetsToOffer(wb);
@@ -863,6 +902,10 @@ async function downloadTemplate() {
             <ul class="collision-list">
                 <li v-for="c in collisionNames" :key="c.filename">
                     {{ c.name }}
+                    <span v-if="c.lostStudents > 0" class="collision-risk collision-risk--students">
+                        {{ plural(c.lostStudents, 'elev', 'elever') }} i klassen er ikke i backup-filen
+                        og forsvinder ved Overskriv mine.
+                    </span>
                     <span v-if="c.lost > 0" class="collision-risk">
                         {{ plural(c.lost, 'gemt session', 'gemte sessioner') }} i Historik er ikke i backup-filen
                         og forsvinder ved Overskriv mine.
@@ -872,8 +915,8 @@ async function downloadTemplate() {
             <p>Hvad skal der ske med dem?</p>
             <div class="collision-actions">
                 <button class="btn secondary" @click="resolveCollision('skip')">Spring over (behold mine)</button>
-                <button class="btn secondary" @click="resolveCollision('rename')">Importér som kopi</button>
-                <button class="btn primary" @click="resolveCollision('overwrite')">Overskriv mine</button>
+                <button class="btn" :class="overwriteLoses ? 'primary' : 'secondary'" @click="resolveCollision('rename')">Importér som kopi</button>
+                <button class="btn" :class="overwriteLoses ? 'secondary' : 'primary'" @click="resolveCollision('overwrite')">Overskriv mine</button>
                 <button class="btn ghost" @click="resolveCollision('cancel')">Annuller</button>
             </div>
         </div>
@@ -1360,7 +1403,7 @@ code {
 .collision-list li {
     padding: 2px 0;
 }
-/* Sessioner, der går tabt ved "Overskriv mine" (inspectBackup → sessionsAtRisk). */
+/* Elever og sessioner, der går tabt ved "Overskriv mine" (inspectBackup → studentsAtRisk, sessionsAtRisk). */
 .collision-risk {
     display: block;
     font-size: 0.85em;

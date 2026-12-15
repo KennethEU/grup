@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules, improveClusterPlacements } from './placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules, improveClusterPlacements, rememberedHomeGroup } from './placement.js';
 import { matrixSourceById } from './matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1520,5 +1520,31 @@ describe('reparationsrunden efter placeringen (efterløbet til 371.)', () => {
             { student: rows.find(r => r.Navn === 'T9'), group: B },
         ];
         expect(improveClusterPlacements(moves, [A, B], baseCtx({ rules, allStudents: rows }))).toBe(0);
+    });
+});
+
+// 391. gennemsyn: en elev i papirkurven huskes af sin stamgruppe (absentIds).
+// Den gruppe er elevens egen, når eleven kommer igen.
+describe('rememberedHomeGroup', () => {
+    it('finder den ulåste gruppe, der husker eleven', () => {
+        const a = { name: 'Gruppe 1', members: ['1'], absentIds: ['9'] };
+        const b = { name: 'Gruppe 3', members: ['2'], absentIds: ['7', 8] };
+        expect(rememberedHomeGroup([a, b], '8')).toBe(b);
+        expect(rememberedHomeGroup([a, b], '9')).toBe(a);
+    });
+    it('null uden hukommelse, ved en låst gruppe og uden grupper', () => {
+        const locked = { name: 'Gruppe 2', members: [], absentIds: ['5'], locked: true };
+        expect(rememberedHomeGroup([locked], '5')).toBe(null);
+        expect(rememberedHomeGroup([{ name: 'G', members: ['5'] }], '5')).toBe(null);
+        expect(rememberedHomeGroup(null, '5')).toBe(null);
+    });
+    it('som homeGroup holder den eleven i sin gruppe, selv om en anden er mindre', () => {
+        const byId = { 1: student('1'), 2: student('2'), 3: student('3'), 4: student('4'), 5: student('5'), 9: student('9') };
+        const small = { name: 'Gruppe 1', members: ['1', '2'] };
+        const own = { name: 'Gruppe 3', members: ['3', '4', '5'], absentIds: ['9'] };
+        const ctx = { idCol: 'Navn', rules: [], separations: [], classTopics: [], allStudents: Object.values(byId),
+            togetherComponents: [], preferGroups: [] };
+        expect(findBestGroup(byId[9], [small, own], ctx)).toBe(small);
+        expect(findBestGroup(byId[9], [small, own], { ...ctx, homeGroup: rememberedHomeGroup([small, own], '9') })).toBe(own);
     });
 });

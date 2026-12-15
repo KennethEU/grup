@@ -68,9 +68,31 @@ test('sessioner, der ikke er i backuppen, siges i vinduet og i kvitteringen', as
     const dialog = page.locator('dialog[open]');
     await expect(dialog.locator('.collision-list li')).toContainText(
         '2 gemte sessioner i Historik er ikke i backup-filen og forsvinder ved Overskriv mine.');
+    // "Original" står i klassen, men ikke i backuppen (410. gennemsyn).
+    await expect(dialog.locator('.collision-risk--students')).toHaveText(
+        '1 elev i klassen er ikke i backup-filen og forsvinder ved Overskriv mine.');
+    // Med et tab er det sikre valg fremhævet, ikke "Overskriv mine" (418. gennemsyn).
+    await expect(dialog.getByRole('button', { name: 'Importér som kopi' })).toHaveClass(/\bprimary\b/);
+    await expect(dialog.getByRole('button', { name: 'Overskriv mine' })).not.toHaveClass(/\bprimary\b/);
     await dialog.getByRole('button', { name: 'Overskriv mine' }).click();
     await expect(page.getByText('2 gemte sessioner i Existing var ikke i backup-filen', { exact: false })).toBeVisible();
+    // Kvitteringen siger også, hvem der blev fjernet (414. gennemsyn).
+    await expect(page.getByText('1 elev i Existing var ikke i backup-filen og er fjernet sammen med den gamle'
+        + ' udgave af klassen: Original.', { exact: false })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('grupdk_history_existing.csv'))).toBeNull();
+});
+
+// Uden tab (backuppen har klassens elever og ingen sessioner mangler) er
+// "Overskriv mine" stadig hovedknappen (418. gennemsyn).
+test('uden tab er "Overskriv mine" fremhævet i sammenstødsvinduet', async ({ page }) => {
+    await openImport(page, true);
+    await page.locator('input[type=file]').setInputFiles(backup('same.json', 'existing.csv', 'Original'));
+    await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toContainText('Disse klasser findes allerede');
+    await expect(dialog.locator('.collision-risk')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Overskriv mine' })).toHaveClass(/\bprimary\b/);
+    await expect(dialog.getByRole('button', { name: 'Importér som kopi' })).not.toHaveClass(/\bprimary\b/);
 });
 
 test('en backup uden sammenstød lukker ikke importen før næste fil er valgt', async ({ page }) => {

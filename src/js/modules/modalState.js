@@ -1,6 +1,11 @@
 import { reactive } from 'vue';
 import { state } from './state.js';
 
+// Hvad der skal ske, når Ranger-vinduet lukker, hvis opskriften åbnede det
+// (RecipeRules.vue, "Ranger" ud for en kolonne). En funktion, så den står
+// uden for den reaktive tilstand. Får `true`, hvis rækkefølgen blev gemt.
+let columnOrderDone = null;
+
 export const modalState = reactive({
     showCategory: false,
     showSaveSession: false,
@@ -70,11 +75,19 @@ export const modalActions = {
     openColumnLayout: () => { modalState.showColumnLayout = true; },
     closeColumnLayout: () => { modalState.showColumnLayout = false; },
 
-    openColumnOrder: (column = '') => {
+    openColumnOrder: (column = '', onDone = null) => {
         modalState.columnOrderColumn = column || '';
+        columnOrderDone = typeof onDone === 'function' ? onDone : null;
         modalState.showColumnOrder = true;
     },
-    closeColumnOrder: () => { modalState.showColumnOrder = false; },
+    // `saved`: true, når læreren trykkede "Gem rækkefølge" (ColumnOrderModal
+    // sender det med). Annuller, krydset og Escape giver false.
+    closeColumnOrder: (saved = false) => {
+        modalState.showColumnOrder = false;
+        const done = columnOrderDone;
+        columnOrderDone = null;
+        done?.(saved === true);
+    },
 
     // Aftaler-vinduet er ÉT vindue med to faner. Begge menupunkter skal føre
     // derhen. Tilstanden står i state (ikke modalState), fordi classMemory
@@ -103,6 +116,8 @@ export const modalActions = {
             if (key.startsWith('show')) modalState[key] = false;
         }
         modalState.agreementsReturnToRecipe = false;
+        // Samme grund for Ranger-vinduet: opskriften skal ikke åbne igen.
+        columnOrderDone = null;
         state.showAgreementsModal = false;
         state.agreementHighlight = [];
     }

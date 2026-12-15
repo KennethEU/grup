@@ -7,6 +7,7 @@ import { CLASSES_KEY } from '../../js/modules/storageKeys.js';
 import { isInternalField, migrateRefsToRowIds, columnsOfRows } from '../../js/modules/students.js';
 import { cellForExcel } from '../../js/modules/cells.js';
 import { groupDisplayName } from '../../js/modules/groups.js';
+import { isTopicPlaceholder } from '../../js/modules/groupTopic.js';
 import { todayStamp, safeFileName } from '../../js/modules/utils.js';
 import { isChunkLoadError, reportPartUnavailable, EXCEL_UNAVAILABLE_MESSAGE } from '../../js/modules/newBuild.js';
 import { Package, FileSpreadsheet } from 'lucide-vue-next';
@@ -147,13 +148,19 @@ function groupLookup(groups, groupTopics, prefix) {
         // Emnekortet er autoritativt, også når et emne er slettet. Gruppekopien
         // kan være ældre, hvis emnet blev gemt, men gemmet af grupperne fejlede.
         const storedTopic = groupTopics?.[`${prefix}${g.name}`];
-        const groupTopic = typeof storedTopic === 'string' ? storedTopic.trim() : '';
+        // 'MATRIX' og 'M_' er pladsholdere fra ældre udgaver, ikke emner.
+        // Samme regel som groupTopic(), som resten af appen læser emnet med.
+        const trimmed = typeof storedTopic === 'string' ? storedTopic.trim() : '';
+        const groupTopic = isTopicPlaceholder(trimmed) ? '' : trimmed;
         const label = groupTopic ? `${displayName} (${groupTopic})` : displayName;
         (g.members || []).forEach(m => {
             // Et medlem er enten et rent id ("r7") eller {id, name} fra en
             // gemt session. Begge former findes i lageret.
             const id = (m && typeof m === 'object') ? m.id : m;
-            if (id != null) map.set(String(id), label);
+            // Første fund vinder, som oprindelses-mærket i Del-menuens
+            // Excel (buildGroupTable i groupExport.js). Står en elev i to
+            // grupper, siger de to udgange det samme (401. gennemsyn).
+            if (id != null && !map.has(String(id))) map.set(String(id), label);
         });
     });
     return map.size > 0 ? map : null;

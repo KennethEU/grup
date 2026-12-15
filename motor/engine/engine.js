@@ -63,7 +63,7 @@ export async function run(input, hooks = {}) {
     }
     const groups = result.best.groups;
     const evaluation = result.best.evaluation;
-    const { groupTopics, lockedTopics } = assignTopics(task, groups.map((g) => g.length));
+    const { groupTopics, lockedTopics } = assignTopics(task, groups);
     // "Sandsynligvis det bedste": mange forsøg endte hver for sig samme sted.
     const results = postRunMessages(task, groups, evaluation, {
       layout,

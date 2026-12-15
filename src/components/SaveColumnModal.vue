@@ -4,7 +4,7 @@ import { useModalFocus } from '../composables/useModalFocus.js';
 import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { autoSave } from '../js/modules/classActions.js';
-import { getTopic } from '../js/modules/storage.js';
+import { groupTopic } from '../js/modules/groupTopic.js';
 import { pushUndo, undoAddColumn } from '../js/modules/state.js';
 import { validateColumnName, freeColumnName } from '../js/modules/columnActions.js';
 import { groupDisplayName } from '../js/modules/groups.js';
@@ -38,10 +38,7 @@ const sourceGroups = computed(() => {
 });
 
 function resolveGroupTopic(g) {
-    const stored = getTopic(g.name, topicPrefix.value);
-    if (stored && stored.trim().length > 0 && stored !== 'MATRIX') return stored.trim();
-    if (g.topic && g.topic.trim().length > 0 && g.topic !== 'MATRIX') return g.topic.trim();
-    return null;
+    return groupTopic(g, topicPrefix.value) || null;
 }
 
 // Er der emner, der er værd at tilbyde som format? Matrixgrupper har som

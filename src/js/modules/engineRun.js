@@ -22,7 +22,7 @@ import { pushRun, markClean, provideLastRunState } from './runHistory.js';
 import { beginRun, announce, commitRun, setupNotices } from './setupNotices.js';
 import { ruleMarks } from './ruleMarks.js';
 import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
-import { ROW_ID, memberIdStr, migrateRefsToRowIds } from './students.js';
+import { ROW_ID, memberIdStr, migrateRefsToRowIds, orderIdsByRow } from './students.js';
 import { messageName } from './lookups.js';
 import { namesText } from './nameList.js';
 import { notificationState, notificationActions } from './notificationState.js';
@@ -674,8 +674,11 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     // "Dan grupper uden aftalen": siges først nu, hvor grupperne faktisk er dannet.
     const skipped = options.skipTogether || [];
     if (skipped.length) {
+        // I elevlistens rækkefølge, som advarslen, der tilbød knappen. Id'erne
+        // kommer sorteret som tekst (hints.js), og det er en tilfældig orden.
         const fill = namers([]);
-        window.notifyInfo?.(`Aftalen for ${namesText(skipped.map(fill.studentName))} er tilsidesat i denne kørsel. `
+        const inRowOrder = fill.order(skipped.map(String));
+        window.notifyInfo?.(`Aftalen for ${namesText(inRowOrder.map(fill.studentName))} er tilsidesat i denne kørsel. `
             + 'Den gælder stadig, næste gang du trykker Dan grupper.');
         if (!isMatrix) engineTogetherStop.value = null;
     }
@@ -693,6 +696,8 @@ function namers(groupNames) {
         // (studentById), ikke et gennemløb af elevlisten pr. navn.
         studentName: messageName,
         groupName: (i) => (groupNames[i] ? groupDisplayName(groupNames[i]) : null),
+        // {elever} i elevlistens rækkefølge (fillMessageText i engineAnswer.js).
+        order: (ids) => orderIdsByRow(ids, state.currentClass?.data),
     };
 }
 

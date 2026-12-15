@@ -55,6 +55,46 @@ test('i kolonnevalget er en tekstkolonne slået fra til Ensartede — med "Range
     await expect(page.locator('#order-col')).toHaveValue('Niveau');
 });
 
+// 424. gennemsyn: efter "Ranger" i kolonnevalget stod læreren på siden uden
+// opskriften, og reglen stod stadig på "vælg kolonne". Nu kommer opskriften
+// igen, og er rækkefølgen gemt, har reglen fået kolonnen.
+test('Ranger fra kolonnevalget: efter Gem står opskriften der igen, og reglen har kolonnen', async ({ page }) => {
+    await createClass(page, 'Rang E2E', CSV);
+    await goToGroups(page);
+    const line = await addRecipeRule(page, { type: 'Ensartede' });
+    await line.locator('.rtok__btn[aria-label^="Kolonne:"]').click();
+    await line.locator('.rtok__pop .recipe-opt-row').filter({ hasText: 'Niveau' }).locator('.recipe-opt__rank').click();
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(1);
+    const rule = page.locator('dialog.recipe-dialog[open] .recipe__line--rule');
+    await expect(rule).toHaveCount(1);
+    await expect(rule.locator('.rtok__btn[aria-label^="Kolonne:"]')).toHaveText('Niveau');
+    const saved = await page.evaluate(() => (window as any).appDebug.state.currentClass.rules);
+    expect(saved).toEqual([expect.objectContaining({ type: 'minimizediff', column: 'Niveau' })]);
+    // Gemt på lageret, ikke kun i hukommelsen.
+    await expect.poll(() => page.evaluate(() => {
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        const entry = classes.find((e: any) => (e.content || e).name === 'Rang E2E' || e.name === 'Rang E2E') || classes[0];
+        return (entry?.content || entry)?.rules?.[0]?.column;
+    })).toBe('Niveau');
+});
+
+test('Ranger fra kolonnevalget: Annuller viser opskriften igen uden at ændre reglen', async ({ page }) => {
+    await createClass(page, 'Rang E2E', CSV);
+    await goToGroups(page);
+    const line = await addRecipeRule(page, { type: 'Ensartede' });
+    await line.locator('.rtok__btn[aria-label^="Kolonne:"]').click();
+    await line.locator('.rtok__pop .recipe-opt-row').filter({ hasText: 'Niveau' }).locator('.recipe-opt__rank').click();
+    await page.getByRole('button', { name: 'Annuller' }).click();
+
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(1);
+    const rules = await page.evaluate(() => (window as any).appDebug.state.currentClass.rules);
+    expect(rules).toEqual([expect.objectContaining({ type: 'minimizediff', column: '' })]);
+    expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders?.Niveau)).toBeUndefined();
+});
+
 test('knappen åbner rangeringen på netop den kolonne, advarslen handler om', async ({ page }) => {
     await createClass(page, 'Rang E2E', CSV);
     await goToGroups(page);

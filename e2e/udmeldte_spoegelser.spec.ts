@@ -46,3 +46,51 @@ test('Erstat elevlisten: de udmeldte står med navn og spøgelse', async ({ page
     await goToGroups(page);
     await expect(card(page).locator('.ghost').filter({ hasText: 'Bob' })).toHaveCount(1);
 });
+
+// 420. gennemsyn: fortryd efter Erstat elevlisten skal også holde efter en
+// genindlæsning. Ctrl+Z i elevlisten gemmer den gamle liste (autoSave), og
+// Bob er levende igen på gruppekortet og i sin aftale.
+test('Erstat elevlisten: Ctrl+Z tager Bob tilbage, også efter en genindlæsning', async ({ page }) => {
+    await createClass(page, 'Spøgelser fortryd');
+    const bobId = await page.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        const id = (n: string) => cls.data.find((r: any) => r.Navn === n)._rowId;
+        cls.togetherGroups = [{ ids: [id('Anna'), id('Bob')] }];
+        return id('Bob');
+    });
+    await goToGroups(page);
+    await generateGroups(page);
+    await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await page.getByRole('radio', { name: /Erstat elevlisten i/ }).check();
+    const names = ['Anna', 'Clara', 'David', 'Emma', 'Frank', 'Gitte', 'Hans', 'Ida', 'Jens', 'Karen', 'Lars'];
+    await page.locator('textarea:visible').first().fill(['Navn', ...names].join('\n'));
+    await page.getByRole('button', { name: 'Erstat elevlisten' }).click();
+    await expect(page.locator('.toast.success').filter({ hasText: 'er erstattet' })).toBeVisible();
+
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('th').filter({ hasText: 'Navn' }).first().click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.locator('tr').filter({ hasText: 'Bob' })).toHaveCount(1);
+    // Gemt med det samme, ikke først ved genindlæsningen: pagehide gemmer
+    // klassen (flushPendingWrites), så en genindlæsning alene ville skjule et
+    // fortryd, der ikke gemmes. Lukker fanen hårdt, er det dette, der står.
+    await expect.poll(() => page.evaluate((id) => {
+        const cls = JSON.parse(localStorage.getItem('grupdk_classes') || '[]')
+            .find((c: any) => c.name === 'Spøgelser fortryd');
+        return (cls?.content?.data || []).some((r: any) => r._rowId === id);
+    }, bobId)).toBe(true);
+
+    await page.reload();
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await expect(page.locator('tr').filter({ hasText: 'Bob' })).toHaveCount(1);
+    const after = await page.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        return { ids: cls.data.map((r: any) => r._rowId), together: cls.togetherGroups };
+    });
+    expect(after.ids).toContain(bobId);
+    expect(after.together.some((t: any) => t.ids.includes(bobId))).toBe(true);
+    await goToGroups(page);
+    await expect(card(page).filter({ hasText: 'Bob' })).toHaveCount(1);
+    await expect(card(page).locator('.ghost')).toHaveCount(0);
+});

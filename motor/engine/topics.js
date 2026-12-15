@@ -6,6 +6,14 @@
 // liste). Låste grupper med et gyldigt emne beholder det og tæller med fra
 // starten; uden emne, eller med et emne, der ikke længere er på listen, får
 // de et nyt i lockedTopics (svar6 36).
+//
+// Undtagelse (413., Kenneths ja 15/12 2026): har alle i en ny gruppe samme
+// Opdel-værdi, og står den værdi på emnelisten (store/små bogstaver og
+// mellemrum før og efter er ligegyldige), får gruppen det emne først. Så passer
+// emnet til eleverne, der har valgt det. Gruppen tæller med i emnets antal,
+// og resten fordeles som før. Låste grupper er urørte.
+
+import { normalizeText } from './values.js';
 
 // De numre, de nye grupper får: de ledige 1, 2, 3 … uden om de låstes numre.
 export function newGroupNumbers(locked, groupCount) {
@@ -19,9 +27,26 @@ export function newGroupNumbers(locked, groupCount) {
   return numbers;
 }
 
-// groupSizes: antal elever i hver ny gruppe, i svarets rækkefølge.
+// Emnet fra Opdel: alle i gruppen har samme værdi i en Opdel-kolonne, og
+// værdien står på emnelisten. Ellers null. Ved flere Opdel-regler vinder den
+// første, hvis værdi er et emne. Værdierne er allerede gjort ens (valueKeys).
+export function splitTopic(task, members) {
+  if (!members.length) return null;
+  for (const rule of task.splitRules || []) {
+    const first = rule.textId[members[0]];
+    if (first < 0) continue;
+    if (!members.every((s) => rule.textId[s] === first)) continue;
+    const key = rule.valueKeys[first];
+    const topic = task.topics.find((t) => normalizeText(t) === key);
+    if (topic !== undefined) return topic;
+  }
+  return null;
+}
+
+// groups: elevnumrene i hver ny gruppe, i svarets rækkefølge.
 // Giver { groupTopics: [emne eller null], lockedTopics: { id: emne } }.
-export function assignTopics(task, groupSizes) {
+export function assignTopics(task, groups) {
+  const groupSizes = groups.map((g) => g.length);
   const groupTopics = groupSizes.map(() => null);
   const lockedTopics = {};
   if (task.view !== 'home' || task.topics.length === 0) return { groupTopics, lockedTopics };
@@ -37,7 +62,15 @@ export function assignTopics(task, groupSizes) {
       items.push({ kind: 'locked', id: locked.id, size, number: locked.number ?? Infinity });
     }
   }
-  groupSizes.forEach((size, i) => items.push({ kind: 'new', index: i, size, number: numbers[i] }));
+  groupSizes.forEach((size, i) => {
+    const fromSplit = splitTopic(task, groups[i]);
+    if (fromSplit !== null) {
+      groupTopics[i] = fromSplit;
+      counts.set(fromSplit, counts.get(fromSplit) + size);
+    } else {
+      items.push({ kind: 'new', index: i, size, number: numbers[i] });
+    }
+  });
   items.sort((a, b) => b.size - a.size || a.number - b.number);
 
   for (const item of items) {

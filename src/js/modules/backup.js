@@ -12,6 +12,8 @@ import { keepShaped, isRuleShape, isSeparationShape } from './classShape.js';
 import { fetchClass, saveClassData } from './api.js';
 import { HISTORY_PREFIX } from './storageKeys.js';
 import { claimClassForWrite } from './classLock.js';
+import { teacherColumns } from './students.js';
+import { sameNameKey } from './cells.js';
 
 const OPEN_ELSEWHERE = 'Klassen er åben i en anden fane.';
 
@@ -66,6 +68,26 @@ function sanitizeBackupFilename(name) {
     if (!trimmed) return null;
     // Altid .csv, så koden bagefter ikke skal tage højde for andre endelser.
     return trimmed.endsWith('.csv') ? trimmed : trimmed.replace(/\.[a-z0-9]+$/i, '') + '.csv';
+}
+
+/**
+ * Læser teksten i en backup-fil. Svarer { data } eller { error } med en
+ * dansk begrundelse. Browserens egen fejl fra JSON.parse er på engelsk og
+ * forskellig fra browser til browser ("Unexpected end of JSON input",
+ * "JSON Parse error: Unexpected EOF"), og den siger ikke, at en tom eller
+ * afkortet fil typisk er en hentning, der blev afbrudt.
+ */
+export function parseBackupText(text) {
+    const raw = String(text ?? '');
+    if (!raw.trim()) {
+        return { error: 'filen er tom. Vælg en anden backup-fil.' };
+    }
+    try {
+        return { data: JSON.parse(raw) };
+    } catch {
+        return { error: 'filen er ikke en hel backup. Den kan være afkortet, fx hvis hentningen blev afbrudt, '
+            + 'eller ikke være en backup fra grup.dk. Vælg en anden backup-fil.' };
+    }
 }
 
 /**
@@ -167,6 +189,76 @@ function sessionsNotInBackup(stored, backupHistory) {
 }
 
 /**
+ * Hvor mange af klassens elever er IKKE i backuppen? (410. gennemsyn.)
+ *
+ * "Overskriv mine" lægger backuppens elevliste i stedet for klassens. En
+ * elev, læreren har tilføjet efter backuppen, er derfor væk bagefter, med
+ * sine celler, grupper og aftaler. Vinduet sagde det om gemte sessioner,
+ * men ikke om elever.
+ *
+ * En elev tæller som "med", hvis backuppen har samme `_rowId` ELLER samme
+ * navn i klassens navnekolonne (Vis-kolonnen, ellers den første kolonne),
+ * og den elev i backuppen ikke allerede dækker en anden.
+ * Id alene duer ikke: en klasse, der er oprettet på ny fra samme liste, har
+ * nye `_rowId`'er, og så ville alle elever se tabt ud.
+ */
+function studentsNotInBackup(filename, backupRows) {
+    return lostStudentNames(filename, backupRows).length;
+}
+
+/**
+ * Det samme som studentsNotInBackup, men med elevernes navne (cellen i
+ * navnekolonnen, '' når den er tom). Kvitteringen efter "Overskriv mine"
+ * nævner dem, så læreren kan tilføje dem igen.
+ */
+function lostStudentNames(filename, backupRows) {
+    const local = classStore.getClass(filename);
+    const content = local && local.content && typeof local.content === 'object' ? local.content : {};
+    const rows = Array.isArray(content.data) ? content.data.filter(r => r && typeof r === 'object') : [];
+    if (!rows.length) return [];
+    const visible = teacherColumns(Array.isArray(content.columns) && content.columns.length
+        ? content.columns : Object.keys(rows[0]));
+    const nameColumn = visible.includes(content.id_column) ? content.id_column : visible[0];
+    const list = Array.isArray(backupRows) ? backupRows.filter(r => r && typeof r === 'object') : [];
+    const idOf = r => (r._rowId != null && r._rowId !== '' ? String(r._rowId) : null);
+    const nameOf = r => (nameColumn ? sameNameKey(r[nameColumn] ?? '') : '');
+
+    // Hver elev i backuppen kan kun dække ÉN elev i klassen (412. gennemsyn).
+    // Før talte navnet som et sæt: havde klassen to "Anna Holm" og backuppen
+    // kun den ene, så begge ud til at være med, og advarslen tav.
+    // Først parres på _rowId, så på navn blandt de elever i backuppen, som
+    // ikke allerede er brugt.
+    const unusedById = new Map();
+    list.forEach((r, i) => { const id = idOf(r); if (id !== null && !unusedById.has(id)) unusedById.set(id, i); });
+    const used = new Set();
+    const unmatched = [];
+    for (const r of rows) {
+        const id = idOf(r);
+        if (id !== null && unusedById.has(id)) {
+            used.add(unusedById.get(id));
+            unusedById.delete(id);
+        } else {
+            unmatched.push(r);
+        }
+    }
+    // Navnene på de elever i backuppen, som ingen id har parret, talt op.
+    const nameCounts = new Map();
+    list.forEach((r, i) => {
+        if (used.has(i)) return;
+        const key = nameOf(r);
+        if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+    });
+    const lost = [];
+    for (const r of unmatched) {
+        const key = nameOf(r);
+        const left = key ? nameCounts.get(key) || 0 : 0;
+        if (left > 0) nameCounts.set(key, left - 1);
+        else lost.push(nameColumn ? String(r[nameColumn] ?? '').trim() : '');
+    }
+    return lost;
+}
+
+/**
  * Gennemgår en backup uden at skrive noget. Svarer { valid, invalid,
  * collisions, sessionsAtRisk }, så siden kan vise en bekræftelse, før
  * restoreBackup() skriver.
@@ -177,6 +269,8 @@ function sessionsNotInBackup(stored, backupHistory) {
  *  - sessionsAtRisk: [{ filename, count }] for de klasser i `collisions`,
  *                hvor "Overskriv mine" ville fjerne gemte sessioner, som
  *                backuppen ikke har med (se sessionsNotInBackup)
+ *  - studentsAtRisk: [{ filename, count }] på samme måde for elever, der
+ *                står i klassen, men ikke i backuppen (studentsNotInBackup)
  */
 export async function inspectBackup(data) {
     if (!Array.isArray(data)) {
@@ -205,18 +299,24 @@ export async function inspectBackup(data) {
     const collisions = new Set();
     const localNames = new Set(existingNames);
     const sessionsAtRisk = [];
+    const studentsAtRisk = [];
+    // Kun den første indgang med et filnavn kan overskrive lærerens klasse;
+    // de næste gendannes altid som kopi (repeatedInFile i restoreBackup).
+    // Derfor tælles tabet kun for den første, også når den intet mister.
+    const checked = new Set();
     for (const entry of valid) {
         if (existingNames.has(entry.filename)) collisions.add(entry.filename);
-        // Kun den første indgang med et filnavn kan overskrive lærerens klasse;
-        // de næste gendannes altid som kopi (repeatedInFile i restoreBackup).
-        if (localNames.has(entry.filename) && !sessionsAtRisk.some(r => r.filename === entry.filename)) {
-            const count = sessionsNotInBackup(storedHistory(entry.filename), entry.history);
-            if (count > 0) sessionsAtRisk.push({ filename: entry.filename, count });
+        if (localNames.has(entry.filename) && !checked.has(entry.filename)) {
+            checked.add(entry.filename);
+            const sessions = sessionsNotInBackup(storedHistory(entry.filename), entry.history);
+            if (sessions > 0) sessionsAtRisk.push({ filename: entry.filename, count: sessions });
+            const students = studentsNotInBackup(entry.filename, entry.data);
+            if (students > 0) studentsAtRisk.push({ filename: entry.filename, count: students });
         }
         existingNames.add(entry.filename);
     }
 
-    return { valid, invalid, collisions: [...collisions], sessionsAtRisk };
+    return { valid, invalid, collisions: [...collisions], sessionsAtRisk, studentsAtRisk };
 }
 
 /**
@@ -284,6 +384,10 @@ export async function restoreBackup(entries, opts = {}) {
     // Klasser, hvor "Overskriv" fjernede gemte sessioner, som backuppen ikke
     // havde med (typisk gemt efter backuppen). Se sessionsNotInBackup.
     const lostSessions = [];
+    // Klasser, hvor "Overskriv" fjernede elever, som backuppen ikke havde med
+    // (typisk tilføjet efter backuppen). Vinduet sagde tallet før klikket
+    // (studentsAtRisk); kvitteringen siger, hvem det var.
+    const lostStudents = [];
 
     try {
         for (const cls of entries) {
@@ -340,6 +444,14 @@ export async function restoreBackup(entries, opts = {}) {
                 }
             }
             try {
+                // Hvem i klassen er ikke i backuppen? Læses før skrivningen,
+                // mens klassens egen elevliste stadig står i lageret. Lægges
+                // først i kvitteringen, når klassen faktisk er skrevet.
+                let lostNames = [];
+                if (overwriting) {
+                    try { lostNames = lostStudentNames(target, cls.data); } catch (e) { console.error(e); }
+                }
+
                 // Regler og aftaler uden den form, appen kan regne på (fx `null` i
                 // listen), lades ude. Ellers virker "Dan grupper" eller Aftaler-
                 // fanen ikke (classShape.js). De tre slags aftaler har samme form,
@@ -394,6 +506,7 @@ export async function restoreBackup(entries, opts = {}) {
                     failed.push({ filename: target, name: knownName, error: res.error, ...(res.readOnly ? { openElsewhere: true } : {}) });
                     continue;
                 }
+                if (lostNames.length > 0) lostStudents.push({ filename: target, names: lostNames });
                 // Klassen er skrevet. Først nu ryddes de gamle grupper, historik og
                 // emner, der stod under samme filnavn. De peger på den forrige
                 // klasses elever, som har andre _rowId'er, så uden oprydningen
@@ -474,7 +587,7 @@ export async function restoreBackup(entries, opts = {}) {
                 release?.();
             }
         }
-        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, lostSessions, keptBoth, repeatedInFile };
+        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, lostSessions, lostStudents, keptBoth, repeatedInFile };
     } catch (e) {
         return { error: e.message };
     }

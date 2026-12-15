@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import * as XLSX from '../src/vendor/xlsx.mjs';
 import { gotoAppReady } from './helpers';
 
@@ -230,6 +231,21 @@ test('Excel med skjulte rækker, en skjult kolonne og et skjult ark: alt kommer 
     await expect(page.getByText('Kolonne B var skjult i Excel')).toBeVisible();
     await expect(page.getByText('Hvilket ark indeholder klassen?')).toHaveCount(0);
     await expect(page.locator('tbody tr')).toHaveCount(4);
+});
+
+// 390. gennemsyn: det samme fra en .ods gemt af LibreOffice. SheetJS ser
+// intet skjult i en .ods, så importen læser selv content.xml
+// (odsHiddenParts i importData.js). Filen: testdata/libreoffice_skjult.ods.
+test('.ods fra LibreOffice med en skjult række, kolonne og et skjult ark: beskeden siger det som for .xlsx', async ({ page }) => {
+    const buffer = readFileSync(new URL('../testdata/libreoffice_skjult.ods', import.meta.url));
+    await importFile(page, 'aargang.ods', buffer, 'application/vnd.oasis.opendocument.spreadsheet');
+
+    await expect(page.getByText('1 række var skjult eller filtreret fra i Excel')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText('Kolonne C var skjult i Excel')).toBeVisible();
+    await expect(page.getByText('Hvilket ark indeholder klassen?')).toHaveCount(0);
+    const rows = page.locator('tbody tr');
+    await expect(rows).toHaveCount(5);
+    for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText('2a');
 });
 
 // 155. gennemsyn, (177): "2a" flettet ned over tre elever står kun i den

@@ -17,6 +17,24 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-15',
+        title: 'En efternøler i matrixen kommer også i sin stamgruppe',
+        type: 'feature',
+        body: 'Tilføjer du en efternøler, mens du står i matrixen, kommer eleven nu både i en stamgruppe og en matrixgruppe med ét tryk. En elev fra papirkurven kommer tilbage i sin egen stamgruppe. Før skulle du bagefter over i Stamgrupperne og tilføje eleven dér også.'
+    },
+    {
+        date: '2026-12-15',
+        title: 'Grupperne får elevernes eget emne, når du opdeler efter emne',
+        type: 'feature',
+        body: 'Har eleverne valgt emne i en kolonne, og bruger du Opdel på den kolonne, får hver gruppe nu det emne, dens elever har valgt, når emnet også står på emnelisten. Før kunne en gruppe med kun Klima-elever få "Energi". Grupper uden ét fælles emne fordeles som før.'
+    },
+    {
+        date: '2026-12-15',
+        title: '"Lav aftale" siger, hvor mange der er markeret',
+        type: 'feature',
+        body: 'Knappen viser nu fx "Lav aftale (3)". Så ser du altid, hvor mange elever aftalen gælder, også dem, der står længere nede i listen.'
+    },
+    {
         date: '2026-12-13',
         title: 'Matrixopskriften siger det, når matrixgrupperne bliver store',
         type: 'feature',

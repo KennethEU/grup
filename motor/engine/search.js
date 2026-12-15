@@ -144,7 +144,8 @@ export class Attempt {
 
   // Rækkefølgen (spec. 10.1): først elever med Adskil altid, så elever med
   // Undgå- og Gerne med én af-aftaler og værdier fra Adskil og Klyng (Klyng to og to), til sidst
-  // resten. Lidt tilfældighed inden for hvert lag.
+  // resten. Lidt tilfældighed inden for hvert lag. Med Saml på tekst kommer
+  // elever uden værdi fra lag 1 og 2 til allersidst (403. og 406. gennemsyn).
   studentOrder() {
     const { task, random } = this;
     const strict = task.rules.filter((r) => r.type === 'strict_separate');
@@ -189,6 +190,19 @@ export class Attempt {
         }
       }
       tiers[1] = ordered;
+    }
+    // Saml på tekst: elever uden værdi lægges sidst i deres lag, så de fylder
+    // de pladser, værdierne efterlader (403. gennemsyn). Lagt først kunne de
+    // optage pladser i en gruppe, en værdi skulle have fyldt, og bagefter
+    // kræver det flere bytninger i træk, der hver for sig intet ændrer.
+    const collectText = task.rules.filter((r) => r.type === 'group_sort' && r.mode === 'text');
+    if (collectText.length) {
+      const blank = (s) => collectText.every((r) => r.textId[s] < 0);
+      // Også elever uden værdi med en aftale (lag 1) venter, til alle
+      // værdierne i lag 1 og 2 har fået plads (406. gennemsyn). Lag 0
+      // (Adskil altid) bliver, hvor det er.
+      const [first, middle, last] = tiers;
+      return [...first, ...middle.filter((s) => !blank(s)), ...last.filter((s) => !blank(s)), ...middle.filter(blank), ...last.filter(blank)];
     }
     return [...tiers[0], ...tiers[1], ...tiers[2]];
   }

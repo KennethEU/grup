@@ -3,16 +3,18 @@ import { state } from './state.js';
 import { escapeHtml } from './utils.js';
 import { memberIdStr, memberDisplayName, isMemberAbsent, isMemberGone, buildStudentIndex } from './students.js';
 import { groupDisplayName, groupShortName } from './groups.js';
-import { getTopic } from './storage.js';
+import { groupTopic } from './groupTopic.js';
 import { UI_NAMES } from './page.js';
 
 // Så mange elever kan en gruppe have og stadig stå hel i én kolonne på én
 // A4-side. Målt i Chromium (print-medie, A4) 11/12 2026: 36 elever med lange
-// navne og oprindelse kunne være på én side, 38 kunne ikke. 32 giver luft til
-// navne, der ombrydes, og til et emne under gruppenavnet.
+// navne og oprindelse kunne være på én side, 38 kunne ikke. Safari (Macens
+// WebKit, 400. gennemsyn) har mindre plads: en række med tre grupper på 31
+// stod på første side under hovedet, tre på 32 blev skubbet til side 2, så
+// side 1 stod tom. 30 giver luft til et emne under gruppenavnet.
 // En længere gruppe får hele bredden og navnene i tre spalter (LONG_COLUMNS),
 // så den kan rumme tre gange så mange og stadig stå hel på én side.
-export const LONG_GROUP = 32;
+export const LONG_GROUP = 30;
 export const LONG_COLUMNS = 3;
 
 // Udskriften (Del → "Udskriv / gem som PDF").
@@ -55,10 +57,7 @@ export function openOverview() {
 
     // Et emne, eller ''. 'MATRIX' og 'M_' er pladsholdere på et matrixkort
     // uden emne, ikke emner.
-    const topicOf = (g, prefix) => {
-        const t = getTopic(g.name, prefix) || g.topic || '';
-        return (t === 'MATRIX' || t === 'M_') ? '' : t;
-    };
+    const topicOf = (g, prefix) => groupTopic(g, prefix);
 
     // Fraværende elever står stadig i gruppen (kun papirkurven fjerner dem),
     // men de skal ikke stå på papiret som om de er der. Samme regel som på
@@ -111,34 +110,71 @@ export function openOverview() {
             return `<li>${memberLine(m)}${origin}</li>`;
         });
         if (members.length === 0) {
-            return `<div class="group">${head(g, topic)}${list(['<li class="empty">Ingen elever</li>'])}</div>`;
+            return [{ long: false, html: `<div class="group">${head(g, topic)}${list(['<li class="empty">Ingen elever</li>'])}</div>` }];
         }
         if (members.length <= LONG_GROUP) {
-            return `<div class="group">${head(g, topic)}${list(members)}</div>`;
+            return [{ long: false, html: `<div class="group">${head(g, topic)}${list(members)}</div>` }];
         }
         // En lang gruppe kan ikke stå hel i én kolonne. Før blev den delt
         // over to sider af browseren, og eleverne øverst på næste side stod
         // uden gruppenavn over (365. gennemsyn). Nu får den hele bredden og
         // navnene i tre spalter, så den står hel på én side. Er den for lang
-        // til selv det (over 96), deles den her i lige store stykker, og
+        // til selv det (over 90), deles den her i lige store stykker, og
         // hvert stykke efter det første hedder "Gruppe 3 (fortsat)".
+        //
+        // De tre spalter er tre lister i HTML'en, ikke CSS-spalter
+        // ("columns: 3"): Safari udskriver CSS-spalter som én lang spalte,
+        // og gruppen løb så over tre sider (400. gennemsyn, målt med Macens
+        // WebKit). Spalterne fyldes oppefra og ned, som før.
         const perBlock = LONG_GROUP * LONG_COLUMNS;
         const blocks = Math.ceil(members.length / perBlock);
         const size = Math.ceil(members.length / blocks);
-        let out = '';
+        const out = [];
         for (let b = 0; b < blocks; b++) {
             const part = members.slice(b * size, (b + 1) * size);
-            out += `<div class="group long">${b === 0 ? head(g, topic) : head(g, '', true)}${list(part)}</div>`;
+            const perColumn = Math.ceil(part.length / LONG_COLUMNS);
+            const columns = [];
+            for (let c = 0; c < part.length; c += perColumn) columns.push(list(part.slice(c, c + perColumn)));
+            out.push({ long: true, html: `<div class="group long">${b === 0 ? head(g, topic) : head(g, '', true)}<div class="cols">${columns.join('')}</div></div>` });
         }
         return out;
     };
 
+    // Grupperne i rækker af tre, skrevet i HTML'en. Hver række er én blok,
+    // der ikke må deles over to sider. Før stod grupperne i ét stort
+    // CSS-gitter, og Safari deler et gitter midt i en gruppe: gruppenavnet
+    // stod nederst på siden og eleverne øverst på den næste, og en linje
+    // kunne blive skåret over (400. gennemsyn). En lang gruppe får sin egen
+    // række over hele bredden, og grupperne efter den fortsætter i en ny række,
+    // ligesom i det gamle gitter.
+    const rows = (groups, prefix, withOrigin) => {
+        const out = [];
+        let row = [];
+        const flush = () => {
+            if (row.length) out.push(`<div class="row">${row.join('')}</div>`);
+            row = [];
+        };
+        groups.forEach(g => groupBlock(g, prefix, withOrigin).forEach(block => {
+            if (block.long) {
+                flush();
+                out.push(`<div class="row long">${block.html}</div>`);
+            } else {
+                row.push(block.html);
+                if (row.length === 3) flush();
+            }
+        }));
+        flush();
+        return out.join('');
+    };
+
     // Omfanget i hovedet: "28 elever · 7 stamgrupper · 3 matrixgrupper".
-    // Eleverne tælles i ét gruppesæt (en elev står i én stamgruppe OG i én
-    // matrixgruppe, og talt i begge ville eleven tælle to gange).
+    // Hver elev tælles én gang, selv om eleven står i både en stamgruppe og
+    // en matrixgruppe (et Set). Begge sæt gennemløbes: en efternøler, der er
+    // tilføjet i matrixen, står kun dér, og hovedet sagde så "27 elever"
+    // over 28 navne (lærertur 397. gennemsyn).
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     const counted = new Set();
-    (standardGroups || matrixGroups || []).forEach(g =>
+    [...(standardGroups || []), ...(matrixGroups || [])].forEach(g =>
         (g.members || []).forEach(m => {
             // Udmeldte tælles ikke med i klassens elevtal.
             if (!isMemberGone(m, data, byId)) counted.add(memberId(m));
@@ -161,6 +197,11 @@ export function openOverview() {
     // Vinduet er about:blank, så en relativ sti ville pege på ingenting i
     // nogle browsere. Derfor den fulde adresse.
     const fontHref = `${window.location.origin}/fonts/fonts.css`;
+    // Udskriv-knappens handling ligger i en fil fra grup.dk (public/udskriv.js),
+    // ikke i et onclick i HTML'en: en Content-Security-Policy uden
+    // 'unsafe-inline' ville afvise det (forslag 405.). Fuld adresse af samme
+    // grund som skrifttyperne.
+    const printScript = `${window.location.origin}/udskriv.js`;
 
     // Dato på papiret. En udskrevet gruppeliste ligger i en mappe eller på et
     // bord sammen med den forrige, og uden datoen kan læreren ikke se hvilken
@@ -209,19 +250,21 @@ export function openOverview() {
             /* Afsnittets overskrift står aldrig alene nederst på en side. */
             h2 { break-after: avoid; margin: 0 0 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: oklch(0.45 0 0); }
             section.mtx { margin-block-start: 28px; }
-            /* minmax(0, 1fr): uden nul-minimum kunne et langt ord i én
-               gruppe gøre dens kolonne bredere end de to andre. */
-            .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; }
+            /* En række med op til tre grupper. Rækken er en blok, der ikke
+               deles over to sider (det overholder også Safari, som deler et
+               gitters celler). minmax(0, 1fr): uden nul-minimum kunne et
+               langt ord i én gruppe gøre dens kolonne bredere end de to andre. */
+            .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 22px; break-inside: avoid; }
+            .row + .row { margin-block-start: 20px; }
+            .row.long { display: block; }
 
             /* En gruppe: tynd streg foroven, navnet, emnet, eleverne. */
             .group { break-inside: avoid; min-inline-size: 0; border-block-start: 1px solid oklch(0.2 0 0); padding-block-start: 7px; }
-            /* En lang gruppe (over 32 elever) står over hele bredden med
-               navnene i tre spalter, så den kan holdes samlet på én side.
-               Før måtte den deles af browseren, og navnene øverst på næste
-               side stod uden gruppenavn. Spalterne fyldes oppefra og ned. */
-            .group.long { grid-column: 1 / -1; }
-            .group.long ul { columns: 3; column-gap: 22px; }
-            .group.long li { break-inside: avoid; }
+            /* En lang gruppe (over 30 elever) står over hele bredden med
+               navnene i tre lister side om side, så den kan holdes samlet på
+               én side. Listerne er delt i HTML'en, ikke med CSS-spalter, som
+               Safari udskriver som én spalte. */
+            .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 22px; }
             .cont { font-weight: 500; color: oklch(0.45 0 0); }
             .group h3 { margin: 0; font-size: 14px; font-weight: 700; }
             /* Emnet er dét gruppen skal ARBEJDE med — det må aldrig klippes.
@@ -271,15 +314,16 @@ export function openOverview() {
         </header>
         <main>
         ${standardGroups ? `<section class="std"><h2>${both ? 'Runde 1 · ' : ''}Stamgrupper</h2>
-        <div class="grid">${standardGroups.map(g => groupBlock(g, 'S_', false)).join('')}</div>
+        ${rows(standardGroups, 'S_', false)}
         </section>` : ''}
         ${matrixGroups ? `<section class="mtx${standardGroups ? ' after-std' : ''}"><h2>${both ? 'Runde 2 · ' : ''}Matrixgrupper</h2>
-        <div class="grid">${matrixGroups.map(g => groupBlock(g, 'M_', true)).join('')}</div>
+        ${rows(matrixGroups, 'M_', true)}
         </section>` : ''}
         </main>
         <div class="no-print">
-            <button type="button" class="print-btn" onclick="window.print()"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg> Udskriv</button>
+            <button type="button" class="print-btn"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg> Udskriv</button>
         </div>
+        <script src="${printScript}"></script>
      </body>
      </html>
      `;

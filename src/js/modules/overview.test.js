@@ -229,8 +229,18 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
         // Alle grupper holdes samlet; den lange har hele bredden og spalter.
         expect(written).toMatch(/\.group \{ break-inside: avoid;/);
         expect(written).not.toMatch(/break-inside: auto/);
-        expect(written).toContain('.group.long { grid-column: 1 / -1; }');
-        expect(written).toContain(`.group.long ul { columns: ${LONG_COLUMNS};`);
+        // Safari udskriver CSS-spalter som én spalte og deler et gitter midt
+        // i en gruppe (400. gennemsyn). Derfor står grupperne i rækker af tre,
+        // som ikke deles, og en lang gruppe har tre lister i HTML'en.
+        expect(written).not.toMatch(/columns: \d/);
+        expect(written).toMatch(/\.row \{[^}]*break-inside: avoid;/);
+        const rowsHtml = [...written.matchAll(/<div class="(row[^"]*)">/g)].map(m => m[1]);
+        expect(rowsHtml).toEqual(['row', 'row long', 'row long', 'row long']);
+        const longBlocks = written.split('<div class="group long">').slice(1);
+        longBlocks.forEach(b => expect((b.match(/<ul role="list">/g) || []).length).toBe(LONG_COLUMNS));
+        // Gruppe 2 (31 elever): tre lister med 11, 11 og 9, fyldt oppefra og ned.
+        const g2Lists = longBlocks[0].split('<ul role="list">').slice(1).map(l => (l.match(/<li>/g) || []).length);
+        expect(g2Lists).toEqual([11, 11, 9]);
         // Gruppe 3 er delt i to lige store stykker; kun det første har emnet,
         // og det andet hedder "(fortsat)". Ingen elev mangler eller står to gange.
         const blocks = written.split('<div class="group long">').slice(2);
@@ -238,9 +248,25 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
         expect(blocks[1]).not.toContain('Klima');
         expect(blocks[1]).toMatch(/<h3>Gruppe 3 <span class="cont">\(fortsat\)<\/span><\/h3>/);
         const lis = blocks.map(b => (b.match(/<li>/g) || []).length);
-        expect(lis).toEqual([49, 48]);
+        expect(lis).toEqual([46, 45]);
         // Afsnittets overskrift står aldrig alene nederst på en side.
         expect(written).toMatch(/h2 \{ break-after: avoid;/);
+    });
+
+    // Rækkerne skal give samme rækkefølge som det gamle gitter: tre grupper
+    // pr. række, og en lang gruppe bryder rækken og står alene.
+    it('sætter grupperne i rækker af tre og giver en lang gruppe sin egen række', () => {
+        const ids = (p, n) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+        state.storedStandardGroups = [1, 2, 3, 4, 5, 6, 7].map(k => ({
+            name: `Group ${k}`, members: ids(`g${k}_`, k === 5 ? LONG_GROUP + 1 : 2),
+        }));
+
+        openOverview();
+
+        const rowsHtml = written.split(/<div class="row( long)?">/).filter(Boolean)
+            .filter(r => r !== ' long' && r.includes('<h3>'));
+        const names = rowsHtml.map(r => [...r.matchAll(/<h3>Gruppe (\d+)/g)].map(m => +m[1]));
+        expect(names).toEqual([[1, 2, 3], [4], [5], [6, 7]]);
     });
 
     it('lader navnet få pladsen foran oprindelses-mærkatet', () => {
@@ -291,6 +317,19 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
         expect(written).toContain('Runde 1 · Stamgrupper');
         expect(written).toContain('3.a &lt;b&gt;fed&lt;/b&gt;');
         expect(written).not.toContain('<b>fed</b>');
+    });
+
+    // En efternøler, der er tilføjet i matrixen, står kun i en matrixgruppe
+    // (ingen stamgruppe). Hovedet talte kun stamgrupperne og sagde "2 elever"
+    // over tre navne (lærertur 397. gennemsyn).
+    it('tæller en elev, der kun står i matrixen', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1', 'r2'] }];
+        state.storedMatrixGroups = [{ name: 'Group 1', members: ['r1', 'r2', 'r3'] }];
+
+        openOverview();
+
+        const text = written.replace(/<[^>]+>/g, '');
+        expect(text).toContain('3 elever · 1 stamgruppe · 1 matrixgruppe');
     });
 
     // Én forkortelse, tre steder. Udskriften skrev "Gr. 1", mens gruppekortet
@@ -413,5 +452,24 @@ describe('openOverview — bruger-tekst bliver aldrig til HTML', () => {
         // Oprindelsen i matrixen er stamgruppens emne, også escapet.
         expect(doc.querySelector('.mtx .origin').textContent).toContain(`Klima ${evil}`);
         expect(written).toContain('Bo &amp; Co');
+    });
+});
+
+// Forslag 405.: en Content-Security-Policy uden 'unsafe-inline' afviser
+// kode i selve HTML'en, og udskriftens vindue arver grup.dk's politik.
+// Knappens handling kommer derfor fra en fil fra grup.dk (public/udskriv.js).
+describe('openOverview — klar til en Content-Security-Policy', () => {
+    it('har ingen kode i HTML\'en, kun en script-fil fra grup.dk', () => {
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1', 'r2'] }];
+
+        openOverview();
+
+        expect(written).not.toMatch(/\son[a-z]+\s*=/i);
+        const scripts = [...written.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+        expect(scripts).toHaveLength(1);
+        expect(scripts[0][1]).toContain(`src="${window.location.origin}/udskriv.js"`);
+        expect(scripts[0][2].trim()).toBe('');
+        // Filen står efter knappen, så den finder knappen, når den kører.
+        expect(written.indexOf('class="print-btn"')).toBeLessThan(written.indexOf('udskriv.js'));
     });
 });
