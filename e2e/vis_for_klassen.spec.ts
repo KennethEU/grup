@@ -328,3 +328,24 @@ test('et emne rettet på kortet står på arket, også når kortet havde et før
     await expect(title).toContainText('Energi');
     await expect(title).not.toContainText('Klima');
 });
+
+// Kritisk gennemgang 15/12 (F5): med Tags slået til stod karaktererne ved hver
+// elev på smartboardet, så snart læreren trykkede Escape på arket.
+test('Tags er slået fra, når arket lukkes igen med Escape', async ({ page }) => {
+    await createClass(page, 'Tags Vis');
+    await page.waitForFunction(() => (window as any).appDebug?.classStore !== undefined, null, { timeout: 30000 });
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+    await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    const tags = page.locator('button.action-pill[aria-pressed]').filter({ hasText: /Tags/ });
+    await tags.click();
+    await expect(tags).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.hide-tags')).toHaveCount(0);
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    await expect(page.locator('.show')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.show')).toHaveCount(0);
+    await expect(tags).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.hide-tags')).toHaveCount(1);
+});

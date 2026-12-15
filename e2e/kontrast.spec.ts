@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClass, goToGroups, generateGroups } from './helpers';
+import { createClass, goToGroups, generateGroups, addRecipeRule } from './helpers';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Kan teksten læses? Målt, ikke vurderet med øjet.
@@ -126,4 +126,18 @@ test('grupperne og nyhederne kan læses i begge temaer', async ({ page }) => {
     await page.getByRole('button', { name: 'Nyheder' }).click();
     await expect(page.locator('dialog[open]')).toBeVisible();
     await expectReadable(page, 'Nyheder');
+});
+
+// Kritisk gennemgang 15/12 (F2): regelmenuens forbehold om, hvor tungt reglen
+// vejer, stod på 2,9:1. Den almindelige prøve åbnede aldrig menuen.
+test('regelmenuen med reglernes vægt kan læses', async ({ page }) => {
+    await createClass(page, 'Kontrast');
+    await goToGroups(page);
+    const line = await addRecipeRule(page);
+    await line.getByRole('button', { name: /^Regel/ }).click();
+    await expect(page.locator('.recipe-opt__weight').first()).toBeVisible();
+    await expectReadable(page, 'Regelmenuen');
+    // Også når musen står på et andet valg end det valgte
+    await page.locator('.recipe-opt').nth(2).hover();
+    await expectReadable(page, 'Regelmenuen med musen på et valg');
 });

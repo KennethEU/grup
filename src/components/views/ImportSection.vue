@@ -15,7 +15,7 @@ import { storageWrite } from '../../js/modules/safeStorage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
 import { planReplaceList, applyReplacePlan, replaceCellsNote, wholeLinesCsv } from '../../js/modules/replaceList.js';
-import { ensureRowIds } from '../../js/modules/students.js';
+import { ensureRowIds, pickDisplayColumn } from '../../js/modules/students.js';
 import { pushUndo, pruneSelection } from '../../js/modules/state.js';
 import { autoSave, flushPendingEdits, ghostRemovedStudents } from '../../js/modules/classActions.js';
 
@@ -649,8 +649,13 @@ const preview = computed(() => {
         // Elever, der ikke vises: de står mellem de første og den sidste.
         moreRows: read.data.length - shownRows.length,
         warnings: read.warnings,
+        // Den kolonne, der står på gruppekortene: samme valg som ved
+        // oprettelsen (createClass), ikke bare den første. Før kiggede
+        // navnenoten på første kolonne, fx "Nr." eller "Køn" (kritisk
+        // gennemgang 15/12, F1).
+        nameColumn: pickDisplayColumn(read.headers, read.data) ?? read.headers[0],
         // To elever med samme navn kan ikke skelnes bagefter ((248)).
-        sameNames: sameNameNote(read.data, read.headers[0]),
+        sameNames: sameNameNote(read.data, pickDisplayColumn(read.headers, read.data) ?? read.headers[0]),
     };
 });
 
@@ -1037,6 +1042,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
                 {{ preview.usedHeaders
                     ? 'Kolonnenavnene er taget fra teksten.'
                     : 'Der er ingen kolonnenavne i teksten. Første linje er en elev.' }}
+                <template v-if="preview.usedHeaders && preview.allColumns.length > 1"> På gruppekortene står {{ preview.nameColumn }}.</template>
               </p>
               <div class="paste-preview__scroll">
                 <table class="paste-preview__table">
@@ -1064,7 +1070,7 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
                 <li v-for="(w, i) in preview.warnings" :key="i">{{ w }}</li>
               </ul>
               <p class="paste-preview__hint">
-                Ser det forkert ud? Ret teksten i feltet ovenfor, så ændres udsnittet med det samme. Slet fx en linje, der ikke er en elev<template v-if="!lectioRead">. Er første linje kolonnenavne, så skriv "Navn" øverst i første kolonne; er den en elev, så skriv en ny første linje med "Navn"</template>. Navnene kan også rettes i elevlisten bagefter.
+                Ser det forkert ud? Ret teksten i feltet ovenfor, så ændres udsnittet med det samme. Slet fx en linje, der ikke er en elev<template v-if="!lectioRead && !preview.usedHeaders">. Er første linje kolonnenavne, så skriv "Navn" øverst i første kolonne; er den en elev, så skriv en ny første linje med "Navn"</template><template v-else-if="!lectioRead">. Står navnene i en anden kolonne, kan du vælge den under Vis i elevlisten bagefter</template>. Navnene kan også rettes i elevlisten bagefter.
               </p>
             </template>
           </section>

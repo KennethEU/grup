@@ -21,8 +21,8 @@ import RuleMark from './app/RuleMark.vue';
             <h3 class="info-box__title">Nøgleforståelse: reglerne arbejder SAMMEN</h3>
             Programmet prøver at opfylde alle dine regler på én gang. De konkurrerer ikke om
             pladsen. Du kan altså roligt sætte <em>Balancér (Karakter)</em> og
-            <em>Fordel (Køn)</em> på samtidig; målt giver det både en jævn karakterfordeling
-            <strong>og</strong> lige mange drenge og piger i hver gruppe.<br>
+            <em>Fordel (Køn)</em> på samtidig. Kan begge dele lade sig gøre, giver det både en jævn
+            karakterfordeling <strong>og</strong> drenge og piger spredt så jævnt, som antallet tillader.<br>
 
             <strong class="info-box__label info-box__label--blue">Kan to regler ikke opfyldes samtidig, bestemmer TYPEN</strong>
             <p class="muted-text muted-text--tight">
@@ -183,8 +183,8 @@ import RuleMark from './app/RuleMark.vue';
                         <div>
                             <strong class="step-label step-label--purple">Trin 2: {{ UI_NAMES.matrix }}</strong>
                             <ul class="step-list">
-                                <li><strong>Fjern</strong> reglen "Balancér" med krydset ud for den.</li>
-                                <li>Tilføj ny regel: <strong>Ensartede ... (Karakter)</strong></li>
+                                <li>Matrixgrupperne har deres egen opskrift. Balancér fra stamgrupperne er ikke med her.</li>
+                                <li>Tilføj regel: <strong>Ensartede ... (Karakter)</strong></li>
                             </ul>
                         </div>
                     </div>
@@ -200,7 +200,7 @@ import RuleMark from './app/RuleMark.vue';
                 <div class="recipe-card__body">
                     <ul class="step-list">
                         <li><strong>Stamgrupper:</strong> Skriv emnerne i linjen <strong>"Grupperne får …"</strong> i gruppeopskriften. Så fordeles de automatisk til grupperne, når du trykker <strong>"{{ UI_NAMES.generate }}"</strong>.</li>
-                        <li><strong>Matrixgrupper:</strong> Tryk <strong>"{{ UI_NAMES.matrix }}"</strong> og derefter <strong>"{{ UI_NAMES.generateMatrix }}"</strong>. Systemet splitter eksperterne ad, så hver matrixgruppe får én fra hvert emne.</li>
+                        <li><strong>Matrixgrupper:</strong> Tryk <strong>"{{ UI_NAMES.matrix }}"</strong> og derefter <strong>"{{ UI_NAMES.generateMatrix }}"</strong>. Systemet splitter eksperterne ad, så hver matrixgruppe så vidt muligt får én fra hvert emne. Er nogen fraværende, kan en gruppe mangle en ekspert. Tjek grupperne, før eleverne flytter sig, og aftal, hvordan den gruppe får stoffet.</li>
                     </ul>
                     <p class="muted-text" style="font-size: 0.82em; margin-block-start: 10px; opacity: 0.8;">
                         <em>Har dine elever selv valgt et emne? Lav en kolonne med deres ønsker (fx "Emneønske") i Elevliste, og brug reglen <strong>Opdel (Emneønske)</strong> i stedet. Så dannes grupperne inden for hvert ønske.</em>
@@ -216,7 +216,8 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
                 <div class="recipe-card__body">
                      <ul class="step-list">
-                         <li>Brug <strong>Klyng ... (Køn)</strong>. Garanterer mindst 2 af samme slags.</li>
+                         <li>Brug <strong>Klyng ... (Køn)</strong>. Klyng prøver at samle mindst 2 med samme værdi.</li>
+                         <li>Det kan være umuligt, fx med tre af én slags i grupper på fire. Se efter, hvem der stadig står alene, og vurdér, om gruppen passer til dagens opgave.</li>
                      </ul>
                 </div>
             </div>
@@ -225,7 +226,7 @@ import RuleMark from './app/RuleMark.vue';
             <div class="recipe-card">
                 <div class="recipe-card__header">
                     <h4 class="recipe-card__title">4. Den fredelige klasse (to der ikke skal sidde sammen)</h4>
-                    <p class="recipe-card__desc">Når det ikke er en egenskab, men to bestemte elever, der er problemet.</p>
+                    <p class="recipe-card__desc">Når to bestemte elever arbejder bedre hver for sig.</p>
                 </div>
                 <div class="recipe-card__body">
                     <ul class="step-list">

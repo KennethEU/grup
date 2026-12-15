@@ -147,3 +147,54 @@ describe('ruleMarks — aftalerne', () => {
         expect(ruleMarks(withAgreements(), answer, sources, severityOf).agreements.broken).toBe(0);
     });
 });
+
+// Kritisk gennemgang 15/12 (F8 og F13): aftalerne måles på grupperne, én for én.
+describe('ruleMarks — aftalerne målt på grupperne', () => {
+    // Ane (a), Bo (b), Cille (c) og Dan (d) i grupper på to. Tre "Gerne med én
+    // af" med hver sin hovedperson. Kun to af de tre kan få deres ønske.
+    const three = { avoid: [], together: [], prefer: [['a', 'b', 'c'], ['b', 'a', 'c'], ['c', 'a', 'b']] };
+    const pairInput = () => input({ students: ['a', 'b', 'c', 'd'].map(id => ({ _rowId: id })), lockedGroups: [],
+        agreements: { together: [], avoid: [], prefer: three.prefer } });
+    const answerWith = (groups, messages = []) => ({ status: 'ok', rules: [], messages, groups: groups.map(members => ({ members })) });
+
+    for (const [pairs, alone] of [[[['a', 'c'], ['b', 'd']], 'b'], [[['a', 'b'], ['c', 'd']], 'c'], [[['b', 'c'], ['a', 'd']], 'a']]) {
+        it(`tre ønsker med de samme tre elever: kun ${alone} er brudt`, () => {
+            // Motoren nævner hovedpersonen først; alle tre ønsker har samme elever.
+            const msg = rnm(null, { students: three.prefer.find(ids => ids[0] === alone) });
+            const { agreements } = ruleMarks(pairInput(), answerWith(pairs, [msg]), sources, severityOf, three);
+            expect(agreements.total).toBe(3);
+            expect(agreements.broken).toBe(1);
+            expect(agreements.brokenPrefer).toBe(1);
+            expect(agreements.brokenIds[0]).toBe(alone);
+        });
+    }
+
+    it('et ønske og en undgåelse for samme par bedømmes hver for sig', () => {
+        const judged = { avoid: [['a', 'b']], together: [], prefer: [['a', 'b']] };
+        const together = ruleMarks(pairInput(), answerWith([['a', 'b'], ['c', 'd']]), sources, severityOf, judged).agreements;
+        expect(together.broken).toBe(1);
+        expect(together.brokenPrefer).toBe(0);
+        const apart = ruleMarks(pairInput(), answerWith([['a', 'c'], ['b', 'd']]), sources, severityOf, judged).agreements;
+        expect(apart.broken).toBe(1);
+        expect(apart.brokenPrefer).toBe(1);
+    });
+
+    it('en undgåelse i en låst gruppe er brudt og rød, selv om motoren aldrig fik den', () => {
+        // Gruppe 1 (a, b) er låst; undgåelsen a–b sendes ikke til motoren. c–d holdes.
+        const locked = input({ students: ['c', 'd', 'e', 'f'].map(id => ({ _rowId: id })),
+            lockedGroups: [{ id: 'Group 1', number: 1, members: ['a', 'b'] }],
+            agreements: { together: [], avoid: [['c', 'd']] } });
+        const judged = { avoid: [['a', 'b'], ['c', 'd']], together: [], prefer: [] };
+        const { agreements } = ruleMarks(locked, answerWith([['c', 'e'], ['d', 'f']]), sources, severityOf, judged);
+        expect(agreements.total).toBe(2);
+        expect(agreements.broken).toBe(1);
+        expect(agreements.brokenIds).toEqual(['a', 'b']);
+        expect(agreements.mark).toEqual({ state: 'fix', label: '1 aftale brudt (skal rettes)' });
+    });
+
+    it('Skal sammen på tværs af to grupper tæller som brudt', () => {
+        const judged = { avoid: [], together: [['a', 'b']], prefer: [] };
+        expect(ruleMarks(pairInput(), answerWith([['a', 'c'], ['b', 'd']]), sources, severityOf, judged).agreements.broken).toBe(1);
+        expect(ruleMarks(pairInput(), answerWith([['a', 'b'], ['c', 'd']]), sources, severityOf, judged).agreements.broken).toBe(0);
+    });
+});

@@ -204,6 +204,10 @@ onMounted(async () => {
     // flytter fokus ind uden. "Luk" står nederst, og på et lavt vindue ville
     // browseren ellers rulle arket ned til knappen og skære overskriften af.
     closeBtn.value?.focus({ preventScroll: true });
+    // Tags slås fra, når arket åbner. Ellers stod karaktererne og gruppernes
+    // snit ved hver elev på smartboardet, så snart læreren lukkede arket
+    // (kritisk gennemgang 15/12, F5). Læreren slår dem til igen med ét klik.
+    state.showGroupTags = false;
     window.addEventListener('resize', scheduleFit);
     history.pushState({ ...(history.state || {}), classShow: true }, '');
     ownHistoryEntry = true;

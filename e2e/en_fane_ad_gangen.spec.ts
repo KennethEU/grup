@@ -74,6 +74,21 @@ test('"Arbejd her i stedet" flytter låsen, og fane B retter i det nyeste', asyn
     expect(await storedFirst(b)).toBe('Fra B');
 });
 
+// 425. gennemsyn, 15/12 2026: "Arbejd her i stedet" gemte kun det, der
+// ventede på en timer. En ændring, der kun stod i fane A's hukommelse, kom
+// ikke med til fane B.
+test('"Arbejd her i stedet" tager også en ændring med, der kun står i A\'s hukommelse', async ({ context }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Kun i hukommelsen');
+    const b = await openSecondTab(context, 'Kun i hukommelsen');
+    await a.evaluate(() => { (window as any).appDebug.state.currentClass.topics = ['Klima', 'Energi']; });
+
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(b)).toHaveCount(0);
+    await expect.poll(() => b.evaluate(() => (window as any).appDebug.state.currentClass.topics))
+        .toEqual(['Klima', 'Energi']);
+});
+
 test('lukkes fane A, får fane B klassen af sig selv med A\'s sidste rettelse', async ({ context }) => {
     const a = await context.newPage();
     await createClass(a, 'Luk A');

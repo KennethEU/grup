@@ -63,6 +63,60 @@ function markFor(rule, met, messages, pools, severityOf, status) {
 }
 
 /**
+ * Klassens aftaler målt på de grupper, svaret giver: de låste fra input og de
+ * nye fra motoren. Hver aftale for sig:
+ *   - Undgå hinanden er brudt, når to eller flere af dens elever står i samme gruppe
+ *   - Gerne med én af er brudt, når hovedpersonen (første id) ikke står med
+ *     nogen af sine makkere
+ *   - Skal sammen er brudt, når dens elever står i hver sin gruppe
+ * `lockedBreak`: mindst ét brud ligger i en låst gruppe, så en ny dannelse
+ * ikke retter det.
+ */
+function judgeOnGroups(input, answer, judged) {
+    const groupOf = new Map();
+    const lockedIndexes = new Set();
+    const groups = [...(input?.lockedGroups || []).map(g => g.members || []), ...answer.groups.map(g => g?.members || [])];
+    (input?.lockedGroups || []).forEach((_, i) => lockedIndexes.add(i));
+    groups.forEach((members, i) => members.forEach(id => groupOf.set(String(id), i)));
+    const at = (id) => groupOf.get(String(id));
+
+    let lockedBreak = false;
+    const brokenAvoid = [];
+    for (const ids of judged.avoid || []) {
+        const seen = new Map();
+        let clash = null;
+        for (const id of ids) {
+            const g = at(id);
+            if (g === undefined) continue;
+            if (seen.has(g)) { clash = g; break; }
+            seen.set(g, id);
+        }
+        if (clash === null) continue;
+        brokenAvoid.push(ids.filter(id => at(id) === clash));
+        if (lockedIndexes.has(clash)) lockedBreak = true;
+    }
+    const brokenPrefer = [];
+    for (const ids of judged.prefer || []) {
+        const [main, ...partners] = ids;
+        const g = at(main);
+        if (g === undefined) continue;
+        if (partners.some(id => at(id) === g)) continue;
+        brokenPrefer.push(ids);
+        // En låst gruppe får ingen nye elever: står hovedpersonen i en, eller
+        // står alle makkerne i andre, kan en ny dannelse ikke samle dem.
+        if (lockedIndexes.has(g) || partners.every(id => lockedIndexes.has(at(id)))) lockedBreak = true;
+    }
+    const brokenTogether = (judged.together || []).filter(ids => new Set(ids.map(at)).size > 1);
+    if (brokenTogether.some(ids => ids.some(id => lockedIndexes.has(at(id))))) lockedBreak = true;
+    return {
+        total: (judged.avoid || []).length + (judged.prefer || []).length + (judged.together || []).length,
+        brokenPrefer,
+        brokenAvoid: [...brokenAvoid, ...brokenTogether, ...brokenPrefer],
+        lockedBreak,
+    };
+}
+
+/**
  * Svaret → mærker pr. regel i klassens liste og status for aftalerne.
  *
  * @param input       det input, motoren fik
@@ -70,9 +124,12 @@ function markFor(rule, met, messages, pools, severityOf, status) {
  * @param sources     for hver regel i input: dens plads i klassens liste
  * @param severityOf  engineAnswer.severityOf (rød/blå), sendt med for at
  *                    undgå en import-kreds
+ * @param judged      klassens aftaler blandt de fremmødte (judgedAgreements i
+ *                    engineInput.js). Med dem og svarets grupper måles
+ *                    aftalerne på grupperne; uden dem ud fra beskederne
  * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenPrefer, brokenIds, mark } }}
  */
-export function ruleMarks(input, answer, sources, severityOf) {
+export function ruleMarks(input, answer, sources, severityOf, judged = null) {
     const pools = poolCount(input);
     const messages = answer?.messages || [];
     const rules = {};
@@ -91,23 +148,36 @@ export function ruleMarks(input, answer, sources, severityOf) {
     // selv om motoren kun sender én besked om dem).
     // Gerne med én af giver også én rule-not-met pr. brudt aftale, med
     // hovedpersonen og makkerne som elever.
-    const together = input?.agreements?.together || [];
-    const avoid = input?.agreements?.avoid || [];
-    const prefer = input?.agreements?.prefer || [];
     const results = messages.filter(m => m.code === 'rule-not-met' && !Number.isInteger(m.rule) && (m.students || []).length);
-    const keyOf = (ids) => [...ids].map(String).sort().join(',');
-    const brokenKeys = new Set(results.map(m => keyOf(m.students)));
-    const brokenPrefer = prefer.filter(ids => brokenKeys.has(keyOf(ids)));
-    const brokenAvoid = [...avoid.filter(ids => brokenKeys.has(keyOf(ids))), ...brokenPrefer];
+    const measured = judged && Array.isArray(answer?.groups) ? judgeOnGroups(input, answer, judged) : null;
+    let total, brokenPrefer, brokenAvoid, lockedBreak = false;
+    if (measured) {
+        // Målt på grupperne, aftale for aftale (kritisk gennemgang 15/12, F8
+        // og F13). Tre "Gerne med én af" med de samme tre elever er tre
+        // aftaler med hver sin hovedperson, og en undgåelse i en låst gruppe
+        // er brudt, selv om motoren aldrig fik den.
+        ({ total, brokenPrefer, brokenAvoid, lockedBreak } = measured);
+    } else {
+        // Uden grupper (eller uden klassens aftaler): som før, ud fra beskederne.
+        const together = input?.agreements?.together || [];
+        const avoid = input?.agreements?.avoid || [];
+        const prefer = input?.agreements?.prefer || [];
+        const keyOf = (ids) => [...ids].map(String).sort().join(',');
+        const brokenKeys = new Set(results.map(m => keyOf(m.students)));
+        brokenPrefer = prefer.filter(ids => brokenKeys.has(keyOf(ids)));
+        brokenAvoid = [...avoid.filter(ids => brokenKeys.has(keyOf(ids))), ...brokenPrefer];
+        total = together.length + avoid.length + prefer.length;
+    }
     const broken = brokenAvoid.length;
-    // Mærket som for en regel (se failureState).
-    const state = !broken ? 'met' : failureState(results, severityOf, answer.status);
+    // Mærket som for en regel (se failureState). Et brud, en ny dannelse ikke
+    // kan rette (en låst gruppe), er rødt: læreren skal selv gøre noget.
+    const state = !broken ? 'met' : lockedBreak ? 'fix' : failureState(results, severityOf, answer.status);
     const label = !broken ? 'Alle aftaler holdt'
         : `${broken === 1 ? '1 aftale' : `${broken} aftaler`} brudt${STATE_TAIL[state]}`;
     return {
         rules,
         agreements: {
-            total: together.length + avoid.length + prefer.length,
+            total,
             broken,
             // Hvor mange af de brudte, der er Gerne med én af (så "Vis den
             // brudte" kan åbne den rigtige fane).

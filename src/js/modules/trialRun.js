@@ -44,7 +44,7 @@ import { reactive, computed, watch, toRaw, markRaw } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
 import { checkInput, engineCheck } from './engineCheck.js';
 import { lastRunApplies, inputFingerprint, currentRecipeHintIds } from './engineRun.js';
-import { makeEngineWorker, ruleSources } from './engineInput.js';
+import { makeEngineWorker, ruleSources, judgedAgreements } from './engineInput.js';
 import { contractProblem, dedupeAnswerMessages, APP_OWNED_CODES, coveredByRecipeHint, fillMessageText, severityOf, issueKey, resultSlot, noteKeys, ruleAnchorFor } from './engineAnswer.js';
 import { ruleMarks } from './ruleMarks.js';
 import { nameLookup, orderIdsByRow } from './students.js';
@@ -117,11 +117,12 @@ export function trialText(text) {
  * @param input      det input, prøvekørslen fik (uden budget og frø)
  * @param answer     motorens svar
  * @param o.sources      reglernes plads i klassens liste (ruleSources)
+ * @param o.judged       klassens aftaler til mærket (judgedAgreements)
  * @param o.checkMessages  det hurtige tjeks beskeder lige nu
  * @param o.hintIds      opskriftens egne advarsler (coveredByRecipeHint)
  * @returns {{ rules, agreements, notes: [{ key, text, students, type }] } | null}  null: svaret kan ikke bruges
  */
-export function readTrialAnswer(input, answer, { sources = [], checkMessages = [], hintIds = [] } = {}) {
+export function readTrialAnswer(input, answer, { sources = [], checkMessages = [], hintIds = [], judged = null } = {}) {
     if (!answer || contractProblem(input, answer)) return null;
     if (answer.status !== 'ok' && answer.status !== 'impossible') return null;
 
@@ -150,7 +151,7 @@ export function readTrialAnswer(input, answer, { sources = [], checkMessages = [
     }
     // "Umulig" uden grupper: ingen mærker, kun grunden.
     if (answer.status === 'impossible') return { rules: {}, agreements: null, notes };
-    const marks = ruleMarks(input, answer, sources, severityOf);
+    const marks = ruleMarks(input, answer, sources, severityOf, judged);
     return { rules: marks.rules, agreements: marks.agreements, notes };
 }
 
@@ -267,6 +268,7 @@ function start() {
         isMatrix,
         input,
         sources: ruleSources.get(input) || [],
+        judged: judgedAgreements.get(input) || null,
         checkMessages: (engineCheck.value?.messages || []).slice(),
         // Opskriftens advarsler NU, sammen med tjekket: svaret gemmes under
         // denne opskrifts nøgle, så det skal læses med denne opskrifts
@@ -373,6 +375,7 @@ function onMessage(e) {
     try {
         result = readTrialAnswer(context.input, m.answer, {
             sources: context.sources,
+            judged: context.judged,
             checkMessages: context.checkMessages,
             hintIds: context.hintIds,
         });

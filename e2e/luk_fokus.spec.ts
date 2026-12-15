@@ -151,8 +151,10 @@ test('advarslernes kryds: næste advarsel, og efter den sidste opskriftens førs
     })).toBe(true);
 });
 
+// 424. gennemsyn: opskriften åbner igen, når Ranger lukker. Før stod
+// læreren på siden, og fokus var på bjælkens "Rediger".
 for (const how of ['Escape', 'Gem rækkefølge']) {
-    test(`"Ranger værdierne…" fra advarslen, så ${how}: fokus på opskriftens bjælke`, async ({ page }) => {
+    test(`"Ranger værdierne…" fra advarslen, så ${how}: opskriften igen, med fokus i den`, async ({ page }) => {
         await withTextRules(page, ['Niveau']);
         await hint(page, 'Niveau').locator('.gh-hint-action').focus();
         await page.keyboard.press('Enter');
@@ -163,7 +165,9 @@ for (const how of ['Escape', 'Gem rækkefølge']) {
             await page.keyboard.press('Enter');
         }
         await expect(page.locator('#order-col')).toHaveCount(0);
-        await expect.poll(() => focused(page)).toContain('recipe-bar__open');
+        await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(1);
+        await expect.poll(() => page.evaluate(() =>
+            !!document.activeElement?.closest('dialog.recipe-dialog[open]'))).toBe(true);
     });
 }
 

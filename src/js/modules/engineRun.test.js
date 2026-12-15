@@ -636,6 +636,12 @@ describe('tryEngine — et skævt svar lander helt eller slet ikke', () => {
         state.groupMode = 'size';
         state.storedStandardGroups = oldGroups();
         const p = tryEngine(false);
+        // Én regel-linje pr. regel i det input, motoren fik (kontrakten 3.5),
+        // når testen ikke selv har sat dem.
+        const sent = worker.posted.find(m => m && m.input)?.input;
+        if (answer && Array.isArray(answer.rules) && !answer.rules.length && sent) {
+            answer = { ...answer, rules: (sent.rules || []).map((_, rule) => ({ rule, met: true })) };
+        }
         worker.onmessage({ data: { type: 'answer', answer } });
         return p;
     };

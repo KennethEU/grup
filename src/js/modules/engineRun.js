@@ -29,7 +29,7 @@ import { notificationState, notificationActions } from './notificationState.js';
 import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
-import { groupNumberOf, ruleSources, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
+import { groupNumberOf, ruleSources, judgedAgreements, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
 
 /** Så længe må motoren tie (ingen fremgang, intet svar), før den regnes for gået i stå. */
 export const SILENCE_LIMIT_MS = 20000;
@@ -73,6 +73,9 @@ export function inputFingerprint(input) {
     // kolonne (eller Adskil uden værdi) sendes ikke, så sletter læreren den
     // bagefter, er input det samme, men mærkerne ville sidde én linje forkert.
     rest.sources = ruleSources.get(input) || null;
+    // Aftalerne, mærket måler på (også dem med låste elever, som input ikke
+    // har): en ny undgåelse i en låst gruppe gør det gamle mærke forkert.
+    rest.judged = judgedAgreements.get(input) || null;
     // Et låst grupper-emne, motoren selv har givet (lockedTopics), ændrer
     // input bagefter uden at ændre grupperne eller reglerne: emnet tæller ikke.
     //
@@ -778,7 +781,7 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     }
 
     // Mærkerne i opskriften (hvad blev opfyldt), også regnet ud før pushRun.
-    const marks = ruleMarks(input, answer, ruleSources.get(input), severityOf);
+    const marks = ruleMarks(input, answer, ruleSources.get(input), severityOf, judgedAgreements.get(input) || null);
 
     // En låst matrixgruppe dannes ikke om, så den kan have to fra samme kilde
     // (låst før stamgrupperne blev dannet om). Motoren ser kun de frie elever

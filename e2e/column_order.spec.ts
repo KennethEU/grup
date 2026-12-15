@@ -32,6 +32,10 @@ async function addUniformRule(page: Page) {
     await openRecipe(page);
 }
 
+// Efter Gem fra opskriften åbner opskriften igen af sig selv (424. gennemsyn).
+// Ventes der ikke på den, kan et klik på bjælken ramme midt i åbningen.
+const recipeBack = (page: Page) => expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(1);
+
 const hint = (page: Page) => page.locator('dialog.recipe-dialog[open] .gh-hint').filter({ hasText: 'gør ingenting' });
 
 test('advarslen om en tekstkolonne peger på sin egen udvej', async ({ page }) => {
@@ -111,6 +115,19 @@ test('knappen åbner rangeringen på netop den kolonne, advarslen handler om', a
     await expect(page.locator('.order-row .col-name')).toHaveText(['Høj', 'Lav', 'Middel']);
 });
 
+// 424. gennemsyn: advarslens "Ranger værdierne…" i opskriften fører også
+// tilbage til opskriften, ligesom "Ranger" i kolonnevalget.
+test('advarslens Ranger-knap i opskriften: efter Gem står opskriften der igen uden advarslen', async ({ page }) => {
+    await createClass(page, 'Rang E2E', CSV);
+    await goToGroups(page);
+    await addUniformRule(page);
+    await hint(page).locator('.gh-hint-action').click();
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(1);
+    await expect(hint(page)).toHaveCount(0);
+});
+
 test('rækkefølgen kan sættes uden mus, og advarslen forsvinder når den er gemt', async ({ page }) => {
     await createClass(page, 'Rang E2E', CSV);
     await goToGroups(page);
@@ -127,6 +144,7 @@ test('rækkefølgen kan sættes uden mus, og advarslen forsvinder når den er ge
     await expect(page.locator('.order-row .rank')).toHaveText(['1', '2', '3']);
 
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+    await recipeBack(page);
 
     await expect(page.locator('.modal-content')).toHaveCount(0);
     await openRecipe(page);
@@ -142,6 +160,7 @@ test('efter rangeringen samler Ensartede eleverne på niveau', async ({ page }) 
     await rows.nth(0).locator('.step').nth(1).click();
     await rows.nth(1).locator('.step').nth(1).click();
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+    await recipeBack(page);
 
     // Størrelse 2 → 6 grupper, og hver af dem KAN være ren.
     await setGroupSize(page, 2);
@@ -173,7 +192,7 @@ test('rangeringen kan fjernes igen — og så er advarslen tilbage', async ({ pa
     await addUniformRule(page);
     await hint(page).locator('.gh-hint-action').click();
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
-    // Knappen lukkede opskriften (så rangeringen kunne ses) — åbn den igen
+    await recipeBack(page);
     await openRecipe(page);
     await expect(hint(page)).toHaveCount(0);
     await closeRecipe(page);
@@ -195,6 +214,8 @@ test('"Fortryd" i beskeden lægger en fjernet rangering tilbage (360. gennemsyn)
     // vinduet ville foreslå af sig selv.
     await page.getByRole('button', { name: 'Flyt Høj ned' }).click();
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
+    await recipeBack(page);
+    await closeRecipe(page);
     const saved = await page.evaluate(() => (window as any).appDebug.state.currentClass.columnOrders.Niveau);
 
     await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
@@ -238,7 +259,7 @@ test('en rangering ingen elev længere rammer, får advarslen tilbage', async ({
     await addUniformRule(page);
     await hint(page).locator('.gh-hint-action').click();
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
-    // Knappen lukkede opskriften (så rangeringen kunne ses) — åbn den igen
+    await recipeBack(page);
     await openRecipe(page);
     await expect(hint(page)).toHaveCount(0);
 

@@ -428,6 +428,12 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // det ventende gemmes og låsen gives videre.
             commitActiveField();
             flushPendingEdits();
+            // Og hele klassen, som når fanen lukkes (flushPendingWrites). En
+            // ændring, der kun står i hukommelsen uden en ventende timer, kom
+            // ellers ikke med til den anden fane, som henter klassen fra
+            // lageret (425. gennemsyn: emnerne fra en Gendan i Historik).
+            // Skriver synkront og kun, hvis noget er ændret (updateClass).
+            autoSave();
         },
     });
 

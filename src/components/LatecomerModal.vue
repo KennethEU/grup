@@ -273,7 +273,7 @@ function confirmAdd() {
             if (!target) return;
             target.members.push(String(studentId));
             const line = `${messageLabel(student)} → stamgruppe ${groupDisplayName(target.name)}`;
-            // Linjen kommer først i kvitteringen til sidst (se homeLines): her
+            // Linjen kommer først i kvitteringen til sidst (results.unshift): her
             // ville den flytte numrene på de linjer, reparationsrunden retter.
             homePlaced.set(idStr, { group: target, line });
         });
@@ -627,6 +627,13 @@ function confirmAdd() {
         });
     }
 
+    // Antallet af elever, ikke linjer: én elev kan have to linjer i
+    // kvitteringen (stamgruppe og matrixgruppe), og beskeden om et fuldt
+    // lager skal sige "eleven", ikke "eleverne", om én elev. Fra
+    // Stamgrupperne har hver elev i `matrixPlaced` en ekstra linje ("→
+    // matrixgruppe …", skubbet ind sammen med id'et); i matrixen kommer
+    // stamgruppe-linjerne (homePlaced) først nedenfor.
+    const studentCount = results.length - matrixPlaced.length;
     // Stamgrupperne først i kvitteringen (391.).
     results.unshift(...[...homePlaced.values()].map(p => p.line));
 
@@ -657,9 +664,9 @@ function confirmAdd() {
             storage.notifyGroupsNotSaved(
                 `Tilføjet på skærmen, men grupperne kunne ikke gemmes. Browserens `
                 + `lagerplads er fuld:\n${results.join('\n')}\n\nGenindlæser du siden, `
-                + `står ${results.length === 1 ? 'eleven' : 'eleverne'} uden gruppe igen. `
+                + `står ${studentCount === 1 ? 'eleven' : 'eleverne'} uden gruppe igen. `
                 + `Slet en gammel session eller klasse for at frigøre plads, og tilføj `
-                + `${results.length === 1 ? 'eleven' : 'dem'} igen.`
+                + `${studentCount === 1 ? 'eleven' : 'dem'} igen.`
             );
         } else {
             window.notifySuccess?.(`Tilføjet:\n${results.join('\n')}`);

@@ -69,14 +69,14 @@ const STEPS = [
     },
     {
         title: 'Regler',
-        text: 'Regler bestemmer, hvordan eleverne fordeles, fx lige mange drenge og piger i hver gruppe. Valg, der ikke kan bruges, er grå med en forklaring.',
+        text: 'Regler bestemmer, hvordan eleverne fordeles, fx drenge og piger spredt så jævnt som muligt. Valg, der ikke kan bruges, er grå med en forklaring.',
         dialog: true,
         find: () => {
             const word = $('#recipe-dialog .recipe__line--rule .rtok__btn');
             if (word) return { el: word };
             const add = $('#recipe-dialog .recipe__add button');
             if (!add) return null;
-            return { el: add, text: 'Her tilføjer du regler. De bestemmer, hvordan eleverne fordeles, fx lige mange drenge og piger i hver gruppe. Valg, der ikke kan bruges, er grå med en forklaring.' };
+            return { el: add, text: 'Her tilføjer du regler. De bestemmer, hvordan eleverne fordeles, fx drenge og piger spredt så jævnt som muligt. Valg, der ikke kan bruges, er grå med en forklaring.' };
         },
     },
     {

@@ -13,6 +13,10 @@
 //                                til side før en ny blev skrevet ovenpå
 //                                (classStore._keepUnreadableCopy). Mens den
 //                                findes, rydder opstarten ikke op.
+//   grupdk_recent_deletes        filnavn → tidspunkt for klasser, der er
+//                                slettet det sidste minut (classStore,
+//                                _repairLostWrites): så skriver en anden fane
+//                                ikke en slettet klasse ind igen
 // sessionStorage (kun mens fanen er åben):
 //   grupdk_nav_view, grupdk_class_tab, grupdk_storage_warned
 
@@ -20,6 +24,9 @@ export const CLASSES_KEY = 'grupdk_classes';
 // Begynder bevidst IKKE med et af præfikserne nedenfor eller med
 // 'grupdk_classes', så ingen gennemløb af nøglerne tager den for en klasses data.
 export const UNREADABLE_CLASSES_KEY = 'grupdk_unreadable_classes';
+// Sletninger det sidste minut (se _repairLostWrites i classStore.js). Begynder
+// heller ikke med 'grupdk_classes' eller et af præfikserne.
+export const RECENT_DELETES_KEY = 'grupdk_recent_deletes';
 
 export const GROUPS_PREFIX = 'grupdk_groups_';
 export const TOPICS_PREFIX = 'grupdk_topics_';

@@ -87,6 +87,15 @@ describe('clearClassMemory', () => {
         expect(state.activeView).toBe('standard');
     });
 
+    // Kritisk gennemgang 15/12 (F19): "Vis skjult" i 2.a viste 3.b's skjulte kolonne.
+    it('slår "Vis skjult" og Tags fra, så den næste klasses skjulte kolonne forbliver skjult', () => {
+        state.showHiddenContent = true;
+        state.showGroupTags = true;
+        clearClassMemory();
+        expect(state.showHiddenContent).toBe(false);
+        expect(state.showGroupTags).toBe(false);
+    });
+
     it('rydder forhåndsvisningen af en tidligere kørsel', () => {
         state.previewRunIndex = 0;
         clearClassMemory();

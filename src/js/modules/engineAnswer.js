@@ -51,11 +51,17 @@ export function contractProblem(input, answer) {
     if (seen.size !== expected.size) return 'en elev manglede i grupperne';
     // Én linje pr. regel i input (afsnit 3.5): mærkerne i opskriften læses
     // herfra, og et skævt svar må ikke kaste, efter at grupperne er skrevet.
-    if (answer.rules != null) {
-        const ruleCount = (input.rules || []).length;
+    // Præcis én linje pr. regel: en tom liste, to linjer for samme regel eller
+    // ingen liste, når input har regler, gav før mærker, der manglede eller
+    // var tilfældige (kritisk gennemgang 15/12, F21).
+    const ruleCount = (input.rules || []).length;
+    if (answer.rules != null || ruleCount > 0) {
         const bad = (r) => !r || typeof r !== 'object' || !Number.isInteger(r.rule) || r.rule < 0 || r.rule >= ruleCount
             || !(r.met === true || r.met === false || r.met === null);
         if (!Array.isArray(answer.rules) || answer.rules.some(bad)) return 'svaret havde en regel-linje, der ikke kunne læses';
+        if (answer.rules.length !== ruleCount || new Set(answer.rules.map(r => r.rule)).size !== ruleCount) {
+            return 'svaret havde ikke én regel-linje pr. regel';
+        }
     }
     return null;
 }

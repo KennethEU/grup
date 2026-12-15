@@ -17,7 +17,7 @@ import { trialFor } from '../../js/modules/trialRun.js';
 import { ruleHints } from '../../js/modules/hints.js';
 import RuleMark from './RuleMark.vue';
 import { useReorderDrag } from '../../composables/useReorderDrag.js';
-import { modalActions } from '../../js/modules/modalState.js';
+import { modalActions, reopenRecipeSoon } from '../../js/modules/modalState.js';
 import { autoSave } from '../../js/modules/classActions.js';
 import RecipeToken from './RecipeToken.vue';
 import './recipe.css';
@@ -162,11 +162,7 @@ function rank(column, close, index) {
             && !updateRuleField(props.rules, index, 'column', column)) {
             emit('changed');
         }
-        // Udskudt: lukkes Ranger med Escape, ville browserens egen
-        // Escape-håndtering ellers lukke opskriften igen i samme øjeblik.
-        setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: true } }));
-        }, 0);
+        reopenRecipeSoon();
     });
 }
 // Linjerne kan forsvinde, mens Ranger er åben (fx klasseskift). Så skal

@@ -51,7 +51,9 @@ function runAction(a, event) {
         const stack = button.closest('.hints-stack');
         if (stack) setFocusFallback(focusWhereStackWas(stack));
     }
-    a.run();
+    // fromRecipe: knapper, der åbner et vindue ("Ranger værdierne…", "Vis
+    // aftalen"), åbner så opskriften igen, når vinduet lukker (424. gennemsyn).
+    a.run({ fromRecipe: !!dialog });
 }
 
 // Hvor skal fokus hen, når advarslen er væk? Står der stadig advarsler,

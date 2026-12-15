@@ -10,6 +10,7 @@ import { mergeClassTopics, classTopicSpelling } from './topics.js';
 import { pushRun, markClean, markCleanWithInputs } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
 import { isRuleShape, giveUsableGroupNames, topicText } from './classShape.js';
+import { autoSave } from './classActions.js';
 
 // Reglerne fra den reaktive tilstand, i den form sessionerne gemmer.
 function captureActiveRules() {
@@ -498,7 +499,8 @@ export function restoreSession(sessionId) {
     // Emnekortet får sin egen besked: falder KUN den skrivning, er grupperne
     // gemt og står rigtigt efter en genindlæsning, men uden emne eller med
     // de forrige emner (saveTopicsOrSettle har lagt det samme på grupperne).
-    if (storage.saveGroupsToStorage({ quiet: true }) === false) {
+    const groupsSaved = storage.saveGroupsToStorage({ quiet: true }) !== false;
+    if (!groupsSaved) {
         storage.notifyGroupsNotSaved(
             'Sessionen er hentet frem, men kunne IKKE gemmes. Browserens '
             + 'lagerplads er fuld. Grupperne står på skærmen nu, men er væk, '
@@ -520,6 +522,19 @@ export function restoreSession(sessionId) {
             + 'Slet en gammel session for at frigøre plads, og hent sessionen igen.'
         );
     }
+
+    // Klassen selv gemmes også: emnelisten kan have fået sessionens emner
+    // (mergeClassTopics ovenfor). Før lå den kun i hukommelsen, til noget
+    // andet gemte klassen eller fanen blev lukket. Trykkede læreren
+    // "Arbejd her i stedet" i en anden fane imens, gemte denne fane kun det,
+    // der ventede, og den anden fane fik klassen uden emnerne (425.
+    // gennemsyn). Samme kald som gendannelsen af grupper (restoreGroups.js)
+    // og kørselsmenuen (RunHistoryMenu.vue). Er intet ændret, skrives intet.
+    // Kun når grupperne er gemt: ellers kommer de forrige grupper frem ved
+    // en genindlæsning, og så hører sessionens emner ikke til dem. Og
+    // beskeden ovenfor skal stå alene, ikke sammen med den almene om et
+    // fuldt lager (238).
+    if (groupsSaved) autoSave();
 
     // Aftrykket skal følge med, ellers peger det stadig på de grupper, der
     // lige blev skiftet ud, og så tror kørselsmenuen, at læreren har flyttet

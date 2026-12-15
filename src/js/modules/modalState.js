@@ -6,6 +6,17 @@ import { state } from './state.js';
 // uden for den reaktive tilstand. Får `true`, hvis rækkefølgen blev gemt.
 let columnOrderDone = null;
 
+/**
+ * Åbn opskriften igen, når et vindue, den selv åbnede, lukker (Ranger og
+ * Aftaler). Udskudt: lukkes vinduet med Escape, ville browserens egen
+ * Escape-håndtering ellers lukke opskriften igen i samme øjeblik.
+ */
+export function reopenRecipeSoon() {
+    setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: true } }));
+    }, 0);
+}
+
 export const modalState = reactive({
     showCategory: false,
     showSaveSession: false,

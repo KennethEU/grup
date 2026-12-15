@@ -15,7 +15,7 @@ import { brokenTogether } from './together.js';
 
 import { computed, toRaw, watch } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
-import { modalActions } from './modalState.js';
+import { modalActions, reopenRecipeSoon } from './modalState.js';
 import { computeTopicAdjustedTarget, suggestTopicMultiple, topicsFollowSplit } from './topics.js';
 import { plannedNewGroups, poolSizesFor, splitByLockedGroups, brokenSeparations, groupDisplayName, groupCountText } from './groups.js';
 import { matrixOriginDrift } from './matrix.js';
@@ -724,8 +724,9 @@ const numericRuleOnTextHint = computed(() => {
                 : `${ruleTypeLabel(type)} på "${col}" gør ingenting: reglen kan kun arbejde `
                     + `med tal, og der står tekst i kolonnen. ${way}`,
             // Advarslen peger på sin egen udvej, så læreren ikke selv skal
-            // gætte, hvor rangeringen bor.
-            action: { label: 'Ranger værdierne…', run: () => modalActions.openColumnOrder(col) },
+            // gætte, hvor rangeringen bor. Står den i opskriften, åbner
+            // opskriften igen, når Ranger lukker (HintsStack sender fromRecipe).
+            action: { label: 'Ranger værdierne…', run: (ctx) => modalActions.openColumnOrder(col, ctx?.fromRecipe ? reopenRecipeSoon : null) },
         });
     }
     return out;
@@ -815,7 +816,7 @@ const brokenTogetherHint = computed(() => {
     return {
         id: `hint:together-broken:${broken.map(describe).join('|')}`,
         kind: 'conflict',
-        actions: [{ label: 'Vis aftalen', run: () => modalActions.openAgreements('together', broken[0]) }],
+        actions: [{ label: 'Vis aftalen', run: (ctx) => modalActions.openAgreements('together', broken[0], !!ctx?.fromRecipe) }],
         text: broken.length === 1
             ? `Skal sammen er brudt: ${shown} står ikke samlet. Flyt dem sammen${canRerun ? ', dan grupper igen,' : ''} eller fjern aftalen under Elevliste → Aftaler.`
             : `${broken.length} Skal sammen-aftaler er brudt: ${shown}${rest}. Flyt eleverne sammen${canRerun ? ', dan grupper igen,' : ''} eller fjern aftalerne under Elevliste → Aftaler.`,
@@ -826,7 +827,8 @@ const brokenTogetherHint = computed(() => {
 // motorens stop og på check()-advarslen.
 function togetherActions(ids) {
     return [
-        { label: 'Vis aftalen', run: () => modalActions.openAgreements('together', ids) },
+        // Fra opskriften: opskriften åbner igen, når Aftaler lukker.
+        { label: 'Vis aftalen', run: (ctx) => modalActions.openAgreements('together', ids, !!ctx?.fromRecipe) },
         { label: 'Dan grupper uden aftalen', disabled: state.isGenerating, run: () => generateWithoutTogether(ids) },
     ];
 }

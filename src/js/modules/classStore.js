@@ -3,7 +3,7 @@
 
 import { readClassText } from './importData.js';
 import { ensureRowIds, isInternalField, columnsOfRows, pickDisplayColumn } from './students.js';
-import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, STORAGE_WARNED_KEY, GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX } from './storageKeys.js';
+import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, RECENT_DELETES_KEY, STORAGE_WARNED_KEY, GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX } from './storageKeys.js';
 import { storageRead, storageWrite, storageRemove } from './safeStorage.js';
 import { isRecord } from './classShape.js';
 import { isClassReadOnly } from './classLock.js';
@@ -31,6 +31,13 @@ function isQuotaError(e) {
  *  sjældent over 300; motoren får 30 sekunder over 100 elever
  *  (engineRun.appBudget), og 500 holder kørslen inden for det. */
 export const MAX_ROWS_PER_CLASS = 500;
+
+/**
+ * Så længe husker en fane sine egne skrivninger, så den kan skrive dem ind
+ * igen, hvis en anden fane skriver dem væk (se _repairLostWrites). Et sådant
+ * sammenstød sker inden for få millisekunder; 30 sekunder er god margen.
+ */
+export const OWN_WRITE_MS = 30000;
 
 /** Svaret, når en klasse ikke (længere) findes. Læreren kan se det. */
 export const CLASS_GONE = 'Klassen findes ikke længere. Den er måske slettet i en anden fane.';
@@ -277,15 +284,124 @@ class ClassStore {
         // et andet sted. Én besked pr. klasse. Se warnClassDeletedElsewhere().
         this._deletedElsewhereWarned = new Set();
 
+        // Fanens egne skrivninger og sletninger de sidste OWN_WRITE_MS
+        // (filnavn → { at, entry } og filnavn → { at, stamp }). Se
+        // _repairLostWrites().
+        this._ownWrites = new Map();
+        this._ownDeletes = new Map();
+
         // Har læreren appen åben i to faner, skriver de i det samme
         // localStorage. Uden denne lytter ville fane A's cache aldrig opdage,
         // at fane B har oprettet en klasse.
         if (typeof window !== 'undefined' && window.addEventListener) {
             window.addEventListener('storage', (e) => {
                 if (!e.key || e.key === CLASSES_KEY) this._invalidateClassesCache();
+                if (e.key === CLASSES_KEY) this._repairLostWrites();
             });
         }
 
+    }
+
+    /** Husk, hvad fanen selv har skrevet om klassen (se _repairLostWrites). */
+    _rememberOwnWrite(classes, filename) {
+        const entry = classes.find(c => c.filename === filename);
+        if (!entry) return;
+        this._ownDeletes.delete(filename);
+        this._ownWrites.set(filename, { at: Date.now(), entry: JSON.stringify(entry) });
+    }
+
+    /** Husk, at fanen selv har slettet klassen (se _repairLostWrites). */
+    _rememberOwnDelete(filename) {
+        this._ownWrites.delete(filename);
+        this._ownDeletes.set(filename, { at: Date.now(), stamp: new Date().toISOString() });
+    }
+
+    /** Sletninger det sidste minut, som alle faner kan se (filnavn → ISO-tid). */
+    _recentDeletes() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(RECENT_DELETES_KEY) || '{}');
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    /**
+     * Skriv sletningen, så en anden fane kan se, at klassen er slettet med
+     * vilje og ikke bare mangler i en forsinket liste. Skrives FØR listen:
+     * browseren sender en fanes skrivninger videre i rækkefølge, så den anden
+     * fane kender sletningen, når den hører om den nye liste.
+     */
+    _markDeleted(filename) {
+        const keep = Date.now() - 2 * OWN_WRITE_MS;
+        const marks = Object.fromEntries(Object.entries(this._recentDeletes())
+            .filter(([, at]) => typeof at === 'string' && Date.parse(at) >= keep));
+        marks[filename] = new Date().toISOString();
+        try { localStorage.setItem(RECENT_DELETES_KEY, JSON.stringify(marks)); } catch { /* fuldt lager: så kan sletningen i værste fald komme tilbage */ }
+    }
+
+    /**
+     * En anden fane har lige skrevet klasselisten. Står en af denne fanes
+     * egne, nye skrivninger ikke i den, skrives den ind igen.
+     *
+     * Hver skrivning gemmer HELE `grupdk_classes`. Retter fane A klassen 2.a
+     * og fane B klassen 3.b på samme tid, kan B nå at læse listen, før A's
+     * skrivning er nået frem til B (browseren sender den videre mellem
+     * fanerne lidt efter). B skriver så sin udgave af hele listen, og A's
+     * rettelse af 2.a er væk, uden at nogen siger det (kritisk gennemgang
+     * 15/12, F18). En lås hjælper ikke, for B kan stadig læse en forsinket
+     * udgave.
+     *
+     * Derfor ser fanen efter, når den hører om en anden fanes skrivning:
+     *   - en klasse, fanen selv har skrevet, står med et ældre tidsstempel
+     *     eller mangler helt → fanens udgave skrives ind igen
+     *   - en klasse, fanen selv har slettet, står der igen med et tidsstempel
+     *     fra før sletningen → den fjernes igen
+     * En anden fanes nyere udgave af samme klasse (nyere `last_modified`)
+     * røres ikke. Kun skrivninger fra de sidste OWN_WRITE_MS tæller, så en
+     * gammel skrivning aldrig vækker en klasse, der er slettet med vilje.
+     * Skriver fanen ingenting, skriver den heller ikke igen, så to faner kan
+     * ikke skubbe listen frem og tilbage.
+     */
+    _repairLostWrites() {
+        const now = Date.now();
+        for (const [name, w] of this._ownWrites) if (now - w.at > OWN_WRITE_MS) this._ownWrites.delete(name);
+        for (const [name, d] of this._ownDeletes) if (now - d.at > OWN_WRITE_MS) this._ownDeletes.delete(name);
+        if (!this._ownWrites.size && !this._ownDeletes.size) return;
+
+        const classes = this._readClassesForWrite();
+        if (this._unreadableRaw !== null) return;
+        const deletedElsewhere = this._recentDeletes();
+        let changed = false;
+        for (const [name, w] of [...this._ownWrites]) {
+            let mine;
+            try { mine = JSON.parse(w.entry); } catch { continue; }
+            const at = classes.findIndex(c => c.filename === name);
+            if (at === -1) {
+                // Slettet med vilje i en anden fane efter fanens skrivning:
+                // så skal den blive væk.
+                const deletedAt = deletedElsewhere[name];
+                if (deletedAt && (!mine.last_modified || String(deletedAt) >= String(mine.last_modified))) {
+                    this._ownWrites.delete(name);
+                    continue;
+                }
+                classes.push(mine);
+                changed = true;
+            } else if (String(classes[at].last_modified || '') < String(mine.last_modified || '')) {
+                classes[at] = mine;
+                changed = true;
+            }
+        }
+        for (const [name, d] of this._ownDeletes) {
+            const at = classes.findIndex(c => c.filename === name);
+            if (at !== -1 && String(classes[at].last_modified || '') <= d.stamp) {
+                classes.splice(at, 1);
+                changed = true;
+            }
+        }
+        if (!changed) return;
+        if (!this._saveClasses(classes, { quiet: true })) console.error('[ClassStore] En rettelse, en anden fane skrev væk, kunne ikke gemmes igen');
+        this._invalidateClassesCache();
     }
 
     /** Smid den gemte klasseliste væk. Kaldes efter hver skrivning. */
@@ -732,6 +848,7 @@ class ClassStore {
             return { error: 'Lagerplads fuld! Slet nogle klasser.' };
         }
         // Nu er det her den udgave, denne fane kender.
+        this._rememberOwnWrite(classes, filename);
         this._seenModified.set(filename, stamp);
         const written = classes.find(c => c.filename === filename);
         if (written) this._seenContent.set(filename, JSON.stringify(written.content ?? null));
@@ -742,6 +859,7 @@ class ClassStore {
     deleteClass(filename) {
         let classes = this._readClassesForWrite();
         classes = classes.filter(c => c.filename !== filename);
+        this._markDeleted(filename);
         // Sletningen skal rapportere, om den lykkedes: den kaldende kode rydder
         // klassens grupper, historik og emner bagefter, og de kan ikke hentes
         // tilbage. Lykkes skrivningen ikke (Safari i privat browsing afviser
@@ -750,6 +868,7 @@ class ClassStore {
             this._invalidateClassesCache();
             return { error: 'Klassen kunne ikke slettes. Browseren afviste at gemme ændringen.' };
         }
+        this._rememberOwnDelete(filename);
         // Klassen findes ikke længere. Bær ikke dens tidsstempel med rundt.
         this._seenModified.delete(filename);
         this._seenContent.delete(filename);
@@ -787,6 +906,7 @@ class ClassStore {
             this._invalidateClassesCache();
             return { error: STORAGE_FULL_RENAME };
         }
+        this._rememberOwnWrite(classes, filename);
         // Fanens egen skrivning må ikke ligne en fremmed fanes, ellers ville
         // et omdøb udløse advarslen ved næste gem. Står efter skrivningen,
         // ligesom i updateClass(): afviste browseren omdøbet, står det gamle
@@ -889,6 +1009,7 @@ class ClassStore {
                 this._invalidateClassesCache();
                 return { error: STORAGE_FULL_CREATE };
             }
+            this._rememberOwnWrite(classes, finalName);
             this._seenModified.set(finalName, createStamp);
             this._invalidateClassesCache();
 

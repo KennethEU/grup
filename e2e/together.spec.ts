@@ -163,6 +163,8 @@ test('Adskil på en kolonne: aftalen stoppes før motoren — med navnene', asyn
     }
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+    // Kom læreren fra opskriften, står den der igen (424. gennemsyn).
+    await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(1);
 
     // "Dan grupper uden aftalen": grupperne dannes, aftalen bliver stående.
     await openRecipe(page);

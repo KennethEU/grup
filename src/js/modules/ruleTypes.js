@@ -28,7 +28,7 @@ export const RULE_OPTIONS = Object.freeze([
 // Vises under regelnavnet i opskriftens regelmenu (RecipeRules.vue). Hold dem
 // konkrete og uden fagord.
 export const RULE_DESCRIPTIONS = Object.freeze({
-    [RULE_TYPES.DISTRIBUTE]: 'Spreder en egenskab jævnt ud, fx lige mange drenge og piger i hver gruppe.',
+    [RULE_TYPES.DISTRIBUTE]: 'Spreder en egenskab så jævnt som muligt ud over grupperne, fx drenge og piger.',
     [RULE_TYPES.SEPARATE]: 'Spreder elever med en valgt værdi, så højst én af dem er i hver gruppe.',
     [RULE_TYPES.MINIMIZEDIFF]: 'Gør medlemmerne i hver gruppe så ens som muligt (fx ens karakterniveau sammen).',
     [RULE_TYPES.BALANCE]: 'Gør gruppernes gennemsnit ens, fx samme karaktergennemsnit i hver gruppe.',

@@ -166,3 +166,29 @@ test('Matrix: aftalen sendes med, står i opskriften, og blandingen holder', asy
     const elsewhere = ids.partners.filter((p: string) => homeOf(p) !== homeOf(ids.main));
     if (elsewhere.length) expect(elsewhere.some((p: string) => mine.includes(p))).toBe(true);
 });
+
+// Kritisk gennemgang 15/12 (F8): tre ønsker med de samme tre elever og hver
+// sin hovedperson. Med fire elever i par kan præcis to af dem holde, så
+// opskriften skal sige "1 brudt", ikke "3 brudt".
+test('tre ønsker med de samme tre elever: opskriften tæller ét brud', async ({ page }) => {
+    // Motoren leder hele sin tid efter en løsning, der ikke findes.
+    test.setTimeout(120000);
+    const four = 'Navn\tKøn\nAnna\tK\nBo\tM\nCarl\tM\nDorte\tK';
+    await createClass(page, 'Tre onsker', four);
+    for (const main of ['Anna', 'Bo', 'Carl']) {
+        await makePrefer(page, main, ['Anna', 'Bo', 'Carl']);
+        await page.locator('.avoid-modal-close').click();
+        // Fjern markeringen igen (kun markeringsfeltet, ikke fremmøde)
+        for (const n of ['Anna', 'Bo', 'Carl']) {
+            await page.locator('tr').filter({ hasText: n }).locator('.cell-checkbox input').first().uncheck();
+        }
+    }
+    expect(await appState(page)).toHaveLength(3);
+
+    await goToGroups(page);
+    await setGroupSize(page, 2);
+    await generateGroups(page);
+    const dialog = await openRecipe(page);
+    await expect(dialog.locator('.recipe__agreed')).toContainText('1 brudt');
+    await expect(dialog.getByRole('button', { name: 'Vis den brudte' })).toBeVisible();
+});

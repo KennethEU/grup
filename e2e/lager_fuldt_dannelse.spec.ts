@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { addTopics, createClass, createClassAndGoToGroups, generateGroups, goToGroups, setGroupSize } from './helpers';
+import { addTopics, clickGenerate, createClass, createClassAndGoToGroups, generateGroups, goToGroups, goToMatrix, setGroupSize } from './helpers';
 
 // (236), 5/12 2026: lageret er fuldt, når nye grupper skal gemmes.
 // (237) og (238), 5/12 2026: Tilføj gruppe, og kun én rød besked pr. gem.
@@ -140,6 +140,60 @@ test('Tilføj efternøler med fuldt lager: ingen grøn kvittering, beskeden sige
     // Hintet over grupperne peger selv på "Tilføj efternøler".
     await page.locator('.gh-hint-action', { hasText: 'Tilføj efternøler' }).click();
     await expect(page.locator('.student-item').filter({ hasText: 'Anna' })).toHaveCount(1);
+});
+
+// 425. gennemsyn, 15/12 2026: i matrixen kommer efternøleren også i en
+// stamgruppe (391.), så kvitteringen har to linjer om én elev. Beskeden om
+// det fulde lager talte linjerne og sagde "eleverne" og "dem" om én elev.
+test('efternøler i matrixen med fuldt lager: beskeden taler om én elev', async ({ page }) => {
+    await createClass(page, 'Fuldt lager matrix');
+    await page.locator('tr').filter({ hasText: 'Anna' }).locator('.cell-checkbox input').nth(1).uncheck();
+    await goToGroups(page);
+    await generateGroups(page);
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await expect(page.locator('#matrix-display .group-card:not(.group-list-leave-active)').first())
+        .toBeVisible({ timeout: 90000 });
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+
+    await fillStorage(page, 20);
+
+    await page.getByRole('button', { name: 'Tilføj efternøler' }).click();
+    await page.locator('.student-item').filter({ hasText: 'Anna' }).locator('input[type="checkbox"]').check();
+    await page.locator('.btn-confirm').click();
+
+    const toast = page.locator('.toast.error', { hasText: 'Tilføjet på skærmen, men grupperne kunne ikke gemmes' });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText('→ stamgruppe');
+    await expect(toast).toContainText('står eleven uden gruppe igen');
+    await expect(toast).toContainText('tilføj eleven igen');
+});
+
+// Samme besked fra Stamgrupperne, når der er en matrix: eleven kommer også i
+// en matrixgruppe, og kvitteringen har igen to linjer om én elev.
+test('efternøler i Stamgrupperne med matrix og fuldt lager: beskeden taler om én elev', async ({ page }) => {
+    await createClass(page, 'Fuldt lager stam');
+    await page.locator('tr').filter({ hasText: 'Anna' }).locator('.cell-checkbox input').nth(1).uncheck();
+    await goToGroups(page);
+    await generateGroups(page);
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await expect(page.locator('#matrix-display .group-card:not(.group-list-leave-active)').first())
+        .toBeVisible({ timeout: 90000 });
+    await page.getByRole('button', { name: /Stamgrupperne/ }).click();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+
+    await fillStorage(page, 20);
+
+    await page.getByRole('button', { name: 'Tilføj efternøler' }).click();
+    await page.locator('.student-item').filter({ hasText: 'Anna' }).locator('input[type="checkbox"]').check();
+    await page.locator('.btn-confirm').click();
+
+    const toast = page.locator('.toast.error', { hasText: 'Tilføjet på skærmen, men grupperne kunne ikke gemmes' });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText('→ matrixgruppe');
+    await expect(toast).toContainText('står eleven uden gruppe igen');
+    await expect(toast).toContainText('tilføj eleven igen');
 });
 
 // (237): Tilføj gruppe gør også gruppenøglen længere. Før kom kun den almene

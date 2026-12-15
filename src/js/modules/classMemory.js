@@ -98,4 +98,11 @@ export function clearClassMemory() {
     // lastRunInputIsCurrent). En genindlæsning giver ingen mærker.
     lastRunStatus.standard = null;
     lastRunStatus.matrix = null;
+
+    // "Vis skjult" og Tags er midlertidige kig, læreren slog til i den
+    // forrige klasse. Fulgte de med, stod den nye klasses skjulte kolonne
+    // åben, uden at læreren havde valgt det dér (kritisk gennemgang 15/12,
+    // F19). Kolonnernes Skjul-valg er klassens egne og bliver stående.
+    state.showHiddenContent = false;
+    state.showGroupTags = false;
 }

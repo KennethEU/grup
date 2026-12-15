@@ -176,6 +176,25 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         .map(([main, ...partners]) => [main, ...new Set(partners.filter(id => id !== main && freeIds.has(id)))])
         .filter(ids => ids.length >= 2);
 
+    // Alle aftaler, som opskriftens mærke skal måle på de færdige grupper
+    // (ruleMarks.js), også dem, motoren ikke fik, fordi eleverne står i en
+    // låst gruppe. Ellers sagde opskriften "alle holdt", mens kortet viste en
+    // brudt undgåelse i den låste gruppe (kritisk gennemgang 15/12, F13).
+    // Samme regler for fravær som ovenfor: en aftale uden nogen at bedømme
+    // (hovedpersonen væk, ingen makker til stede) tælles ikke.
+    const judged = {
+        avoid: (cls.separations || [])
+            .map(sep => [...new Set((sep.ids || []).map(id => String(id).trim()).filter(id => presentIds.has(id)))])
+            .filter(ids => ids.length >= 2),
+        prefer: (cls.preferGroups || [])
+            .map(agreement => (agreement?.ids || []).map(id => String(id).trim()))
+            .filter(ids => presentIds.has(ids[0]))
+            .map(([main, ...partners]) => [main, ...new Set(partners.filter(id => id !== main && presentIds.has(id)))])
+            .filter(ids => ids.length >= 2),
+        together: isMatrix ? [] : togetherComponents(cls.togetherGroups || [], present)
+            .filter(ids => !ids.some(id => skip.has(id))),
+    };
+
     // Nummeret, læreren ser. En låst gruppe uden nummer i navnet (bør ikke
     // ske) får et højt, ledigt nummer, så den ikke tager et af de nye.
     //
@@ -281,8 +300,16 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         seed: null,
     };
     ruleSources.set(input, sources);
+    judgedAgreements.set(input, judged);
     return input;
 }
+
+/**
+ * Klassens aftaler, som opskriftens mærke måler på de færdige grupper
+ * (input → { avoid, prefer, together }, se ruleMarks.js). Holdes uden for
+ * input som ruleSources, så motoren kun får kontraktens felter.
+ */
+export const judgedAgreements = new WeakMap();
 
 /**
  * Hvilken af klassens regler hver regel i input kom fra (input → liste af

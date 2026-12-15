@@ -59,6 +59,34 @@ describe('den nye motor med appens input', () => {
     });
 });
 
+// Kritisk gennemgang 15/12 (F21): præcis én regel-linje pr. regel.
+describe('contractProblem — regel-linjerne', () => {
+    const input = { students: [{ _rowId: 'a' }, { _rowId: 'b' }], rules: [{ type: 'distribute', column: 'Køn' }, { type: 'balance', column: 'Karakter' }] };
+    const answer = (rules) => ({ status: 'ok', groups: [{ members: ['a', 'b'] }], messages: [], rules });
+
+    it('et rigtigt svar går igennem', () => {
+        expect(contractProblem(input, answer([{ rule: 0, met: true }, { rule: 1, met: null }]))).toBeNull();
+    });
+    it('en tom liste afvises', () => {
+        expect(contractProblem(input, answer([]))).toMatch(/én regel-linje pr. regel/);
+    });
+    it('to linjer for samme regel afvises', () => {
+        expect(contractProblem(input, answer([{ rule: 0, met: true }, { rule: 0, met: false }]))).toMatch(/én regel-linje pr. regel/);
+    });
+    it('ingen liste, når input har regler, afvises', () => {
+        expect(contractProblem(input, answer(null))).toMatch(/regel-linje/);
+    });
+    it('en linje for en regel, der ikke findes, afvises stadig', () => {
+        expect(contractProblem(input, answer([{ rule: 0, met: true }, { rule: 2, met: true }]))).toMatch(/ikke kunne læses/);
+    });
+    it('uden regler og uden liste går svaret igennem', () => {
+        expect(contractProblem({ ...input, rules: [] }, answer(undefined))).toBeNull();
+    });
+    it('et lovligt Stop uden grupper går stadig igennem', () => {
+        expect(contractProblem(input, { status: 'stopped', groups: null, messages: [], rules: [] })).toBeNull();
+    });
+});
+
 // Kenneths matrix-runde 2 (3/11 2026): to emner som kilder (12 og 14 elever),
 // 4 pr. matrixgruppe. "Højst én fra hver kilde" kan ikke holde, og samme sag
 // stod før tre gange i "Sidste dannelse".
