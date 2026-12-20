@@ -74,6 +74,10 @@ test('omdøb af en session, der er blevet over 90 dage i en åben fane, siger hv
 
     await expect(page.getByText('Sessionen "Forår" er over 90 dage gammel og er derfor slettet.', { exact: false })).toBeVisible();
     await expect(page.getByText('Ingen gemte sessioner')).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('grupdk_session_naesten'))).toBeNull();
+    // Uret sprang to døgn, så fanen ligner en, der har hængt, og sletningen
+    // står et øjeblik i kø hos låseoversigten (deferWrite i classLock.js).
+    // Skærmen læser gennem køen, men lageret får den få ms senere; en direkte
+    // læsning her var rød 1 af 15 i Chromium (483. gennemsyn).
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('grupdk_session_naesten'))).toBeNull();
     expect(errors).toEqual([]);
 });

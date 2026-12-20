@@ -30,7 +30,7 @@
 // elev i én bestemt gruppe" uden at måle alt forfra (spec. 13): læg eleven
 // ind, læs value(g), tag eleven ud igen.
 
-import { pairs, fairDeviation, poolMeans, poolValueCounts, levelPlan, goalWeights, GOAL_TYPES } from './rules.js';
+import { pairs, fairDeviation, poolMeans, poolValueCounts, levelPlan, goalWeights, GOAL_TYPES, blankLists } from './rules.js';
 
 export function buildModules(task, layout, baselines) {
   const G = layout.total;
@@ -43,6 +43,8 @@ export function buildModules(task, layout, baselines) {
   let goalsLevel = -1;
   let collectLevel = -1;
   let todayLevel = -1;
+  let blanksLevel = -1;
+  let blanksLateLevel = -1;
   plan.forEach((level, i) => {
     if (level.kind === 'heavy') levelOfRule.set(level.rule, i);
     else if (level.kind === 'avoid') avoidLevel = i;
@@ -51,6 +53,8 @@ export function buildModules(task, layout, baselines) {
     else if (level.kind === 'goals') goalsLevel = i;
     else if (level.kind === 'today') todayLevel = i;
     else if (level.kind === 'collect') collectLevel = i;
+    else if (level.kind === 'blanks') blanksLevel = i;
+    else if (level.kind === 'blanksLate') blanksLateLevel = i;
     else throw new Error(`Ukendt trin i rangordenen: ${level.kind}`);
   });
   const weights = goalWeights(task);
@@ -102,6 +106,10 @@ export function buildModules(task, layout, baselines) {
   if (task.avoid.length) modules.push(avoidModule(task, G, avoidLevel));
   if (preferLevel >= 0) modules.push(preferModule(task, G, preferLevel));
   if (sourcesLevel >= 0) modules.push(sourcesModule(task, G, sourcesLevel));
+  // Elever uden værdi (rules.js measureBlanks): som Adskil, par af markerede.
+  for (const { marked, early } of blankLists(task)) {
+    modules.push(marksModule(marked, G, early ? blanksLevel : blanksLateLevel, null));
+  }
   return { modules, levels: plan, size, groupPool, G };
 }
 
@@ -111,10 +119,15 @@ function scale(weight, baseline) {
 
 // Adskil altid / Adskil: antal par af markerede elever i gruppen.
 function separateModule(rule, G, level) {
+  return marksModule(rule.marked, G, level, rule.index);
+}
+
+// Par af markerede elever i gruppen. Bruges af Adskil og af trinnet for
+// elever uden værdi (ruleIndex null: trinnet hører ikke til én regel).
+function marksModule(marked, G, level, ruleIndex) {
   const count = new Int32Array(G);
-  const marked = rule.marked;
   return {
-    rule: rule.index,
+    rule: ruleIndex,
     level,
     weight: 1,
     marks: marked,

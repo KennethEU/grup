@@ -161,3 +161,166 @@ describe('workflow-gennemsynet 12/12', () => {
         expect(wholeLinesCsv('Hansen Bo')).toBeNull();
     });
 });
+
+describe('navnet delt i Fornavn og Efternavn (458. gennemsyn)', () => {
+    const fcols = ['Fornavn', 'Efternavn', 'Køn', '_rowId'];
+    const frow = (f, e, k, id) => ({ Fornavn: f, Efternavn: e, Køn: k, _rowId: id });
+    const classRows = [frow('Emil', 'Hansen', 'M', 'r1'), frow('Anna', 'Berg', 'K', 'r2'), frow('Bo', 'Dahl', 'M', 'r3')];
+
+    it('en ny elev med samme fornavn som en udmeldt bliver ikke slugt', () => {
+        const list = read([['Emil', 'Berg', 'M'], ['Anna', 'Berg', 'K'], ['Bo', 'Dahl', 'M']], ['Fornavn', 'Efternavn', 'Køn']);
+        const plan = planReplaceList(classRows, fcols, list, 'Fornavn');
+        expect(plan.classKeys).toEqual(['Fornavn', 'Efternavn']);
+        expect(plan.kept).toEqual([classRows[1], classRows[2]]);
+        expect(plan.added.map(r => `${r.Fornavn} ${r.Efternavn}`)).toEqual(['Emil Berg']);
+        expect(plan.removed).toEqual([classRows[0]]);
+        const data = applyReplacePlan(plan, fcols);
+        expect(data[0]).toMatchObject({ Fornavn: 'Emil', Efternavn: 'Berg', Køn: 'M' });
+        expect(data[1]).toBe(classRows[1]);
+    });
+
+    it('to med samme fornavn er ikke "ens navne", når efternavnene er forskellige', () => {
+        const rows = [...classRows, frow('Emil', 'Krog', 'M', 'r4')];
+        const list = read([['Emil', 'Hansen'], ['Emil', 'Krog'], ['Bo', 'Dahl']], ['fornavn', 'efternavn']);
+        const plan = planReplaceList(rows, fcols, list, 'Fornavn');
+        expect(plan.ambiguous).toEqual([]);
+        expect(plan.listKeys).toEqual(['fornavn', 'efternavn']);
+        expect(plan.kept).toEqual([rows[0], rows[3], rows[2]]);
+        expect(plan.unusedColumns).toEqual([]);
+    });
+
+    it('samme fulde navn to gange er stadig "ens navne", med hele navnet i beskeden', () => {
+        const list = read([['Emil', 'Hansen'], ['emil', 'hansen']], ['Fornavn', 'Efternavn']);
+        const plan = planReplaceList(classRows, fcols, list, 'Fornavn');
+        expect(plan.ambiguous).toEqual(['Emil Hansen']);
+    });
+
+    it('har listen kun fornavnet, parres der som før på det', () => {
+        const list = read(['Emil', 'Anna'], ['Fornavn']);
+        const plan = planReplaceList(classRows, fcols, list, 'Fornavn');
+        expect(plan.classKeys).toEqual(['Fornavn']);
+        expect(plan.kept).toEqual([classRows[0], classRows[1]]);
+    });
+});
+
+describe('"Kort navn" under Vis (459. gennemsyn)', () => {
+    const kcols = ['Navn', 'Køn', 'Kort navn', '_rowId'];
+    const krow = (Navn, Køn, kort, id) => ({ Navn, Køn, 'Kort navn': kort, _rowId: id });
+    const classRows = [krow('Emil Hansen', 'M', 'Emil', 'r1'), krow('Anna Berg', 'K', 'Anna', 'r2'), krow('Bo Dahl', 'M', 'Bo', 'r3')];
+
+    it('parrer på de fulde navne, ikke på de korte', () => {
+        const plan = planReplaceList(classRows, kcols, read(['Emil Hansen', 'Anna Berg', 'Ida Holm']), 'Kort navn');
+        expect(plan.nameColumn).toBe('Navn');
+        expect(plan.kept).toEqual([classRows[0], classRows[1]]);
+        expect(plan.removed).toEqual([classRows[2]]);
+        expect(plan.emptyColumns).toEqual(['Køn']);
+    });
+
+    it('en ny elev får navnet i Navn og et kort navn, der skiller hende fra en gammel Emil', () => {
+        const plan = planReplaceList(classRows, kcols, read(['Emil Hansen', 'Anna Berg', 'Emil Berg']), 'Kort navn');
+        const data = applyReplacePlan(plan, kcols);
+        expect(data[2]).toMatchObject({ Navn: 'Emil Berg', 'Kort navn': 'Emil B.' });
+        // De, der bliver, beholder deres egen celle.
+        expect(data[0]).toBe(classRows[0]);
+        expect(data[0]['Kort navn']).toBe('Emil');
+        expect(replaceCellsNote(plan)).toContain('Nye elever får et kort navn i "Kort navn" ud fra navnet.');
+    });
+
+    it('en elev, der bliver, beholder sin celle, også en tom', () => {
+        const rows = [krow('Emil Hansen', 'M', '', 'r1'), classRows[1]];
+        const data = applyReplacePlan(planReplaceList(rows, kcols, read(['Emil Hansen', 'Ida Holm']), 'Kort navn'), kcols);
+        expect(data[0]['Kort navn']).toBe('');
+        expect(data[1]['Kort navn']).toBe('Ida');
+    });
+
+    it('en liste med korte navne parres stadig på "Kort navn"', () => {
+        const plan = planReplaceList(classRows, kcols, read(['Emil', 'Anna']), 'Kort navn');
+        expect(plan.nameColumn).toBe('Kort navn');
+        expect(plan.kept).toEqual([classRows[0], classRows[1]]);
+        expect(plan.shortNameColumn).toBeNull();
+    });
+
+    it('har listen selv "Kort navn", får de nye listens', () => {
+        const list = read([['Emil Hansen', 'Emil'], ['Ida Holm', 'Idde']], ['Navn', 'Kort navn']);
+        const plan = planReplaceList(classRows, kcols, list, 'Kort navn');
+        expect(plan.shortNameColumn).toBeNull();
+        expect(applyReplacePlan(plan, kcols)[1]).toMatchObject({ Navn: 'Ida Holm', 'Kort navn': 'Idde' });
+    });
+
+    it('Fornavn og Efternavn: parrer på begge og laver det korte navn af dem', () => {
+        const fcols = ['Fornavn', 'Efternavn', 'Kort navn', '_rowId'];
+        const rows = [{ Fornavn: 'Emil', Efternavn: 'Hansen', 'Kort navn': 'Emil', _rowId: 'r1' }];
+        const list = read([['Emil', 'Hansen'], ['Emil', 'Berg']], ['Fornavn', 'Efternavn']);
+        const plan = planReplaceList(rows, fcols, list, 'Kort navn');
+        expect(plan.classKeys).toEqual(['Fornavn', 'Efternavn']);
+        expect(plan.kept).toEqual([rows[0]]);
+        expect(applyReplacePlan(plan, fcols)[1]).toMatchObject({ Fornavn: 'Emil', Efternavn: 'Berg', 'Kort navn': 'Emil B.' });
+    });
+});
+
+describe('fulde navne mod Fornavn og Efternavn (460. gennemsyn)', () => {
+    const fcols = ['Fornavn', 'Efternavn', 'Køn', '_rowId'];
+    const frow = (Fornavn, Efternavn, Køn, id) => ({ Fornavn, Efternavn, Køn, _rowId: id });
+    const classRows = [frow('Emil', 'Hansen', 'M', 'r1'), frow('Anna Marie', 'Berg', 'K', 'r2'), frow('Bo', 'Dahl', 'M', 'r3')];
+
+    it('genkender en Lectio-liste med fulde navne', () => {
+        const plan = planReplaceList(classRows, fcols, read(['Emil Hansen', 'Anna Marie Berg', 'Ida Holm']), 'Fornavn');
+        expect(plan.kept).toEqual([classRows[0], classRows[1]]);
+        expect(plan.removed).toEqual([classRows[2]]);
+        expect(plan.classKeys).toEqual(['Fornavn', 'Efternavn']);
+        expect(plan.listKeys).toEqual(['Navn']);
+    });
+
+    it('en ny elev får navnet delt i Fornavn og Efternavn', () => {
+        const plan = planReplaceList(classRows, fcols, read(['Emil Hansen', 'Ida Sofie Holm', 'Liv']), 'Fornavn');
+        const data = applyReplacePlan(plan, fcols);
+        expect(data[0]).toBe(classRows[0]);
+        expect(data[1]).toMatchObject({ Fornavn: 'Ida Sofie', Efternavn: 'Holm', Køn: '' });
+        expect(data[2]).toMatchObject({ Fornavn: 'Liv', Efternavn: '' });
+        expect(plan.emptyColumns).toEqual(['Køn']);
+        expect(replaceCellsNote(plan)).toContain('Nye elever får det sidste ord i navnet i "Efternavn" og resten i "Fornavn".');
+    });
+
+    it('"Efternavn, Fornavn" genkendes også, og listens celler følger med', () => {
+        const list = read([['Hansen, Emil', 'M'], ['Holm, Ida', 'K']], ['Navn', 'Køn']);
+        const plan = planReplaceList(classRows, fcols, list, 'Efternavn');
+        expect(plan.kept).toEqual([classRows[0]]);
+        expect(applyReplacePlan(plan, fcols)[1]).toMatchObject({ Fornavn: 'Ida', Efternavn: 'Holm', Køn: 'K' });
+    });
+
+    it('med en Mellemnavn-kolonne står mellemnavnet dér', () => {
+        const mcols = ['Fornavn', 'Mellemnavn', 'Efternavn', '_rowId'];
+        const rows = [{ Fornavn: 'Emil', Mellemnavn: 'Bo', Efternavn: 'Hansen', _rowId: 'r1' }];
+        const plan = planReplaceList(rows, mcols, read(['Emil Bo Hansen', 'Ida Sofie Marie Holm']), 'Fornavn');
+        expect(plan.kept).toEqual([rows[0]]);
+        expect(applyReplacePlan(plan, mcols)[1]).toMatchObject({ Fornavn: 'Ida', Mellemnavn: 'Sofie Marie', Efternavn: 'Holm' });
+    });
+
+    it('en liste med fornavne alene parres stadig på Fornavn', () => {
+        const plan = planReplaceList(classRows, fcols, read(['Emil', 'Bo']), 'Fornavn');
+        expect(plan.classKeys).toEqual(['Fornavn']);
+        expect(plan.kept).toEqual([classRows[0], classRows[2]]);
+        expect(plan.splitName).toBeNull();
+    });
+
+    it('har listen Fornavn og Efternavn, parres der som i 458.', () => {
+        const list = read([['Emil', 'Hansen']], ['Fornavn', 'Efternavn']);
+        const plan = planReplaceList(classRows, fcols, list, 'Fornavn');
+        expect(plan.splitName).toBeNull();
+        expect(plan.kept).toEqual([classRows[0]]);
+    });
+
+    it('to ens fulde navne i klassen parres ikke', () => {
+        const rows = [classRows[0], frow('Emil', 'Hansen', 'M', 'r9')];
+        const plan = planReplaceList(rows, fcols, read(['Emil Hansen', 'Ida Holm']), 'Fornavn');
+        expect(plan.ambiguous).toEqual(['Emil Hansen']);
+    });
+
+    it('Vis på "Kort navn": nye får et kort navn ud fra de delte navne', () => {
+        const kcols = ['Fornavn', 'Efternavn', 'Kort navn', '_rowId'];
+        const rows = [{ Fornavn: 'Emil', Efternavn: 'Hansen', 'Kort navn': 'Emil', _rowId: 'r1' }];
+        const plan = planReplaceList(rows, kcols, read(['Emil Hansen', 'Emil Berg']), 'Kort navn');
+        expect(plan.kept).toEqual([rows[0]]);
+        expect(applyReplacePlan(plan, kcols)[1]).toMatchObject({ Fornavn: 'Emil', Efternavn: 'Berg', 'Kort navn': 'Emil B.' });
+    });
+});

@@ -10,6 +10,7 @@ import { vNumberedLines } from '../../composables/vNumberedLines.js';
 import { Users } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
+import { lockStillHeld } from '../../js/modules/classLock.js';
 import { splitByLockedGroups } from '../../js/modules/groups.js';
 import { matrixSentence, matrixSummary, shownMatrixRepType, addRule, revealRule, recipeHintText, clampTarget, namesText, isRecipeHint, countsAsWarning, expectedNewGroups, isLargeMatrix } from '../../js/modules/recipe.js';
 import { fullMatrixInfo } from '../../js/modules/matrixInfo.js';
@@ -104,7 +105,7 @@ const payload = () => ({
     matrixStrategy: strategy.value,
     matrixRepresentationType: repType.value,
 });
-const saveSoon = debounce(() => emit('settingsChanged', payload()), 300);
+const saveSoon = debounce(() => emit('settingsChanged', payload()), 300, { gate: lockStillHeld });
 const unregisterPending = registerPendingWrite(saveSoon.flush);
 
 // Hver handling herunder sender KUN noget, når en værdi faktisk ændres. Et

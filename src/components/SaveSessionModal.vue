@@ -289,7 +289,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
     transition-duration: 0.2s;
 }
 
-.btn.primary { background: var(--primary); color: white; }
+.btn.primary { background: var(--primary); color: var(--text-on-primary); }
 .btn.primary:hover { background: var(--primary-hover); }
 
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }

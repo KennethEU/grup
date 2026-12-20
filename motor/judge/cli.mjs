@@ -94,7 +94,8 @@ function batch(inputDir, answerDir) {
 }
 
 // Et svar kogt ned til det, sammenligningen bruger (spec. 15.2):
-// de tunge trin (1–4) for sig og målene (5–6) for sig.
+// de tunge trin (1–4) for sig og resten (4.5–6.5: elever uden værdi, målene
+// og Saml) for sig. Trin 4.5 skal med: `>= 5` lod det falde ud af begge.
 function summarize(grade) {
   const steps = grade.precedence ? grade.precedence.steps : [];
   return {
@@ -102,7 +103,7 @@ function summarize(grade) {
     // Et "umulig", der var rigtigt, er lige så godt som et andet rigtigt "umulig".
     stoppedRightly: grade.status === 'impossible' && grade.stop.justified !== false,
     heavy: grade.precedence ? steps.filter((s) => s.step >= 1 && s.step <= 4).map((s) => s.value) : null,
-    goals: grade.precedence ? steps.filter((s) => s.step >= 5).map((s) => s.value) : null,
+    goals: grade.precedence ? steps.filter((s) => s.step > 4).map((s) => s.value) : null,
   };
 }
 
@@ -171,7 +172,7 @@ function compare(inputDir, dirA, dirB) {
   if (!asJson) {
     console.log('\nA (dårligste frø) mod B (bedste frø):');
     console.log(`  Tunge regler (trin 1–4): bedre ${tally.heavy.better} · lige ${tally.heavy.same} · dårligere ${tally.heavy.worse}`);
-    console.log(`  Mål og Saml (trin 5–6):  bedre ${tally.goals.better} · lige ${tally.goals.same} · dårligere ${tally.goals.worse}`);
+    console.log(`  Mål og Saml (trin 4.5–6.5): bedre ${tally.goals.better} · lige ${tally.goals.same} · dårligere ${tally.goals.worse}`);
     console.log(`  Flere tunge brud i alt end B: ${tally.moreHeavyBreaks} · kan ikke sammenlignes: ${tally.incomparable}`);
     if (tally.known.length) console.log(`  Kendte forskelle (B er ikke målestok, kun A's faste krav tjekket): ${tally.known.join(', ')}`);
     if (failedA.length) {

@@ -7,6 +7,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { run, check } from '../engine/engine.js';
+import { buildTask } from '../engine/task.js';
+import { computeLayout } from '../engine/sizes.js';
+import { checkFeasibility } from '../engine/feasibility.js';
+import { evaluate, computeBaselines } from '../engine/rules.js';
+import { postRunMessages } from '../engine/messages.js';
 
 const load = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -106,6 +111,7 @@ test('Fordel: "så lige, som klassen tillader" i sæt 1 står kun, når hver gru
   const { measureDistribute, makeContext } = await import('../engine/rules.js');
   const { readdirSync } = await import('node:fs');
   let checked = 0;
+  let blockForced = 0;
   for (const file of readdirSync('testdata/saet-1').filter((f) => f.endsWith('.json') && !f.startsWith('_')).filter((_, i) => i % 5 === 0)) {
     const input = load(`testdata/saet-1/${file}`);
     if (!input.rules.some((r) => r.type === 'distribute')) continue;
@@ -122,9 +128,15 @@ test('Fordel: "så lige, som klassen tillader" i sæt 1 står kun, når hver gru
       // Tallet i beskedens egen pulje (matrix "Fuld": hele opgaven).
       const p = m.pool === null ? null : task.pools.findIndex((pool) => pool.name === m.pool);
       const value = measure.groups.reduce((sum, g, i) => sum + (p === null || layout.wholeTask || groupPool[i] === p ? g.value : 0), 0);
-      // Fordel er kun "det bedst mulige", når grupperne er så lige, som
-      // klassen tillader (250. gennemsyn), og det er de kun med tallet 0.
-      assert.equal(Boolean(m.unavoidable), Boolean(m.evenAsPossible), `${file} regel ${m.rule}`);
+      // Fordel er "det bedst mulige", når grupperne er så lige, som klassen
+      // tillader (250. gennemsyn), og det er de kun med tallet 0. Eller når
+      // Skal sammen-blokke tvinger tallet op, og det er det mindst mulige
+      // (509. gennemsyn; eksakt prøvet i fordel-blocks.test.mjs).
+      if (m.unavoidable && !m.evenAsPossible) {
+        assert.ok(value > 0 && (input.agreements?.together || []).length > 0, `${file} regel ${m.rule}`);
+        assert.match(m.text, /Det kunne ikke undgås/);
+        blockForced++;
+      } else assert.equal(Boolean(m.unavoidable), Boolean(m.evenAsPossible), `${file} regel ${m.rule}`);
       assert.equal(Boolean(m.evenAsPossible), value === 0, `${file} regel ${m.rule} pulje ${m.pool}`);
       if (m.evenAsPossible) checked++;
     }
@@ -412,4 +424,303 @@ test('Klyng: flere alene siger "med deres værdi"', async () => {
   const note = result.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
   assert.ok(note, JSON.stringify(result.messages));
   assert.match(note.text, /^Klyng på "Sprog": 2 elever står alene med deres værdi \(/);
+});
+
+// 500. gennemsyn: Saml og Ensartede på en rangeret kolonne. Et Skal sammen-par
+// med Lav og Høj gør sin gruppe rød i enhver deling (426.: højst ét trin).
+// Beskeden skal sige, at det ikke kunne undgås, og nævne parret.
+function rankedInput(type, together, levels) {
+  const students = levels.map((Niveau, i) => ({ _rowId: `e${i}`, Niveau }));
+  return {
+    contractVersion: 3, view: 'home', students,
+    rules: [{ type, column: 'Niveau' }],
+    columnOrders: { Niveau: ['Lav', 'Middel', 'Høj'] },
+    agreements: { together, avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null,
+    budget: { maxSeconds: 2, maxAttempts: 5 }, seed: 1,
+  };
+}
+const TWELVE = ['Lav', 'Lav', 'Lav', 'Lav', 'Middel', 'Middel', 'Middel', 'Middel', 'Høj', 'Høj', 'Høj', 'Høj'];
+
+for (const type of ['group_sort', 'minimizediff']) {
+  test(`${type} på en rangeret kolonne: et par Lav og Høj, der skal sammen, kunne ikke undgås`, async () => {
+    const answer = await run(rankedInput(type, [['e0', 'e8']], TWELVE), {});
+    const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].unavoidable, true);
+    assert.deepEqual([...notes[0].students].sort(), ['e0', 'e8']);
+    assert.match(notes[0].text, /Det kunne ikke undgås/);
+    assert.match(notes[0].text, /Det kommer af et par, der skal være sammen, men er mere end ét trin fra hinanden \(\{elever\}\)\./);
+  });
+
+  test(`${type} på en rangeret kolonne: uden parret er reglen opfyldt`, async () => {
+    const answer = await run(rankedInput(type, [], TWELVE), {});
+    assert.equal(answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0).length, 0);
+  });
+
+  test(`${type} på en rangeret kolonne: en blok inden for ét trin forklarer ikke en rød gruppe`, async () => {
+    // 3 Lav og 5 Høj i to grupper på 4: én gruppe må blande Lav og Høj, men
+    // blokken (tre Lav) er ikke grunden.
+    const levels = ['Lav', 'Lav', 'Lav', 'Høj', 'Høj', 'Høj', 'Høj', 'Høj'];
+    const answer = await run(rankedInput(type, [['e0', 'e1', 'e2']], levels), {});
+    const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+    assert.equal(notes.length, 1);
+    assert.deepEqual(notes[0].students, []);
+    assert.doesNotMatch(notes[0].text, /skal være sammen/);
+    assert.notEqual(notes[0].unavoidable, true);
+  });
+
+  test(`${type} på en rangeret kolonne: to par Lav og Høj i grupper på 3 nævnes begge`, async () => {
+    // Grupper på 3: de to par kan ikke stå i samme gruppe, så to røde grupper
+    // kunne ikke undgås.
+    const input = rankedInput(type, [['e0', 'e8'], ['e1', 'e9']], TWELVE);
+    input.size = { mode: 'perGroup', target: 3, adjust: 'plus' };
+    const answer = await run(input, {});
+    const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].unavoidable, true);
+    assert.deepEqual([...notes[0].students].sort(), ['e0', 'e1', 'e8', 'e9']);
+  });
+}
+
+// To par Lav og Høj i grupper på 4 kan stå i samme gruppe. Står de i hver sin,
+// er der to røde grupper, hvor én var nok: forklaringen står, men ikke "Det
+// kunne ikke undgås". Står de sammen, er det det bedst mulige.
+for (const type of ['group_sort', 'minimizediff']) {
+  test(`${type} på en rangeret kolonne: to par i hver sin gruppe er ikke "kunne ikke undgås"`, () => {
+    const input = rankedInput(type, [['e0', 'e8'], ['e1', 'e9']], [...TWELVE, 'Middel', 'Middel', 'Middel', 'Middel']);
+    const task = buildTask(input);
+    const layout = computeLayout(task);
+    const { blocks } = checkFeasibility(task, layout);
+    const groupPool = layout.groups.map((g) => g.pool);
+    const baselines = computeBaselines(task, layout, groupPool);
+    const at = (id) => task.ids.indexOf(id);
+    const say = (ids) => {
+      const groups = ids.map((g) => g.map(at));
+      const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+      return postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+        .filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+    };
+    const apart = say([['e0', 'e8', 'e4', 'e5'], ['e1', 'e9', 'e6', 'e7'], ['e2', 'e3', 'e12', 'e13'], ['e10', 'e11', 'e14', 'e15']]);
+    assert.equal(apart.length, 1);
+    assert.equal(apart[0].unavoidable, false);
+    assert.match(apart[0].text, /Prøv at danne igen\. Det kommer af elever, der skal være sammen/);
+    assert.deepEqual([...apart[0].students].sort(), ['e0', 'e1', 'e8', 'e9']);
+    const together = say([['e0', 'e8', 'e1', 'e9'], ['e2', 'e3', 'e4', 'e5'], ['e6', 'e7', 'e10', 'e11'], ['e12', 'e13', 'e14', 'e15']]);
+    assert.equal(together.length, 1);
+    assert.equal(together[0].unavoidable, true);
+    assert.match(together[0].text, /Det kunne ikke undgås/);
+  });
+}
+
+// 506. gennemsyn: Fordel efter kørslen. En Skal sammen-blok med flere af én
+// værdi, end en gruppe skal have, gør Fordel skæv; beskeden nævner blokken.
+// Siden 509. gennemsyn er slutningen "Det kunne ikke undgås", når tallet er
+// det mindst mulige med blokkene (fordelBlockMinDeviation i bounds.js).
+function fordelInput(together) {
+  const students = Array.from({ length: 12 }, (_, i) => ({ _rowId: `e${i}`, Køn: i % 2 ? 'Dreng' : 'Pige' }));
+  return {
+    contractVersion: 3, view: 'home', students,
+    rules: [{ type: 'distribute', column: 'Køn' }],
+    columnOrders: {}, agreements: { together, avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null,
+    budget: { maxSeconds: 2, maxAttempts: 5 }, seed: 1,
+  };
+}
+
+// 510. gennemsyn: med 120 elever, 3 piger der skal sammen og 12 blandede par
+// tog grænsen 7 sek. efter kørslen og gav op (ingen "kunne ikke undgås").
+// Nu tælles kun de dyre blokke, og noten siger det.
+test('Fordel: 120 elever, tre piger og 12 blandede par: "Det kunne ikke undgås"', async () => {
+  const students = Array.from({ length: 120 }, (_, i) => ({ _rowId: `e${i}`, Køn: i % 2 ? 'Dreng' : 'Pige' }));
+  const together = [['e0', 'e2', 'e4']];
+  for (let k = 0; k < 12; k++) together.push([`e${10 + 2 * k}`, `e${11 + 2 * k}`]);
+  // Et langt tidsloft, så kun antallet af forsøg styrer (med frø ens hver
+  // gang, også når maskinen er belastet).
+  const answer = await run({ ...fordelInput(together), students, budget: { maxSeconds: 30, maxAttempts: 5 } }, { cores: 1 });
+  const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].unavoidable, true);
+  assert.match(notes[0].text, /Det kunne ikke undgås med denne klasse\./);
+});
+
+test('Fordel: tre piger, der skal sammen i grupper på 4, nævnes i noten', async () => {
+  const answer = await run(fordelInput([['e0', 'e2', 'e4']]), {});
+  const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.deepEqual([...notes[0].students].sort(), ['e0', 'e2', 'e4']);
+  assert.match(notes[0].text, /Det kommer af elever, der skal være sammen og har flere af samme værdi, end én gruppe skal have \(\{elever\}\)\.$/);
+  // 6 piger og 6 drenge i grupper på 4: blokken giver mindst 4 (én pige for
+  // meget og én dreng for lidt i sin gruppe, og omvendt i de to andre).
+  assert.equal(notes[0].unavoidable, true);
+  assert.match(notes[0].text, /Det kunne ikke undgås med denne klasse\./);
+});
+
+test('Fordel: en skæv deling, der kunne være bedre, får ikke "Det kunne ikke undgås"', () => {
+  // Samme klasse og blok, men gruppe 2 har tre piger: tallet er 8, og det
+  // mindste med blokken er 4.
+  const input = fordelInput([['e0', 'e2', 'e4']]);
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  const groups = [
+    ['e0', 'e2', 'e4', 'e1'],
+    ['e6', 'e8', 'e10', 'e3'],
+    ['e5', 'e7', 'e9', 'e11'],
+  ].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  const notes = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+    .filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].unavoidable, false);
+  assert.match(notes[0].text, /Prøv at danne igen\./);
+});
+
+test('Fordel: to dyre blokke nævnes begge', async () => {
+  const answer = await run(fordelInput([['e0', 'e2', 'e4'], ['e6', 'e8', 'e10']]), {});
+  const note = answer.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.ok(note);
+  assert.deepEqual([...note.students].sort(), ['e0', 'e10', 'e2', 'e4', 'e6', 'e8']);
+});
+
+test('Fordel: et par piger koster intet i grupper på 4 og nævnes ikke', async () => {
+  const answer = await run(fordelInput([['e0', 'e2']]), {});
+  assert.equal(answer.messages.filter((m) => m.code === 'rule-not-met').length, 0);
+});
+
+test('Fordel: en blok, der ikke selv koster noget, nævnes ikke, selv om dens gruppe er skæv', () => {
+  // Grupper på 6 (andelen er 3 piger). Tre piger skal sammen og står i en
+  // gruppe med fire piger: gruppen er skæv, men blokken alene koster intet.
+  const input = fordelInput([['e0', 'e2', 'e4']]);
+  input.size = { mode: 'count', count: 2 };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  const groups = [
+    ['e0', 'e2', 'e4', 'e6', 'e1', 'e3'],
+    ['e8', 'e10', 'e5', 'e7', 'e9', 'e11'],
+  ].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  const notes = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+    .filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.deepEqual(notes[0].students, []);
+  assert.doesNotMatch(notes[0].text, /skal være sammen/);
+});
+
+test('Fordel: et par med samme værdi koster noget, når værdien har under én plads pr. gruppe', () => {
+  // Seks fag med to elever hver i grupper på 4: andelen er 0 eller 1 af hvert
+  // fag, så et par fra samme fag er én for mange (uden at fylde gruppen).
+  const fag = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const students = Array.from({ length: 12 }, (_, i) => ({ _rowId: `e${i}`, Fag: fag[i % 6] }));
+  const input = {
+    contractVersion: 3, view: 'home', students,
+    rules: [{ type: 'distribute', column: 'Fag' }],
+    columnOrders: {}, agreements: { together: [['e0', 'e6']], avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null,
+    budget: { maxSeconds: 2, maxAttempts: 5 }, seed: 1,
+  };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  const groups = [
+    ['e0', 'e6', 'e1', 'e2'],
+    ['e3', 'e4', 'e5', 'e7'],
+    ['e8', 'e9', 'e10', 'e11'],
+  ].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  const notes = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+    .filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.deepEqual([...notes[0].students].sort(), ['e0', 'e6']);
+});
+
+test('Fordel: en blok, der fylder mere end sin gruppe kan rumme med de andres andel, nævnes', () => {
+  // 5 piger, 5 drenge og én uden værdi i grupper på 5 og 6. Blokken er tre
+  // piger og eleven uden værdi: ingen værdi går over sin andel (3), men med
+  // drengenes mindste andel (2) skal der være plads til 6 i en gruppe på 5.
+  const students = [
+    ...Array.from({ length: 5 }, (_, i) => ({ _rowId: `p${i}`, Køn: 'Pige' })),
+    ...Array.from({ length: 5 }, (_, i) => ({ _rowId: `d${i}`, Køn: 'Dreng' })),
+    { _rowId: 'x', Køn: '' },
+  ];
+  const input = {
+    contractVersion: 3, view: 'home', students,
+    rules: [{ type: 'distribute', column: 'Køn' }],
+    columnOrders: {}, agreements: { together: [['p0', 'p1', 'p2', 'x']], avoid: [] }, lockedGroups: [],
+    size: { mode: 'count', count: 2 }, topics: [], matrix: null,
+    budget: { maxSeconds: 2, maxAttempts: 5 }, seed: 1,
+  };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  const groups = [
+    ['p0', 'p1', 'p2', 'x', 'd0'],
+    ['p3', 'p4', 'd1', 'd2', 'd3', 'd4'],
+  ].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  const notes = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+    .filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.deepEqual([...notes[0].students].sort(), ['p0', 'p1', 'p2', 'x']);
+});
+
+// 519. gennemsyn: Saml på tekst (ingen rangering). Et Skal sammen-par med hver
+// sin værdi blander sin gruppe i enhver deling, og noten nævner parret.
+// Slutningen ændres ikke: parret beviser ikke, at resten var det bedste.
+function textInput(together, levels, target = 4) {
+  const input = rankedInput('group_sort', together, levels);
+  input.columnOrders = {};
+  input.size = { mode: 'perGroup', target, adjust: 'plus' };
+  return input;
+}
+
+test('Saml på tekst: et par Lav og Middel, der skal sammen, nævnes i noten', async () => {
+  // Fire Lav, én Middel og tre tomme celler i to grupper på 4: parret
+  // blander sin gruppe, og den anden gruppe (én Lav og tre tomme) er ren.
+  const levels = ['Lav', 'Lav', 'Lav', 'Lav', 'Middel', '', '', ''];
+  const answer = await run(textInput([['e0', 'e4']], levels), {});
+  const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.deepEqual([...notes[0].students].sort(), ['e0', 'e4']);
+  assert.match(notes[0].text, /Det kommer af et par, der skal være sammen, men har hver sin værdi \(\{elever\}\)\.$/);
+});
+
+test('Saml på tekst: står én blandet gruppe uden blokken, nævnes blokken ikke', async () => {
+  // Lav, Lav og Middel skal sammen i grupper på 4. De to andre Lav skal også
+  // sammen og kan ikke stå på den sidste plads, så de blandes i en anden
+  // gruppe. Dér står kun en blok med samme værdi, og den forklarer intet.
+  const answer = await run(textInput([['e0', 'e1', 'e4'], ['e2', 'e3']], TWELVE), {});
+  const notes = answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.equal(notes.length, 1);
+  assert.deepEqual(notes[0].students, []);
+  assert.doesNotMatch(notes[0].text, /skal være sammen/);
+});
+
+test('Saml på tekst: tre elever med to værdier siger "elever"', async () => {
+  // Lav, Lav og Middel skal sammen. Den anden gruppe har én Lav og tre
+  // tomme celler, så den er ren, og blokken er den eneste grund.
+  const levels = ['Lav', 'Lav', 'Middel', 'Lav', 'Lav', '', '', ''];
+  const answer = await run(textInput([['e0', 'e1', 'e2']], levels), {});
+  const note = answer.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.ok(note, JSON.stringify(answer.messages));
+  assert.deepEqual([...note.students].sort(), ['e0', 'e1', 'e2']);
+  assert.match(note.text, /Det kommer af elever, der skal være sammen, men har forskellige værdier \(\{elever\}\)\.$/);
+});
+
+test('Saml på tekst: uden parret er reglen opfyldt', async () => {
+  const answer = await run(textInput([], TWELVE), {});
+  assert.equal(answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0).length, 0);
 });

@@ -191,7 +191,7 @@ p {
   margin-block-end: 6px;
   padding: 10px 20px;
   background: var(--primary);
-  color: white;
+  color: var(--text-on-primary);
   border: none;
   border-radius: 10px;
   font-size: 0.95rem;
@@ -222,7 +222,7 @@ p {
   margin-block-end: 16px;
   padding: 10px 20px;
   background: var(--primary);
-  color: white;
+  color: var(--text-on-primary);
   border: none;
   border-radius: 10px;
   font-size: 0.95rem;

@@ -10,9 +10,10 @@
  * Lægges kun tilbage, når det stadig giver mening:
  * - samme klasse er åben (`filename`). Ellers kunne en anden klasse arve
  *   aftaler med elev-id'er, den ikke har;
- * - en aftale med præcis de samme elever i samme rækkefølge står der ikke
- *   allerede (fx lavet igen i hånden imens). Den springes over, så der ikke
- *   står to ens;
+ * - en aftale med de samme elever står der ikke allerede (fx lavet igen i
+ *   hånden imens, måske i en anden rækkefølge efter en flytning i listen).
+ *   Den springes over, så der ikke står to ens. I "Gerne med én af" skal
+ *   hovedpersonen også være den samme;
  * - aftalen strider ikke mod en anden aftale, der er lavet imens (fx "Skal
  *   sammen" fjernet, "Undgå hinanden" lavet for de samme to, og så Fortryd).
  *   Samme tjek som når aftalen laves (handleTogetherAction,
@@ -60,10 +61,18 @@ function preferAvoids(preferGroups, separations) {
     return false;
 }
 
-/** Elevernes id'er som én nøgle. Rækkefølgen tæller ("Gerne med én af"). */
-function idsKey(entry) {
-    const ids = Array.isArray(entry?.ids) ? entry.ids : [];
-    return ids.map(id => String(id ?? '').trim()).join('\u0000');
+/**
+ * Elevernes id'er som én nøgle, ligeglad med rækkefølgen, som dublet-tjekket
+ * når aftalen laves (handleTogetherAction og handlePreferAction i
+ * classActions.js). Id'erne gemmes i elevlistens rækkefølge, så en aftale,
+ * der er lavet igen efter en flytning i listen, kan stå med en anden orden.
+ * "Gerne med én af": hovedpersonen står først og tæller for sig, makkerne
+ * sorteres.
+ */
+function idsKey(listKey, entry) {
+    const ids = idList(entry);
+    if (listKey === 'preferGroups') return [ids[0] ?? '', ...ids.slice(1).sort()].join('\u0000');
+    return [...ids].sort().join('\u0000');
 }
 
 /**
@@ -78,14 +87,14 @@ export function restoreRemovedAgreements(cls, filename, listKey, removed) {
     if (!cls || cls.filename !== filename) return { status: 'other-class', count: 0, conflicts: 0 };
     if (!Array.isArray(cls[listKey])) cls[listKey] = [];
     const list = cls[listKey];
-    const present = new Set(list.map(idsKey));
+    const present = new Set(list.map(e => idsKey(listKey, e)));
     // Stigende plads: hver aftale sættes ind, hvor den stod, og de næste
     // pladser passer, fordi de mindre allerede er sat ind igen.
     const ordered = [...(removed || [])].sort((a, b) => a.index - b.index);
     let count = 0;
     let clashes = 0;
     for (const { index, entry } of ordered) {
-        const key = idsKey(entry);
+        const key = idsKey(listKey, entry);
         if (present.has(key)) continue;
         if (conflicts(cls, listKey, entry)) { clashes++; continue; }
         present.add(key);

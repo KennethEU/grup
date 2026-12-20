@@ -227,3 +227,15 @@ test('valg af en klasse, der lige er slettet: den åbne beholder sin hukommelse'
     expect(await state(page, '_undoStack.length')).toBeGreaterThan(0);
     expect(await state(page, 'lastRecording.standard')).not.toBeNull();
 });
+
+// 476. gennemsyn: mærket om, at en fane tog låsen til klassen med magt
+// ("Arbejd her i stedet", grupdk_lock_stolen), rummer klassens filnavn. Det
+// fjernes med klassen, men et mærke for en anden klasse bliver stående.
+test('sletning fjerner mærket om en taget lås til klassen', async ({ page }) => {
+    await createClassAndGoToGroups(page, '2a Bliver');
+    await createSecondClass(page, '3b Slettes');
+    const file = await state(page, 'currentClass.filename');
+    await page.evaluate((f) => localStorage.setItem('grupdk_lock_stolen', JSON.stringify({ filename: f, by: 'anden' })), file);
+    await deleteClassByName(page, '3b Slettes');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('grupdk_lock_stolen'))).toBeNull();
+});

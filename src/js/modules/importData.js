@@ -2,7 +2,7 @@ import { parseCSV, stripListMarkers } from './csv.js';
 import { stripEmptyColumns } from './students.js';
 import { nfc, cellNumber, sameNameShown, sameNameKey } from './cells.js';
 import { readLectio, extractLectioNames } from './lectio.js';
-import { HEADER_WORDS } from './headerWords.js';
+import { HEADER_WORDS, nameParts } from './headerWords.js';
 
 // Importdata må hverken overskrive nabokolonner eller styre appens interne felter.
 export function normalizeImportHeaders(headers) {
@@ -361,10 +361,22 @@ export function sheetToImportCsv(sheet, utils, maxStudents) {
 
 /**
  * Som sheetToImportCsv, men siger også, hvor mange flettede celler der er
- * udfyldt (fillMergedCells). Importen skal sige det til læreren, for en fil
- * har intet udsnit. Fletningerne udfyldes FØR compactImportSheet, for
- * !merges har Excels egne adresser.
- * @returns {{ csv: string, mergedFilled: number }}
+ * udfyldt (fillMergedCells), og hvor mange fejlceller der er sat ind som
+ * tomme. Importen skal sige det til læreren, for en fil har intet udsnit.
+ * Fletningerne udfyldes FØR compactImportSheet, for !merges har Excels
+ * egne adresser.
+ *
+ * Fejlceller (t:'e'): en formel, der ikke kunne regnes ud, fx et LOPSLAG,
+ * der ikke fandt eleven, eller et MIDDEL over tomme celler. SheetJS giver
+ * den engelske kode ("#N/A", "#DIV/0!"), som en dansk lærer ikke kender fra
+ * sin Excel ("#I/T", "#DIVISION/0!"). Som tekst ville alle elever med "#N/A"
+ * blive samlet af Klyng som én værdi, og en talkolonne fik tekst. Derfor
+ * bliver cellen tom (530. gennemsyn). Kun fil-vejen: indsat tekst har et
+ * udsnit, hvor læreren ser værdien, og "#I/T" i ren tekst kan ikke skelnes
+ * sikkert fra en tekst, læreren selv har skrevet. En .ods fra en dansk
+ * LibreOffice giver kun nogle fejl som t:'e' (#DIV/0!); "#NAVN?" kommer
+ * som tekst og bliver stående.
+ * @returns {{ csv: string, mergedFilled: number, errorCells: number }}
  */
 export function sheetToImport(sheet, utils, maxStudents) {
     const merged = fillMergedCells(sheet, utils);
@@ -372,10 +384,21 @@ export function sheetToImport(sheet, utils, maxStudents) {
     // Talcellerne skrives ud fra deres værdi, ikke deres format (cellText).
     // Kopier, så den oprindelige celle (og arket) er urørt.
     const cells = {};
+    let errorCells = 0;
     for (const [key, cell] of Object.entries(compact)) {
-        cells[key] = key.startsWith('!') || cell?.t !== 'n' ? cell : { ...cell, w: cellText(cell) };
+        if (key.startsWith('!')) cells[key] = cell;
+        else if (cell?.t === 'e') { cells[key] = { t: 's', v: '', w: '' }; errorCells++; }
+        else cells[key] = cell?.t !== 'n' ? cell : { ...cell, w: cellText(cell) };
     }
-    return { csv: utils.sheet_to_csv(cells, { blankrows: false }), mergedFilled: merged.filled };
+    return { csv: utils.sheet_to_csv(cells, { blankrows: false }), mergedFilled: merged.filled, errorCells };
+}
+
+/** Beskeden til læreren om fejlceller, der er sat ind som tomme, eller null. */
+export function errorCellsNote(count) {
+    if (!(count > 0)) return null;
+    return `${count} ${count === 1 ? 'celle' : 'celler'} viste en fejl i Excel (fx #I/T eller #DIVISION/0!, ` +
+        `fra en formel, der ikke kunne regnes ud) og er sat ind som ${count === 1 ? 'tom' : 'tomme'}. ` +
+        'Skal værdierne med, så ret formlerne i Excel og importér filen igen.';
 }
 
 /**
@@ -452,29 +475,60 @@ export function cellText(cell) {
  * tegnform, mellemrum foldet og uden forskel på store og små bogstaver.
  * Noten viser stavemåden fra den første elev med navnet.
  *
- * @param {object[]} rows    elevrækkerne fra readClassText
- * @param {string}   column  navnekolonnen
+ *
+ * Har klassen Fornavn og Efternavn i hver sin kolonne (`columns`), og står
+ * Vis-kolonnen på en af dem, sammenlignes de fulde navne. "Emil Hansen" og
+ * "Emil Berg" hedder ikke det samme, og før bad noten læreren skrive et
+ * mellemnavn ved dem (462. gennemsyn). De står dog ens på gruppekortene, så
+ * noten peger i stedet på Kort navn, der giver "Emil H." og "Emil B.".
+ *
+ * @param {object[]} rows     elevrækkerne fra readClassText
+ * @param {string}   column   navnekolonnen
+ * @param {string[]} [columns] klassens kolonner (readClassText's headers)
  */
 const MAX_SAME_NAMES_IN_NOTE = 3;
-export function sameNameNote(rows, column) {
+export function sameNameNote(rows, column, columns) {
+    const advice = 'Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.';
+    const parts = nameParts(columns);
+    if (parts && (column === parts.first || column === parts.last)) {
+        const fullName = (row) => parts.parts.map(c => sameNameShown(row?.[c])).filter(Boolean).join(' ');
+        const full = sameNames(rows, fullName);
+        if (full.length) return sameNamesText(full, advice);
+        const shown = sameNames(rows, row => row?.[column]);
+        if (!shown.length) return '';
+        const hint = `De står ens på gruppekortene. Vælg "+ Lav kort navn (fornavn)" under "Vis:" i elevlisten, så får de et bogstav fra ${column === parts.first ? 'efternavnet' : 'fornavnet'} med.`;
+        if (shown.length === 1) return `${shown[0].count} elever hedder ${shown[0].shown} i "${column}". ${hint}`;
+        return `Nogle elever har samme ${column === parts.first ? 'fornavn' : 'efternavn'}: ${sameNamesList(shown)}. ${hint}`;
+    }
+    const same = sameNames(rows, row => row?.[column]);
+    return same.length ? sameNamesText(same, advice) : '';
+}
+
+// Navnene, der står mere end én gang: `{ shown, count }` i listens rækkefølge.
+function sameNames(rows, nameOf) {
     const byKey = new Map();
     for (const row of rows || []) {
-        const shown = sameNameShown(row?.[column]);
+        const shown = sameNameShown(nameOf(row));
         if (!shown) continue;
         const key = sameNameKey(shown);
         const entry = byKey.get(key);
         if (entry) entry.count++;
         else byKey.set(key, { shown, count: 1 });
     }
-    const same = [...byKey.values()].filter(e => e.count > 1);
-    if (!same.length) return '';
-    const advice = 'Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.';
-    if (same.length === 1) return `${same[0].count} elever hedder ${same[0].shown}. ${advice}`;
+    return [...byKey.values()].filter(e => e.count > 1);
+}
+
+// "A (2), B (3) og 2 navne mere". Også noten over grupperne (sameNameGroups.js).
+export function sameNamesList(same) {
     const parts = same.slice(0, MAX_SAME_NAMES_IN_NOTE).map(e => `${e.shown} (${e.count})`);
     const rest = same.length - parts.length;
     if (rest > 0) parts.push(rest === 1 ? '1 navn mere' : `${rest} navne mere`);
-    const list = `${parts.slice(0, -1).join(', ')} og ${parts[parts.length - 1]}`;
-    return `Nogle elever har samme navn: ${list}. ${advice}`;
+    return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} og ${parts[parts.length - 1]}`;
+}
+
+function sameNamesText(same, advice) {
+    if (same.length === 1) return `${same[0].count} elever hedder ${same[0].shown}. ${advice}`;
+    return `Nogle elever har samme navn: ${sameNamesList(same)}. ${advice}`;
 }
 
 /**

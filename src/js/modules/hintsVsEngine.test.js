@@ -30,6 +30,7 @@ import { state } from './state.js';
 import { columnIsNumeric } from './cells.js';
 import { allHints } from './hints.js';
 import { check } from '../../../motor/engine/engine.js';
+import { buildTask } from '../../../motor/engine/task.js';
 
 function rng(seed) {
     return () => {
@@ -226,6 +227,29 @@ describe('tallene i appens besked er motorens', () => {
             expect(app && [app[1], app[2]], JSON.stringify({ setup, app: own.text, engine: note.text })).toEqual([engine[1], engine[2]]);
         }
         expect(compared).toBeGreaterThan(20);
+    });
+
+    // 436.: følger emnerne Opdel (Opdel-værdien står på emnelisten), runder
+    // motoren ikke, og appen siger ikke, at den gør. Med andre emner rundes
+    // der stadig, og begge siger det.
+    it('emnerne følger Opdel: hverken motor eller app nævner afrunding', () => {
+        const holds = [...Array(8).fill('a'), ...Array(7).fill('b'), ...Array(5).fill('c')];
+        const setup = (topics) => ({
+            cls: {
+                filename: 'emner-opdel', columns: ['Navn', 'Hold'],
+                data: holds.map((h, k) => ({ _rowId: 'r' + (k + 1), Navn: 'Elev ' + (k + 1), Hold: h })),
+                rules: [{ type: 'aggregate', column: 'Hold' }],
+                togetherGroups: [], separations: [], topics, columnOrders: {},
+                settings: { groupTarget: '3', groupMod: '-', groupMode: 'size' },
+            },
+            groupMode: 'size', locked: [],
+        });
+        const follows = hintsWithCheck(setup(['a', 'b', 'c']));
+        expect(follows.answer.messages.some(m => m.code === 'topic-rounding')).toBe(false);
+        expect(follows.hints.some(h => h.id === 'hint:topic-rounding')).toBe(false);
+        const other = hintsWithCheck(setup(['Emne 1', 'Emne 2', 'Emne 3']));
+        expect(other.answer.messages.some(m => m.code === 'topic-rounding')).toBe(true);
+        expect(other.hints.some(h => h.id === 'hint:topic-rounding')).toBe(true);
     });
 
     it('"Der dannes højst N grupper" er det antal, motoren danner', () => {
@@ -594,5 +618,51 @@ describe('motorens besked ved ens navne', () => {
         } finally {
             state.sortState = { col: null, dir: 'asc' };
         }
+    });
+});
+
+// Skal sammen på en rangeret kolonne (502. gennemsyn). Ensartede og Saml er
+// opfyldt i en gruppe, når ingen er mere end ét trin fra hinanden
+// (similarEnough i motor/engine/rules.js). Noten efter kørslen nævner kun en
+// blok, der spænder over mere end ét trin (wideBlocksIn i messages.js), og
+// advarslen før kørslen skal sige det samme: den står præcis, når en blok,
+// motoren får, har rang mere end ét trin fra hinanden i motorens egen opgave.
+describe('Skal sammen på en rangeret kolonne: advarslen bruger motorens trin', () => {
+    const ORDERS_RANKED = [['Lav', 'Middel', 'Høj'], ['Lav', 'lav', 'Høj'], ['Lav', 'Middel'], ['Høj', 'Lav', 'Middel']];
+    it('advarslen står, netop når en blok er mere end ét trin bred', () => {
+        const R = rng(SEED + 502);
+        let wideSeen = 0;
+        let narrowSeen = 0;
+        for (let k = 0; k < Math.min(N, 3000); k++) {
+            const sample = randomClass(R);
+            const { cls } = sample;
+            cls.data.forEach(row => { row.Niveau = R() < 0.1 ? '' : pick(R, ['Lav', 'Middel', 'Høj', 'Ukendt']); });
+            cls.columnOrders = { Niveau: pick(R, ORDERS_RANKED) };
+            cls.rules = [{ type: pick(R, ['minimizediff', 'group_sort']), column: 'Niveau' }];
+            cls.topics = [];
+            const ids = cls.data.map(r => r._rowId);
+            cls.togetherGroups = Array.from({ length: 1 + Math.floor(R() * 3) }, () => ({
+                ids: [...new Set(Array.from({ length: 2 + Math.floor(R() * 2) }, () => pick(R, ids)))],
+            })).filter(g => g.ids.length > 1);
+            const { input, hints } = hintsWithCheck(sample);
+            if (!input) continue;
+            const task = buildTask(input);
+            const rule = task.rules[0];
+            const indexOf = new Map(input.students.map((s, i) => [s._rowId, i]));
+            const blocks = ((input.agreements && input.agreements.together) || [])
+                .map(block => block.filter(id => indexOf.has(id)).map(id => indexOf.get(id)));
+            const wide = rule.ranked && blocks.some(block => {
+                const ranks = block.map(i => rule.num[i]).filter(v => !Number.isNaN(v));
+                return ranks.length > 1 && Math.max(...ranks) - Math.min(...ranks) > 1;
+            });
+            const cost = hints.filter(h => h.id.startsWith('hint:together-cost:'));
+            if (wide) wideSeen++; else if (rule.ranked && blocks.length) narrowSeen++;
+            if (!rule.ranked) continue;
+            expect({ k, fires: cost.length === 1 }).toEqual({ k, fires: wide });
+            if (wide) expect(cost[0].text).toMatch(/mere end ét trin fra hinanden/);
+        }
+        // Begge sider af grænsen skal være prøvet mange gange.
+        expect(wideSeen).toBeGreaterThan(100);
+        expect(narrowSeen).toBeGreaterThan(100);
     });
 });

@@ -25,6 +25,45 @@ export function evenSpreadPairs(m, k) {
   return extra * pairs(base + 1) + (k - extra) * pairs(base);
 }
 
+// Det bedst mulige, når Skal sammen-blokkene allerede binder loads[i]
+// markerede sammen (484. gennemsyn): hver blok i sin gruppe, og resten lægges
+// én ad gangen i den gruppe, der har færrest. Motoren regner det samme med
+// vandfyldning (engine/rules.js blockedSpreadPairs); her er det bevidst den
+// enkle vej. Flere blokke end grupper: max(jævn spredning, blokkenes par).
+export function blockedSpreadPairs(m, k, loads) {
+  const used = loads.filter((x) => x > 0);
+  const forced = used.reduce((sum, x) => sum + pairs(x), 0);
+  if (!used.length) return evenSpreadPairs(m, k);
+  if (used.length > k) return Math.max(evenSpreadPairs(m, k), forced);
+  const groups = [...used, ...new Array(k - used.length).fill(0)];
+  let rest = m - used.reduce((sum, x) => sum + x, 0);
+  for (; rest > 0; rest--) {
+    let low = 0;
+    for (let g = 1; g < k; g++) if (groups[g] < groups[low]) low = g;
+    groups[low]++;
+  }
+  return groups.reduce((sum, x) => sum + pairs(x), 0);
+}
+
+// Skal sammen-listerne lagt sammen, når de deler en elev (A+B og B+C er én
+// blok), kun med elever i dannelsen. Bruges af grænsen ovenfor, så en elev
+// ikke tælles i to blokke.
+function mergedTogether(task) {
+  const known = new Set(task.ids);
+  let blocks = [];
+  for (const list of task.together) {
+    let block = new Set(list.filter((id) => known.has(id)));
+    if (!block.size) continue;
+    const rest = [];
+    for (const other of blocks) {
+      if ([...other].some((id) => block.has(id))) block = new Set([...block, ...other]);
+      else rest.push(other);
+    }
+    blocks = [...rest, block];
+  }
+  return blocks.map((block) => [...block]);
+}
+
 // Konteksten: grupperne som lister af elev-id'er, og hvilken pulje hver gruppe
 // hører til.
 export function makeContext(task, groups) {
@@ -76,18 +115,12 @@ export function measureSeparate(ctx, rule) {
   });
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
 
-  // Bedst mulige: jævn spredning pr. pulje, men aldrig under de par, som Skal
-  // sammen-blokkene tvinger frem.
+  // Bedst mulige: jævn spredning pr. pulje med Skal sammen-blokkene taget med.
   let best = 0;
   for (const pool of task.pools.values()) {
     const m = pool.ids.filter(marked).length;
-    const spread = evenSpreadPairs(m, groupCountInPool(ctx, pool.key));
-    let forced = 0;
-    for (const block of task.together) {
-      const inPool = block.filter((id) => task.poolKeyOf.get(id) === pool.key);
-      forced += pairs(inPool.filter(marked).length);
-    }
-    best += Math.max(spread, forced);
+    const loads = mergedTogether(task).map((block) => block.filter((id) => task.poolKeyOf.get(id) === pool.key && marked(id)).length);
+    best += blockedSpreadPairs(m, groupCountInPool(ctx, pool.key), loads);
   }
   return { value, best, met: value === 0, groups: perGroup };
 }
@@ -353,18 +386,35 @@ export function similarityLimit(span) {
   return Math.max(1, 0.1 * (span / 2) * (span / 2));
 }
 
+// Er en gruppe "ensartet nok" (Ensartede og Saml med tal)? På en rangeret
+// kolonne: ingen er mere end ét trin fra hinanden (Lav og Middel ja, Lav og
+// Høj nej). Med tal: variansen er under grænsen ovenfor. Før gjaldt grænsen
+// også rangeringer, men med tre trin er den størst mulige varians netop 1,
+// så enhver gruppe var "ensartet nok" (426. gennemsyn, Kenneths ja 17/12 2026).
+export function similarEnough(rule, values, v) {
+  if (rule.ranked) {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const x of values) {
+      if (x < min) min = x;
+      if (x > max) max = x;
+    }
+    return max - min <= 1 + EPSILON;
+  }
+  return v <= similarityLimit(rule.span) + EPSILON;
+}
+
 // Ensartede: summen af gruppernes varians. En gruppe uden tal tæller ikke;
 // ingen grupper med tal = "ikke målt" (svar3 21).
 export function measureMinimizediff(ctx, rule) {
   const { groups } = ctx;
-  const limit = similarityLimit(rule.span);
   let measured = 0;
   const perGroup = groups.map((members) => {
     const values = numbersOf(rule, members);
     if (!values.length) return { met: null, value: 0 };
     measured++;
     const v = variance(values);
-    return { met: v <= limit + EPSILON, value: v };
+    return { met: similarEnough(rule, values, v), value: v };
   });
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   const met = measured === 0 ? null : perGroup.every((g) => g.met !== false);
@@ -417,13 +467,14 @@ export function measureGroupSort(ctx, rule) {
     return {
       value,
       best: 0,
-      met: value === 0,
+      // Opfyldt, når tallet er 0, eller når hver gruppe kun har én værdi
+      // (519., Kenneth 20/12): tallet regner alle grupper som den største.
+      met: value === 0 || perGroup.every((g) => g.met !== false),
       groups: perGroup,
       parts: { variance: 0, valueCount: value },
       today: todayShare(perGroup),
     };
   }
-  const limit = similarityLimit(rule.span);
   let varianceSum = 0;
   const withoutNumbers = [];
   const perGroup = groups.map((members, i) => {
@@ -431,7 +482,7 @@ export function measureGroupSort(ctx, rule) {
     if (values.length) {
       const v = variance(values);
       varianceSum += v;
-      return { met: v <= limit + EPSILON, value: v };
+      return { met: similarEnough(rule, values, v), value: v };
     }
     withoutNumbers.push(i);
     const seen = new Set(members.map((id) => rule.textOf.get(id)).filter((v) => v !== null && v !== undefined));
@@ -440,10 +491,12 @@ export function measureGroupSort(ctx, rule) {
   const counted = valueCount(ctx, rule, withoutNumbers, () => true);
   const anyMeasured = perGroup.some((g) => g.met !== null);
   const numbersOk = perGroup.every((g, i) => withoutNumbers.includes(i) || g.met !== false);
+  // Grupperne uden tal: som Saml på tekst herover (519.).
+  const textOk = counted === 0 || withoutNumbers.every((i) => perGroup[i].met !== false);
   return {
     value: varianceSum,
     best: null,
-    met: anyMeasured ? numbersOk && counted === 0 : null,
+    met: anyMeasured ? numbersOk && textOk : null,
     groups: perGroup,
     parts: { variance: varianceSum, valueCount: counted },
     today: todayShare(perGroup),
@@ -469,6 +522,60 @@ export function measureSplit(ctx, rule) {
 }
 
 // Vælger den rigtige målefunktion til en regel.
+// Elever uden værdi spredes (474. og 476. gennemsyn, 17/12 2026). Balancér,
+// Ensartede, Saml og Klyng måler ikke en elev uden værdi i reglens kolonne
+// (tom celle, eller en værdi uden for rangeringen). Her tælles par af den
+// slags elever i samme gruppe, som ved Adskil. To trin i rangordenen:
+// Balancér og Ensartede lige før målene ("early"), Klyng og Saml med tal
+// eller rangering efter Saml. Saml på tekst er ikke med (403. gennemsyn: en
+// elev uden værdi må ikke tage pladsen fra en værdi), og heller ikke de samme
+// elever, når der også er en Saml på tekst.
+// Én liste pr. forskellig mængde elever; færre end to eller alle uden værdi
+// giver ingen liste.
+const EARLY_BLANK = new Set(['balance', 'minimizediff']);
+const LATE_BLANK = new Set(['cluster', 'group_sort']);
+
+export function blankSets(task) {
+  const out = [];
+  const seen = new Set();
+  const ordered = [...task.rules.filter((r) => EARLY_BLANK.has(r.type)), ...task.rules.filter((r) => LATE_BLANK.has(r.type))];
+  // Samme elever som en Saml på tekst: Saml vinder, der spredes ikke.
+  for (const rule of task.rules) {
+    if (rule.type !== 'group_sort' || rule.mode !== 'text') continue;
+    seen.add(task.ids.filter((id) => rule.textOf.get(id) === null || rule.textOf.get(id) === undefined).sort().join('|'));
+  }
+  for (const rule of ordered) {
+    if (rule.type === 'group_sort' && rule.mode === 'text') continue;
+    const byText = rule.type === 'cluster';
+    const blank = task.ids.filter((id) => {
+      const v = byText ? rule.textOf.get(id) : rule.numberOf.get(id);
+      return v === null || v === undefined;
+    });
+    if (blank.length < 2 || blank.length === task.ids.length) continue;
+    const key = blank.slice().sort().join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ids: new Set(blank), early: EARLY_BLANK.has(rule.type) });
+  }
+  return out;
+}
+
+export function measureBlanks(ctx, early) {
+  const { task, groups } = ctx;
+  let value = 0;
+  let best = 0;
+  for (const set of blankSets(task)) {
+    if (set.early !== early) continue;
+    for (const members of groups) value += pairs(members.filter((id) => set.ids.has(id)).length);
+    for (const pool of task.pools.values()) {
+      const m = pool.ids.filter((id) => set.ids.has(id)).length;
+      const loads = mergedTogether(task).map((block) => block.filter((id) => task.poolKeyOf.get(id) === pool.key && set.ids.has(id)).length);
+      best += blockedSpreadPairs(m, groupCountInPool(ctx, pool.key), loads);
+    }
+  }
+  return { value, best };
+}
+
 export function measureRule(ctx, rule) {
   switch (rule.type) {
     case 'strict_separate':

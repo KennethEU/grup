@@ -60,8 +60,8 @@ describe('Del-menuens Excel-fil', () => {
             ['Anna', 'Cecilie'],
             ['Bo', 'Anna'],
         ]);
-        // Klassenavnet "3.a" er gjort lovligt som filnavn, og datoen er med.
-        expect(file.filename).toMatch(/^3_a - stamgrupper - \d{4}-\d{2}-\d{2}\.xlsx$/);
+        // Klassenavnet "3.a" står som det er (punktum er lovligt), og datoen er med.
+        expect(file.filename).toMatch(/^3\.a - stamgrupper - \d{4}-\d{2}-\d{2}\.xlsx$/);
         expect(window.notifySuccess).toHaveBeenCalled();
     });
 
@@ -83,7 +83,7 @@ describe('Del-menuens Excel-fil', () => {
         const file = await download({ sets: ['standard', 'matrix'], layout: 'columns' });
         expect(file.names).toEqual(['Stamgrupper', 'Matrixgrupper']);
         expect(file.sheets.Matrixgrupper[0]).toEqual(['Gruppe 1 - Energi', 'Gruppe 2']);
-        expect(file.filename).toMatch(/^3_a - grupper - /);
+        expect(file.filename).toMatch(/^3\.a - grupper - /);
     });
 
     it('tager aldrig en forældet matrix med', async () => {

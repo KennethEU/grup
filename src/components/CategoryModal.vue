@@ -2,11 +2,12 @@
 import { computed, nextTick, ref, watch, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
-import { autoSave } from '../js/modules/classActions.js';
+import { saveAndConfirm } from '../js/modules/classActions.js';
 import { pushUndo, undoAddColumn } from '../js/modules/state.js';
 import { teacherColumns } from '../js/modules/students.js';
 import { canonicalSpellings, ownCell, valueKey } from '../js/modules/cells.js';
 import { validateColumnName } from '../js/modules/columnActions.js';
+import { setScaleNote } from '../js/modules/columnOrders.js';
 
 const emit = defineEmits(['close']);
 
@@ -190,12 +191,17 @@ const apply = () => {
 
     if (addedColumn) undoAddColumn(colName, state.currentClass.data);
 
-    if (window.notifySuccess) window.notifySuccess(overwriting
+    // Kategoriernes rækkefølge huskes til Ranger (428. gennemsyn). Skriver
+    // læreren Lav, Middel, Høj som regel 1, 2 og 3, foreslår Ranger netop den
+    // rækkefølge med "Andet" nederst, i stedet for den alfabetiske. Det er kun
+    // et forslag: kolonnen er ikke rangeret, før læreren trykker "Gem
+    // rækkefølge". rankSteps (i setScaleNote) tager samme navn én gang.
+    setScaleNote(state.currentClass, colName, 'categories', activeMappings.map(m => m.label));
+
+    // 3. Gem og luk. Den grønne kvittering venter på lagerets svar.
+    saveAndConfirm(overwriting
         ? `Kolonnen '${colName}' er overskrevet.`
         : `Kolonne '${colName}' oprettet!`);
-
-    // 3. Gem og luk.
-    autoSave();
     emit('close');
 };
 
@@ -581,7 +587,7 @@ h2 {
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
 }
-.btn.primary { background: var(--primary); color: white; }
+.btn.primary { background: var(--primary); color: var(--text-on-primary); }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }
 .btn.secondary:hover { background: var(--bg-select-option); color: var(--text-main); border-color: var(--border-strong); }

@@ -15,6 +15,7 @@
 // en udfyldt celle (fillShortNames).
 
 import { nfc, sameNameKey } from './cells.js';
+import { FIRST_NAME_HEADERS, LAST_NAME_HEADERS, FULL_NAME_HEADERS } from './headerWords.js';
 
 // Efternavnet er det sidste ord, der begynder med et bogstav. Så tæller en
 // tilføjelse som "(fraværende)" eller "-" sidst i cellen ikke som efternavn
@@ -41,6 +42,36 @@ export function splitName(full) {
     }
     const words = text.split(' ');
     return { first: words[0], last: lastNameWord(words.slice(1)) };
+}
+
+// "Hansen, Emil Bo" som "Emil Bo Hansen". Et navn uden komma er uændret.
+export function givenFirst(value) {
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    const comma = text.indexOf(',');
+    if (comma <= 0) return text;
+    const surname = text.slice(0, comma).trim();
+    const given = text.slice(comma + 1).trim();
+    return given ? `${given} ${surname}` : surname;
+}
+
+// Et fuldt navn delt i klassens kolonner: det sidste ord er efternavnet.
+// Har klassen en Mellemnavn-kolonne, er det første ord fornavnet og resten
+// mellemnavne; ellers står alt før efternavnet i Fornavn ("Anna Marie").
+// Bruges af Erstat elevlisten (replaceList.js) og Gendan grupper
+// (restoreGroups.js), når en ny elev kun har sit fulde navn.
+export function splitIntoParts(full, split) {
+    const words = givenFirst(full).split(' ').filter(Boolean);
+    const out = { [split.first]: '', [split.last]: '' };
+    if (split.middle) out[split.middle] = '';
+    if (words.length === 0) return out;
+    if (words.length === 1) { out[split.first] = words[0]; return out; }
+    out[split.last] = words[words.length - 1];
+    const given = words.slice(0, -1);
+    if (split.middle) {
+        out[split.first] = given[0];
+        out[split.middle] = given.slice(1).join(' ');
+    } else out[split.first] = given.join(' ');
+    return out;
 }
 
 /**
@@ -132,10 +163,7 @@ export function looksLikeNames(rows, col) {
 //  2. ellers en kolonne, der hedder Navn, Elev eller lignende og ligner navne;
 //  3. ellers den første kolonne, der ligner navne;
 //  4. ellers ingen (læreren får besked om at vælge navnene under "Vis:").
-const NAME_HEADERS = new Set([
-    'navn', 'navne', 'fulde navn', 'elevnavn', 'elevens navn', 'elev', 'elever',
-    'name', 'full name', 'student', 'student name',
-]);
+const NAME_HEADERS = FULL_NAME_HEADERS;
 export function pickShortNameSource(columns, rows, shown) {
     const cols = Array.isArray(columns) ? columns : [];
     if (shown && cols.includes(shown) && looksLikeNames(rows, shown)) return shown;
@@ -145,8 +173,7 @@ export function pickShortNameSource(columns, rows, shown) {
 }
 
 // Fornavn og efternavn i hver sin kolonne (Kenneth 13/12: "ja, lav det").
-const FIRST_HEADERS = new Set(['fornavn', 'fornavne', 'first name', 'firstname', 'given name']);
-const LAST_HEADERS = new Set(['efternavn', 'efternavne', 'last name', 'lastname', 'surname', 'family name']);
+// Ordlisterne står i headerWords.js (FIRST_NAME_HEADERS, LAST_NAME_HEADERS).
 const headerIn = (set, c) => set.has(String(c).trim().toLowerCase());
 
 /**
@@ -161,8 +188,8 @@ const headerIn = (set, c) => set.has(String(c).trim().toLowerCase());
  */
 export function pickShortNameInput(columns, rows, shown) {
     const cols = Array.isArray(columns) ? columns : [];
-    const firstCol = cols.find(c => headerIn(FIRST_HEADERS, c));
-    const lastCol = cols.find(c => headerIn(LAST_HEADERS, c));
+    const firstCol = cols.find(c => headerIn(FIRST_NAME_HEADERS, c));
+    const lastCol = cols.find(c => headerIn(LAST_NAME_HEADERS, c));
     const single = pickShortNameSource(cols, rows, shown);
     if (firstCol && lastCol && (!single || single === firstCol || single === lastCol)) {
         return shortNameInputFrom(cols, firstCol, lastCol);

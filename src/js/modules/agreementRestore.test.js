@@ -45,6 +45,26 @@ describe('restoreRemovedAgreements', () => {
         expect(cls.preferGroups.map(s => s.ids)).toEqual([['r1', 'r2'], ['r2', 'r1']]);
     });
 
+    // 446. gennemsyn: dublet-tjekket var følsomt for rækkefølgen, men
+    // id'erne gemmes i elevlistens orden. Er en række flyttet, og aftalen
+    // lavet igen imens, står de samme elever i en anden orden.
+    it('springer en aftale over, der er lavet igen i en anden rækkefølge', () => {
+        for (const listKey of ['separations', 'togetherGroups']) {
+            const cls = { filename: 'a.json', [listKey]: [{ ids: ['r2', 'r1'] }] };
+            const res = restoreRemovedAgreements(cls, 'a.json', listKey, [{ index: 0, entry: a }]);
+            expect(res.status).toBe('already');
+            expect(cls[listKey]).toHaveLength(1);
+        }
+    });
+
+    it('"Gerne med én af": makkernes rækkefølge tæller ikke, hovedpersonens gør', () => {
+        const cls = { filename: 'a.json', preferGroups: [{ ids: ['r1', 'r4', 'r3'] }] };
+        const same = restoreRemovedAgreements(cls, 'a.json', 'preferGroups', [{ index: 0, entry: { ids: ['r1', 'r3', 'r4'] } }]);
+        expect(same.status).toBe('already');
+        const other = restoreRemovedAgreements(cls, 'a.json', 'preferGroups', [{ index: 0, entry: { ids: ['r3', 'r1', 'r4'] } }]);
+        expect(other.status).toBe('restored');
+    });
+
     it('en kortere liste får aftalen sidst, og en manglende liste oprettes', () => {
         const cls = { filename: 'a.json', separations: [] };
         restoreRemovedAgreements(cls, 'a.json', 'separations', [{ index: 5, entry: a }]);

@@ -17,6 +17,24 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-17',
+        title: 'Ranger foreslår den rigtige rækkefølge',
+        type: 'feature',
+        body: 'Ranger foreslår nu Lav, Middel og Høj i stigende orden, ikke alfabetisk. En kolonne, du har lavet med Kategorisér, står i dine reglers rækkefølge.\nVærdier som Andet eller Ved ikke står fra start uden for skalaen. Så regner Grupper med dem som et tomt felt, og du bliver ikke spurgt om dem igen. Hører en af dem til på skalaen, kan du tage den med.'
+    },
+    {
+        date: '2026-12-17',
+        title: 'Elever uden en værdi spredes ud over grupperne',
+        type: 'feature',
+        body: 'Mangler nogle elever en karakter eller et niveau, kommer de nu i hver sin gruppe under Balancér, Ensartede, Klyng og Saml på tal. Før kunne de havne sammen i én gruppe.\nPå en rangeret kolonne er en gruppe nu kun ensartet, når ingen er mere end ét trin fra hinanden. Lav og Høj i samme gruppe tæller altså ikke som ensartet.'
+    },
+    {
+        date: '2026-12-17',
+        title: 'En note, når to elever med samme navn står i hver sin gruppe',
+        type: 'feature',
+        body: 'Har to elever samme navn og står i hver sin gruppe, siger Grupper det i en stille note over grupperne. Så kan du rette det ene navn, fx med et forbogstav, før klassen ser grupperne. Noten står ikke på Vis for klassen.'
+    },
+    {
         date: '2026-12-15',
         title: 'En efternøler i matrixen kommer også i sin stamgruppe',
         type: 'feature',

@@ -5,6 +5,8 @@
 // tilfældige gruppedelinger i samme størrelser.
 
 // n elever delt så jævnt som muligt på g grupper: [5, 5, 4, 4, 4, 4].
+import { normalizeText } from './values.mjs';
+
 export function splitEven(n, g) {
   if (g <= 0) return [];
   const base = Math.floor(n / g);
@@ -117,7 +119,11 @@ export function expectedLayout(task) {
     const adjust = size.adjust === 'minus' ? 'minus' : 'plus';
     counts = poolSizes.map((n) => groupsForTarget(n, target, adjust));
     // Emner kan runde det samlede antal (med de låste) til et multiplum (spec. 4.4).
-    const topicCount = task.view === 'home' ? task.topics.length : 0;
+    // Følger emnerne Opdel (en Opdel-værdi står på emnelisten), rundes der
+    // ikke (436. gennemsyn, 17/12 2026).
+    const wanted = new Set(task.topics.map(normalizeText).filter((key) => key !== null));
+    const followsSplit = task.splitRules.some((rule) => task.ids.some((id) => wanted.has(rule.textOf.get(id))));
+    const topicCount = task.view === 'home' && !followsSplit ? task.topics.length : 0;
     if (topicCount > 1) {
       const total = counts.reduce((a, b) => a + b, 0) + lockedCount;
       const rounded =

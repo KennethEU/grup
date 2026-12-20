@@ -10,7 +10,7 @@ import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
 import * as api from '../js/modules/api.js';
 import * as storage from '../js/modules/storage.js';
 import { classStore } from '../js/modules/classStore.js';
-import { autoSave, syncDisplayColumn, flushPendingEdits, retryFailedSave } from '../js/modules/classActions.js';
+import { autoSave, syncDisplayColumn, flushPendingEdits, retryFailedSave, hasRejectedSave } from '../js/modules/classActions.js';
 import { migrateRefsToRowIds, teacherColumns, columnsOfRows } from '../js/modules/students.js';
 import { normalizeCellText, fillMissingCells } from '../js/modules/cells.js';
 import { clearClassMemory } from '../js/modules/classMemory.js';
@@ -18,7 +18,10 @@ import { keepShaped, isRuleShape, isSeparationShape, isUsableTarget } from '../j
 import { tidyClassTopics } from '../js/modules/topicActions.js';
 import { modalActions } from '../js/modules/modalState.js';
 import { storageRead } from '../js/modules/safeStorage.js';
-import { lockClass, releaseClassLock, setClassLockHandlers } from '../js/modules/classLock.js';
+import { lockClass, releaseClassLock, setClassLockHandlers, forgetStolenClass } from '../js/modules/classLock.js';
+
+// Sider, der kan stå uden en åben klasse (se loadClasses).
+const NAV_VIEWS_WITHOUT_CLASS = ['import', 'help', 'edu', 'gdpr'];
 
 /**
  * @param {import('vue').Ref<boolean>} isClassMenuOpen  klassemenuen (useClassMenu)
@@ -74,7 +77,11 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                     selectClass(target.filename, targetIdx, goToStudents);
                 }
             } else {
-                state.navView = 'dashboard';
+                // Ingen klasser: Oversigt, med mindre fanen stod på en side,
+                // der ikke kræver en klasse (fx Import & backup før F5).
+                // Uden dette landede F5 på Import & backup på Oversigt (516.).
+                const savedNav = storageRead('sessionStorage', NAV_VIEW_KEY);
+                state.navView = NAV_VIEWS_WITHOUT_CLASS.includes(savedNav) ? savedNav : 'dashboard';
             }
         } catch (e) {
             console.error("Failed to load classes", e);
@@ -150,8 +157,24 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
      */
     const onForeignClassesChange = async (e) => {
         // e.key er null, når den anden fane har kaldt localStorage.clear().
-        if (e.key && e.key !== CLASSES_KEY) return;
+        if (e.key && e.key !== CLASSES_KEY) {
+            // En anden nøgle er fjernet i den anden fane, fx en session, der
+            // er slettet i Historik (også "Slet de valgte"), eller den
+            // ulæselige kopi. Det giver plads. Et gem her, der blev afvist,
+            // fordi lageret var fuldt, gemmes nu, som når en klasse slettes
+            // (se nedenfor). Før stod den røde "det seneste kunne ikke
+            // gemmes" til næste ændring eller et klasseskift (512.
+            // gennemsyn). Kun når noget venter: en Slet de valgte med 40
+            // sessioner giver 40 hændelser.
+            if (e.newValue === null && e.oldValue !== null && state.currentClass && hasRejectedSave()) {
+                await retryFailedSave();
+            }
+            return;
+        }
 
+        // Hvor mange klasser menuen kendte før. Færre bagefter: den anden fane
+        // har slettet en klasse og givet plads i lageret (se nedenfor).
+        const countBefore = classes.value.length;
         const classList = await refreshClassList();
         if (classList === null) return;
 
@@ -187,6 +210,13 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 open.name = storedName;
             }
             storage.noticeForeignRoster(stored?.content?.data, classStore.restoredElsewhere(open.filename));
+            // Er en anden klasse slettet i den anden fane, er der blevet plads.
+            // Et gem her, der blev afvist, fordi lageret var fuldt, gemmes nu,
+            // som når klassen slettes i denne fane (deleteClassNow). Før stod
+            // den røde "det seneste kunne ikke gemmes" til næste ændring eller
+            // et klasseskift (507. gennemsyn). Gratis, når intet venter, og en
+            // fane, der kun ser klassen, skriver ingenting.
+            if (classList.length < countBefore) await retryFailedSave();
             return;
         }
 
@@ -198,16 +228,49 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         closeOpenClass();
     };
 
+    // To klassevalg kan være i luften på én gang (et klik, mens fanen hang,
+    // en lås, der kommer tilbage, mens læreren vælger en anden klasse).
+    // Kun det nyeste må lande. Ellers afgjorde rækkefølgen af svarene, hvilken
+    // klasse der endte på skærmen, og det kunne være en anden end den, fanen
+    // har låsen til (501. gennemsyn).
+    let selectSeq = 0;
+    let selectingFile = null;   // klassen, det nyeste valg er på vej til
+    let selectsRunning = 0;
+
     const selectClass = async (filename, index, goToStudents = false) => {
+        const seq = ++selectSeq;
+        selectingFile = filename;
+        selectsRunning++;
+        try {
+            await loadSelectedClass(seq, filename, index, goToStudents);
+        } finally {
+            selectsRunning--;
+        }
+    };
+
+    const loadSelectedClass = async (seq, filename, index, goToStudents) => {
+        // Er et nyere valg begyndt, mens dette ventede, stopper dette uden at
+        // røre skærmen. Det nyere valg gemmer selv det, der venter.
+        const superseded = () => seq !== selectSeq;
         // Det, der venter på at blive gemt, hører til den klasse, der forlades.
         // Gem det, mens den stadig er den åbne (se flushPendingEdits).
         flushPendingEdits();
+        // Et gem, der blev afvist, fordi lageret var fuldt, ligger kun i
+        // hukommelsen, og flushPendingEdits() tager det ikke med. Er der
+        // blevet plads uden om de veje, der selv prøver igen (en anden fane
+        // har slettet noget, eller læreren har slettet den ulæselige kopi),
+        // ville skiftet tabe det. Prøv derfor igen her, mens klassen stadig er
+        // den åbne (498. gennemsyn). Gratis, når intet venter (_hasOwnChange),
+        // og en skrivebeskyttet fane skriver ingenting.
+        await retryFailedSave();
+        if (superseded()) return;
         storage.saveLastClassFilename(filename);
         storage.saveLastClassIndex(index);
         isClassMenuOpen.value = false;
 
         try {
             const data = await api.fetchClass(filename, { track: true });
+            if (superseded()) return;
             // Svaret kan være { error }, fx når klassen er slettet i en anden
             // fane lige før. Så må fejlsvaret ikke blive "klassen på skærmen":
             // den har intet filnavn, og hvert gem ville gå til ingenting.
@@ -219,6 +282,7 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // 2.1). Har en anden fane den, åbnes klassen til at se på.
             // Afgøres FØR indlæsningen nedenfor, som gemmer det, den retter.
             await lockClass(filename);
+            if (superseded()) return;
             // Ryd alt om den forrige klasse, der kun lå i hukommelsen: fortryd-stak,
             // kørselshistorik, optagelse, afspilning, markeringer. Listen står i
             // classMemory.js, så en ny funktion kun skal melde sig ét sted.
@@ -324,6 +388,7 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 {
                     separations: state.currentClass.separations,
                     togetherGroups: state.currentClass.togetherGroups,
+                    preferGroups: state.currentClass.preferGroups,
                     groupSets: [state.storedStandardGroups, state.storedMatrixGroups],
                 }
             );
@@ -354,7 +419,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // Ved en ny klasse (goToStudents=true): altid til elevlisten.
             // En visning, appen ikke kender (gemt af en ældre udgave), giver
             // klassen, som når intet er gemt.
-            state.navView = goToStudents ? 'class' : (NAV_VIEWS.includes(savedNav) ? savedNav : 'class');
+            // Oversigt er siden uden klasse. Er den gemt (fx efter en
+            // sletning af den åbne klasse), åbnes den valgte klasse i stedet.
+            const knownNav = NAV_VIEWS.includes(savedNav) && savedNav !== 'dashboard';
+            state.navView = goToStudents ? 'class' : (knownNav ? savedNav : 'class');
             state.classViewTab = goToStudents ? 'students' : (CLASS_TABS.includes(savedTab) ? savedTab : 'students');
 
             // Vis-kolonnen sættes her og ikke kun i ClassView, som ikke findes,
@@ -401,6 +469,9 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // skrivebeskyttet imens).
             await new Promise(r => setTimeout(r, 300));
             if (state.currentClass?.filename !== filename) return;
+            // Læreren er ved at vælge en anden klasse. Det valg skal lande,
+            // ikke en genindlæsning af den, hun forlader.
+            if (selectsRunning > 0 && selectingFile !== filename) return;
             // Læs lageret forfra. Fanens mellemkopi ryddes ellers først, når
             // storage-hændelsen fra den anden fane kommer, og i Firefox kommer
             // den efter låsen. Så hentede fanen den gamle udgave.
@@ -473,6 +544,8 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             const res = await api.deleteClass(c.filename);
             if (res && res.error) throw new Error(res.error);
             storage.cleanupClassStorage(c.filename);
+            // Og et mærke om, at en fane tog låsen til klassen med magt.
+            forgetStolenClass(c.filename);
 
             // To forskellige situationer, og de må ikke behandles ens.
             if (state.currentClass && state.currentClass.filename === c.filename) {

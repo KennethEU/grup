@@ -215,7 +215,7 @@ export function isUsableTarget(value) {
 // rigtig liste renses for sig (keepShaped ved åbningen og gendannelsen).
 const LIST_FIELDS = ['rules', 'matrixRules', 'separations', 'togetherGroups', 'preferGroups', 'hiddenColumns'];
 // Felter, der skal være et opslag (et objekt).
-const RECORD_FIELDS = ['settings', 'matrixSettings', 'columnOrders'];
+const RECORD_FIELDS = ['settings', 'matrixSettings', 'columnOrders', 'scaleNotes'];
 
 /**
  * Ret de felter i en læst klasse, der ikke har den form, appen regner med.

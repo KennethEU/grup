@@ -41,7 +41,7 @@ Sammenligner to motorer, som spec. 15.2 siger. For hvert input holdes A's
 **dårligste** frø op mod B's **bedste** (strengt for A):
 
 - De **tunge regler** (trin 1–4) sammenlignes for sig.
-- **Målene og Saml** (trin 5–6) sammenlignes for sig.
+- **Målene og Saml** (trin 4.5–6.5, med eleverne uden værdi) sammenlignes for sig.
 - Antallet af tunge brud i alt vises også.
 - Fejl i de faste krav vises for begge sider. Hos B (den nuværende motor) kan
   en sådan fejl også skyldes en forskel i fortolkningen, så den skal
@@ -87,8 +87,12 @@ Sammenligner to motorer, som spec. 15.2 siger. For hvert input holdes A's
   3. Undgå hinanden,
   4. (i matrix) én fra hver kilde,
   5. hver Adskil og Klyng i opskriftens rækkefølge,
-  6. målene, trinvist vægtet,
-  7. Saml, trinvist vægtet.
+  6. (kun når der er nogen) elever uden værdi under Balancér og Ensartede, i
+     par (`measureBlanks`, 474. gennemsyn, 17/12 2026),
+  7. målene, trinvist vægtet,
+  8. Saml, trinvist vægtet,
+  9. (kun når der er nogen) elever uden værdi under Klyng og Saml med tal, i
+     par. Saml på tekst er ikke med.
 
   Målene gøres om til samme skala ved at dele med en tilfældig delings tal
   (200 tilfældige delinger med et fast frø). To rækker sammenlignes med
@@ -229,4 +233,6 @@ mere til, for undtagelsen ved "-1" og færre grupper end emner.
     puljens størrelse *N* også elever med tom celle.
 - **Saml** (svar6 38): grupper med tal måles på variansen, grupper uden tal på
   værditællingen. Det mindst mulige i værditællingen er Σ ⌈antal / største
-  gruppe⌉.
+  gruppe⌉. `met` er sand, når værditællingen er 0, eller når hver gruppe kun
+  har én værdi (519., 20/12 2026), og for Saml med tal også variansen er
+  inden for grænsen.

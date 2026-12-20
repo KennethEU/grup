@@ -281,6 +281,50 @@ test('27 grupper på 1440×900 kan ses i ét billede: afstanden følger skriften
     expect(last!.y + last!.height).toBeLessThanOrEqual(900);
 });
 
+// Kan arket slet ikke være i ét billede, står det med det antal kolonner, der
+// ruller mindst (493. gennemsyn). Før faldt det tilbage til fem kolonner, som
+// ruller mest. To veje i fitToScreen: 112 elever på 1280×720 er "håbløs"
+// (selv seks kolonner kan ikke spare rækker nok), og 160 elever på
+// 1920×1080 prøver seks til ni kolonner, uden at nogen passer. Otte og ni
+// kolonner giver begge fem rækker; ved samme højde vinder færrest kolonner.
+for (const { students, width, height, want } of [
+    { students: 112, width: 1280, height: 720, want: 6 },
+    { students: 160, width: 1920, height: 1080, want: 8 },
+]) {
+    test(`${students / 4} grupper på ${width}×${height} ruller så lidt som muligt: ${want} kolonner`, async ({ page }) => {
+        test.setTimeout(120000);
+        await page.setViewportSize({ width, height });
+        const names = Array.from({ length: students }, (_, i) => `Elev ${i + 1}`);
+        await createClass(page, 'Ruller', 'Navn\n' + names.join('\n'));
+        await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+        await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+        await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        expect(await page.evaluate(() => (window as any).appDebug.state.storedStandardGroups.length)).toBe(students / 4);
+        await page.getByRole('button', { name: /Vis for klassen/ }).click();
+        const sheet = page.locator('.show');
+        await expect(sheet).toBeVisible();
+        await page.waitForFunction(() => document.querySelector('.show')?.getAttribute('style')?.includes('--fit'));
+        const columns = () => page.locator('.show__grid').evaluate(el =>
+            getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        await expect.poll(columns).toBe(want);
+        // Det ruller stadig (ellers var det ikke denne vej), men mindre end
+        // med fem kolonner og den mindste skrift.
+        const heights = await sheet.evaluate(el => {
+            const grid = el.querySelector('.show__grid') as HTMLElement;
+            const shown = el.scrollHeight;
+            const keep = grid.style.gridTemplateColumns;
+            grid.style.gridTemplateColumns = 'repeat(5, minmax(0, 1fr))';
+            const five = el.scrollHeight;
+            grid.style.gridTemplateColumns = keep;
+            return { shown, five, client: el.clientHeight, fit: el.style.getPropertyValue('--fit') };
+        });
+        expect(heights.fit).toBe('0.55');
+        expect(heights.shown).toBeGreaterThan(heights.client + 1);
+        expect(heights.shown).toBeLessThan(heights.five);
+    });
+}
+
 // Med få grupper er alt som før: fem kolonner, også når skriften er skruet ned.
 test('16 grupper beholder fem kolonner', async ({ page }) => {
     test.setTimeout(120000);

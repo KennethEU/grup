@@ -6,7 +6,7 @@
 
 import { buildTask } from './task.mjs';
 import { expectedLayout } from './sizes.mjs';
-import { makeContext, measureRule, measureAvoid, measurePrefer, measureMatrixSources } from './rules.mjs';
+import { makeContext, measureRule, measureAvoid, measurePrefer, measureMatrixSources, blankSets, measureBlanks } from './rules.mjs';
 import { fixedChecks } from './checks.mjs';
 import { stopReasons } from './feasibility.mjs';
 import { computeBaselines, precedence, BASELINE_SAMPLES } from './rank.mjs';
@@ -93,7 +93,14 @@ export function judge(input, answer, options = {}) {
   if (matrixSources) {
     grade.matrixSources = { value: matrixSources.value, best: matrixSources.best, distance: matrixSources.value - matrixSources.best, met: matrixSources.met };
   }
-  grade.precedence = precedence(task, grade.failures, results, avoid, matrixSources, baselines, prefer);
+  const sets = blankSets(task);
+  const blanks = {
+    early: sets.some((b) => b.early) ? measureBlanks(ctx, true) : null,
+    late: sets.some((b) => !b.early) ? measureBlanks(ctx, false) : null,
+  };
+  if (blanks.early) grade.blanks = { value: blanks.early.value, best: blanks.early.best, distance: blanks.early.value - blanks.early.best };
+  if (blanks.late) grade.blanksLate = { value: blanks.late.value, best: blanks.late.best, distance: blanks.late.value - blanks.late.best };
+  grade.precedence = precedence(task, grade.failures, results, avoid, matrixSources, baselines, prefer, blanks);
   grade.tiebreak = poolTiebreak(task, groups, layout);
   return grade;
 }

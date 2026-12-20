@@ -17,9 +17,9 @@ import { computed, toRaw, watch } from 'vue';
 import { reactiveState as state } from './reactiveState.js';
 import { modalActions, reopenRecipeSoon } from './modalState.js';
 import { computeTopicAdjustedTarget, suggestTopicMultiple, topicsFollowSplit } from './topics.js';
-import { plannedNewGroups, poolSizesFor, splitByLockedGroups, brokenSeparations, groupDisplayName, groupCountText } from './groups.js';
+import { plannedNewGroups, poolSizesFor, poolCountsFor, poolKeyFor, splitByLockedGroups, brokenSeparations, groupDisplayName, groupCountText } from './groups.js';
 import { matrixOriginDrift } from './matrix.js';
-import { columnIsNumeric, cellNumber, valueKey } from './cells.js';
+import { columnIsNumeric, columnIsPercent, cellNumber, valueKey } from './cells.js';
 import { memberDisplayName, memberIdStr, ROW_ID, orderIdsByRow } from './students.js';
 import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
 import { MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
@@ -35,6 +35,8 @@ import { engineRowSplit, ruleSources } from './engineInput.js';
 import { engineTogetherStop, togetherStopApplies, provideRecipeHintIds, shownLastNotes, lastRunApplies } from './engineRun.js';
 import { engineCheck, checkInput } from './engineCheck.js';
 import { coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleAnchorFor, ANCHOR_RULE } from './engineAnswer.js';
+import { sameNamesAcrossGroups, sameNameGroupsText } from './sameNameGroups.js';
+import { homeGroupOriginById } from './lookups.js';
 
 
 // Hvilke beskeder læreren selv har klikket væk i denne klasse. Listen bor i
@@ -176,6 +178,8 @@ const topicRoundingHint = computed(() => {
 
     const topics = (state.currentClass.topics || []).filter(t => t && String(t).trim());
     if (topics.length === 0) return null;
+    // Følger emnerne Opdel, runder motoren ikke (436., sizes.js computeLayout).
+    if (topicsFollowSplit(state.currentClass)) return null;
 
     const settings = state.currentClass.settings || {};
     const sizeNum = parseInt(settings.groupTarget || 0);
@@ -551,6 +555,13 @@ const unplacedHint = computed(() => {
         : namesText(names);
     const one = missing.length === 1;
     const where = isMatrix.value ? 'matrixgruppe' : 'gruppe';
+    // I matrixen sætter vinduet en elev uden stamgruppe også i en stamgruppe
+    // (391.). Står ingen af dem i en stamgruppe, og er der en ulåst, siger
+    // beskeden det, så læreren ikke undrer sig over, at Stamgrupperne ændres.
+    const homes = state.storedStandardGroups;
+    const alsoHome = isMatrix.value && Array.isArray(homes) && homes.some(g => g && !g.locked)
+        && missing.every(id => !homes.some(g => ((g && g.members) || []).some(m => memberIdStr(m) === id)));
+    const target = alsoHome ? 'stamgruppe og matrixgruppe' : where;
     return {
         // Eleverne ligger i id'et: kommer der en ny til, er det en ny besked,
         // også hvis læreren har lukket den forrige.
@@ -558,8 +569,36 @@ const unplacedHint = computed(() => {
         kind: 'info',
         text: `${shown} er mødt, men står ikke i nogen ${where}`
             + (isMatrix.value ? ' (var måske væk, da matrixen blev dannet)' : '')
-            + `. Tryk "Tilføj efternøler" for at finde den bedste ${where} til ${one ? 'eleven' : 'dem'}.`,
+            + `. Tryk "Tilføj efternøler" for at finde den bedste ${target} til ${one ? 'eleven' : 'dem'}.`,
         action: { label: 'Tilføj efternøler', run: () => modalActions.openLatecomer() },
+    };
+});
+
+// ─── To elever med samme navn i hver sin gruppe (forslag 442) ─────────────
+// To "Emil Hansen" står ens på kortene og på "Vis for klassen", så de kan
+// ikke se, hvilken gruppe der er deres. En stille note til læreren (blå, kan
+// lukkes). Den står over grupperne, ikke på arket: arket er til eleverne.
+// I matrix skiller stamgruppens mærkat dem ad, så dér kun, når mærkatet også
+// er ens (se sameNamesAcrossGroups i sameNameGroups.js). En forældet matrix
+// vises ikke for klassen og skal dannes forfra (matrixStaleHint).
+// Id'et har navnene, ikke grupperne: en lukket note bliver væk efter en ny
+// dannelse, men et nyt navn giver en ny note.
+const sameNameGroupsHint = computed(() => {
+    const cls = state.currentClass;
+    if (!cls || !Array.isArray(cls.data) || !state.displayColumn) return null;
+    const matrix = isMatrix.value;
+    if (matrix && state.matrixGroupsStale) return null;
+    const groups = matrix ? state.storedMatrixGroups : state.storedStandardGroups;
+    if (!Array.isArray(groups) || groups.length < 2) return null;
+    const same = sameNamesAcrossGroups(groups, cls.data, state.displayColumn, {
+        byId: studentById.value,
+        origins: matrix ? homeGroupOriginById.value : null,
+    });
+    if (!same.length) return null;
+    return {
+        id: `hint:same-name:${matrix ? 'matrix' : 'stam'}:${same.map(e => e.key).sort().join('|')}`,
+        kind: 'info',
+        text: sameNameGroupsText(same, matrix),
     };
 });
 
@@ -706,6 +745,21 @@ const numericRuleOnTextHint = computed(() => {
         // låste, har motoren mest tal og regner med dem. Så er der intet at
         // advare om (motorens egen note nævner de få med tekst).
         if (columnIsNumeric(free, col)) continue;
+        // Procenter ("3,5%"): samme besked som i opskriftens menu (columnFitness),
+        // og ingen "Ranger værdierne…": at rangere procenter er ikke vejen ud
+        // (495. gennemsyn).
+        if (columnIsPercent(free, col)) {
+            out.push({
+                id,
+                kind: 'conflict',
+                text: (freeNumber
+                    ? `${ruleTypeLabel(type)} på "${col}" virker kun for de få elever, der har et tal uden %-tegn: `
+                    : `${ruleTypeLabel(type)} på "${col}" gør ingenting: `)
+                    + `reglen kan kun arbejde med tal, og cellerne står med %-tegn (fx "3,5%"). `
+                    + `Skriv tallene uden %, så kan reglen regne med dem.`,
+            });
+            continue;
+        }
         // Står der et tal i NOGLE få celler hos de frie, gør reglen ikke
         // "ingenting": motoren regner med tal, så snart én celle er et tal
         // (`hasNumbers` i motor/engine/task.js), bruger reglen på netop de
@@ -983,7 +1037,9 @@ const lastRunHints = computed(() => {
 // beviser ikke, at en regel er umulig. To ens værdier kan netop være den
 // rigtige andel i Fordel, og Klyng tillader flere værdier, når ingen er alene.
 // Derfor kun en mulig afvejning for Fordel/Saml/Ensartede, ingen påstand
-// om opfyldelsesprocent eller om årsagen til motorens resultat.
+// om opfyldelsesprocent eller om årsagen til motorens resultat. Undtagelsen
+// er en rangeret kolonne: et par mere end ét trin fra hinanden gør altid sin
+// gruppe rød, og det siges lige ud (502. gennemsyn).
 const togetherRuleCostHint = computed(() => {
     const cls = state.currentClass;
     if (!cls || isMatrix.value) return null;
@@ -1006,7 +1062,96 @@ const togetherRuleCostHint = computed(() => {
     if (!components.length) return null;
 
     const byId = studentById.value;
+    // Har sidste dannelse allerede sagt det om netop disse elever (noten med
+    // "Det kommer af et par …", wideBlocksIn i motor/engine/messages.js), står
+    // advarslen ikke ved siden af og siger det samme en gang til. Nøglen er
+    // issueKey i engineAnswer.js; eleverne står sidst. Kun mens kørslen
+    // stadig gælder (shownLastNotes).
+    // Det samme gælder prøvekørslens note i opskriften før dannelsen
+    // (trialNotes): Fordels note nævner blokken (506. gennemsyn), og så stod
+    // advarslen og noten om de samme elever lige under hinanden. Kun en note
+    // uden anchor står som tekst; en uundgåelig note står som et lille mærke
+    // ved reglen (ruleAnchorFor), og så skal advarslen blive stående.
+    // Nøglens andet felt er motorens regelnummer (et indeks i input.rules),
+    // så noten kun tæller for sin egen regel: en Saml-note om et par må ikke
+    // skjule advarslen om Ensartede eller Fordel på samme par (519.).
+    const ruleId = rule => `${(rule?.type || rule?.name || '').toLowerCase()}\u0000${rule?.column || rule?.attribute || ''}`;
+    const explained = [
+        ...shownLastNotes(false).flatMap(n => n.keys || []),
+        ...(trialNotes(false) || []).filter(n => !n.anchor).map(n => n.key),
+    ]
+        .filter(key => key && key.startsWith('rule-not-met~'))
+        .map(key => ({
+            rule: ruleId((input.rules || [])[Number(key.split('~')[1])]),
+            ids: new Set(key.slice(key.lastIndexOf('~') + 1).split(',')),
+        }));
+    const explainedFor = (rule, ids) => explained.some(e => e.rule === ruleId(rule) && ids.every(id => e.ids.has(id)));
+    // Fordel: de nye gruppers størrelser i hver Opdel-pulje (motorens eget
+    // regnestykke, plannedNewGroups) og de frie elever i puljerne. Bruges til
+    // at se, om en blok overhovedet koster noget (fordelCosts herunder).
+    // Pr. pulje og med emnernes afrunding, som motoren (computeLayout i
+    // motor/engine/sizes.js): før regnede beskeden med den største gruppe i
+    // hele klassen og uden emnerne, så den kunne tie om en blok, der koster
+    // noget i en pulje med mindre grupper (505. gennemsyn).
+    const settings = cls.settings || {};
+    const lockedGroups = (state.storedStandardGroups || []).filter(g => g.locked);
+    const freeRows = (cls.data || []).filter(row => freeIds.has(row?.[ROW_ID]));
+    const pools = poolCountsFor(freeRows, activeRules.value);
+    const poolKeys = [...pools.keys()];
+    const topicCount = topicsFollowSplit(cls) ? 0
+        : (cls.topics || []).filter(t => t && String(t).trim()).length;
+    const plan = plannedNewGroups({
+        mode: state.groupMode === 'number' ? 'number' : 'size',
+        target: settings.groupTarget,
+        mod: settings.groupMod || '+',
+        poolSizes: [...pools.values()],
+        lockedCount: lockedGroups.length,
+        topicCount,
+    });
+    const poolKey = poolKeyFor(activeRules.value);
+    // Koster blokken noget for Fordel? Motoren måler Fordel som afstanden
+    // fra den retfærdige andel ⌊f⌋…⌈f⌉ af hver værdi, f = (antal i puljen) ·
+    // (gruppens størrelse) / (puljens størrelse) (fairDeviation i
+    // motor/engine/rules.js). Et par piger i grupper på 4 i en klasse med
+    // halvt piger koster altså intet. Før sagde hintet "mindst to deler samme
+    // værdi … kan begrænse fordelingen" om ethvert par med samme værdi
+    // (504. gennemsyn). Nu kun, når blokken har flere af én værdi end den
+    // største gruppes retfærdige andel i blokkens pulje, eller fylder så
+    // meget, at en anden værdi ikke kan få sin mindste andel. Kendes
+    // størrelsen ikke, advares som før.
+    const fordelCosts = (ids, attr, valueOf) => {
+        const key = poolKey(byId.get(ids[0]));
+        const sizes = plan?.perPool?.[poolKeys.indexOf(key)] || [];
+        const biggest = sizes.length ? Math.max(...sizes) : 0;
+        if (!biggest) return true;
+        const pool = freeRows.filter(row => poolKey(row) === key);
+        const total = pool.length;
+        if (!total) return true;
+        const inPool = new Map();
+        for (const row of pool) {
+            const v = valueOf(row?.[attr]);
+            if (v !== null) inPool.set(v, (inPool.get(v) || 0) + 1);
+        }
+        const inBlock = new Map();
+        let empty = 0;
+        for (const id of ids) {
+            const v = valueOf(byId.get(id)?.[attr]);
+            if (v === null) empty++;
+            else inBlock.set(v, (inBlock.get(v) || 0) + 1);
+        }
+        let needed = empty;
+        for (const [v, c] of inPool) {
+            const low = Math.floor(c * biggest / total);
+            const high = Math.ceil(c * biggest / total);
+            const here = inBlock.get(v) || 0;
+            if (here > high) return true;
+            needed += Math.max(here, low);
+        }
+        return needed > biggest;
+    };
     const notes = [];
+    // Mindst én note, der kun KAN begrænse (ikke en rangeret, der helt sikkert gør).
+    let soft = false;
     for (const rule of activeRules.value) {
         const attr = rule.column || rule.attribute || '';
         const type = (rule.type || rule.name || '').toLowerCase();
@@ -1049,10 +1194,30 @@ const togetherRuleCostHint = computed(() => {
             // Tomme/ugyldige celler er ingen kategori. Tal læses gennem den
             // delte helper, så fx 1 og 1,0 ikke bliver til to niveauer.
             const values = ids.map(id => valueOf(byId.get(id)?.[attr])).filter(value => value !== null);
+            const names = namesText(ids.map(messageName));
+            if (ranked) {
+                // Rangeret: en gruppe er ensartet nok, når ingen er mere end
+                // ét trin fra hinanden (similarEnough i motor/engine/rules.js,
+                // 426.). Et par Lav og Middel binder altså ingenting, og
+                // noten efter kørslen (wideBlocksIn i motor/engine/messages.js)
+                // nævner kun et par, der er mere end ét trin fra hinanden.
+                // Samme grænse og samme ord her (502. gennemsyn).
+                if (!values.length || Math.max(...values) - Math.min(...values) <= 1) continue;
+                if (explainedFor(rule, ids)) continue;
+                notes.push(`${ruleTypeLabel(type)} på "${attr}": ${names} skal sammen, men er mere end `
+                    + 'ét trin fra hinanden, så reglen kan ikke opfyldes helt i deres gruppe.');
+                break;
+            }
             const distinct = new Set(values);
             const sharesValue = values.some((value, index) => values.indexOf(value) !== index);
             if (spreading ? !sharesValue : distinct.size < 2) continue;
-            const names = namesText(ids.map(messageName));
+            if (spreading && !fordelCosts(ids, attr, valueOf)) continue;
+            // Har sidste dannelses note allerede nævnt blokken (Fordel:
+            // costlyFordelBlocks, 506. gennemsyn; Saml på tekst:
+            // mixedBlocksIn, 519. gennemsyn, begge i
+            // motor/engine/messages.js), står det ikke to gange.
+            if (explainedFor(rule, ids)) continue;
+            soft = true;
             notes.push(`${ruleTypeLabel(type)} på "${attr}": ${names} skal sammen, og `
                 + (spreading ? 'mindst to deler samme værdi' : 'de har forskellige værdier')
                 + ' i kolonnen.');
@@ -1063,8 +1228,8 @@ const togetherRuleCostHint = computed(() => {
     return {
         id: `hint:together-cost:${notes.join('|')}`,
         kind: 'info',
-        text: `${notes.join(' ')} Aftalen kan begrænse fordelingen. Om reglen kan opfyldes, `
-            + 'afhænger også af resten af klassen og gruppestørrelsen.',
+        text: notes.join(' ') + (soft ? ' Aftalen kan begrænse fordelingen. Om reglen kan opfyldes, '
+            + 'afhænger også af resten af klassen og gruppestørrelsen.' : ''),
     };
 });
 
@@ -1080,6 +1245,7 @@ const allHints = computed(() => [
     matrixStaleHint.value,
     matrixDriftHint.value,
     unplacedHint.value,
+    sameNameGroupsHint.value,
     // Efter en umulig kørsel står Skal sammen-advarslen også OVER grupperne
     // (beskeden peger dér hen); opskriftens udgave kommer fra check().
     engineTogetherHint.value,

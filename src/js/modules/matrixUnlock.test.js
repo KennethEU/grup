@@ -71,6 +71,27 @@ describe('extendMatrixOrigins (efternøler i matrixen)', () => {
         expect(matrixOriginDrift(ext, s, m)).toBe(matrixOriginDrift(snap, s, m));
     });
 
+    // 515.: en ny elev kom med i matrixen uden stamgruppe og får en bagefter.
+    it('onlyWithoutHome: en elev uden stamgruppe i aftrykket får sin nye med', () => {
+        const s = stam(); const m = mtx();
+        m[0].members.push('e');
+        const snap = matrixOrigins(s, m);
+        s[1].members.push('e');
+        expect(matrixOriginDrift(snap, s, m)).not.toBeNull();
+        const ext = extendMatrixOrigins(snap, s, m, ['e'], { onlyWithoutHome: true });
+        expect(ext).toBe(matrixOrigins(s, m));
+        expect(matrixOriginDrift(ext, s, m)).toBeNull();
+    });
+
+    it('onlyWithoutHome: en elev, der skiftede stamgruppe, bliver en skævhed', () => {
+        const s = stam(); const m = mtx();
+        const snap = matrixOrigins(s, m);
+        s[0].members = ['a']; s[1].members.push('b');
+        const ext = extendMatrixOrigins(snap, s, m, ['b'], { onlyWithoutHome: true });
+        expect(ext).toBe(snap);
+        expect(matrixOriginDrift(ext, s, m)).not.toBeNull();
+    });
+
     it('lader et manglende aftryk være', () => {
         expect(extendMatrixOrigins(null, stam(), mtx(), ['a'])).toBeNull();
         expect(extendMatrixOrigins('ikke json', stam(), mtx(), ['a'])).toBe('ikke json');

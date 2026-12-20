@@ -7,7 +7,15 @@ import { state } from './state.js';
 import { safeStorageSet as safeSave } from './classStore.js';
 import { debounce } from './utils.js';
 import { newUuid } from './students.js';
-import { isClassReadOnly } from './classLock.js';
+import { writeBlocked, deferWrite, pendingValue } from './classLock.js';
+
+// Læs en nøgle, som den står, når fanens kø af udsatte skrivninger er skrevet
+// (deferWrite i classLock.js). Til de læsninger, der følger lige efter et
+// gem: Historik efter et omdøb, emnekortet før næste emne skrives.
+function readStorage(key) {
+    const pending = pendingValue(key);
+    return pending !== undefined ? pending : localStorage.getItem(key);
+}
 import { mergeClassTopics } from './topics.js';
 import { isRecord, isStoredGroups, tidyTopicMap, giveUsableGroupNames } from './classShape.js';
 import {
@@ -442,7 +450,7 @@ function getTopicMap(forWrite = false) {
     if (!key) return forWrite ? null : {};
     if (!forWrite && _topicMapCache !== null && _topicMapCacheKey === key) return _topicMapCache;
     try {
-        const raw = localStorage.getItem(key);
+        const raw = readStorage(key);
         // Et emne, der er et tal, bliver til tekst (tidyTopicMap i
         // classShape.js). Næste skrivning gemmer det som tekst.
         const map = tidyTopicMap(raw === null ? {} : JSON.parse(raw));
@@ -687,6 +695,14 @@ export function notifyGroupsNotSaved(message) {
  * skrives intet: lageret har den andens nyere grupper, og dem ville et gem
  * herfra skrive væk. Det tæller som 'failed', så beskederne bliver stående.
  */
+/**
+ * Venter den åbne klasses grupper på et nyt forsøg (afvist af et fuldt
+ * lager)? Kun et opslag, skriver intet (hasRejectedSave i classActions.js).
+ */
+export function hasUnsavedGroups() {
+    return !!_unsavedGroups && _unsavedGroups.filename === state.currentClass?.filename;
+}
+
 export function retryUnsavedGroups() {
     const pending = _unsavedGroups;
     if (!pending || pending.filename !== state.currentClass?.filename) return { state: 'none' };
@@ -703,7 +719,7 @@ export function loadGroupsFromStorage() {
     _unsavedGroups = null;
     if (!state.currentClass || !state.currentClass.filename) return null;
     try {
-        const str = localStorage.getItem(`${GROUPS_PREFIX}${state.currentClass.filename}`);
+        const str = readStorage(`${GROUPS_PREFIX}${state.currentClass.filename}`);
         const saved = str ? JSON.parse(str) : null;
         // En forkert form behandles som en ulæselig nøgle: ingen grupper. Så
         // kan en gruppe, der er `null`, eller en elevliste, der er tekst, ikke
@@ -865,7 +881,7 @@ function sessionKeyId(id) {
 export function getHistory() {
     if (!state.currentClass || !state.currentClass.filename) return [];
     try {
-        const str = localStorage.getItem(`${HISTORY_PREFIX}${state.currentClass.filename}`);
+        const str = readStorage(`${HISTORY_PREFIX}${state.currentClass.filename}`);
         const parsed = str ? JSON.parse(str) : [];
         // Gyldig JSON er ikke nødvendigvis en liste. Et objekt eller null
         // giver det samme som ulæselig JSON: en tom liste.
@@ -877,22 +893,28 @@ export function getHistory() {
 export function saveSessionPayload(sessionObj, { quiet = false } = {}) {
     if (!sessionObj.id) return false;
     // Skrivebeskyttet fane (classLock.js): sessionerne ejes af den anden fane.
-    if (isClassReadOnly()) return true;
+    if (writeBlocked()) return true;
+    // Har fanen lige hængt, venter skrivningen på låseoversigten (deferWrite).
+    const sessionJson = JSON.stringify(sessionObj);
+    if (deferWrite(state.currentClass?.filename, () => saveSessionPayload(sessionObj, { quiet }),
+        { key: `${SESSION_PREFIX}${sessionObj.id}`, value: sessionJson })) return true;
     // Svaret sendes videre, så kaldstedet kan undgå en "spøgelses"-linje i
     // historikken (listen gemt, men indholdet tabt), når lageret er fuldt.
     // `quiet` som i saveHistory: kalderen siger selv, hvad der ikke blev gemt.
-    return safeSave(`${SESSION_PREFIX}${sessionObj.id}`, JSON.stringify(sessionObj), { quiet });
+    return safeSave(`${SESSION_PREFIX}${sessionObj.id}`, sessionJson, { quiet });
 }
 
 export function loadSessionPayload(sessionId) {
     try {
-        const str = localStorage.getItem(`${SESSION_PREFIX}${sessionId}`);
+        const str = readStorage(`${SESSION_PREFIX}${sessionId}`);
         return str ? JSON.parse(str) : null;
     } catch (e) { return null; }
 }
 
 export function deleteSessionPayload(sessionId) {
-    if (isClassReadOnly()) return;
+    if (writeBlocked()) return;
+    if (deferWrite(state.currentClass?.filename, () => deleteSessionPayload(sessionId),
+        { key: `${SESSION_PREFIX}${sessionId}`, value: null })) return;
     localStorage.removeItem(`${SESSION_PREFIX}${sessionId}`);
 }
 
@@ -1539,7 +1561,12 @@ export function writeClassExtras(filename, extras) {
                 listSaved = true;
                 break;
             }
-            deleteSessionPayload(newIds.get(keep.pop()));
+            // Fjernes direkte, ikke med deleteSessionPayload(): dens værn ser
+            // på den klasse, fanen VISER. Viste fanen en anden klasse, som en
+            // anden fane har låsen til, blev intet fjernet, og listen kom
+            // aldrig ind (538. gennemsyn). Payloaden er vores egen, skrevet
+            // her lige før, og klassen holdes af gendannelsen (claimClassForWrite).
+            try { localStorage.removeItem(`${SESSION_PREFIX}${newIds.get(keep.pop())}`); } catch (e) { console.error(e); }
             payloadFailures++;
         }
         sessionsRestored = keep.length;

@@ -1,7 +1,7 @@
 // columnOrders.js: lærerens rangering af tekstkolonner (fx Lav < Mellem < Høj), og sortering efter den.
-import { ownCell, valueKey, compareCellValues } from './cells.js';
+import { ownCell, valueKey, compareCellValues, cellIsNumber } from './cells.js';
 import { RULE_TYPES } from './ruleTypes.js';
-import { columnsOfRows } from './students.js';
+import { columnsOfRows, ROW_ID } from './students.js';
 
 /**
  * Elevlistens sortering af én kolonne (StudentTable.vue).
@@ -312,14 +312,266 @@ export function shownRows(cls, sortState) {
  * @param {string} filename  klassen, rangeringen blev fjernet fra
  * @param {string} col       kolonnen
  * @param {Array}  steps     den fjernede rækkefølge
+ * @param {Array}  [outside] værdierne, der stod uden for skalaen (scaleNotes)
  * @returns {'restored'|'other-class'|'column-gone'|'replaced'}
  */
-export function restoreRemovedRanking(cls, filename, col, steps) {
+export function restoreRemovedRanking(cls, filename, col, steps, outside = []) {
     if (!cls || cls.filename !== filename) return 'other-class';
     if (!Array.isArray(cls.columns) || !cls.columns.includes(col)) return 'column-gone';
     const orders = cls.columnOrders;
     if (orders && typeof orders === 'object' && Object.hasOwn(orders, col)) return 'replaced';
     if (!orders || typeof orders !== 'object' || Array.isArray(orders)) cls.columnOrders = {};
     cls.columnOrders[col] = [...steps];
+    // Værdierne uden for skalaen hørte til rangeringen og kommer med tilbage
+    // (430. gennemsyn). Ellers ville Ranger foreslå dem som nye værdier.
+    if (Array.isArray(outside) && outside.length) setScaleNote(cls, col, 'outside', outside);
     return 'restored';
+}
+
+// ─── Forslaget, når Ranger åbner (424. og 428. gennemsyn) ───────────────────
+
+/**
+ * Skalaer, programmet kender, lavest først. "Meget …" lægges uden om
+ * endepunkterne (knownScales nedenfor), så "Meget lav" står før "Lav" og
+ * "Meget høj" efter "Høj".
+ *
+ * "Middel" og "Mellem" står hver i to skalaer. Derfor kan et ord ikke slås op
+ * til én skala. Kolonnen bruger en skala, når ÉN skala rummer alle dens kendte
+ * ord (scaleOrder).
+ */
+const SCALE_WORDS = Object.freeze([
+    ['Lav', 'Middel', 'Høj'],
+    ['Lav', 'Mellem', 'Høj'],
+    ['Svag', 'Middel', 'Stærk'],
+    ['Lille', 'Mellem', 'Stor'],
+]);
+
+/** Store og små bogstaver og mellemrum er ligegyldige: "Meget  Lav" = "meget lav". */
+function scaleKey(v) {
+    return valueKey(v).replace(/\s+/g, '');
+}
+
+// Hver skala som nøgler i rækkefølge, med "meget" uden om endepunkterne.
+const KNOWN_SCALES = SCALE_WORDS.map(words => {
+    const keys = words.map(scaleKey);
+    return [`meget${keys[0]}`, ...keys, `meget${keys[keys.length - 1]}`];
+});
+const KNOWN_WORDS = new Set(KNOWN_SCALES.flat());
+
+/** Dansk alfabetisk, med tal i tal-orden ("4" før "10"). Se uniqueValues i ColumnOrderModal.vue. */
+export function alphabetical(values) {
+    return [...values].sort((a, b) => String(a).localeCompare(String(b), 'da', { numeric: true }));
+}
+
+/**
+ * Værdierne i en kendt skalas rækkefølge, eller null.
+ *
+ * Kun når mindst to af værdierne er kendte skalaord, og ÉN skala rummer dem
+ * alle. "Lav, Middel, Høj" og "Lav, Høj" giver en skala. "Lav, Mellem,
+ * Middel, Høj" gør ikke: to skalaer blandet sammen, så programmet ikke kan
+ * vide, hvad læreren mener. Ukendte værdier (fx "Andet") står nederst i
+ * alfabetisk orden. suggestOrder flytter dem uden for skalaen.
+ *
+ * @param {string[]} values  kolonnens værdier, én pr. valueKey
+ * @returns {string[]|null}
+ */
+export function scaleOrder(values) {
+    const list = Array.isArray(values) ? values : [];
+    const known = list.filter(v => KNOWN_WORDS.has(scaleKey(v)));
+    if (known.length < 2) return null;
+    const scale = KNOWN_SCALES.find(keys => known.every(v => keys.includes(scaleKey(v))));
+    if (!scale) return null;
+    const unknown = list.filter(v => !KNOWN_WORDS.has(scaleKey(v)));
+    const sortedKnown = [...known].sort((a, b) => scale.indexOf(scaleKey(a)) - scale.indexOf(scaleKey(b)));
+    return [...sortedKnown, ...alphabetical(unknown)];
+}
+
+/**
+ * Værdierne i Kategorisér-reglernes rækkefølge, eller null.
+ *
+ * `categories` er kategoriernes navne i den rækkefølge, læreren skrev
+ * reglerne (CategoryModal gemmer dem i `scaleNotes[kolonne].categories`).
+ * Værdier, der ikke er en kategori (restværdien "Andet", eller noget læreren
+ * har skrevet i cellerne siden), står nederst i alfabetisk orden. En kategori,
+ * ingen elev har længere, kommer ikke med: forslaget viser kun det, der står
+ * i kolonnen, som det alfabetiske gør.
+ *
+ * @param {string[]} values      kolonnens værdier, én pr. valueKey
+ * @param {string[]} categories  reglernes navne, i reglernes rækkefølge
+ * @returns {string[]|null}  null, når ingen værdi er en kategori
+ */
+export function categoryOrder(values, categories) {
+    const list = Array.isArray(values) ? values : [];
+    if (!Array.isArray(categories) || categories.length === 0) return null;
+    const byKey = new Map(list.map(v => [valueKey(v), v]));
+    const picked = [];
+    const used = new Set();
+    for (const c of categories) {
+        const key = valueKey(c);
+        if (!byKey.has(key) || used.has(key)) continue;
+        used.add(key);
+        picked.push(byKey.get(key));
+    }
+    if (picked.length === 0) return null;
+    return [...picked, ...alphabetical(list.filter(v => !used.has(valueKey(v))))];
+}
+
+/**
+ * Rækkefølgen, Ranger foreslår for en kolonne uden gemt rangering.
+ *
+ * Trykker læreren bare "Gem rækkefølge", er forslaget det, motoren regner
+ * med. Alfabetisk gav "Høj, Lav, Middel", og Balancér, Ensartede og Saml
+ * regnede så med Lav i midten. Derfor, i den rækkefølge:
+ * 1. en kolonne lavet med Kategorisér: reglernes rækkefølge (categoryOrder);
+ * 2. kendte skalaord: skalaens rækkefølge (scaleOrder);
+ * 3. ellers alfabetisk.
+ *
+ * En kolonne, hvor de fleste værdier er tal (fx Karakter med "Fritaget"), får
+ * tallene i tal-orden og teksten uden for skalaen. Alfabetisk stod
+ * "Fritaget" efter 12 som det højeste trin (525. gennemsyn).
+ *
+ * Ukendte værdier (fx "Andet" eller "Ved ikke" ved siden af en kendt skala
+ * eller Kategorisérs kategorier) foreslås UDEN FOR skalaen (`outside`).
+ * Nederst på skalaen ville de være det højeste trin, så "Andet" regnedes
+ * over "Høj", hvis læreren bare trykkede Gem (Kenneth 18/12 2026). Uden for
+ * skalaen regnes de som en tom celle. Kun når mindst to værdier bliver på
+ * skalaen: ellers var der intet at gemme, og de står nederst som før.
+ *
+ * @param {string[]} values  kolonnens værdier, én pr. valueKey
+ * @param {{ categories?: string[] }} [notes]  kolonnens scaleNotes
+ * @returns {{ order: string[], outside: string[], source: 'categories'|'scale'|'alphabetical' }}
+ */
+export function suggestOrder(values, notes = {}) {
+    const fromCategories = categoryOrder(values, notes?.categories);
+    if (fromCategories) {
+        const keys = new Set(notes.categories.map(valueKey));
+        return { ...splitUnknown(fromCategories, v => keys.has(valueKey(v))), source: 'categories' };
+    }
+    const fromScale = scaleOrder(values);
+    if (fromScale) {
+        return { ...splitUnknown(fromScale, v => KNOWN_WORDS.has(scaleKey(v))), source: 'scale' };
+    }
+    const sorted = alphabetical(Array.isArray(values) ? values : []);
+    // Flertallet af værdierne skal være tal, som i columnIsNumeric (cells.js).
+    const numbers = sorted.filter(v => cellIsNumber(v)).length;
+    if (numbers >= 2 && numbers > sorted.length - numbers) {
+        return { ...splitUnknown(sorted, v => cellIsNumber(v)), source: 'alphabetical' };
+    }
+    return { order: sorted, outside: [], source: 'alphabetical' };
+}
+
+/** Del et forslag i de kendte værdier (skalaen) og de ukendte (uden for). */
+function splitUnknown(order, isKnown) {
+    const known = order.filter(isKnown);
+    if (known.length < 2) return { order, outside: [] };
+    return { order: known, outside: order.filter(v => !isKnown(v)) };
+}
+
+// ─── Noter om skalaen pr. kolonne (`scaleNotes`, 428. og 430. gennemsyn) ─────
+
+/**
+ * Klassens noter om en kolonnes skala. Gemmes som
+ * `class.scaleNotes = { "Niveau": { outside: ["Andet"], categories: [...] } }`:
+ *
+ * - `outside`: værdier, læreren har sat "Uden for skalaen" i Ranger. De står
+ *   IKKE i `columnOrders`, så motoren regner dem som en tom celle. Noten
+ *   husker, at det var et valg, så Ranger ikke sætter dem ind igen som "nye"
+ *   værdier, og motorens note om værdier uden for rækkefølgen ikke vises for
+ *   dem (onlyOutsideScale).
+ * - `categories`: kategoriernes navne i Kategorisér-reglernes rækkefølge, når
+ *   kolonnen er lavet med Kategorisér. Ranger foreslår den rækkefølge.
+ *
+ * Et eget felt, som `columnOrders`, og af samme grund: det beskriver
+ * kolonnen, ikke kørslen.
+ *
+ * @returns {{ outside: string[], categories: string[] }}  altid lister
+ */
+export function scaleNotesFor(cls, col) {
+    const all = cls?.scaleNotes;
+    const own = (all && typeof all === 'object' && !Array.isArray(all) && Object.hasOwn(all, col)) ? all[col] : null;
+    const list = (key) => (own && typeof own === 'object' && Array.isArray(own[key])) ? rankSteps(own[key]) : [];
+    return { outside: list('outside'), categories: list('categories') };
+}
+
+/**
+ * Sæt (eller fjern) én liste i en kolonnes noter. En tom liste fjerner
+ * nøglen, og en kolonne uden noter fjernes helt, så klassen ikke bærer tomme
+ * poster rundt.
+ */
+export function setScaleNote(cls, col, key, values) {
+    if (!cls || !col) return;
+    const steps = rankSteps(values);
+    let all = cls.scaleNotes;
+    if (!all || typeof all !== 'object' || Array.isArray(all)) {
+        if (steps.length === 0) return;
+        all = cls.scaleNotes = {};
+    }
+    const own = (Object.hasOwn(all, col) && all[col] && typeof all[col] === 'object' && !Array.isArray(all[col]))
+        ? { ...all[col] } : {};
+    if (steps.length) own[key] = steps;
+    else delete own[key];
+    if (Object.keys(own).length) all[col] = own;
+    else if (Object.hasOwn(all, col)) delete all[col];
+}
+
+/**
+ * Er motorens note om værdier uden for rækkefølgen kun om værdier, læreren
+ * selv har sat uden for skalaen? Så skal den ikke vises: læreren har valgt
+ * det, og noten ville skælde ud over et valg.
+ *
+ * Afgøres på eleverne, ikke på `values`: motoren sender højst tre værdier.
+ * Står blot én elev med en anden værdi (fx en efternøler med et nyt ord),
+ * vises noten, som motoren skrev den.
+ *
+ * Afhænger af motorens kode 'unranked-values' (motor/engine/messages.js).
+ *
+ * @param {object} msg    motorens besked
+ * @param {object} input  inputtet, beskeden er svar på
+ * @param {Object<string, Set<string>>} outsideByColumn  kolonne → valueKey'er uden for skalaen
+ */
+export function onlyOutsideScale(msg, input, outsideByColumn) {
+    if (!msg || msg.code !== 'unranked-values' || !outsideByColumn) return false;
+    const rule = Number.isInteger(msg.rule) ? input?.rules?.[msg.rule] : null;
+    const col = msg.column || rule?.column || '';
+    const keys = Object.hasOwn(outsideByColumn, col) ? outsideByColumn[col] : null;
+    if (!keys || keys.size === 0) return false;
+    const ids = Array.isArray(msg.students) ? msg.students : [];
+    if (ids.length === 0) {
+        const values = Array.isArray(msg.values) ? msg.values : [];
+        return values.length > 0 && values.every(v => keys.has(valueKey(v)));
+    }
+    const byId = new Map((input?.students || []).map(s => [String(s?.[ROW_ID] ?? ''), s]));
+    return ids.every(id => {
+        const row = byId.get(String(id));
+        return !!row && keys.has(valueKey(ownCell(row, col)));
+    });
+}
+
+/**
+ * Hvilke værdier er sat uden for skalaen i inputtets rangerede kolonner?
+ * Holdes uden for input (som ruleSources i engineInput.js), så motoren kun
+ * får kontraktens felter. Sættes af buildEngineInput, læses af
+ * coveredByRecipeHint (engineAnswer.js).
+ */
+export const outsideScaleOf = new WeakMap();
+
+/**
+ * Værdierne uden for skalaen i et input, som almindelige, sorterede lister
+ * ({ kolonne: [valueKey, …] }), eller null, når der ingen er.
+ *
+ * Til nøglerne for "samme input" (checkKey i engineCheck.js og
+ * inputFingerprint i engineRun.js). Tager læreren en NY værdi ud af skalaen,
+ * er rækkefølgen, motoren får, præcis den samme som før (værdien stod aldrig
+ * i den). Uden noterne i nøglen sendtes intet nyt tjek, og motorens note om
+ * værdien blev stående, til noget andet ændrede sig. null, når der ingen er,
+ * så nøglen for en klasse uden noter er præcis som før.
+ */
+export function outsideScalePlain(input) {
+    const byCol = input ? outsideScaleOf.get(input) : null;
+    if (!byCol) return null;
+    const cols = Object.keys(byCol).sort();
+    if (cols.length === 0) return null;
+    const out = {};
+    for (const col of cols) out[col] = [...byCol[col]].sort();
+    return out;
 }

@@ -5,13 +5,19 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { classStore } from './classStore.js';
 import { state } from './state.js';
 import * as storage from './storage.js';
-import { isClassReadOnly } from './classLock.js';
+import { isClassReadOnly, forgetStolenClass } from './classLock.js';
+import { deleteSessions } from './history.js';
 
 describe('en skrivebeskyttet fane skriver intet om klassen', () => {
     let filename;
     let before;
+    // Nøglerne med length og key(i), ikke Object.keys(localStorage): testenes
+    // lager (src/__tests__/setup.js) kan være en erstatning, hvor
+    // Object.keys giver metodenavnene. Så var øjebliksbilledet altid det
+    // samme, og testen kunne ikke fejle (473. gennemsyn).
     const snapshot = () => JSON.stringify(Object.fromEntries(
-        Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
+        Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+            .sort().map(k => [k, localStorage.getItem(k)])));
 
     beforeEach(() => {
         localStorage.clear();
@@ -58,10 +64,47 @@ describe('en skrivebeskyttet fane skriver intet om klassen', () => {
         expect(snapshot()).toBe(before);
     });
 
+    // Den anden fane viser stadig sessionen. Sletter denne fane payloaden,
+    // står den i Historik dér uden data ("Kunne ikke hente session data!").
+    // Listens skrivning tier her (safeStorageSet svarer "gemt"), så værnet i
+    // deleteSessionPayload er det eneste, der holder (473. gennemsyn).
+    it('sletning af en session rører hverken listen eller sessionens data', () => {
+        state.classReadOnly = false;
+        expect(storage.saveSessionPayload({ id: 's1', name: 'Mandag', groups: [] })).not.toBe(false);
+        expect(storage.saveHistory([{ id: 's1', name: 'Mandag', date: new Date().toISOString() }])).toBe(true);
+        state.classReadOnly = true;
+        const seeded = snapshot();
+        expect(seeded).toContain('grupdk_session_s1');
+
+        storage.deleteSessionPayload('s1');
+        expect(deleteSessions(['s1'])).toBe(true);
+        expect(snapshot()).toBe(seeded);
+    });
+
     it('andre klasser kan stadig gemmes', () => {
         const other = classStore.createClass('Fri', 'Navn\nCarl\n', true).filename;
         const res = classStore.updateClass(other, { ...classStore.getClass(other).content, data: [{ Navn: 'Carla' }] });
         expect(res.error).toBeUndefined();
         expect(classStore.getClass(other).content.data[0].Navn).toBe('Carla');
+    });
+});
+
+// 476. gennemsyn: mærket om en lås, der blev taget med magt, rummer et
+// filnavn. Slettes klassen, må det ikke blive liggende, men et mærke for en
+// anden klasse er stadig et værn og skal blive.
+describe('forgetStolenClass', () => {
+    beforeEach(() => localStorage.clear());
+
+    it('fjerner mærket for den slettede klasse', () => {
+        localStorage.setItem('grupdk_lock_stolen', JSON.stringify({ filename: 'slettet.csv', by: 'x' }));
+        forgetStolenClass('slettet.csv');
+        expect(localStorage.getItem('grupdk_lock_stolen')).toBeNull();
+    });
+
+    it('lader et mærke for en anden klasse stå', () => {
+        const mark = JSON.stringify({ filename: 'anden.csv', by: 'x' });
+        localStorage.setItem('grupdk_lock_stolen', mark);
+        forgetStolenClass('slettet.csv');
+        expect(localStorage.getItem('grupdk_lock_stolen')).toBe(mark);
     });
 });

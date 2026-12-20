@@ -152,6 +152,25 @@ describe('advarslen om en tal-regel på en tekstkolonne siger det, motoren gør'
     // Kritisk gennemgang 2.18: "virker kun for de få" talte de fraværende og
     // de låste med. Motoren får dem ikke, så har kun de et tal, gør reglen
     // ingenting.
+    // 495. gennemsyn: en fraværskolonne kopieret fra Excel står som "3,5%".
+    // Motoren regner det som tekst, og advarslen skal sige, at det er %-tegnet,
+    // ikke bede læreren rangere 20 procenter.
+    it('procenter med %-tegn: advarslen nævner %-tegnet og har ingen Ranger', () => {
+        const cells = Array.from({ length: 20 }, (_, i) => `${i},5%`);
+        setClass(cells, [{ type: 'balance', column: 'Niveau' }]);
+        expect(hint().text).toMatch(/gør ingenting: reglen kan kun arbejde med tal, og cellerne står med %-tegn/);
+        expect(hint().action).toBeUndefined();
+        expect(codes()).toContain('text-only-column');
+    });
+
+    it('procenter og et par tal uden %: "virker kun for de få"', () => {
+        const cells = [...Array.from({ length: 18 }, (_, i) => `${i}%`), '3', '4'];
+        setClass(cells, [{ type: 'balance', column: 'Niveau' }]);
+        expect(hint().text).toMatch(/virker kun for de få elever, der har et tal uden %-tegn/);
+        expect(hint().action).toBeUndefined();
+        expect(codes()).toContain('non-numeric-cells');
+    });
+
     it('det eneste tal hos en fraværende: "gør ingenting", som motoren siger', () => {
         setClass([...Array(20).fill('Middel'), '3'], [{ type: 'balance', column: 'Niveau' }]);
         state.currentClass.data[20]._excluded = true;

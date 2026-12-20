@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
-import { autoSave } from '../js/modules/classActions.js';
+import { saveAndConfirm } from '../js/modules/classActions.js';
 import { groupTopic } from '../js/modules/groupTopic.js';
 import { pushUndo, undoAddColumn } from '../js/modules/state.js';
 import { validateColumnName, freeColumnName } from '../js/modules/columnActions.js';
@@ -149,8 +149,7 @@ function save() {
     });
     if (addedColumn) undoAddColumn(name, state.currentClass.data);
 
-    autoSave();
-    if (window.notifySuccess) window.notifySuccess(`Kolonne '${name}' gemt!`);
+    saveAndConfirm(`Kolonne '${name}' gemt!`);
     emit('close');
 }
 
@@ -268,7 +267,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .radio-option input[type="radio"] { accent-color: var(--ink); inline-size: 15px; block-size: 15px; }
 .radio-option span { font-size: 12px; font-weight: 600; color: var(--text-main); }
 .btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
-.btn.primary { background: var(--primary); color: white; }
+.btn.primary { background: var(--primary); color: var(--text-on-primary); }
 .btn.primary:hover { background: var(--primary-hover); }
 /* Annuller står ved siden af hovedknappen: lille og stille, mens hovedknappen
    tager resten af bredden. (vinduer.css overtager bunden.) */

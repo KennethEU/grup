@@ -134,7 +134,7 @@ h2 { margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: var(--text-he
 .delete-note p + p:not(:empty) { margin-block-start: 6px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .btn { block-size: 34px; padding: 0 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s; }
-.btn.danger { background: var(--color-error); color: white; }
+.btn.danger { background: var(--color-error); color: var(--text-on-primary); }
 .btn.danger:hover { background: var(--color-error); filter: brightness(0.9); }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }
 .btn.secondary:hover { background: var(--bg-select-option); color: var(--text-main); border-color: var(--border-strong); }

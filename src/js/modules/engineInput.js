@@ -12,7 +12,7 @@ import { nfc, ownCell, valueKey } from './cells.js';
 import { groupDisplayName } from './groups.js';
 import { homeGroupAbsentCounts } from './matrix.js';
 import { topicKey, findTopicIndex } from './topics.js';
-import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
+import { rankingAffectsColumn, rankSteps, scaleNotesFor, outsideScaleOf } from './columnOrders.js';
 
 export const CONTRACT_VERSION = 3;
 
@@ -154,6 +154,15 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         // så en dublet ville give et hul i skalaen (rankSteps i columnOrders.js).
         if (rankingAffectsColumn(cls.data, r.column, order)) columnOrders[r.column] = rankSteps(order).map(asText);
     }
+    // Værdier, læreren har sat uden for skalaen (Ranger, 430. gennemsyn). De
+    // står ikke i rækkefølgen, så motoren regner dem som en tom celle og
+    // siger det i en note (unranked-values). Den note er et valg, ikke en
+    // fejl, og vises ikke (coveredByRecipeHint i engineAnswer.js).
+    const outside = Object.create(null);
+    for (const col of Object.keys(columnOrders)) {
+        const keys = new Set(scaleNotesFor(cls, col).outside.map(valueKey));
+        if (keys.size) outside[col] = keys;
+    }
 
     // Aftalerne. Skal sammen sendes som samlede blokke; en blok, der kun har
     // låste elever, er allerede opfyldt og sendes ikke. Låste elever i en
@@ -163,8 +172,10 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         .filter(ids => !ids.some(id => skip.has(id)))
         .filter(ids => ids.some(id => !lockedIds.has(id)));
     const freeIds = new Set(students.map(s => s[ROW_ID]));
+    // Hver elev én gang, som i `judged` nedenfor. Står samme elev to gange i
+    // en undgåelse (fx fra en håndrettet backup), er det ikke to elever.
     const avoid = (cls.separations || [])
-        .map(sep => (sep.ids || []).map(id => String(id).trim()).filter(id => freeIds.has(id)))
+        .map(sep => [...new Set((sep.ids || []).map(id => String(id).trim()).filter(id => freeIds.has(id)))])
         .filter(ids => ids.length >= 2);
     // Gerne med én af: ids[0] er hovedpersonen, resten er makkerne. Kun elever,
     // der er til stede og ikke låst fast. Er hovedpersonen væk, eller er der
@@ -191,8 +202,11 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
             .filter(ids => presentIds.has(ids[0]))
             .map(([main, ...partners]) => [main, ...new Set(partners.filter(id => id !== main && presentIds.has(id)))])
             .filter(ids => ids.length >= 2),
-        together: isMatrix ? [] : togetherComponents(cls.togetherGroups || [], present)
-            .filter(ids => !ids.some(id => skip.has(id))),
+        // Også en Skal sammen, læreren har tilsidesat med "Dan grupper uden
+        // aftalen": den gælder stadig, og står eleverne i hver sin gruppe, er
+        // den brudt. Før sagde opskriften "alle holdt" ved siden af den røde
+        // "Skal sammen er brudt" (491. gennemsyn, 18/12 2026).
+        together: isMatrix ? [] : togetherComponents(cls.togetherGroups || [], present),
     };
 
     // Nummeret, læreren ser. En låst gruppe uden nummer i navnet (bør ikke
@@ -301,6 +315,7 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
     };
     ruleSources.set(input, sources);
     judgedAgreements.set(input, judged);
+    outsideScaleOf.set(input, outside);
     return input;
 }
 

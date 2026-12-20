@@ -129,6 +129,8 @@ test('papirkurv-elev på matrixdagen: tilbage i sin egen stamgruppe, ikke den mi
     await page.getByRole('checkbox', { name: `${name} fraværende`, exact: true }).check();
     await page.locator('.btn-confirm').click();
     await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toContainText(`${name} → stamgruppe Gruppe 1`);
+    // 515.: den anden linje siger, at det er matrixgruppen.
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toContainText(new RegExp(`${name} → matrixgruppe Gruppe \\d`));
     await expect(page.getByText('ikke i sin stamgruppe')).toHaveCount(0);
     // Matrixen passer stadig til stamgrupperne: eleven kom i begge, og
     // matrixens aftryk fik hendes stamgruppe med.
@@ -148,4 +150,32 @@ test('papirkurv-elev på matrixdagen: tilbage i sin egen stamgruppe, ikke den mi
         const rid = String(s.currentClass.data.find((r: any) => r.Navn === n)._rowId);
         return s.storedStandardGroups.findIndex((g: any) => g.members.map(id).includes(rid));
     }, name)).toBe(0);
+});
+
+// 438.: syg, da stamgrupperne blev dannet, og mødt på matrixdagen. Beskeden
+// siger, at vinduet også finder en stamgruppe (391.), og det gør det.
+test('syg ved stamgrupperne, mødt på matrixdagen: beskeden nævner stamgruppen, og eleven kommer i begge', async ({ page }) => {
+    await createClass(page, 'Matrix syg', CSV);
+    await page.getByRole('checkbox', { name: 'Elev 1 er til stede', exact: true }).uncheck();
+    await goToGroups(page);
+    await setGroupSize(page, 4);
+    await generateGroups(page);
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await expect(matrixCards(page)).toHaveCount(4, { timeout: 90000 });
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.getByRole('checkbox', { name: 'Elev 1 er til stede', exact: true }).check();
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await expect(page.getByText('Elev 1 er mødt, men står ikke i nogen matrixgruppe')).toContainText(
+        'finde den bedste stamgruppe og matrixgruppe til eleven');
+    await page.locator('.gh-hint-action', { hasText: 'Tilføj efternøler' }).click();
+    await page.locator('.btn-confirm').click();
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toContainText('Elev 1 → stamgruppe Gruppe');
+    expect(await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const id = (m: any) => String(typeof m === 'object' ? m.id : m);
+        const rid = String(s.currentClass.data.find((r: any) => r.Navn === 'Elev 1')._rowId);
+        const inSet = (gs: any[]) => gs.filter(g => g.members.map(id).includes(rid)).length;
+        return [inSet(s.storedStandardGroups), inSet(s.storedMatrixGroups)];
+    })).toEqual([1, 1]);
 });

@@ -4,7 +4,7 @@ import { reactiveState } from '../../js/modules/reactiveState.js';
 import { studentById, sameNameDetailById } from '../../js/modules/lookups.js';
 import { UNNAMED_STUDENT } from '../../js/modules/students.js';
 import { mergeTogether, deadTogetherIndexes } from '../../js/modules/together.js';
-import { autoSave, coveredSeparationIndexes } from '../../js/modules/classActions.js';
+import { autoSave, saveAndConfirm, coveredSeparationIndexes } from '../../js/modules/classActions.js';
 import { namesText } from '../../js/modules/recipe.js';
 import { restoreRemovedAgreements } from '../../js/modules/agreementRestore.js';
 
@@ -227,8 +227,7 @@ function undoRemove(filename, key, agreement, removed) {
         ? ` 1 ${word} blev ikke lagt tilbage, fordi den strider mod en anden aftale.`
         : ` ${conflicts} ${agreement ? 'aftaler' : 'undgåelser'} blev ikke lagt tilbage, fordi de strider mod andre aftaler.`;
     if (status === 'restored') {
-        autoSave();
-        window.notifySuccess?.((count === 1
+        saveAndConfirm((count === 1
             ? `${agreement ? 'Aftalen' : 'Undgåelsen'} er tilbage.`
             : `${count} ${agreement ? 'aftaler' : 'undgåelser'} er tilbage.`) + (conflicts ? clash : ''));
     } else if (status === 'conflict') {

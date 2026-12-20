@@ -209,7 +209,9 @@ function restore(index, alsoSettings) {
 
     const result = restoreRun(index, alsoSettings);
     if (result) {
-        autoSave();
+        // Klassen gemmes også: med "tag alt med" har den fået kørslens regler
+        // og indstillinger. Svaret bruges af den grønne kvittering nedenfor.
+        const classSaved = autoSave();
         if (result.groupsSaved !== false && result.topicsSaved === false) {
             // Grupperne er gemt, kun emnekortet blev afvist. restoreRun har
             // lagt lagerets emner på grupperne, så skærmen viser det, der står.
@@ -231,9 +233,18 @@ function restore(index, alsoSettings) {
                 'og hent kørslen igen.'
             );
         } else {
-            window.notifySuccess?.(alsoSettings
+            // Den grønne kvittering venter på klassens gem. Bliver klassen
+            // afvist (fuldt lager), har gemmet vist den røde besked, og
+            // retryFailedSave() gemmer, når læreren gør plads. Ellers stod
+            // "hentet frem, også reglerne" grønt under den røde, og reglerne
+            // var væk efter en genindlæsning (522. gennemsyn).
+            const text = alsoSettings
                 ? `Kørslen er hentet frem, også ${restoredText || 'reglerne og indstillingerne'}.`
-                : 'Kørslen er hentet frem.');
+                : 'Kørslen er hentet frem.';
+            Promise.resolve(classSaved).then(res => {
+                if (res && res.error) return;
+                window.notifySuccess?.(text);
+            });
         }
     }
     emit('close');
@@ -586,7 +597,7 @@ onUnmounted(() => {
 
 .btn-primary-confirm {
     background: var(--primary);
-    color: white;
+    color: var(--text-on-primary);
 }
 .btn-primary-confirm:hover { background: var(--primary-hover); }
 </style>

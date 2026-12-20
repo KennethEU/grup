@@ -267,11 +267,88 @@ describe('hints — aftalens pris på de øvrige regler', () => {
         expect(t).not.toMatch(/kan ikke gå helt op|ikke en fejl/);
     });
 
+    // 504. gennemsyn: Fordel advarer kun, når blokken har flere af én værdi
+    // end den største gruppes retfærdige andel (fairDeviation i
+    // motor/engine/rules.js).
+    const kids = (pattern) => pattern.split('').map((sex, i) => ({ Navn: `Elev ${i + 1}`, _rowId: `k${i + 1}`, Køn: sex }));
+
     it('vender regnestykket om for Fordel — dér er det de ENS værdier', () => {
-        state.currentClass.rules = [{ type: 'distribute', column: 'Niveau' }];
-        state.currentClass.togetherGroups = [{ ids: ['r1', 'r3'] }];
-        expect(hintTexts()).toMatch(/Fordel på "Niveau".*deler samme værdi/s);
+        // 8 piger og 8 drenge i grupper på 2: hver gruppe skal have én af hver.
+        state.currentClass.data = kids('PPPPPPPPDDDDDDDD');
+        state.currentClass.columns = ['Navn', 'Køn'];
+        state.currentClass.rules = [{ type: 'distribute', column: 'Køn' }];
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2'] }];
+        expect(hintTexts()).toMatch(/Fordel på "Køn".*deler samme værdi/s);
         expect(hintTexts()).not.toMatch(/kan ikke gå helt op/);
+    });
+
+    it('Fordel tier om et par med samme værdi, når gruppen alligevel skal have to af dem', () => {
+        // 8 piger og 8 drenge i grupper på 4: to piger i en gruppe er retfærdigt.
+        state.currentClass.data = kids('PPPPPPPPDDDDDDDD');
+        state.currentClass.columns = ['Navn', 'Køn'];
+        state.currentClass.settings = { groupTarget: '4' };
+        state.currentClass.rules = [{ type: 'distribute', column: 'Køn' }];
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2'] }];
+        expect(hintTexts()).not.toMatch(/Aftalen kan begrænse|deler samme værdi/);
+        // Tre piger sammen er en mere end andelen.
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2', 'k3'] }];
+        expect(hintTexts()).toMatch(/Fordel på "Køn".*deler samme værdi/s);
+    });
+
+    it('Fordel advarer om to med en sjælden værdi, selv om der er plads', () => {
+        // 8 værdier med 2 af hver i grupper på 4: højst én af hver pr. gruppe.
+        state.currentClass.data = 'AABBCCDDEEFFGGHH'.split('').map((v, i) => ({ Navn: `Elev ${i + 1}`, _rowId: `k${i + 1}`, Hold: v }));
+        state.currentClass.columns = ['Navn', 'Hold'];
+        state.currentClass.settings = { groupTarget: '4' };
+        state.currentClass.rules = [{ type: 'distribute', column: 'Hold' }];
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k3'] }];
+        expect(hintTexts()).not.toMatch(/deler samme værdi/);
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2'] }];
+        expect(hintTexts()).toMatch(/Fordel på "Hold".*deler samme værdi/s);
+    });
+
+    // 505. gennemsyn: gruppens størrelse regnes som motorens, med emnernes
+    // afrunding og i blokkens egen Opdel-pulje.
+    it('Fordel regner med emnernes afrunding af antallet af grupper', () => {
+        // 4 A, 4 B og 4 C, "4 -1" og to emner: motoren runder 3 grupper op
+        // til 4 grupper på 3, så hver gruppe skal have én af hver værdi.
+        state.currentClass.data = 'AAAABBBBCCCC'.split('').map((v, i) => ({ Navn: `Elev ${i + 1}`, _rowId: `k${i + 1}`, Hold: v }));
+        state.currentClass.columns = ['Navn', 'Hold'];
+        state.currentClass.settings = { groupTarget: '4', groupMod: '-' };
+        state.currentClass.rules = [{ type: 'distribute', column: 'Hold' }];
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2'] }];
+        expect(hintTexts()).not.toMatch(/deler samme værdi/);
+        state.currentClass.topics = ['Klima', 'Energi'];
+        expect(hintTexts()).toMatch(/Fordel på "Hold".*deler samme værdi/s);
+    });
+
+    it('Fordel regner med gruppernes størrelse i blokkens egen Opdel-pulje', () => {
+        // Opdel på Køn: 10 piger i grupper på 5, 6 drenge i grupper på 3.
+        // To drenge med samme Hold er én for mange i en gruppe på 3.
+        const girls = 'PPPPPPPPPP'.split('').map((k, i) => ({ Navn: `Pige ${i + 1}`, _rowId: `p${i + 1}`, Køn: 'P', Hold: 'XXYYZZXXYY'[i] }));
+        const boys = 'XXYYZZ'.split('').map((h, i) => ({ Navn: `Dreng ${i + 1}`, _rowId: `d${i + 1}`, Køn: 'D', Hold: h }));
+        state.currentClass.data = [...girls, ...boys];
+        state.currentClass.columns = ['Navn', 'Køn', 'Hold'];
+        state.currentClass.settings = { groupTarget: '4' };
+        state.currentClass.rules = [{ type: 'aggregate', column: 'Køn' }, { type: 'distribute', column: 'Hold' }];
+        state.currentClass.togetherGroups = [{ ids: ['d1', 'd2'] }];
+        expect(hintTexts()).toMatch(/Fordel på "Hold".*Dreng 1 og Dreng 2.*deler samme værdi/s);
+        // To piger med samme Hold i en gruppe på 5 er deres andel.
+        state.currentClass.togetherGroups = [{ ids: ['p1', 'p2'] }];
+        expect(hintTexts()).not.toMatch(/deler samme værdi/);
+    });
+
+    it('Fordel advarer, når blokken fylder gruppen, så en værdi ikke kan få sin andel', () => {
+        // 4 A, 4 B og 4 C i grupper på 4: hver gruppe skal have 1 eller 2 af
+        // hver. A+A+B lader plads til en C; A+A+B+B fylder gruppen uden C.
+        state.currentClass.data = 'AAAABBBBCCCC'.split('').map((v, i) => ({ Navn: `Elev ${i + 1}`, _rowId: `k${i + 1}`, Hold: v }));
+        state.currentClass.columns = ['Navn', 'Hold'];
+        state.currentClass.settings = { groupTarget: '4' };
+        state.currentClass.rules = [{ type: 'distribute', column: 'Hold' }];
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2', 'k5'] }];
+        expect(hintTexts()).not.toMatch(/deler samme værdi/);
+        state.currentClass.togetherGroups = [{ ids: ['k1', 'k2', 'k5', 'k6'] }];
+        expect(hintTexts()).toMatch(/Fordel på "Hold".*deler samme værdi/s);
     });
 
     it('tier på matrixfladen, hvor aftalerne ikke gælder', () => {
@@ -415,9 +492,33 @@ describe('hints — aftalens værdier måles som motorens', () => {
         state.currentClass.columnOrders = { Value: ['Lav', 'Middel', 'Høj'] };
         state.currentClass.rules = [{ type: 'minimizediff', column: 'Value' }];
         expect(costHints()).toEqual([]);
-        // En dublet i en håndrettet rækkefølge ændrer ikke trinene (rankSteps).
+        // En dublet i en håndrettet rækkefølge ændrer ikke trinene (rankSteps):
+        // Lav og Høj er nabotrin, ikke to trin fra hinanden, som for motoren.
         state.currentClass.columnOrders = { Value: ['Lav', 'lav', 'Høj'] };
         state.currentClass.data[1].Value = 'Høj';
+        expect(costHints()).toEqual([]);
+        state.currentClass.columnOrders = { Value: ['Lav', 'lav', 'Middel', 'Høj'] };
+        expect(costHints()).toHaveLength(1);
+    });
+
+    it.each(['minimizediff', 'group_sort'])('%s på en rangeret kolonne: kun et par mere end ét trin fra hinanden (502.)', type => {
+        // Ensartet nok på en rangeret kolonne er højst ét trin (similarEnough,
+        // 426.). Et par Lav og Middel kan stå i en grøn gruppe, så advarslen
+        // tier, som noten efter kørslen (wideBlocksIn).
+        state.currentClass.columnOrders = { Value: ['Lav', 'Middel', 'Høj'] };
+        state.currentClass.rules = [{ type, column: 'Value' }];
+        state.currentClass.data[0].Value = 'Lav';
+        state.currentClass.data[1].Value = 'Middel';
+        expect(costHints()).toEqual([]);
+        state.currentClass.data[1].Value = 'Høj';
+        expect(costHints()).toHaveLength(1);
+        const text = costHints()[0].text;
+        expect(text).toContain('Anna og Bo skal sammen, men er mere end ét trin fra hinanden');
+        expect(text).not.toMatch(/kan begrænse fordelingen/);
+        // En blok på tre, der spænder over alle trin, tæller også.
+        state.currentClass.togetherGroups = [{ ids: ['r1', 'r2', 'r3'] }];
+        state.currentClass.data[1].Value = 'Middel';
+        state.currentClass.data[2].Value = 'Høj';
         expect(costHints()).toHaveLength(1);
     });
 

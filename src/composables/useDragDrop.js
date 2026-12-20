@@ -347,9 +347,15 @@ function removeFromPlaces(places, id) {
  * `_excluded` må kun findes ét sted, ellers kan de to betjeningsmåder komme
  * til at gøre hver sit.
  *
+ * `confirmText`: den grønne kvittering. Den vises først, når både grupperne
+ * og klassen er gemt. Var lageret fuldt, har gemmet selv vist den røde
+ * besked, og en grøn "meldt fraværende" under den ville love noget, der var
+ * væk efter en genindlæsning (526. gennemsyn, samme regel som
+ * saveAndConfirm i classActions.js). Papirkurven sender ingen kvittering.
+ *
  * @returns {boolean} true hvis eleven blev meldt fraværende
  */
-export function excludeMember(sourceGroup, memberId, idColumn) {
+export function excludeMember(sourceGroup, memberId, idColumn, confirmText) {
     if (!sourceGroup || !memberId) return false;
     if (sourceGroup.locked) return false;
 
@@ -411,8 +417,14 @@ export function excludeMember(sourceGroup, memberId, idColumn) {
         });
     }
 
-    saveGroupsToStorage();
-    autoSave(); // Gem `_excluded` i klassefilen
+    const groupsSaved = saveGroupsToStorage();
+    const classSaved = autoSave(); // Gem `_excluded` i klassefilen
+    if (confirmText) {
+        Promise.resolve(classSaved).then(res => {
+            if (groupsSaved === false || (res && res.error)) return;
+            window.notifySuccess?.(confirmText);
+        });
+    }
     return true;
 }
 
@@ -441,14 +453,15 @@ export function dropOnTrash(idColumn) {
  * aktuelle tilstand ved navn, så en regenerering undervejs ikke får koden til
  * at rette i et forladt objekt, der aldrig bliver gemt.
  *
+ * @param {string} [confirmText] grøn kvittering, når alt er gemt (se excludeMember)
  * @returns {boolean} true hvis eleven blev meldt fraværende
  */
-export function excludePicked(idColumn) {
+export function excludePicked(idColumn, confirmText) {
     const source = pickedSourceGroup();
     if (!source) return false;
 
     const memberId = pickedMemberId.value;
-    const ok = excludeMember(source, memberId, idColumn);
+    const ok = excludeMember(source, memberId, idColumn, confirmText);
     if (ok) cancelPickUp();
     return ok;
 }

@@ -157,7 +157,7 @@ h2 { margin: 0 0 8px 0; font-size: 16px; font-weight: 700; color: var(--text-hea
   block-size: 34px; padding: 0 18px; border-radius: 8px; border: none;
   font-weight: 600; cursor: pointer; font-size: 12px; transition-property: var(--ctl-transition); transition-duration: 0.2s;
 }
-.btn.primary { background: var(--primary); color: white; }
+.btn.primary { background: var(--primary); color: var(--text-on-primary); }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.primary:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }

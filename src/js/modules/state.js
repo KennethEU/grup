@@ -176,6 +176,32 @@ export function attachUndoHook(hook) {
     if (top && hook) _stepHooks.set(top, hook);
 }
 
+// Hvad gøres med elever, som et fortryd eller gentag tager ud af klassen?
+// classActions.js sætter den (ghostRemovedStudents): de står videre på de
+// dannede gruppekort med navn og spøgelses-mærke, som efter Slet. Uden den
+// stod fx de nye elever fra "Erstat elevlisten" som "(uden navn)", når
+// grupperne var dannet før Ctrl+Z (431. gennemsyn). En hook i stedet for en
+// import, fordi classActions.js selv importerer state.js.
+let _rowsGoneHandler = null;
+
+/** @param {(rows: object[]) => void} fn  får de rækker, der forsvandt */
+export function onRowsGone(fn) {
+    _rowsGoneHandler = typeof fn === 'function' ? fn : null;
+}
+
+// Rækkerne i `before`, hvis `_rowId` ikke står i klassen nu.
+function reportRowsGone(before) {
+    if (!_rowsGoneHandler || !Array.isArray(before)) return;
+    const now = new Set((state.currentClass?.data || [])
+        .map(r => r && String(r[ROW_ID] ?? '').trim()).filter(Boolean));
+    const gone = before.filter(r => {
+        const id = r && String(r[ROW_ID] ?? '').trim();
+        return id && !now.has(id);
+    });
+    if (!gone.length) return;
+    try { _rowsGoneHandler(gone); } catch (e) { console.error('[fortryd] Spøgelserne kunne ikke sættes:', e); }
+}
+
 function runHook(hook, which) {
     try { hook?.[which]?.(); } catch (e) { console.error('[fortryd] Trinnets handling fejlede:', e); }
 }
@@ -281,6 +307,8 @@ export function undo() {
         _stepHooks.set(redoImage, hook);
         runHook(hook, 'afterUndo');
     }
+    // Efter trinnets egen handling: den kan selv have taget eleven ud.
+    reportRowsGone(redoImage);
     state.undoVersion++;
     return true;
 }
@@ -325,6 +353,7 @@ export function redo() {
         _stepHooks.set(undoImage, hook);
         runHook(hook, 'afterRedo');
     }
+    reportRowsGone(undoImage);
     state.undoVersion++;
     return true;
 }

@@ -4,6 +4,7 @@
 import { computed, ref, watch, onUnmounted } from 'vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
 import { getColorForString, debounce } from '../js/modules/utils.js';
+import { lockStillHeld } from '../js/modules/classLock.js';
 import { getTopic, saveTopic, saveGroupsToStorage, refreshTopicDatalistSoon } from '../js/modules/storage.js';
 import { registerPendingWrite } from '../js/modules/classActions.js';
 
@@ -118,7 +119,8 @@ export function useGroupTopic(props, isMatrix) {
     //
     // Feltet viser straks kladden. Gruppens emne ændres først, når emnekortet
     // er gemt, så resten af appen ikke bruger et afvist emne som et gemt valg.
-    const debouncedPersistTopic = debounce(persistTopic, 250);
+    // gate: skriv ikke, hvis en anden fane har taget låsen imens (476.).
+    const debouncedPersistTopic = debounce(persistTopic, 250, { gate: lockStillHeld });
 
     // Ventetiden må ikke æde det sidst tastede: lukker læreren fanen inden
     // de 250 ms, findes emnet kun i hukommelsen. Samme melding som

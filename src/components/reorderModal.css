@@ -162,7 +162,7 @@ h2 {
   transition-property: var(--ctl-transition);
   transition-duration: 0.2s;
 }
-.btn.primary { background: var(--primary); color: white; }
+.btn.primary { background: var(--primary); color: var(--text-on-primary); }
 .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
 .btn.primary:disabled { opacity: 0.4; cursor: default; }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }

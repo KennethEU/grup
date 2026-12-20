@@ -14,7 +14,7 @@ vi.mock('./modalState.js', async (importOriginal) => {
     return { ...actual, modalActions: { ...actual.modalActions, openDeleteColumn: vi.fn() } };
 });
 
-import { handleAddRow, handleSeparateAction, coveredSeparationIndexes, autoSave, registerPendingWrite, flushPendingWrites, syncDisplayColumn } from './classActions.js';
+import { handleAddRow, handleSeparateAction, coveredSeparationIndexes, autoSave, registerPendingWrite, flushPendingWrites, syncDisplayColumn, saveAndConfirm } from './classActions.js';
 import { saveClassData } from './api.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -438,5 +438,80 @@ describe('syncDisplayColumn', () => {
         // …og hukommelsen siger det samme, så elevlistens side ikke tager
         // det gamle valg frem, når den tegnes forfra (fx efter Hjælp).
         expect(state.currentClass.id_column).toBe('Køn');
+    });
+});
+
+// 490. gennemsyn: en mutant, der lod autoSave sende `scaleNotes: {}`, overlevede
+// hele vitest-sættet. updateClass tager et tomt opslag som lærerens svar, så
+// "Uden for skalaen" og Kategorisér-rækkefølgen ville forsvinde ved hvert gem.
+// Hvert felt, klassen bærer, skal sendes med klassens egen værdi.
+describe('autoSave sender klassens felter', () => {
+    it('hvert felt kommer med, som det står på klassen', () => {
+        state.activeView = 'standard';
+        state.displayColumn = 'Navn';
+        const cls = {
+            filename: 'felter',
+            columns: ['Navn', 'Niveau'],
+            data: [{ _rowId: 'r1', Navn: 'Bo', Niveau: 'Lav' }],
+            rules: [{ type: 'balance', column: 'Niveau', value: '' }],
+            separations: [['r1', 'r2']],
+            settings: { groupMode: 'size', groupTarget: '3', groupMod: '+' },
+            matrixSettings: { groupMode: 'number', groupTarget: '5', groupMod: '-' },
+            matrixRules: [{ type: 'distribute', column: 'Navn', value: '' }],
+            topics: ['Klima'],
+            columnOrders: { Niveau: ['Lav', 'Høj'] },
+            togetherGroups: [['r1', 'r3']],
+            preferGroups: [['r1', 'r4']],
+            hiddenColumns: ['Niveau'],
+            scaleNotes: { Niveau: { outside: ['Andet'], categories: ['Lav', 'Høj'] } },
+        };
+        state.currentClass = cls;
+        saveClassData.mockClear();
+        autoSave();
+        const [filename, sent] = saveClassData.mock.calls[0];
+        expect(filename).toBe('felter');
+        for (const key of ['data', 'rules', 'separations', 'settings', 'matrixSettings', 'matrixRules',
+            'topics', 'columnOrders', 'togetherGroups', 'preferGroups', 'hiddenColumns', 'scaleNotes', 'columns']) {
+            expect(sent[key], key).toEqual(cls[key]);
+        }
+        expect(sent.id_column).toBe('Navn');
+    });
+});
+
+// 524. gennemsyn: ni steder (Gem kolonne, Kategorisér, Ranger, Kolonnernes
+// rækkefølge, Korte navne, fortryd af en regel, en rangering og en aftale)
+// kvitterede grønt, mens gemmet viste den røde besked om fuldt lager.
+describe('saveAndConfirm', () => {
+    beforeEach(() => {
+        state.activeView = 'standard';
+        state.currentClass = { filename: 'k', columns: ['Navn'], data: [], rules: [], settings: {} };
+        window.notifySuccess = vi.fn();
+    });
+
+    it('kvitterer grønt, når klassen er gemt', async () => {
+        saveClassData.mockReturnValueOnce(Promise.resolve({ success: true }));
+        await saveAndConfirm('Gemt.');
+        expect(window.notifySuccess).toHaveBeenCalledWith('Gemt.');
+    });
+
+    it('også når intet var ændret, eller svaret står i kø', async () => {
+        saveClassData.mockReturnValueOnce(Promise.resolve({ success: true, unchanged: true }));
+        await saveAndConfirm('Uændret.');
+        saveClassData.mockReturnValueOnce(Promise.resolve({ success: true, deferred: true }));
+        await saveAndConfirm('I kø.');
+        expect(window.notifySuccess).toHaveBeenCalledTimes(2);
+    });
+
+    it('tier, når lageret afviste klassen', async () => {
+        saveClassData.mockReturnValueOnce(Promise.resolve({ error: 'fuldt' }));
+        const res = await saveAndConfirm('Gemt.');
+        expect(res).toEqual({ error: 'fuldt' });
+        expect(window.notifySuccess).not.toHaveBeenCalled();
+    });
+
+    it('kvitterer ikke, før lageret har svaret', () => {
+        saveClassData.mockReturnValueOnce(Promise.resolve({ success: true }));
+        saveAndConfirm('Gemt.');
+        expect(window.notifySuccess).not.toHaveBeenCalled();
     });
 });

@@ -221,8 +221,13 @@ export function unlockedMatrixText(names, { later = false } = {}) {
  * er ændret" ville forsvinde. Her tilføjes kun de nye elevers oprindelse, og
  * resten står, som da matrixen blev dannet. Et aftryk, vi ikke har (null) eller
  * ikke kan læse, bliver, som det er.
+ *
+ * `onlyWithoutHome` (515.): kun elever, der stod i matrixen UDEN en
+ * stamgruppe, da den blev dannet, og som nu har fået en (en ny elev, der
+ * kom med i matrixen og bagefter fik sin stamgruppe). En elev, der havde en
+ * stamgruppe og nu har en anden, er en ægte ændring og bliver stående.
  */
-export function extendMatrixOrigins(snapshot, standardGroups, matrixGroups, ids) {
+export function extendMatrixOrigins(snapshot, standardGroups, matrixGroups, ids, { onlyWithoutHome = false } = {}) {
     if (!snapshot || !ids || !ids.length) return snapshot;
     let then;
     try {
@@ -233,7 +238,9 @@ export function extendMatrixOrigins(snapshot, standardGroups, matrixGroups, ids)
     const now = new Map(JSON.parse(matrixOrigins(standardGroups, matrixGroups)));
     for (const raw of ids) {
         const id = String(raw ?? '').trim();
-        if (id && now.has(id)) then.set(id, now.get(id));
+        if (!id || !now.has(id)) continue;
+        if (onlyWithoutHome && then.get(id) !== '') continue;
+        then.set(id, now.get(id));
     }
     return JSON.stringify([...then.keys()].sort().map(id => [id, then.get(id)]));
 }

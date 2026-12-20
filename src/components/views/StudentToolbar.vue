@@ -8,7 +8,7 @@ import { fillShortNames, pickShortNameInput, shortNameInputFrom, SHORT_NAME_COLU
 import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as classActions from '../../js/modules/classActions.js';
-import { autoSave } from '../../js/modules/classActions.js';
+import { autoSave, saveAndConfirm } from '../../js/modules/classActions.js';
 import { Eye, EyeOff, Zap, Ban, UserPlus, ListPlus, Trash2, ChevronDown, ArrowDownWideNarrow, Columns3, Link2, Handshake, Undo2, Redo2, Shuffle } from 'lucide-vue-next';
 import PromptModal from '../PromptModal.vue';
 import ShortNameModal from '../ShortNameModal.vue';
@@ -136,15 +136,16 @@ function confirmShortNames({ first, last, overwrite = false }) {
     const filled = fillShortNames(cls.data, input.source, target, { overwrite });
     if (!exists) undoAddColumn(target, cls.data);
     reactiveState.displayColumn = target;
-    autoSave();
     if (!exists) {
-        window.notifySuccess?.(`Kolonnen "${target}" er lavet ud fra "${input.label}", og gruppekortene viser den nu. `
+        saveAndConfirm(`Kolonnen "${target}" er lavet ud fra "${input.label}", og gruppekortene viser den nu. `
             + 'Skal en elev hedde noget andet, fx "Anne Marie", så ret elevens celle.');
     } else if (filled > 0) {
-        window.notifySuccess?.(overwrite
+        saveAndConfirm(overwrite
             ? `${filled === 1 ? '1 celle' : `${filled} celler`} i "${target}" er lavet forfra ud fra "${input.label}". Du kan fortryde med Ctrl+Z.`
             : `${filled === 1 ? '1 tom celle' : `${filled} tomme celler`} i "${target}" er udfyldt. Dine egne rettelser er ikke rørt.`);
     } else {
+        // Intet er ændret i cellerne, men visningskolonnen kan være skiftet.
+        autoSave();
         window.notifyInfo?.(`Alle elever har allerede et kort navn. Ret en celle i "${target}", hvis et navn skal være anderledes.`);
     }
 }

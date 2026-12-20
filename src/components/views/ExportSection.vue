@@ -10,6 +10,8 @@ import { groupDisplayName } from '../../js/modules/groups.js';
 import { isTopicPlaceholder } from '../../js/modules/groupTopic.js';
 import { todayStamp, safeFileName } from '../../js/modules/utils.js';
 import { isChunkLoadError, reportPartUnavailable, EXCEL_UNAVAILABLE_MESSAGE } from '../../js/modules/newBuild.js';
+import { retryFailedSave } from '../../js/modules/classActions.js';
+import { reactiveState } from '../../js/modules/reactiveState.js';
 import { Package, FileSpreadsheet } from 'lucide-vue-next';
 
 // --- Tilstand ---
@@ -106,8 +108,8 @@ const allSelected = () => classes.value.length > 0 && selectedFilenames.value.si
 /**
  * Gør klassenavnet til et lovligt filnavn, og hold det unikt inden for zip'en.
  *
- * To klasser, der kun adskiller sig ved et tegn, der bliver renset væk ("3.a"
- * og "3/a" bliver begge til "3_a"), ville ellers få samme navn i zip'en, og
+ * To klasser, der kun adskiller sig ved et tegn, der bliver renset væk ("3/a"
+ * og "3:a" bliver begge til "3_a"), ville ellers få samme navn i zip'en, og
  * den ene klasse ville lydløst mangle i backuppen.
  */
 function uniqueZipName(rawName, taken) {
@@ -174,7 +176,21 @@ async function exportSelected(format = 'json') {
     }
 
     isLoading.value = true;
-    
+
+    // Filen bygges af det, der står i lageret. Kunne den åbne klasse ikke
+    // gemmes (fuldt lager), står de seneste ændringer kun i hukommelsen og
+    // kommer ikke med. Den røde besked om lageret beder netop læreren tage
+    // en backup først, og så sagde kvitteringen "Backup downloadet!" om en
+    // fil uden dem (433. gennemsyn). Derfor prøves gemmet igen først: er der
+    // plads nu, er filen hel. Ellers siger kvitteringen, hvad der mangler.
+    // I en skrivebeskyttet fane (classLock.js) skriver gemmet intet og
+    // svarer, at intet venter: dér er det lageret, der er nyest.
+    const openFilename = reactiveState.currentClass?.filename;
+    const unsavedName = openFilename && filenames.includes(openFilename)
+        && (await retryFailedSave())?.pending
+        ? (reactiveState.currentClass?.name || openFilename)
+        : '';
+
     // Hent de valgte klassers gemte data, også dem der ikke er åbne.
     const res = await exportClasses(filenames);
     // Beskederne nævner klassen ved navn, ikke ved den interne filnøgle.
@@ -202,9 +218,17 @@ async function exportSelected(format = 'json') {
     const warningText = (res.warnings || []).map(warning =>
         `"${nameOf(warning.filename)}": ${warning.parts.join(', ')}`).join('; ');
     const reportExport = (message) => {
-        if (warningText) {
+        const lacks = [];
+        if (warningText) lacks.push(`Filen er ufuldstændig: ${warningText} kunne ikke læses.`);
+        if (unsavedName) lacks.push(
+            `Filen har ikke de seneste ændringer i "${unsavedName}", fordi de ikke kunne gemmes: `
+            + 'browserens lagerplads er fuld. '
+            + (filenames.length > 1 ? 'De andre klasser er med. ' : '')
+            + 'Gør plads, fx ved at slette '
+            + 'gamle sessioner i Historik, og tag så filen igen.');
+        if (lacks.length) {
             if (window.notifyError) window.notifyError(
-                `${message} Filen er ufuldstændig: ${warningText} kunne ikke læses. `
+                `${message} ${lacks.join(' ')} `
                 + 'Behold en eventuel tidligere backup, og behold dataene i browseren.');
         } else if (window.notifySuccess) window.notifySuccess(message);
     };
@@ -331,7 +355,7 @@ async function exportSelected(format = 'json') {
                 `Matrixgrupperne for ${staleMatrices.join(', ')} er udeladt, fordi stamgrupperne er ændret. `
                 + 'Dan matrixgrupperne igen, hvis de skal med.');
             if (notices.length && window.notifyInfo) window.notifyInfo(`Excel-filer eksporteret. ${notices.join(' ')}`);
-            if (notices.length === 0 || warningText) reportExport('Excel-filer eksporteret!');
+            if (notices.length === 0 || warningText || unsavedName) reportExport('Excel-filer eksporteret!');
 
         } else {
             // JSON-backup bevarer klassens data, grupper og historik som gemt.

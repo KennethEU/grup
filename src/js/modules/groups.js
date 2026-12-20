@@ -242,8 +242,11 @@ export function plannedNewGroups({ mode = 'size', target = 0, mod = '+', poolSiz
         size = { mode: 'perGroup', target: wanted, adjust: mod === '-' ? 'minus' : 'plus' };
     }
     const { counts } = planGroupCounts(pools, lockedCount, size, topicCount);
-    const sizes = counts.flatMap((g, i) => splitEven(pools[i], g));
-    return { newGroups: sizes.length, sizes };
+    // perPool: de nye gruppers størrelser i hver pulje, i poolSizes' rækkefølge
+    // (en pulje med 0 elever er sorteret fra ovenfor; poolSizesFor giver ingen).
+    const perPool = counts.map((g, i) => splitEven(pools[i], g));
+    const sizes = perPool.flat();
+    return { newGroups: sizes.length, sizes, perPool };
 }
 
 /**
@@ -257,16 +260,35 @@ export function plannedNewGroups({ mode = 'size', target = 0, mod = '+', poolSiz
  * @returns {number[]} elever pr. pulje
  */
 export function poolSizesFor(freeRows, rules) {
-    const rows = Array.isArray(freeRows) ? freeRows : [];
+    return [...poolCountsFor(freeRows, rules).values()];
+}
+
+/**
+ * Elevens Opdel-pulje som en nøgle. Uden Opdel er alle i samme pulje.
+ *
+ * @param {Array} rules  klassens regler
+ * @returns {(row: Object) => string}
+ */
+export function poolKeyFor(rules) {
     const columns = (rules || [])
         .filter(r => r && (r.type || r.name) === RULE_TYPES.AGGREGATE)
         .map(r => r.column || r.attribute)
         .filter(Boolean);
-    if (!columns.length) return rows.length ? [rows.length] : [];
+    return row => JSON.stringify(columns.map(c => valueKey(ownCell(row, c) ?? '')));
+}
+
+/**
+ * Som poolSizesFor, men med puljens nøgle (poolKeyFor): nøgle → antal elever,
+ * i samme rækkefølge som poolSizesFor. Så kan en besked finde netop den
+ * pulje, en elev står i, i plannedNewGroups' `perPool`.
+ */
+export function poolCountsFor(freeRows, rules) {
+    const rows = Array.isArray(freeRows) ? freeRows : [];
+    const keyOf = poolKeyFor(rules);
     const counts = new Map();
     for (const row of rows) {
-        const key = JSON.stringify(columns.map(c => valueKey(ownCell(row, c) ?? '')));
+        const key = keyOf(row);
         counts.set(key, (counts.get(key) || 0) + 1);
     }
-    return [...counts.values()];
+    return counts;
 }

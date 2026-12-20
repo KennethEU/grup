@@ -271,3 +271,28 @@ test('Excel med en flettet celle: værdien står hos hver elev, fletningen dækk
     for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText('2a');
     await expect(rows.nth(3)).toContainText('2b');
 });
+
+// 530. gennemsyn: en formel, der ikke kunne regnes ud (LOPSLAG uden
+// resultat, MIDDEL over tomme celler), kom ind som teksten "#N/A" eller
+// "#DIV/0!", som en dansk lærer ikke kender fra Excel. Nu bliver cellen tom,
+// og beskeden siger det.
+test('Excel med fejlceller: cellerne bliver tomme, og beskeden siger det', async ({ page }) => {
+    const ws = XLSX.utils.aoa_to_sheet([
+        ['Navn', 'Snit', 'Hold'],
+        ['Anna Holm', null, 'A'],
+        ['Bo Ek', 7, null],
+        ['Ce Lund', 4, 'B'],
+    ]);
+    ws.B2 = { t: 'e', v: 0x07, w: '#DIV/0!', f: 'AVERAGE(D2:E2)' };
+    ws.C3 = { t: 'e', v: 0x2A, w: '#N/A', f: 'VLOOKUP(A3,D:E,2,0)' };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Elever');
+    await importFile(page, 'fejl.xlsx', XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' }),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    await expect(page.getByText('2 celler viste en fejl i Excel')).toBeVisible({ timeout: 30000 });
+    const rows = page.locator('tbody tr');
+    await expect(rows).toHaveCount(3);
+    await expect(page.locator('tbody')).not.toContainText('#');
+    await expect(rows.nth(1)).toContainText('7');
+});

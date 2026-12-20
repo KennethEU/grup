@@ -64,7 +64,8 @@ export async function createClass(page: Page, name = 'Test Klasse E2E', csv: str
 
     // Klassens tabel viser, at klassen er indlæst. 30 sek.: med 3 browsere ×
     // 16 tests side om side kan tegningen tage langt over de sædvanlige 10.
-    await expect(page.locator('th').filter({ hasText: 'Navn' })).toBeVisible({ timeout: 30000 });
+    // first(): en klasse med Fornavn og Efternavn har to (458. gennemsyn).
+    await expect(page.locator('th').filter({ hasText: 'Navn' }).first()).toBeVisible({ timeout: 30000 });
     // selectClass() gemmer det, indlæsningen har rettet, med setTimeout(autoSave, 0)
     // — og tabellen kan stå der, før det gem er sket. En test, der derefter
     // skriver i lageret (localStorage.setItem på grupdk_classes) og genindlæser,
@@ -157,9 +158,13 @@ export async function addRecipeRule(page: Page, opts: { type?: string; column?: 
     const dialog = await openRecipe(page);
     const before = await dialog.locator('.recipe__line--rule').count();
     await dialog.getByRole('button', { name: '+ Tilføj regel' }).click();
-    const line = dialog.locator(`.recipe__line--rule[data-rule-index="${before}"]`);
+    let line = dialog.locator(`.recipe__line--rule[data-rule-index="${before}"]`);
     await expect(line).toBeVisible();
     if (opts.type && opts.type !== 'Fordel') await pickInToken(page, line, 'Regel', opts.type);
+    // Opdel flytter altid øverst i opskriften (indeks 0). Uden dette valgte
+    // hjælperen kolonnen i den regel, der nu står på det gamle indeks
+    // (491. gennemsyn, 18/12 2026: "Fordel Karakter" blev til "Fordel Køn").
+    if (opts.type === 'Opdel') line = dialog.locator('.recipe__line--rule[data-rule-index="0"]');
     if (opts.column) await pickInToken(page, line, 'Kolonne', opts.column);
     if (opts.value) await pickInToken(page, line, 'Værdi', opts.value);
     return line;

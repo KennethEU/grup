@@ -3,6 +3,7 @@ import App from '../../components/App.vue';
 import { undo, redo, state, undoShortcut } from './state.js';
 import { autoSave, flushPendingWrites } from './classActions.js';
 import { rememberStorageAtHide, checkStorageAfterRestore } from './storage.js';
+import { writeNow } from './classLock.js';
 import { initGlobalTooltip } from './tooltip.js';
 import { isModalOpen } from '../../composables/useModalFocus.js';
 import { classStore } from './classStore.js';
@@ -32,14 +33,16 @@ app.mount('#app');
 // Både `pagehide` og `beforeunload`: Safari springer `beforeunload` over, når
 // fanen ryddes væk, men `pagehide` fyrer begge steder. At gemme to gange
 // koster ingenting.
+// writeNow: gemmet ved lukning kan ikke vente på låseoversigten (deferWrite i
+// classLock.js), for siden er væk, før den svarer.
 window.addEventListener('pagehide', () => {
-    flushPendingWrites();
+    writeNow(flushPendingWrites);
     // Efter gemmet: kommer siden tilbage via Tilbage-knappen, ses der efter,
     // om en anden fane har ændret noget imens. Se storage.js.
     rememberStorageAtHide();
 });
 window.addEventListener('pageshow', checkStorageAfterRestore);
-window.addEventListener('beforeunload', flushPendingWrites);
+window.addEventListener('beforeunload', () => writeNow(flushPendingWrites));
 
 // Genvejene til fortryd og gentag.
 document.addEventListener('keydown', (e) => {

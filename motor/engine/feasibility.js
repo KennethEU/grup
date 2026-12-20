@@ -52,7 +52,9 @@ export function checkFeasibility(task, layout) {
       continue;
     }
     for (const avoidList of task.avoidIds) {
-      const inside = avoidList.filter((id) => free.includes(id));
+      // Forskellige elever: en liste med samme elev to gange (fx fra en
+      // håndrettet backup) er ikke en konflikt med eleven selv.
+      const inside = [...new Set(avoidList.filter((id) => free.includes(id)))];
       if (inside.length >= 2) {
         reasons.push({ code: 'together-vs-avoid', students: free, conflict: inside });
         break;

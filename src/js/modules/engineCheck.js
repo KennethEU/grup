@@ -6,6 +6,7 @@ import { state } from './state.js';
 import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
 import { unreadableMessage, APP_OWNED_CODES } from './engineAnswer.js';
 import { currentEngineInput, defaultWorker } from './engineInput.js';
+import { outsideScalePlain } from './columnOrders.js';
 
 // check() kører i sin egen, vedvarende tråd (engine-worker.js), ikke på
 // siden (se forklaringen øverst i engine-worker.js). Hver gang det input, appen
@@ -104,9 +105,18 @@ export const checkInput = computed(() => currentEngineInput(state.activeView ===
 // lagt ind som ny klasse) har de samme elev-id'er og dermed samme input.
 // Uden filnavnet ville skiftet til kopien ikke sende noget, og opskriften
 // ville stå uden motorens advarsler.
-const checkKey = computed(() => (checkInput.value
-    ? JSON.stringify([state.currentClass?.filename ?? null, checkInput.value])
-    : ''));
+//
+// Værdierne uden for skalaen (Ranger, 430. gennemsyn) kommer også med som
+// tredje led, når der er nogen: de ændrer ikke input, men hvilke af motorens
+// noter der vises (outsideScalePlain i columnOrders.js). sendCheck læser kun
+// andet led.
+const checkKey = computed(() => {
+    if (!checkInput.value) return '';
+    const key = [state.currentClass?.filename ?? null, checkInput.value];
+    const outside = outsideScalePlain(checkInput.value);
+    if (outside) key.push(outside);
+    return JSON.stringify(key);
+});
 
 /** Send opskriften, som den står nu, til tjek-tråden. Fra watch'en og fra et nyt forsøg. */
 function sendCheck(key) {

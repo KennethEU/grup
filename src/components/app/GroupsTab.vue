@@ -9,6 +9,7 @@
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
+import { lockStillHeld } from '../../js/modules/classLock.js';
 import GroupResultsPanel from '../views/GroupResultsPanel.vue';
 import HintsStack from '../HintsStack.vue';
 import { isRecipeHint } from '../../js/modules/recipe.js';
@@ -129,9 +130,10 @@ function onGenerate(settings) {
 }
 
 // Mange klik i træk bliver til ét gem.
+// gate: skriv ikke, hvis en anden fane har taget låsen imens (476.).
 const debouncedAutoSave = debounce(() => {
     classActions.autoSave();
-}, 1000);
+}, 1000, { gate: lockStillHeld });
 // Indtil gemmet er sket, findes ændringen KUN i hukommelsen. Meld det til, så
 // et klasseskift (flushPendingEdits) og en lukket fane (flushPendingWrites)
 // når at gemme det i den rigtige klasse, og gem det, når fanen forlades.

@@ -11,10 +11,22 @@
 
 import { classStore, CLASS_GONE } from './classStore.js';
 import { isRecord, tidyClassFields } from './classShape.js';
+import { hasDeferredWrites, deferredWritesSettled } from './classLock.js';
 
-/** Kør et kald til lageret og svar med dets svar, eller en fejl uden at kaste. */
-async function call(work) {
+/**
+ * Kør et kald til lageret og svar med dets svar, eller en fejl uden at kaste.
+ *
+ * `read: true` venter først på de gem, der står i kø efter et hæng
+ * (deferWrite i classLock.js). De har svaret "gemt", men står ikke i lageret
+ * endnu. Uden ventetiden manglede en backup lige efter et hæng det sidst
+ * gemte, og en klasse, der blev åbnet igen, kom op i sin gamle udgave, som
+ * næste gem så skrev tilbage (485. gennemsyn). Står intet i kø, læses
+ * lageret med det samme, som altid. Ventetiden ender altid: låseoversigten
+ * svarer, og en fejl derfra skriver køen (deferWrite).
+ */
+async function call(work, { read = false } = {}) {
     try {
+        if (read && hasDeferredWrites()) await deferredWritesSettled();
         return work();
     } catch (e) {
         console.error('[api] Uventet fejl:', e);
@@ -32,7 +44,7 @@ export async function fetchClasses() {
         filename: c.filename,
         name: c.name || c.filename,
         last_modified: c.last_modified,
-    })));
+    })), { read: true });
 }
 
 /**
@@ -62,7 +74,7 @@ export async function fetchClass(filename, { track = false } = {}) {
         const fixed = tidyClassFields(flat);
         if (fixed.length) console.error(`[Klasse] ${filename}: ${fixed.join('; ')}`);
         return flat;
-    });
+    }, { read: true });
 }
 
 /** Svaret er lagerets eget: { success: true } eller { error }. */
@@ -89,7 +101,8 @@ export async function createClassFromPaste(name, content, hasHeaders) {
 /**
  * Gem en klasse. `content` har klassens egne feltnavne (data, rules,
  * id_column, separations, togetherGroups, preferGroups, settings,
- * matrixSettings, matrixRules, topics, columnOrders, hiddenColumns, columns),
+ * matrixSettings, matrixRules, topics, columnOrders, hiddenColumns, scaleNotes,
+ * columns),
  * og updateClass() i classStore.js læser netop dem. Et nyt klassefelt skal
  * derfor kun nævnes dér, i autoSave (classActions.js) og i gendannelsen
  * (restoreBackup i backup.js), ikke i en lang række argumenter.
@@ -100,8 +113,9 @@ export async function createClassFromPaste(name, content, hasHeaders) {
  * går tilbage til en tidligere kørsel med indstillinger. Rangeringen
  * beskriver kolonnen, ikke kørslen, og skal ikke rulles tilbage.
  *
- * togetherGroups, preferGroups og hiddenColumns (de kolonner, læreren har
- * foldet væk i elevlisten) falder tilbage på det gemte, hvis de mangler.
+ * togetherGroups, preferGroups, hiddenColumns (de kolonner, læreren har
+ * foldet væk i elevlisten) og scaleNotes (noter om en kolonnes skala, se
+ * scaleNotesFor i columnOrders.js) falder tilbage på det gemte, hvis de mangler.
  * `columns` bruges kun, når klassen ingen elever har.
  *
  * `options.allowCreate` er kun til gendannelse fra backup: dér skal en klasse

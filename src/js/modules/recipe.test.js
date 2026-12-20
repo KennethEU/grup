@@ -248,6 +248,23 @@ describe('passer kolonnen til reglen?', () => {
         // En tynd kolonne med få gentagelser kan stadig bruges.
         expect(columnFitness(cls, 'Rolle', RULE_TYPES.DISTRIBUTE).ok).toBe(true);
     });
+    // 495. gennemsyn: "3,5%" er tekst for motoren. Opskriften sagde "alle har
+    // hver sin værdi", hvad Balancér netop kan bruge. Nu siger den %-tegnet,
+    // og der er ingen Ranger (reason 'procent', ikke 'tekst').
+    it('procenter med %-tegn siger %-tegnet, ikke "hver sin værdi"', () => {
+        const pct = ['3,5%', '12,0%', '0%', '25,1 %', '1,2%', '', '7%', '2%'].map((Fravær, i) => ({ Navn: `E${i}`, Fravær }));
+        for (const type of [RULE_TYPES.BALANCE, RULE_TYPES.MINIMIZEDIFF]) {
+            expect(columnFitness(pct, 'Fravær', type)).toEqual({ ok: false, reason: 'procent', note: 'tal med %-tegn (skriv dem uden %)' });
+        }
+        // Fordel og de andre bruger værdierne som ord: uændret.
+        expect(columnFitness(pct, 'Fravær', RULE_TYPES.DISTRIBUTE)).toMatchObject({ ok: false, reason: 'unik' });
+        // Et flertal uden %: en talkolonne som før.
+        const most = pct.map((r, i) => ({ ...r, Fravær: i < 5 ? String(i) : r.Fravær }));
+        expect(columnFitness(most, 'Fravær', RULE_TYPES.BALANCE).ok).toBe(true);
+        // Ord med % er ikke procenter.
+        const words = pct.map((r, i) => ({ ...r, Fravær: `ca. ${i}%` }));
+        expect(columnFitness(words, 'Fravær', RULE_TYPES.BALANCE).reason).toBe('unik');
+    });
     it('en tom kolonne kan ingenting', () => {
         expect(columnFitness(rows, 'Tom', RULE_TYPES.DISTRIBUTE)).toMatchObject({ ok: false, reason: 'tom' });
     });

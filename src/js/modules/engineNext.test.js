@@ -49,6 +49,18 @@ describe('den nye motor med appens input', () => {
         expect([...msg.students].sort()).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
     });
 
+    it('en undgåelse med samme elev to gange er ingen konflikt med Skal sammen (448.)', async () => {
+        // Fx fra en håndrettet backup. Før stoppede Dan grupper med "skal
+        // sammen, men har også en undgåelse", fordi eleven blev talt to gange.
+        const input = inputFor(cls({ togetherGroups: [{ ids: ['r1', 'r2'] }], separations: [{ ids: ['r1', ' r1'] }] }));
+        expect(input.agreements.avoid).toEqual([]);
+        const answer = await run(input, {});
+        expect(answer.status).toBe('ok');
+        // Motoren alene, med dubletten i inputtet: samme svar.
+        const raw = { ...input, agreements: { ...input.agreements, avoid: [['r1', 'r1']] } };
+        expect(check(raw).status).toBe('ok');
+    });
+
     it('Stop med det samme: et gyldigt svar, aldrig en fejl', async () => {
         // En lille klasse kan blive færdig, før motoren ser Stop — så svarer
         // den "ok". Appen lægger begge dele på skærmen på samme måde.

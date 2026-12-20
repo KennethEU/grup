@@ -110,9 +110,10 @@ test('knappen åbner rangeringen på netop den kolonne, advarslen handler om', a
     await expect(page.locator('dialog.recipe-dialog[open]')).toHaveCount(0);
     await expect(page.locator('.modal-content')).toBeVisible();
     await expect(page.locator('#order-col')).toHaveValue('Niveau');
-    // Værdierne står der, i dansk alfabetisk orden som udgangspunkt.
+    // Værdierne står der, i skalaens orden som udgangspunkt (424. gennemsyn:
+    // før alfabetisk, Høj, Lav, Middel, så Lav stod i midten).
     await expect(page.locator('.order-row')).toHaveCount(3);
-    await expect(page.locator('.order-row .col-name')).toHaveText(['Høj', 'Lav', 'Middel']);
+    await expect(page.locator('.order-row .col-name')).toHaveText(['Lav', 'Middel', 'Høj']);
 });
 
 // 424. gennemsyn: advarslens "Ranger værdierne…" i opskriften fører også
@@ -134,9 +135,13 @@ test('rækkefølgen kan sættes uden mus, og advarslen forsvinder når den er ge
     await addUniformRule(page);
     await hint(page).locator('.gh-hint-action').click();
 
-    // Høj, Lav, Middel → Lav, Middel, Høj. Træk-og-slip virker hverken på
-    // touch eller tastatur, så pilene er den primære vej.
+    // Forslaget er Lav, Middel, Høj (424. gennemsyn). Pilene flytter: Høj op
+    // to gange og ned igen. Træk-og-slip virker hverken på touch eller
+    // tastatur, så pilene er den primære vej.
     const rows = page.locator('.order-row');
+    await rows.nth(2).locator('.step').nth(0).click();   // Høj op
+    await rows.nth(1).locator('.step').nth(0).click();   // Høj op igen
+    await expect(page.locator('.order-row .col-name')).toHaveText(['Høj', 'Lav', 'Middel']);
     await rows.nth(0).locator('.step').nth(1).click();   // Høj ned
     await rows.nth(1).locator('.step').nth(1).click();   // Høj ned igen
     await expect(page.locator('.order-row .col-name')).toHaveText(['Lav', 'Middel', 'Høj']);
@@ -156,9 +161,8 @@ test('efter rangeringen samler Ensartede eleverne på niveau', async ({ page }) 
     await goToGroups(page);
     await addUniformRule(page);
     await hint(page).locator('.gh-hint-action').click();
-    const rows = page.locator('.order-row');
-    await rows.nth(0).locator('.step').nth(1).click();
-    await rows.nth(1).locator('.step').nth(1).click();
+    // Forslaget er allerede Lav, Middel, Høj (424. gennemsyn).
+    await expect(page.locator('.order-row .col-name')).toHaveText(['Lav', 'Middel', 'Høj']);
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
     await recipeBack(page);
 
@@ -210,9 +214,9 @@ test('"Fortryd" i beskeden lægger en fjernet rangering tilbage (360. gennemsyn)
     await goToGroups(page);
     await addUniformRule(page);
     await hint(page).locator('.gh-hint-action').click();
-    // Høj øverst, så den gemte rækkefølge ikke er den alfabetiske, som
-    // vinduet ville foreslå af sig selv.
-    await page.getByRole('button', { name: 'Flyt Høj ned' }).click();
+    // Lav ned, så den gemte rækkefølge ikke er den, vinduet ville foreslå af
+    // sig selv (Lav, Middel, Høj).
+    await page.getByRole('button', { name: 'Flyt Lav ned' }).click();
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
     await recipeBack(page);
     await closeRecipe(page);
@@ -430,7 +434,7 @@ test('en rangeret kolonne har et ikon i elevlistens overskrift', async ({ page }
     await page.getByRole('button', { name: 'Gem rækkefølge' }).click();
 
     await expect(header.locator('.rank-icon')).toHaveCount(1);
-    await expect(header).toHaveAttribute('data-tooltip', /^Rangeret, lavest først: Høj → Lav → Middel\n/);
+    await expect(header).toHaveAttribute('data-tooltip', /^Rangeret, lavest først: Lav → Middel → Høj\n/);
     // Navnekolonnen er ikke rangeret
     await expect(page.locator('th.col-header').filter({ hasText: 'NAVN' }).locator('.rank-icon')).toHaveCount(0);
 

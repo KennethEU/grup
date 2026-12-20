@@ -34,3 +34,22 @@ test('noten om ens navne ser på navnekolonnen, ikke på første kolonne', async
     // Rådet om at skrive "Navn" i første kolonne passer ikke, når der er kolonnenavne
     await expect(box).not.toContainText('skriv "Navn" øverst i første kolonne');
 });
+
+// 462. gennemsyn: Fornavn og Efternavn i hver sin kolonne. "Emil Hansen" og
+// "Emil Berg" hedder ikke det samme, så noten beder ikke om et mellemnavn,
+// men peger på Kort navn. Med Efternavn først står fornavnet på kortene.
+test('Fornavn og Efternavn: noten peger på Kort navn, og fornavnet står på kortene', async ({ page }) => {
+    await openPaste(page);
+    const box = page.locator('.paste-preview');
+    const field = page.locator('textarea:visible').first();
+
+    await field.fill(lines('Efternavn\tFornavn', ['Hansen\tEmil', 'Berg\tEmil', 'Holm\tIda', 'Dahl\tAnna']));
+    await expect(box).toContainText('På gruppekortene står Fornavn.');
+    const note = box.locator('.paste-preview__same-names');
+    await expect(note).toContainText('2 elever hedder Emil i "Fornavn"');
+    await expect(note).toContainText('+ Lav kort navn (fornavn)');
+    await expect(note).not.toContainText('mellemnavn');
+
+    await field.fill(lines('Fornavn\tEfternavn', ['Emil\tHansen', 'Emil\tHansen', 'Ida\tHolm']));
+    await expect(note).toContainText('2 elever hedder Emil Hansen. Skriv fx et mellemnavn');
+});

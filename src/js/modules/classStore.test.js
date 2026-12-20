@@ -20,6 +20,17 @@ describe('createClass — import af Excel-agtige CSV-data', () => {
         expect(res.warning).toContain('tomme kolonner blev sprunget over');
     });
 
+    it('ens navne: createClass giver noten i sameNames, ikke i warning (456.)', () => {
+        // En fil har intet udsnit, så importen af filer viser sameNames.
+        const csv = 'Nr.,Navn\n1,Emil Hansen\n2,Bo Dahl\n3,emil hansen\n';
+        const res = classStore.createClass('3s', csv, true);
+        expect(res.sameNames).toMatch(/^2 elever hedder Emil Hansen\./);
+        expect(res.warning ?? '').not.toContain('hedder Emil Hansen');
+        // Navnekolonnen er Navn, ikke Nr. (pickDisplayColumn).
+        const unique = classStore.createClass('3v', 'Nr.,Navn\n1,Anna\n1,Bo\n', true);
+        expect(unique.sameNames).toBeUndefined();
+    });
+
     it('CASE 2: tom kolonne foran → ID-kolonnen bliver den rigtige', () => {
         const csv = ',Navn,Køn\n,Anna,K\n,Mikkel,M\n';
         const res = classStore.createClass('3b', csv, true);

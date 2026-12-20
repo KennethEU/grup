@@ -8,6 +8,9 @@ let storageRejects = false;
 // Mock storage
 vi.mock('./classStore.js', () => ({
     safeStorageSet: (key, value) => { localStorage.setItem(key, value); return true; },
+    // Hent frem gemmer også klassen (autoSave → api.saveClassData), og den
+    // grønne kvittering venter på svaret (522. gennemsyn). Her er svaret "gemt".
+    classStore: { updateClass: vi.fn(() => ({ success: true })) },
 }));
 
 // We need a real-ish storage module for history tests
@@ -297,12 +300,26 @@ describe('restoreSession', () => {
         state.matrixGroupsStale = false;
         state.classViewTab = 'students';
         window.notifyInfo = vi.fn();
+        window.notifySuccess = vi.fn();
     });
 
     // En session gemt før _rowId fandtes, bar navne som id'er. Eleverne
     // findes via navne-fallbacken — men efternølerne blev talt på de GEMTE
     // id'er, så hver eneste elev i klassen blev meldt som ny: "3 nye elever
     // (efternølere) fundet" om en klasse, hvor alle stod i en gruppe.
+    // Se 'viser en gammel sessions emne renset' under loadSessionForPreview.
+    it('gendanner ikke pladsholderen MATRIX fra en gammel session som et emne', () => {
+        localStorage.setItem('grupdk_session_gammel', JSON.stringify({
+            id: 'gammel', name: 'Gammel', type: 'WITH_MATRIX',
+            groups: [{ name: 'Group 1', members: ['r1', 'r2', 'r3'], topic: ' Klima ' }],
+            matrixGroups: [{ name: 'Group 1', members: ['r1', 'r2', 'r3'], topic: 'MATRIX' }],
+        }));
+        restoreSession('gammel');
+        expect(state.storedStandardGroups[0].topic).toBe('Klima');
+        expect(state.storedMatrixGroups[0].topic).toBeFalsy();
+        expect(state.currentClass.topics || []).not.toContain('MATRIX');
+    });
+
     it('tæller ikke elever fundet via navnet som efternølere', () => {
         localStorage.setItem('grupdk_session_foer-rowid', JSON.stringify({
             id: 'foer-rowid', name: 'Før _rowId', type: 'STANDARD_ONLY',
@@ -503,6 +520,73 @@ describe('restoreSession', () => {
         expect(window.notifyInfo).toHaveBeenCalledWith(
             '1 elev fra klassen står ikke i nogen gruppe i sessionen (Charlie). '
             + 'Sæt eleven ind med "Tilføj efternøler".'
+        );
+        // Efternøler-beskeden står alene (489. gennemsyn).
+        expect(window.notifySuccess).not.toHaveBeenCalled();
+    });
+
+    // 489. gennemsyn: Gendan i Historik skiftede til Grupper uden et ord.
+    // Nu siger den, hvilken session der står på skærmen, med Historiks navn.
+    it('kvitterer med sessionens navn, når alt gik godt', async () => {
+        state.storedStandardGroups = [
+            { name: 'G1', members: ['r1', 'r2'] },
+            { name: 'G2', members: ['r3'] },
+        ];
+        const meta = saveCurrentSession('Uge 50', false);
+        renameSession(meta.id, 'Uge 50, fysik');
+        restoreSession(meta.id);
+        // Kvitteringen venter på klassens gem (et løfte).
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(window.notifyInfo).not.toHaveBeenCalled();
+        expect(window.notifySuccess).toHaveBeenCalledWith('Sessionen "Uge 50, fysik" er hentet frem.');
+    });
+
+    // 535. gennemsyn: elever, der er slettet siden sessionen blev gemt, står
+    // som spøgelser på kortene. Den grønne "hentet frem" alene lignede en hel
+    // gendannelse. Nu nævnes de, én gang pr. elev, også i matrixen.
+    it('nævner elever i sessionen, der ikke længere står i klassen', async () => {
+        state.storedStandardGroups = [
+            { name: 'G1', members: ['r1', 'r2'] },
+            { name: 'G2', members: ['r3'] },
+        ];
+        state.storedMatrixGroups = [
+            { name: 'M1', members: ['r2', 'r3'] },
+            { name: 'M2', members: ['r1'] },
+        ];
+        const meta = saveCurrentSession('Med matrix', true);
+        // Bob slettes fra klassen; Anna og Charlie bliver.
+        state.currentClass.data = state.currentClass.data.filter(r => r._rowId !== 'r2');
+
+        restoreSession(meta.id);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        // Bob står i både stam- og matrixgrupperne, men tælles én gang.
+        expect(window.notifyInfo).toHaveBeenCalledTimes(1);
+        expect(window.notifyInfo).toHaveBeenCalledWith(
+            '1 elev i sessionen står ikke længere i klassen (Bob). '
+            + 'Eleven står stadig på kortene med et mærke.'
+        );
+        expect(window.notifySuccess).not.toHaveBeenCalled();
+        expect(state.storedStandardGroups[0].members[1]).toMatchObject({ name: 'Bob', isGhost: true });
+    });
+
+    it('nævner højst tre slettede elever', () => {
+        state.currentClass.data.push(
+            { Navn: 'David', Køn: 'M', _rowId: 'r4' },
+            { Navn: 'Emil', Køn: 'M', _rowId: 'r5' },
+        );
+        state.storedStandardGroups = [
+            { name: 'G1', members: ['r1', 'r2', 'r3'] },
+            { name: 'G2', members: ['r4', 'r5'] },
+        ];
+        const meta = saveCurrentSession('Mange væk', false);
+        state.currentClass.data = state.currentClass.data.filter(r => r._rowId === 'r1');
+
+        restoreSession(meta.id);
+
+        expect(window.notifyInfo).toHaveBeenCalledWith(
+            '4 elever i sessionen står ikke længere i klassen (Bob, Charlie, David m.fl.). '
+            + 'De står stadig på kortene med et mærke.'
         );
     });
 
@@ -784,6 +868,22 @@ describe('loadSessionForPreview', () => {
 
     it('svarer null for en session, der ikke findes', () => {
         expect(loadSessionForPreview('nonexistent')).toBeNull();
+    });
+
+    // En session gemt før 4f3c7a3 (13/12) tog emnet råt: matrixkortets
+    // pladsholder 'MATRIX' og mellemrum kom med (439. gennemsyn). Emnet skal
+    // læses som groupTopic() læser det, og forhåndsvisningen skal vise
+    // klassens stavemåde, som "Gendan" giver gruppen.
+    it('viser en gammel sessions emne renset og i klassens stavemåde', () => {
+        state.currentClass.topics = ['Klima'];
+        localStorage.setItem('grupdk_session_gammel', JSON.stringify({
+            id: 'gammel', name: 'Gammel', type: 'WITH_MATRIX',
+            groups: [{ name: 'G1', members: [{ id: 'Anna', name: 'Anna' }], topic: ' klima ' }],
+            matrixGroups: [{ name: 'G1', members: [{ id: 'Anna', name: 'Anna' }], topic: 'MATRIX' }],
+        }));
+        const preview = loadSessionForPreview('gammel');
+        expect(preview.standard[0].topic).toBe('Klima');
+        expect(preview.matrix[0].topic).toBe('');
     });
 
     it('giver en forhåndsvisning med visningsnavne', () => {

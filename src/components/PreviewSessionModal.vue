@@ -215,7 +215,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 
 .actions { display: flex; justify-content: flex-end; gap: 10px; }
 .btn { block-size: 34px; padding: 0 20px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 12px; }
-.btn.primary { background: var(--primary); color: white; }
+.btn.primary { background: var(--primary); color: var(--text-on-primary); }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.secondary { background: var(--bg-surface); color: var(--text-muted); }
 .btn.secondary:hover { background: var(--bg-surface-hover); }

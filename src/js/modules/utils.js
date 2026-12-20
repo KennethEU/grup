@@ -21,24 +21,46 @@ export function escapeHtml(str) {
  * lukker læreren fanen imens, er ændringen tabt. Se flushPendingWrites() i
  * classActions.js.
  * `flush()` gør ingenting, hvis der ikke er noget at gøre.
+ *
+ * `options.gate` spørges, før en udskudt kørsel sker (ikke ved `flush()`).
+ * Den svarer true eller false, eller et løfte om det. Svarer den false,
+ * droppes kørslen. Bruges af de udskudte gem: de spørger fanelåsen, om låsen
+ * stadig er fanens egen (lockStillHeld i classLock.js, 476. gennemsyn).
  */
-export function debounce(func, wait) {
+export function debounce(func, wait, options = {}) {
+    const gate = typeof options.gate === 'function' ? options.gate : null;
     let timeout;
     let pendingArgs = null;
 
-    function executedFunction(...args) {
-        const later = () => {
-            timeout = null;
+    function run(args) {
+        const ok = gate ? gate() : true;
+        if (ok === true) { pendingArgs = null; func(...args); return; }
+        if (ok === false) { pendingArgs = null; return; }
+        // Svaret kommer senere. Imens bliver kaldet stående som ventende, så
+        // flush() stadig kan køre det (en lukket fane, et klasseskift).
+        Promise.resolve(ok).then(allowed => {
+            // Kørt af flush() eller afløst af et nyere kald imens.
+            if (pendingArgs !== args || timeout) return;
+            pendingArgs = null;
+            if (allowed) func(...args);
+        }, () => {
+            if (pendingArgs !== args || timeout) return;
             pendingArgs = null;
             func(...args);
-        };
+        });
+    }
+
+    function executedFunction(...args) {
         pendingArgs = args;
         clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
+        timeout = setTimeout(() => {
+            timeout = null;
+            run(args);
+        }, wait);
     }
 
     executedFunction.flush = () => {
-        if (!timeout) return false;
+        if (!timeout && !pendingArgs) return false;
         clearTimeout(timeout);
         timeout = null;
         const args = pendingArgs || [];
@@ -107,12 +129,21 @@ export function todayStamp() {
 
 /**
  * Gør et klassenavn til et lovligt filnavn: alt andet end bogstaver (også
- * æøå), tal, mellemrum, bindestreg og understreg bliver til "_".
+ * æøå, é og ü), tal, mellemrum, punktum, bindestreg og understreg bliver
+ * til "_".
  *
- * "3.a" og "3/a" bliver begge til "3_a". Skal navnet være UNIKT (fx i en zip
+ * Punktum er lovligt i et filnavn, så "3.a" bliver ved med at hedde "3.a"
+ * (435. gennemsyn: før blev det "3_a", og importerede læreren filen igen,
+ * hed den nye klasse "3_a"). Punktum og mellemrum forrest eller bagerst
+ * fjernes dog: et punktum forrest skjuler filen på en Mac, og Windows tåler
+ * ikke punktum eller mellemrum bagerst.
+ *
+ * "3/a" og "3:a" bliver begge til "3_a". Skal navnet være UNIKT (fx i en zip
  * med flere klasser), må kalderen selv sørge for det (se uniqueZipName i
  * ExportSection.vue).
  */
 export function safeFileName(rawName) {
-    return String(rawName || 'Klasse').replace(/[^a-z0-9æøåÆØÅ \-_]/gi, '_') || 'Klasse';
+    return String(rawName || 'Klasse')
+        .replace(/[^\p{L}\p{N} .\-_]/gu, '_')
+        .replace(/^[. ]+|[. ]+$/g, '') || 'Klasse';
 }

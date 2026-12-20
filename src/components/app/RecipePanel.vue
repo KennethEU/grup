@@ -13,6 +13,7 @@ import { vNumberedLines } from '../../composables/vNumberedLines.js';
 import { Users, Shuffle } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
+import { lockStillHeld } from '../../js/modules/classLock.js';
 import { splitByLockedGroups, poolSizesFor } from '../../js/modules/groups.js';
 import { sizeSentence, recipeSummary, addRule, revealRule, recipeHintText, expectedNewGroups, clampTarget, isRecipeHint, countsAsWarning, perGroupEstimate } from '../../js/modules/recipe.js';
 import { registerPendingWrite } from '../../js/modules/classActions.js';
@@ -20,6 +21,7 @@ import { modalActions } from '../../js/modules/modalState.js';
 import { hintsFor, ANCHOR_TARGET, bannerHints } from '../../js/modules/hints.js';
 import { useGenerateShortcut, GENERATE_SHORTCUT } from '../../composables/useGenerateShortcut.js';
 import RecipeTopics from './RecipeTopics.vue';
+import { topicsFollowSplit } from '../../js/modules/topics.js';
 import RecipeToken from './RecipeToken.vue';
 import RecipeRules from './RecipeRules.vue';
 import RecipeLayout from './RecipeLayout.vue';
@@ -67,7 +69,7 @@ watch(() => state.currentClass?.settings, (s) => {
 
 const saveSettingsSoon = debounce(() => {
     emit('settingsChanged', { groupMode: groupMode.value, groupTarget: clampedTarget(), groupMod: groupMod.value });
-}, 300);
+}, 300, { gate: lockStillHeld });
 const unregisterPending = registerPendingWrite(saveSettingsSoon.flush);
 
 // Sender kun noget, når en værdi faktisk ændres. Et klik på det valgte
@@ -128,7 +130,8 @@ const estimate = computed(() => {
     const fresh = expectedNewGroups({
         mode: 'size', target: t, mod: groupMod.value, students: split.freeCount,
         poolSizes: poolSizesFor(split.free, state.currentClass?.rules),
-        lockedGroups: locked.length, topicCount: topicCount.value,
+        // Følger emnerne Opdel, runder motoren ikke til emnernes antal (436.).
+        lockedGroups: locked.length, topicCount: topicsFollowSplit(state.currentClass) ? 0 : topicCount.value,
     });
     const groups = Math.max(1, fresh + locked.length);
     return `ca. ${groups} ${groups === 1 ? 'gruppe' : 'grupper'} af ${n} ${n === 1 ? 'elev' : 'elever'}`;
@@ -187,8 +190,13 @@ const agreementStatus = computed(() => {
 function openBrokenAgreements() {
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
     const a = agreementStatus.value;
-    // Er alle de brudte Gerne med én af, åbnes den fane. Ellers Undgå hinanden.
-    const tab = a && a.brokenPrefer && a.brokenPrefer === a.broken ? 'prefer' : 'separate';
+    // Er alle de brudte Gerne med én af eller alle Skal sammen, åbnes den
+    // fane. Ellers Undgå hinanden. (Før åbnede en brudt Skal sammen fanen
+    // Undgå hinanden, hvor den ikke står; 491. gennemsyn.)
+    const tab = !a || !a.broken ? 'separate'
+        : a.brokenPrefer === a.broken ? 'prefer'
+        : a.brokenTogether === a.broken ? 'together'
+        : 'separate';
     modalActions.openAgreements(tab, a?.brokenIds || [], true);
 }
 

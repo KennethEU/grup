@@ -14,7 +14,7 @@ import { useModalFocus } from '../composables/useModalFocus.js';
 import { useReorderDrag, useReorderKeys } from '../composables/useReorderDrag.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { pushUndo } from '../js/modules/state.js';
-import { autoSave } from '../js/modules/classActions.js';
+import { saveAndConfirm } from '../js/modules/classActions.js';
 import { movableColumns, reorderColumns } from '../js/modules/columnActions.js';
 
 const emit = defineEmits(['close']);
@@ -72,8 +72,7 @@ function save() {
         window.notifyError?.(res.error);
         return;
     }
-    autoSave();
-    window.notifySuccess?.(`Kolonnerne står nu i rækkefølgen: ${fullOrder.value.join(', ')}.`);
+    saveAndConfirm(`Kolonnerne står nu i rækkefølgen: ${fullOrder.value.join(', ')}.`);
     emit('close');
 }
 

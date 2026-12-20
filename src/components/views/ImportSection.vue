@@ -4,7 +4,7 @@ import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import * as api from '../../js/modules/api.js';
 import { inspectBackup, parseBackupText, restoreBackup } from '../../js/modules/backup.js';
 import { decodeTextFile } from '../../js/modules/csv.js';
-import { IMPORT_FILE, SHEET_EXTENSIONS, planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, XLSX_READ_OPTIONS, odsContentXml, odsHiddenParts, markOdsHidden } from '../../js/modules/importData.js';
+import { IMPORT_FILE, SHEET_EXTENSIONS, planPaste, readClassText, sameNameNote, sheetToImport, sheetsToOffer, hiddenSheetNote, mergedCellsNote, errorCellsNote, XLSX_READ_OPTIONS, odsContentXml, odsHiddenParts, markOdsHidden } from '../../js/modules/importData.js';
 import { plural } from '../../js/modules/plural.js';
 import { namesText, joinNames } from '../../js/modules/nameList.js';
 import { describePartialRestore } from '../../js/modules/restoreReceipt.js';
@@ -14,7 +14,7 @@ import { STORAGE_WARNED_KEY } from '../../js/modules/storageKeys.js';
 import { storageWrite } from '../../js/modules/safeStorage.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
-import { planReplaceList, applyReplacePlan, replaceCellsNote, wholeLinesCsv } from '../../js/modules/replaceList.js';
+import { planReplaceList, applyReplacePlan, replaceCellsNote, wholeLinesCsv, rowName } from '../../js/modules/replaceList.js';
 import { ensureRowIds, pickDisplayColumn } from '../../js/modules/students.js';
 import { pushUndo, pruneSelection } from '../../js/modules/state.js';
 import { autoSave, flushPendingEdits, ghostRemovedStudents } from '../../js/modules/classActions.js';
@@ -112,7 +112,16 @@ const onFileSelected = (event) => {
     const files = event.target.files;
     if (!files || files.length === 0) return;
     addFiles(Array.from(files));
+    // Nulstil feltet. Ellers sender browseren ingen "change", hvis læreren
+    // vælger den samme fil igen (efter "Skift filer" eller til en ny import
+    // som kopi), og der sker ingenting (437. gennemsyn).
+    event.target.value = '';
 };
+
+// Det navn, filvalget selv har skrevet i navnefeltet (filnavnet uden
+// endelse). Står det stadig uændret, skiftes det med, når læreren vælger en
+// anden fil. Et navn, læreren selv har skrevet, bliver stående.
+let autoClassName = '';
 
 // De filtyper, importen tager imod: IMPORT_FILE og SHEET_EXTENSIONS i importData.js.
 function addFiles(files) {
@@ -143,12 +152,27 @@ function addFiles(files) {
     errorMessage.value = '';
     uploadFiles.value = allowed;
 
-    if (uploadFiles.value.length === 1) {
-        if (!uploadClassName.value.trim()) {
-            uploadClassName.value = uploadFiles.value[0].name.replace(IMPORT_FILE, '');
+    // "Skift filer" fra a.xlsx til b.xlsx: før blev "a" stående i feltet, og
+    // klassen fik den forkerte fils navn (437. gennemsyn).
+    const typedByTeacher = uploadClassName.value.trim() !== '' && uploadClassName.value !== autoClassName;
+    // En backup (.json) bærer selv klassernes navne, og feltet er skjult for
+    // den. Før skrev den alligevel sit filnavn i feltet, og feltet deles med
+    // "Indsæt tekst": dér stod så "grupper-backup-…" som navnet på den næste
+    // klasse (441. gennemsyn).
+    const isBackup = uploadFiles.value.length === 1 && /\.json$/i.test(uploadFiles.value[0].name);
+    if (isBackup) {
+        if (!typedByTeacher) {
+            uploadClassName.value = '';
+            autoClassName = '';
+        }
+    } else if (uploadFiles.value.length === 1) {
+        if (!typedByTeacher) {
+            autoClassName = uploadFiles.value[0].name.replace(IMPORT_FILE, '');
+            uploadClassName.value = autoClassName;
         }
     } else {
         uploadClassName.value = '';
+        autoClassName = '';
     }
 }
 
@@ -198,6 +222,7 @@ async function handleImport() {
         if (!disposed && writtenFiles.length > 0) {
             uploadFiles.value = [];
             uploadClassName.value = '';
+            autoClassName = '';
             // Signalet kan lukke/afmontere importen. Send det først, når alle
             // valgte filer er færdige, også efter et backup-sammenstød. Den
             // sidst skrevne klasse åbnes, også når den blev skrevet oven i en
@@ -545,6 +570,9 @@ async function importExcelOrCsv(excelFiles, options) {
                 // med. En fil har intet udsnit, så det skal siges her.
                 const hiddenNote = hiddenSheetNote(sheet, XLSX.utils);
                 if (hiddenNote) fileNotes.push(hiddenNote);
+                // Fejlceller (#I/T, #DIVISION/0!) er sat ind som tomme (sheetToImport).
+                const errorNote = errorCellsNote(imported.errorCells);
+                if (errorNote) fileNotes.push(errorNote);
                 mergedNote = mergedCellsNote(imported.mergedFilled);
             } else {
                 const read = await readTextFile(file);
@@ -562,6 +590,9 @@ async function importExcelOrCsv(excelFiles, options) {
                 successCount++;
                 if (res.filename) created.push(res.filename);
                 if (res.warning) fileNotes.push(res.warning);
+                // En fil har intet udsnit: noten om ens navne skal med her
+                // (createClass, 456. gennemsyn).
+                if (res.sameNames) fileNotes.push(res.sameNames);
                 if (mergedNote) fileNotes.push(mergedNote);
                 if (sheetNote) fileNotes.push(sheetNote);
                 if (fileNotes.length) warnings.push(`${file.name}: ${fileNotes.join('\n\n')}`);
@@ -615,6 +646,12 @@ const lectioBadgeText = computed(() => {
         text += `; ${read.trimmed} ${read.trimmed === 1 ? 'linje havde' : 'linjer havde'} flere kolonner,`
             + ' og kun den første (navnet) kommer med';
     }
+    // Samme elev (navn og nummer) på to kopierede sider: kun med én gang
+    // (readLectio, 454. gennemsyn).
+    if (read.repeated > 0) {
+        text += `; ${read.repeated} ${read.repeated === 1 ? 'elev stod' : 'elever stod'} to gange`
+            + ' med samme navn og nummer og kommer kun med én gang';
+    }
     return text + '.';
 });
 
@@ -655,7 +692,7 @@ const preview = computed(() => {
         // gennemgang 15/12, F1).
         nameColumn: pickDisplayColumn(read.headers, read.data) ?? read.headers[0],
         // To elever med samme navn kan ikke skelnes bagefter ((248)).
-        sameNames: sameNameNote(read.data, pickDisplayColumn(read.headers, read.data) ?? read.headers[0]),
+        sameNames: sameNameNote(read.data, pickDisplayColumn(read.headers, read.data) ?? read.headers[0], read.headers),
     };
 });
 
@@ -702,11 +739,21 @@ const replacePlan = computed(() => {
 // Hvilke kolonner parres? (2.9 i den kritiske gennemgang.) Listens kolonne
 // vælges af listNameColumn i replaceList.js. Har listen ingen kolonnenavne,
 // er det listens første kolonne.
+// Er navnet delt i flere kolonner (Fornavn og Efternavn), nævnes de alle.
 function replaceMatchText(plan) {
-    const listSide = plan.listHasHeaders ? `listens kolonne "${plan.listName}"` : 'listens første kolonne';
-    return `Eleverne kendes på navnet: ${listSide} mod klassens kolonne "${plan.nameColumn}".`;
+    const quote = (cols) => {
+        const q = cols.map(c => `"${c}"`);
+        return q.length <= 1 ? q[0] : `${q.slice(0, -1).join(', ')} og ${q[q.length - 1]}`;
+    };
+    const listKeys = plan.listKeys?.length ? plan.listKeys : [plan.listName];
+    const classKeys = plan.classKeys?.length ? plan.classKeys : [plan.nameColumn];
+    const several = classKeys.length > 1;
+    const listSide = !plan.listHasHeaders ? 'listens første kolonne'
+        : `listens ${several ? 'kolonner' : 'kolonne'} ${quote(listKeys)}`;
+    return `Eleverne kendes på navnet: ${listSide} mod klassens ${several ? 'kolonner' : 'kolonne'} ${quote(classKeys)}.`;
 }
-const replaceNames = (rows, col) => rows.map(r => String(r?.[col] ?? '').trim() || '(uden navn)');
+// Navnet ud fra alle kolonnerne, der parres på (fx Fornavn og Efternavn).
+const replaceNames = (rows, cols) => rows.map(r => rowName(r, cols) || '(uden navn)');
 
 async function handleReplace() {
     const plan = replacePlan.value;
@@ -724,6 +771,7 @@ async function handleReplace() {
     // Knappen er spærret, mens der gemmes, som ved "Opret klasse". Et ekstra
     // klik undervejs ville ellers lægge endnu et trin på fortryd-stakken.
     isLoading.value = true;
+    let saved = true;
     try {
         // En celle, læreren er ved at rette i elevlisten, gemmes først, så den
         // ikke skrives oven i den nye liste bagefter.
@@ -737,7 +785,18 @@ async function handleReplace() {
         // ikke som "(uden navn)" (forslag W1).
         ghostRemovedStudents(plan.removed);
         const res = await autoSave();
-        if (res && res.error) {
+        // Lageret var fuldt (518. gennemsyn). Den nye liste står på skærmen,
+        // som enhver anden ændring i elevlisten, og den røde besked om fuldt
+        // lager er allerede vist (safeStorageSet). Gemmet prøves igen, når
+        // læreren gør plads (retryFailedSave). Før stod klassens korte tekst
+        // "Lagerplads fuld! Slet nogle klasser." også ved knappen, altså to
+        // røde beskeder, og udsnittet sagde bagefter "0 nye", fordi listen
+        // allerede var skiftet på skærmen. Nu ingen grøn kvittering, og
+        // visningen går til elevlisten, hvor listen står og kan fortrydes.
+        // Andre fejl (fx klassen er slettet i en anden fane) har ingen anden
+        // besked og står stadig ved knappen.
+        saved = !(res && res.error);
+        if (res && res.error && !res.storageFull) {
             errorMessage.value = res.error;
             return;
         }
@@ -745,9 +804,11 @@ async function handleReplace() {
         isLoading.value = false;
     }
     const name = cls.name || 'klassen';
-    window.notifySuccess?.(`Elevlisten i ${name} er erstattet: ${plural(plan.kept.length, 'elev bliver', 'elever bliver')}, `
-        + `${plan.added.length} ${plan.added.length === 1 ? 'ny' : 'nye'} og ${plan.removed.length} fjernet. `
-        + 'Fortryd med Ctrl+Z i elevlisten.');
+    if (saved) {
+        window.notifySuccess?.(`Elevlisten i ${name} er erstattet: ${plural(plan.kept.length, 'elev bliver', 'elever bliver')}, `
+            + `${plan.added.length} ${plan.added.length === 1 ? 'ny' : 'nye'} og ${plan.removed.length} fjernet. `
+            + 'Fortryd med Ctrl+Z i elevlisten.');
+    }
     rawData.value = '';
     pasteTarget.value = 'new';
     state.navView = 'class';
@@ -1008,10 +1069,10 @@ Elev 2	K	..." class="input-full textarea-data"></textarea>
                 Skriv et mellemnavn eller et forbogstav i elevlisten og i teksten, og prøv igen.
               </p>
               <p v-if="replacePlan.added.length" class="replace-preview__list">
-                <strong>Nye:</strong> {{ replaceNames(replacePlan.added, replacePlan.listName).join(', ') }}
+                <strong>Nye:</strong> {{ replaceNames(replacePlan.added, replacePlan.listKeys).join(', ') }}
               </p>
               <p v-if="replacePlan.removed.length" class="replace-preview__list">
-                <strong>Forsvinder:</strong> {{ replaceNames(replacePlan.removed, replacePlan.nameColumn).join(', ') }}
+                <strong>Forsvinder:</strong> {{ replaceNames(replacePlan.removed, replacePlan.classKeys).join(', ') }}
               </p>
               <ul v-if="replacePlan.warnings.length" class="paste-preview__warnings">
                 <li v-for="(w, i) in replacePlan.warnings" :key="i">{{ w }}</li>

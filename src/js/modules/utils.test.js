@@ -7,7 +7,7 @@ import { orderIdsByRow, stripEmptyColumns, ROW_ID, ROW_ID_PATTERN, ensureRowIds,
 import { cellIsNumber, cellNumber, compareCellValues, columnNumericStats, columnIsNumeric, nfc, valueKey, canonicalSpellings, normalizeCellText } from './cells.js';
 import { sortRowsByColumn } from './columnOrders.js';
 import { splitByLockedGroups, groupSetFingerprint, brokenSeparations, groupDisplayName, groupShortName } from './groups.js';
-import { escapeHtml, getColorForString, clearColorRegistry, debounce } from './utils.js';
+import { escapeHtml, getColorForString, clearColorRegistry, debounce, safeFileName } from './utils.js';
 import { detectDelimiter, parseCSV, decodeTextFile } from './csv.js';
 import { RULE_TYPES, RULE_OPTIONS, RULE_DESCRIPTIONS, RULES_WITHOUT_VALUES, MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
 
@@ -50,6 +50,30 @@ describe('escapeHtml', () => {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 2. CSV Parsing
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+describe('safeFileName (435. gennemsyn)', () => {
+    it('beholder punktum inde i navnet, så "3.a" ikke bliver "3_a"', () => {
+        expect(safeFileName('3.a')).toBe('3.a');
+        expect(safeFileName('3.b Samfundsfag A')).toBe('3.b Samfundsfag A');
+    });
+    it('beholder bogstaver uden for a til å', () => {
+        expect(safeFileName('Søren & Zoë')).toBe('Søren _ Zoë');
+        expect(safeFileName('Ærø-hold_2')).toBe('Ærø-hold_2');
+    });
+    it('gør tegn, der ikke må stå i et filnavn, til "_"', () => {
+        expect(safeFileName('3/a')).toBe('3_a');
+        expect(safeFileName('3:a*?"<>|\\')).toBe('3_a_______');
+    });
+    it('fjerner punktum og mellemrum forrest og bagerst', () => {
+        expect(safeFileName('.skjult')).toBe('skjult');
+        expect(safeFileName('3.a. ')).toBe('3.a');
+        expect(safeFileName(' . ')).toBe('Klasse');
+    });
+    it('giver "Klasse", når der intet navn er', () => {
+        expect(safeFileName('')).toBe('Klasse');
+        expect(safeFileName(null)).toBe('Klasse');
+    });
+});
 
 describe('detectDelimiter', () => {
     it('finder komma', () => {
@@ -1996,5 +2020,54 @@ describe('decodeTextFile', () => {
 
     it('UTF-16 med byte-mærke', () => {
         expect(decodeTextFile(new Uint8Array([0xFF, 0xFE, 0x41, 0x00, 0xF8, 0x00])).text).toBe('Aø');
+    });
+});
+
+// 476. gennemsyn: et udskudt gem spørger fanelåsen, før det skriver.
+describe('debounce med gate', () => {
+    beforeEach(() => vi.useRealTimers());
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+    it('kører, når gate svarer true, og dropper, når den svarer false', async () => {
+        const fn = vi.fn();
+        let allow = true;
+        const d = debounce(fn, 5, { gate: () => allow });
+        d('a'); await wait(20);
+        expect(fn).toHaveBeenCalledTimes(1);
+        allow = false;
+        d('b'); await wait(20);
+        expect(fn).toHaveBeenCalledTimes(1);
+        expect(d.flush()).toBe(false);
+    });
+
+    it('venter på et løfte og dropper ved false', async () => {
+        const fn = vi.fn();
+        const d = debounce(fn, 5, { gate: () => Promise.resolve(false) });
+        d('a'); await wait(20);
+        expect(fn).not.toHaveBeenCalled();
+        const ok = debounce(fn, 5, { gate: () => Promise.resolve(true) });
+        ok('b'); await wait(20);
+        expect(fn).toHaveBeenCalledWith('b');
+    });
+
+    it('flush mens gate svarer, kører én gang og ikke igen bagefter', async () => {
+        const fn = vi.fn();
+        let answer;
+        const d = debounce(fn, 5, { gate: () => new Promise(r => { answer = r; }) });
+        d('a'); await wait(20);
+        expect(fn).not.toHaveBeenCalled();
+        expect(d.flush()).toBe(true);
+        expect(fn).toHaveBeenCalledTimes(1);
+        answer(true); await wait(5);
+        expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it('et nyere kald, mens gate svarer, afløser det gamle', async () => {
+        const fn = vi.fn();
+        const d = debounce(fn, 5, { gate: () => new Promise(r => setTimeout(() => r(true), 15)) });
+        d('gammel'); await wait(8);
+        d('ny'); await wait(60);
+        expect(fn).toHaveBeenCalledTimes(1);
+        expect(fn).toHaveBeenCalledWith('ny');
     });
 });

@@ -2,7 +2,9 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { classStore, safeStorageSet } from './classStore.js';
 import { exportClasses, inspectBackup, restoreBackup } from './backup.js';
-import { writeClassExtras } from './storage.js';
+import { writeClassExtras, readClassExtras, getTopic } from './storage.js';
+import { renameSession } from './history.js';
+import { state } from './state.js';
 
 vi.mock('./classStore.js', async (importOriginal) => {
     const actual = await importOriginal();
@@ -230,6 +232,33 @@ describe('gendannelse i et næsten fuldt lager', () => {
         expect(payloadKeys.sort()).toEqual(list.map(e => `grupdk_session_${e.id}`).sort());
     });
 
+    it('giver payloads tilbage, også når fanen viser en ANDEN klasse skrivebeskyttet (538.)', () => {
+        // Fanen viser andet.csv, som en anden fane har låsen til. Før så
+        // sletningen af de gendannede payloads på DEN klasse og sprang over:
+        // listen kom aldrig ind, ingen sessioner kom med, og alle payloads
+        // blev liggende i et fuldt lager.
+        state.currentClass = { filename: 'andet.csv', name: 'andet' };
+        state.classReadOnly = true;
+        state.classReadOnlyFile = 'andet.csv';
+        try {
+            quota(3 * ONE + 100);
+            const res = writeClassExtras('3a.csv', twelveSessions());
+            const list = JSON.parse(localStorage.getItem('grupdk_history_3a.csv'));
+            expect(list.map(e => e.name)).toEqual(['Modul 11', 'Modul 12']);
+            expect(res.sessionsRestored).toBe(2);
+            const payloadKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k.startsWith('grupdk_session_')) payloadKeys.push(k);
+            }
+            expect(payloadKeys.sort()).toEqual(list.map(e => `grupdk_session_${e.id}`).sort());
+        } finally {
+            state.currentClass = null;
+            state.classReadOnly = false;
+            state.classReadOnlyFile = null;
+        }
+    });
+
     it('ved samme tidspunkt vinder den, der står bagerst i listen', () => {
         quota(ONE + 600);
         const same = new Date(Date.now() - DAY).toISOString();
@@ -296,5 +325,90 @@ describe('gendannelse i et næsten fuldt lager', () => {
         const res = writeClassExtras('3a.csv', { history, sessions });
         expect(res.sessionsMissing).toBe(1);
         expect(res.storageFull).toBe(false);
+    });
+});
+
+// Mutationstest af writeClassExtras (492. gennemsyn, 18/12 2026): fem
+// ændringer i funktionen gik igennem alle lagertests. Hver test herunder
+// bliver rød, hvis den tilsvarende linje fjernes.
+describe('writeClassExtras — det, mutationstesten fandt', () => {
+    afterEach(() => { state.currentClass = null; });
+
+    // Payloaden skal bære sin nye id. renameSession gemmer payloaden under
+    // `payload.id`; havde den stadig den gamle, skrev et omdøb efter en
+    // gendannelse oven i den anden klasses session med samme id.
+    it('en gendannet session omdøbes uden at røre den anden klasses session', () => {
+        localStorage.setItem('grupdk_history_3b.csv', JSON.stringify([{ id: 'old', name: 'Modul B' }]));
+        localStorage.setItem('grupdk_session_old', JSON.stringify({ id: 'old', name: 'Modul B', groups: [] }));
+        const res = writeClassExtras('3a.csv', {
+            history: [{ id: 'old', name: 'Modul A' }],
+            sessions: { old: { id: 'old', name: 'Modul A', groups: [] } },
+        });
+        expect(res.sessionsRestored).toBe(1);
+        const [meta] = JSON.parse(localStorage.getItem('grupdk_history_3a.csv'));
+        expect(meta.id).not.toBe('old');
+        expect(JSON.parse(localStorage.getItem(`grupdk_session_${meta.id}`)).id).toBe(meta.id);
+
+        state.currentClass = { filename: '3a.csv' };
+        expect(renameSession(meta.id, 'Modul A, rettet')).toBe(true);
+        expect(JSON.parse(localStorage.getItem(`grupdk_session_${meta.id}`)).name).toBe('Modul A, rettet');
+        expect(JSON.parse(localStorage.getItem('grupdk_session_old')).name).toBe('Modul B');
+    });
+
+    // Emnecachen husker kortet for den åbne klasse. Gendannes den åbne
+    // klasse, skal næste opslag vise backuppens emner, ikke de gamle.
+    it('den åbne klasses emner læses forfra efter gendannelsen', () => {
+        state.currentClass = { filename: '3a.csv' };
+        localStorage.setItem('grupdk_topics_3a.csv', JSON.stringify({ 'S_Group 1': 'Gammelt' }));
+        expect(getTopic('Group 1', 'S_')).toBe('Gammelt');
+        writeClassExtras('3a.csv', { groupTopics: { 'S_Group 1': 'Nyt' } });
+        expect(getTopic('Group 1', 'S_')).toBe('Nyt');
+    });
+
+    // En linje i listen, der ikke er en session (fx null i en håndrettet
+    // fil), kan ikke gendannes. Kvitteringen skal sige, at historikken ikke
+    // kom helt med, ikke tie.
+    it('en ulæselig linje i historiklisten kvitteres som delvis', () => {
+        const res = writeClassExtras('3a.csv', {
+            history: [null, { id: 's1', name: 'Modul 1' }],
+            sessions: { s1: { id: 's1', groups: [] } },
+        });
+        expect(res.sessionsRestored).toBe(1);
+        expect(res.failed).toEqual(['historik']);
+    });
+
+    it('en historik, der ikke er en liste, kvitteres som delvis', () => {
+        const res = writeClassExtras('3a.csv', { history: { s1: { id: 's1' } }, sessions: {} });
+        expect(res.failed).toEqual(['historik']);
+        expect(localStorage.getItem('grupdk_history_3a.csv')).toBeNull();
+    });
+
+    // Sessionsopslaget har en prototype (fra JSON.parse). Uden Object.hasOwn
+    // gav id'et __proto__ Object.prototype som "payload", og en tom session
+    // blev skrevet.
+    it('id\'et __proto__ uden session i filen giver ingen tom session', () => {
+        const res = writeClassExtras('3a.csv', { history: [{ id: '__proto__' }], sessions: {} });
+        expect(res.sessionsRestored).toBe(0);
+        expect(res.sessionsMissing).toBe(1);
+        expect(Object.keys(localStorage).filter(k => k.startsWith('grupdk_session_'))).toEqual([]);
+    });
+});
+
+// Samme mutationstest, læsesiden (readClassExtras): en linje i listen, der
+// ikke er en session med id, kommer ikke med i backuppen, og eksporten
+// varsler den.
+describe('readClassExtras — ulæselige linjer i historiklisten', () => {
+    it('en null-linje varsles', () => {
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([null]));
+        const res = readClassExtras('3a.csv');
+        expect(res.history).toEqual([]);
+        expect(res.failed).toEqual(['historik']);
+    });
+
+    it('en linje uden id kommer ikke med i backuppen', () => {
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([{ name: 'Modul 1' }]));
+        const res = readClassExtras('3a.csv');
+        expect(res.history).toEqual([]);
+        expect(res.failed).toEqual(['historik']);
     });
 });

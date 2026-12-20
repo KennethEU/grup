@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { buildEngineInput, appBudget } from './engineInput.js';
+import { buildEngineInput, appBudget, judgedAgreements, ruleSources } from './engineInput.js';
+import { ruleMarks } from './ruleMarks.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, issueKey, severityOf, dedupeAnswerMessages, attemptsText, resultSlot, replacedByResult, noteKeys } from './engineAnswer.js';
 import { runEngine, tryEngine, abortEngine, stopEngine, freeNumbers, playbackToRecording, runStatusFor, dropIdleEngineWorker } from './engineRun.js';
 import { seatingAt, frameCount } from './replay.js';
@@ -99,6 +100,19 @@ describe('buildEngineInput — kontraktens input', () => {
 
     it('"Dan uden aftalen" fjerner blokken', () => {
         expect(base({ skipTogether: ['r2'] }).agreements.together).toEqual([]);
+    });
+
+    // 491. gennemsyn: motoren får ikke blokken, men opskriftens mærke måler
+    // den stadig. Før sagde mærket "alle holdt" ved siden af den røde
+    // "Skal sammen er brudt" over grupperne.
+    it('"Dan uden aftalen": mærket måler stadig den tilsidesatte aftale', () => {
+        const input = base({ skipTogether: ['r2'] });
+        expect(judgedAgreements.get(input).together).toEqual([['r1', 'r2']]);
+        const answer = { status: 'ok', groups: [{ members: ['r1', 'r3'] }, { members: ['r2', 'r4'] }], rules: [], messages: [] };
+        const { agreements } = ruleMarks(input, answer, ruleSources.get(input), severityOf, judgedAgreements.get(input));
+        expect(agreements.broken).toBe(1);
+        expect(agreements.brokenIds).toEqual(['r1', 'r2']);
+        expect(agreements.mark.label).not.toBe('Alle aftaler holdt');
     });
 
     it('låste grupper, emner, størrelse og budget', () => {
@@ -697,8 +711,17 @@ describe('samme sag og farve (kontrakt v3)', () => {
         const avoidRes = (students) => ({ code: 'rule-not-met', rule: null, pool: null, values: [], students });
         expect(replacedByResult(avoidWarn, new Set(noteKeys(avoidRes(['r1', 'r2']))))).toBe(true);
         expect(replacedByResult(avoidWarn, new Set(noteKeys(avoidRes(['r1', 'r2', 'r3']))))).toBe(false);
-        // Kun advarsler afløses; matrix-kildernes resultat (uden regel og elever) har ingen plads.
-        expect(replacedByResult(result, new Set(noteKeys(result)))).toBe(false);
+        // Fordels "kan ikke gå helt lige op" før kørslen afløses af resultatet
+        // for samme regel og pulje, også når resultatet nævner en Skal
+        // sammen-blok og derfor har en anden nøgle (506. gennemsyn).
+        const fordelBefore = { code: 'rule-not-met', rule: 0, pool: '2.a', values: ['Pige'], students: [] };
+        const fordelAfter = { ...fordelBefore, students: ['e1', 'e3'] };
+        expect(issueKey(fordelBefore)).not.toBe(issueKey(fordelAfter));
+        expect(replacedByResult(fordelBefore, new Set(noteKeys(fordelAfter)))).toBe(true);
+        expect(replacedByResult(fordelBefore, new Set(noteKeys({ ...fordelAfter, pool: '2.b' })))).toBe(false);
+        // Matrix-kildernes resultat (uden regel og elever) har ingen plads.
+        const sources = { code: 'matrix-sources-spread', rule: null, pool: null, values: ['A'], students: [] };
+        expect(replacedByResult(sources, new Set(noteKeys(sources)))).toBe(false);
         expect(resultSlot({ code: 'rule-not-met', rule: null, values: ['A'], students: [] })).toBeNull();
     });
 

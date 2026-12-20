@@ -6,7 +6,8 @@ import { renameColumn } from '../../js/modules/columnActions.js';
 import { useCloseOnReadOnly } from '../../composables/useCloseOnReadOnly.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { debounce } from '../../js/modules/utils.js';
-import { shownRows, rankSteps } from '../../js/modules/columnOrders.js';
+import { lockStillHeld } from '../../js/modules/classLock.js';
+import { shownRows, rankSteps, scaleNotesFor } from '../../js/modules/columnOrders.js';
 import { nfc, cellTextOf } from '../../js/modules/cells.js';
 import { autoSave, registerPendingWrite, ghostRemovedStudents } from '../../js/modules/classActions.js';
 import { ClipboardList, ChartNoAxesColumnIncreasing } from 'lucide-vue-next';
@@ -30,7 +31,8 @@ const props = defineProps({
 
 // Markeringen af elever ligger i reactiveState.selectedForAction (et reaktivt Set)
 
-const debouncedAutoSave = debounce(autoSave, 1000);
+// gate: skriv ikke, hvis en anden fane har taget låsen imens (476.).
+const debouncedAutoSave = debounce(autoSave, 1000, { gate: lockStillHeld });
 // En rettet celle står i klassen i hukommelsen, men gemmes først 1 sek. efter.
 // autoSave() gemmer den klasse, der er åben, når den kører. Skifter læreren
 // klasse i menuen inden da, ville den gemme den nye klasse og tabe den
@@ -256,7 +258,10 @@ const HEADER_TIP = 'Venstre-klik / Enter: Sorter\nHøjre-klik / menutast: Skjul/
 function headerTooltip(col) {
     const steps = rankedSteps.value[col];
     if (!steps) return HEADER_TIP;
-    return `Rangeret, lavest først: ${steps.join(' → ')}\n\n${HEADER_TIP}`;
+    // Værdier, læreren har sat uden for skalaen i Ranger (430. gennemsyn).
+    const outside = scaleNotesFor(reactiveState.currentClass, col).outside;
+    const out = outside.length ? `\nUden for skalaen: ${outside.join(', ')}` : '';
+    return `Rangeret, lavest først: ${steps.join(' → ')}${out}\n\n${HEADER_TIP}`;
 }
 
 function headerDescription(col) {
@@ -800,7 +805,7 @@ async function confirmDeleteRow() {
     gap: 7px;
     padding: 9px 18px;
     background: var(--primary);
-    color: white;
+    color: var(--text-on-primary);
     border: none;
     border-radius: 8px;
     /* Tre erklæringer, ikke `font: 600 13px inherit`. Skrifttypen i

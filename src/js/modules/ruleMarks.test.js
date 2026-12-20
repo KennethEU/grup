@@ -106,7 +106,7 @@ describe('ruleMarks — aftalerne', () => {
 
     it('alle holdt', () => {
         const { agreements } = ruleMarks(withAgreements(), { status: 'ok', rules: [], messages: [] }, sources, severityOf);
-        expect(agreements).toEqual({ total: 3, broken: 0, brokenPrefer: 0, brokenIds: [], mark: { state: 'met', label: 'Alle aftaler holdt' } });
+        expect(agreements).toEqual({ total: 3, broken: 0, brokenPrefer: 0, brokenTogether: 0, brokenIds: [], mark: { state: 'met', label: 'Alle aftaler holdt' } });
     });
 
     it('en brudt Undgå hinanden (også i to puljer) tæller som én, med dens elever', () => {
@@ -115,7 +115,7 @@ describe('ruleMarks — aftalerne', () => {
             messages: [rnm(null, { students: ['g', 'e', 'f'], pool: '2.a', unavoidable: true }), rnm(null, { students: ['e', 'f', 'g'], pool: '2.b', unavoidable: true })],
         };
         const { agreements } = ruleMarks(withAgreements(), answer, sources, severityOf);
-        expect(agreements).toEqual({ total: 3, broken: 1, brokenPrefer: 0, brokenIds: ['e', 'f', 'g'],
+        expect(agreements).toEqual({ total: 3, broken: 1, brokenPrefer: 0, brokenTogether: 0, brokenIds: ['e', 'f', 'g'],
             mark: { state: 'best', label: '1 aftale brudt (det bedst mulige)' } });
     });
 
@@ -196,5 +196,14 @@ describe('ruleMarks — aftalerne målt på grupperne', () => {
         const judged = { avoid: [], together: [['a', 'b']], prefer: [] };
         expect(ruleMarks(pairInput(), answerWith([['a', 'c'], ['b', 'd']]), sources, severityOf, judged).agreements.broken).toBe(1);
         expect(ruleMarks(pairInput(), answerWith([['a', 'b'], ['c', 'd']]), sources, severityOf, judged).agreements.broken).toBe(0);
+    });
+
+    // "Vis den brudte" åbner fanen Skal sammen, når det kun er dem (491.).
+    it('brudte Skal sammen tælles for sig', () => {
+        const judged = { avoid: [['c', 'd']], together: [['a', 'b']], prefer: [] };
+        const one = ruleMarks(pairInput(), answerWith([['a', 'c'], ['b', 'd']]), sources, severityOf, judged).agreements;
+        expect([one.broken, one.brokenTogether]).toEqual([1, 1]);
+        const both = ruleMarks(pairInput(), answerWith([['a', 'c', 'd'], ['b']]), sources, severityOf, judged).agreements;
+        expect([both.broken, both.brokenTogether]).toEqual([2, 1]);
     });
 });

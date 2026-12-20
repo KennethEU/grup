@@ -278,6 +278,10 @@ function confirmAdd() {
             homePlaced.set(idStr, { group: target, line });
         });
     }
+    // Fik eleven også en stamgruppe ovenfor, står der to linjer i
+    // kvitteringen. Så siger den anden linje "matrixgruppe", ellers står der
+    // "→ stamgruppe Gruppe 4" og "→ Gruppe 4" lige under hinanden (515.).
+    const matrixWord = idStr => (homePlaced.has(idStr) ? 'matrixgruppe ' : '');
     const unplaceHome = idStr => {
         const placedHome = homePlaced.get(idStr);
         if (!placedHome) return;
@@ -297,6 +301,8 @@ function confirmAdd() {
     // om en tidligere ("... er sat sammen med Anna i Gruppe 2"), og så må
     // Anna ikke flyttes bagefter, ellers passer beskeden ikke.
     const namedInWarnings = new Set();
+    // Dem, der kom i en stamgruppe her og ikke stod i nogen før (515.).
+    const newHomeIds = [];
 
     // Hvor mange af de valgte, der venter efter hver elev, og som ikke står i
     // nogen gruppe endnu (en tilbagevendende, der stadig står i sin gruppe,
@@ -377,10 +383,11 @@ function confirmAdd() {
             } else if (home) {
                 results.push(`${messageLabel(student)} flyttet fra ${groupDisplayName(home.name)} til ${groupDisplayName(target.name)}`);
             } else {
-                results.push(`${messageLabel(student)} → ${groupDisplayName(target.name)}`);
+                results.push(`${messageLabel(student)} → ${matrixWord(idStr)}${groupDisplayName(target.name)}`);
             }
             const entry = { student, target };
             placed.push(entry);
+            if (!home && !isMatrixMode.value) newHomeIds.push(idStr);
             // Kun en ny elev uden advarsler må flyttes bagefter: en elev, der
             // bliver i sin egen gruppe, skal blive, og en advarsel nævner
             // gruppen, eleven står i nu.
@@ -477,7 +484,8 @@ function confirmAdd() {
             free.forEach((m, i) => {
                 if (m.group === before[i]) return;
                 m.entry.target = m.group;
-                results[m.resultIndex] = `${messageLabel(m.student)} → ${groupDisplayName(m.group.name)}`;
+                const mId = String(m.student[idCol.value] ?? '').trim();
+                results[m.resultIndex] = `${messageLabel(m.student)} → ${matrixWord(mId)}${groupDisplayName(m.group.name)}`;
             });
         }
     }
@@ -647,6 +655,14 @@ function confirmAdd() {
             state.matrixSourceFingerprint = extendMatrixOrigins(
                 state.matrixSourceFingerprint, state.storedStandardGroups, state.storedMatrixGroups, [...homePlaced.keys()]);
         }
+        // 515.: en ny elev, der kom med i matrixen uden en stamgruppe ("kommer
+        // alligevel med i en matrixgruppe") og nu får en her. Matrixen er ikke
+        // dannet af andre stamgrupper end før, så det er ikke "Stamgrupperne
+        // er ændret". Kun elever uden stamgruppe i aftrykket (onlyWithoutHome).
+        if (!isMatrixMode.value && newHomeIds.length && !state.matrixGroupsStale) {
+            state.matrixSourceFingerprint = extendMatrixOrigins(state.matrixSourceFingerprint,
+                state.storedStandardGroups, state.storedMatrixGroups, newHomeIds, { onlyWithoutHome: true });
+        }
         if (matrixPlaced.length) {
             state.storedMatrixGroups = [...mtx];
             // Matrixens aftryk får de nye elever med, så de ikke ser ud som en
@@ -655,7 +671,7 @@ function confirmAdd() {
                 state.matrixSourceFingerprint, state.storedStandardGroups, state.storedMatrixGroups, matrixPlaced);
         }
         const saved = storage.saveGroupsToStorage({ quiet: true });
-        autoSave();
+        const classSaved = autoSave();
         // En elev mere gør gruppenøglen længere, så netop her kan et fuldt
         // lager afvise gemmet (236). Så må kvitteringen ikke være grøn:
         // eleverne står kun i grupperne på skærmen. Efter en genindlæsning
@@ -669,7 +685,13 @@ function confirmAdd() {
                 + `${studentCount === 1 ? 'eleven' : 'dem'} igen.`
             );
         } else {
-            window.notifySuccess?.(`Tilføjet:\n${results.join('\n')}`);
+            // Den grønne kvittering venter på klassens gem. Afvises klassen
+            // (fuldt lager), har gemmet vist den røde besked, og
+            // retryFailedSave() gemmer, når læreren gør plads (524. gennemsyn).
+            const text = `Tilføjet:\n${results.join('\n')}`;
+            Promise.resolve(classSaved).then(res => {
+                if (!(res && res.error)) window.notifySuccess?.(text);
+            });
         }
     }
     if (warnings.length > 0) window.notifyInfo?.(`Noget kunne ikke overholdes:\n${warnings.join('\n')}`);
@@ -851,7 +873,7 @@ h3 {
 .btn-cancel:hover { background: var(--bg-surface-hover); color: var(--text-main); }
 .btn-confirm {
     background: var(--primary);
-    color: white;
+    color: var(--text-on-primary);
 }
 .btn-confirm:hover:not(:disabled) { opacity: 0.88; }
 .btn-confirm:disabled { opacity: 0.4; cursor: not-allowed; }

@@ -21,7 +21,7 @@
 // men stadig gyldig. Skal sammen og låste grupper ses der bort fra af samme
 // grund.
 
-import { poolMeans, poolValueCounts, clusterPoolBest } from './rules.js';
+import { poolMeans, poolValueCounts, clusterPoolBest, fairDeviation } from './rules.js';
 
 const EPSILON = 1e-9;
 // Højst så mange regneskridt pr. regel; ellers ingen grænse (null).
@@ -494,4 +494,227 @@ function poolBound(numbers, missing, sizes, target, tolerance, scale) {
   const minBad = run((m, t) => (distance(m, t) > tolerance / scale + EPSILON ? 1 : 0));
   if (!Number.isFinite(value) || !Number.isFinite(minBad)) return null;
   return { value, minBad };
+}
+
+// ------------------------------------------- Fordel med Skal sammen-blokke
+
+// Fordel: det mindst mulige tal for reglen i én pulje, når nogle elever skal
+// være sammen (509. gennemsyn). Reglens tal er summen af afstandene fra den
+// retfærdige andel ⌊c · s / N⌋…⌈c · s / N⌉ (fairDeviation i rules.js). Uden
+// blokke er det altid 0 (en afrunding af tabellen c · s / N findes altid), så
+// det er blokkene, der kan tvinge tallet op: tre piger, der skal sammen i en
+// gruppe på 4 med halvt piger, giver 4 for meget i den gruppe og for lidt
+// i de andre.
+//
+// Tallet er EKSAKT for gruppernes størrelser (andre regler og låste grupper
+// ses der bort fra, så motoren kan aldrig gøre det bedre). Fremgangsmåde:
+//   1. Prøv hver måde at lægge blokkene i grupperne (to blokke kan dele en
+//      gruppe, hvis de kan være der). Grupper uden blok og med samme
+//      størrelse er ens, så de prøves kun én gang.
+//   2. For hver placering er resten en transportopgave: puljens elever pr.
+//      værdi skal ud i grupperne, og prisen pr. (værdi, gruppe) er konveks
+//      i antallet. Den løses med korteste veje, én elev ad gangen. Ens
+//      grupper uden blok slås sammen til én knude; en jævn deling mellem
+//      dem er altid bedst og kan altid lade sig gøre.
+// Det mindste af placeringerne er svaret. Prøvet mod alle delinger af små
+// klasser i fordel-blocks.test.mjs.
+//
+// valueCounts[v]: elever med værdi v i puljen; blanks: elever uden værdi;
+// sizes: gruppernes størrelser (summen er puljens størrelse);
+// blocks: [{ counts: [antal pr. værdi v], blanks }].
+// Svarer null, hvis det bliver for meget arbejde (så ingen grænse).
+// Arbejdet tælles i skridt i korteste veje, samlet for alle placeringer
+// (510. gennemsyn): før talte kun placeringerne, og 5000 placeringer med
+// 120 elever tog 2 til 8 sek. i motorens tråd efter kørslen. Noten venter
+// på det, så skridtene holdes til ca. 50 ms (budget.steps kan sættes i
+// tests).
+const FORDEL_PLACEMENT_LIMIT = 5000;
+export const FORDEL_WORK_LIMIT = 300000;
+
+export function fordelBlockMinDeviation(valueCounts, blanks, sizes, blocks, budget = { steps: FORDEL_WORK_LIMIT }) {
+  const N = valueCounts.reduce((a, b) => a + b, 0) + blanks;
+  if (N === 0 || !sizes.length) return 0;
+  if (sizes.reduce((a, b) => a + b, 0) !== N) return null;
+  const V = valueCounts.length;
+  const fair = (n, v, s) => fairDeviation(n, valueCounts[v], s, N);
+  const list = blocks
+    .map((b) => ({ counts: b.counts, blanks: b.blanks, size: b.counts.reduce((x, y) => x + y, 0) + b.blanks }))
+    .filter((b) => b.size > 0)
+    .sort((a, b) => b.size - a.size);
+  // Ledige grupper pr. størrelse.
+  const free = new Map();
+  for (const s of sizes) free.set(s, (free.get(s) || 0) + 1);
+  const opened = []; // { size, counts, blanks, used }
+  let best = Infinity;
+  let placements = 0;
+  let tooMuch = false;
+
+  const evaluatePlacement = () => {
+    placements++;
+    if (placements > FORDEL_PLACEMENT_LIMIT) {
+      tooMuch = true;
+      return;
+    }
+    const nodes = opened.map((g) => ({ size: g.size, m: 1, counts: g.counts.slice(), blanks: g.blanks }));
+    for (const [s, m] of free) if (m > 0) nodes.push({ size: s, m, counts: new Array(V).fill(0), blanks: 0 });
+    const cost = transportMin(nodes, valueCounts, blanks, fair, budget);
+    if (Number.isNaN(cost)) {
+      tooMuch = true;
+      return;
+    }
+    if (cost < best) best = cost;
+  };
+
+  const place = (i) => {
+    if (tooMuch || best === 0) return;
+    if (i === list.length) {
+      evaluatePlacement();
+      return;
+    }
+    const block = list[i];
+    // a) i en gruppe, der allerede har en blok
+    for (const g of opened) {
+      if (g.used + block.size > g.size) continue;
+      g.used += block.size;
+      g.blanks += block.blanks;
+      for (let v = 0; v < V; v++) g.counts[v] += block.counts[v];
+      place(i + 1);
+      g.used -= block.size;
+      g.blanks -= block.blanks;
+      for (let v = 0; v < V; v++) g.counts[v] -= block.counts[v];
+    }
+    // b) i en ny gruppe, én gang pr. størrelse
+    for (const [s, m] of free) {
+      if (m === 0 || block.size > s) continue;
+      free.set(s, m - 1);
+      opened.push({ size: s, counts: block.counts.slice(), blanks: block.blanks, used: block.size });
+      place(i + 1);
+      opened.pop();
+      free.set(s, m);
+    }
+  };
+  place(0);
+  if (tooMuch) return null;
+  return best === Infinity ? null : best;
+}
+
+// Blokkene, der koster noget i ENHVER gruppestørrelse i puljen (510.
+// gennemsyn). En blok koster i en gruppe på s, når en værdi har flere end
+// ⌈c · s / N⌉, eller når blokkens elever uden værdi og de mindste andele
+// ⌊c · s / N⌋ ikke kan være der (samme regnestykke som costlyFordelBlocks
+// i messages.js). Grænsen med færre blokke er aldrig højere end med dem
+// alle (færre bånd), så fordelBlockMinDeviation med kun disse er stadig en
+// nedre grænse, og "Det kunne ikke undgås" er stadig bevist: tallet ≥ det
+// sande minimum ≥ grænsen. Uden filteret tog 3 piger og 12 blandede par
+// med 120 elever 7 sek. ekstra efter kørslen og gav ingen grænse.
+export function fordelCostlyBlocks(valueCounts, blanks, sizes, blocks) {
+  const N = valueCounts.reduce((a, b) => a + b, 0) + blanks;
+  if (N === 0) return [];
+  const costs = (block, s) => {
+    let needed = block.blanks;
+    for (let v = 0; v < valueCounts.length; v++) {
+      const low = Math.floor((valueCounts[v] * s) / N);
+      const high = (valueCounts[v] * s) % N === 0 ? low : low + 1;
+      if (block.counts[v] > high) return true;
+      needed += Math.max(block.counts[v], low);
+    }
+    return needed > s;
+  };
+  return blocks.filter((block) => sizes.every((s) => costs(block, s)));
+}
+
+// Transportopgaven for én placering. nodes: grupper (m ens grupper slået
+// sammen) med det, blokkene allerede har lagt i dem. Svarer det mindst
+// mulige tal, eller Infinity, hvis eleverne ikke kan være der, eller NaN,
+// hvis budget.steps løber op.
+function transportMin(nodes, valueCounts, blanks, fair, budget) {
+  const V = valueCounts.length;
+  const G = nodes.length;
+  // Prisen for x elever med værdi v i knude j (m ens grupper: jævnt delt).
+  const price = (v, j, x) => {
+    const { m, size } = nodes[j];
+    const q = Math.floor(x / m);
+    const r = x - q * m;
+    return r * fair(q + 1, v, size) + (m - r) * fair(q, v, size);
+  };
+  // Hvad er tilbage at fordele, og hvor meget plads er der?
+  const left = valueCounts.slice();
+  let blanksLeft = blanks;
+  const room = nodes.map((nd) => nd.m * nd.size - nd.blanks - nd.counts.reduce((a, b) => a + b, 0));
+  const n = nodes.map((nd) => nd.counts.slice()); // n[j][v]
+  const forced = nodes.map((nd) => nd.counts.slice());
+  for (let j = 0; j < G; j++) {
+    blanksLeft -= nodes[j].blanks;
+    for (let v = 0; v < V; v++) left[v] -= nodes[j].counts[v];
+  }
+  if (blanksLeft < 0 || left.some((c) => c < 0) || room.some((r) => r < 0)) return Infinity;
+  // Elever uden værdi koster intet, men de tager plads. De går gennem
+  // knuden B uden pris.
+  let base = 0;
+  for (let j = 0; j < G; j++) for (let v = 0; v < V; v++) base += price(v, j, n[j][v]);
+  // Knuder i grafen: 0 = kilde, 1..V = værdier, V+1 = "uden værdi",
+  // V+2..V+1+G = grupper, V+2+G = dræn.
+  const S = 0;
+  const B = V + 1;
+  const gNode = (j) => V + 2 + j;
+  const T = V + 2 + G;
+  const total = left.reduce((a, b) => a + b, 0) + blanksLeft;
+  const free = room.slice();
+  const supply = left.slice();
+  let blankSupply = blanksLeft;
+  const blankIn = new Array(G).fill(0);
+  const count = T + 1;
+  for (let unit = 0; unit < total; unit++) {
+    // Bellman-Ford fra kilden i restgrafen.
+    const dist = new Float64Array(count).fill(Infinity);
+    const prev = new Int32Array(count).fill(-1);
+    dist[S] = 0;
+    for (let round = 0; round < count; round++) {
+      // Én runde er ca. 2 · V · G afslapninger.
+      budget.steps -= 2 * (V + 1) * G + V + 1;
+      if (budget.steps < 0) return NaN;
+      let changed = false;
+      const relax = (a, b, w) => {
+        if (dist[a] === Infinity) return;
+        const d = dist[a] + w;
+        if (d < dist[b] - 1e-12) {
+          dist[b] = d;
+          prev[b] = a;
+          changed = true;
+        }
+      };
+      for (let v = 0; v < V; v++) if (supply[v] > 0) relax(S, 1 + v, 0);
+      if (blankSupply > 0) relax(S, B, 0);
+      for (let j = 0; j < G; j++) {
+        for (let v = 0; v < V; v++) {
+          relax(1 + v, gNode(j), price(v, j, n[j][v] + 1) - price(v, j, n[j][v]));
+          if (n[j][v] > forced[j][v]) relax(gNode(j), 1 + v, price(v, j, n[j][v] - 1) - price(v, j, n[j][v]));
+        }
+        relax(B, gNode(j), 0);
+        if (blankIn[j] > 0) relax(gNode(j), B, 0);
+        if (free[j] > 0) relax(gNode(j), T, 0);
+      }
+      if (!changed) break;
+    }
+    if (dist[T] === Infinity) return Infinity;
+    base += dist[T];
+    // Gå vejen baglæns og flyt én elev. Er priserne konvekse, er vejen
+    // enkel; værnet sikrer, at en fejl aldrig kan hænge motoren.
+    let b = T;
+    let steps = 0;
+    while (b !== S) {
+      if (++steps > count) return NaN;
+      const a = prev[b];
+      if (b === T) free[a - V - 2]--;
+      else if (a === S) {
+        if (b === B) blankSupply--;
+        else supply[b - 1]--;
+      } else if (a === B) blankIn[b - V - 2]++;
+      else if (b === B) blankIn[a - V - 2]--;
+      else if (a <= V) n[b - V - 2][a - 1]++;
+      else n[a - V - 2][b - 1]--;
+      b = a;
+    }
+  }
+  return Math.round(base);
 }

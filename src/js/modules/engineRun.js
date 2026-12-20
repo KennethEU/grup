@@ -30,6 +30,7 @@ import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
 import { groupNumberOf, ruleSources, judgedAgreements, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
+import { outsideScalePlain } from './columnOrders.js';
 
 /** Så længe må motoren tie (ingen fremgang, intet svar), før den regnes for gået i stå. */
 export const SILENCE_LIMIT_MS = 20000;
@@ -98,6 +99,11 @@ export function inputFingerprint(input) {
             })),
         };
     }
+    // Værdier, læreren har sat uden for skalaen (430. gennemsyn). Ikke en del
+    // af input, men af hvad noterne siger. Kun når der er nogen, så aftrykket
+    // for alle andre klasser er som før (outsideScalePlain i columnOrders.js).
+    const outside = outsideScalePlain(input);
+    if (outside) rest.outsideScale = outside;
     return JSON.stringify(rest);
 }
 
@@ -498,6 +504,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
         {
             separations: state.currentClass.separations,
             togetherGroups: state.currentClass.togetherGroups,
+            preferGroups: state.currentClass.preferGroups,
             groupSets: [state.storedStandardGroups, state.storedMatrixGroups],
         }
     );

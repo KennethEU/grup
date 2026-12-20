@@ -43,7 +43,8 @@ export function stopReasons(task, layout) {
       continue;
     }
     for (const list of task.avoid) {
-      const inside = list.filter((id) => free.includes(id));
+      // Forskellige elever, som motoren (samme elev to gange er ingen konflikt).
+      const inside = [...new Set(list.filter((id) => free.includes(id)))];
       if (inside.length >= 2) {
         reasons.push({ code: 'together-vs-avoid', students: free, text: 'Elever i en blok skal også undgå hinanden.' });
         break;

@@ -193,6 +193,52 @@ describe('Hent session, og emnekortet kan ikke skrives', () => {
         expect(mapFirst()).toEqual(['Migration', 'Klima']);
         expect(window.notifyError).not.toHaveBeenCalled();
     });
+
+    // 473. gennemsyn: en session uden matrix fjerner den gamle matrix, og så
+    // skal dens emner heller ikke blive liggende i kortet (og i en backup).
+    // Mutationstesten viste, at ingen enhedstest holdt øje med det.
+    it('en session uden matrix rydder den gamle matrix\' emner i kortet', () => {
+        seedCurrent();
+        state.storedMatrixGroups = [
+            { name: 'Group 1', members: ['r1', 'r3'], locked: false, topic: 'Klima' },
+            { name: 'Group 2', members: ['r2', 'r4'], locked: false, topic: 'Migration' },
+        ];
+        expect(storage.replaceTopicsForPrefix('M_', state.storedMatrixGroups)).toBe(true);
+        expect(storage.getTopic('Group 1', 'M_')).toBe('Klima');
+
+        restoreSession(seedSession());
+
+        expect(state.storedMatrixGroups).toBeNull();
+        expect(storage.getTopic('Group 1', 'M_')).toBeFalsy();
+        expect(storage.getTopic('Group 2', 'M_')).toBeFalsy();
+        // Stamgruppernes emner er sessionens.
+        expect(mapFirst()).toEqual(['Migration', 'Klima']);
+    });
+});
+
+// 522. gennemsyn: Hent frem gemmer også klassen (emnelisten kan have fået
+// sessionens emner). Klassen er den største nøgle og kan blive afvist, mens
+// grupperne gemmes. Gemmet viser selv den røde besked, og den grønne
+// kvittering må ikke stå under den (som Gendan grupper i 520.).
+describe('Hent session, og klassen kan ikke gemmes', () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    it('ingen grøn kvittering, når klassen blev afvist, men grupperne gemt', async () => {
+        seedCurrent();
+        const id = seedSession();
+        classStore.updateClass.mockReturnValue({ error: 'Lagerplads fuld! Slet nogle klasser.', storageFull: true });
+        restoreSession(id);
+        await flush();
+        expect(mapFirst()).toEqual(['Migration', 'Klima']);
+        expect(window.notifySuccess).not.toHaveBeenCalled();
+    });
+
+    it('grøn kvittering, når både klassen og grupperne er gemt', async () => {
+        seedCurrent();
+        restoreSession(seedSession());
+        await flush();
+        expect(window.notifySuccess).toHaveBeenCalledWith('Sessionen "Uge 45" er hentet frem.');
+    });
 });
 
 describe('Gendan grupper (indsat liste), og emnekortet kan ikke skrives', () => {

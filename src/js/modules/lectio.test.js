@@ -431,3 +431,47 @@ describe('Lectios sider hele vejen ind i klassen', () => {
         expect(content.data.some(r => /\(|,/.test(r.Navn))).toBe(false);
     });
 });
+
+// 454. gennemsyn: samme elev (navn og nummer) på to kopierede sider blev til
+// to elever, og noten om ens navne bad læreren skrive et mellemnavn.
+describe('readLectio — samme elev to gange kommer kun med én gang', () => {
+    it('samme lektionsside sat ind to gange giver 29 elever', () => {
+        const read = readLectio(LESSON + '\n' + LESSON);
+        const once = readLectio(LESSON);
+        expect(read.names).toEqual(once.names);
+        expect(read.repeated).toBe(once.names.length);
+        expect(once.repeated).toBe(0);
+    });
+
+    it('lektionsside og tabel for samme hold: eleverne kendes på navn og ID', () => {
+        const lesson = readLectio(LESSON);
+        const table = readLectio(TABLE);
+        const read = readLectio(LESSON + '\n' + TABLE);
+        const both = new Set([...lesson.names, ...table.names]);
+        expect(read.names).toHaveLength(both.size);
+        expect(read.repeated).toBe(lesson.names.length + table.names.length - both.size);
+        expect(read.repeated).toBeGreaterThan(0);
+    });
+
+    it('to elever med samme navn og hvert sit nummer bliver begge', () => {
+        const text = ['Emil Hansen, 2a 04 (2a)', 'Ida Lund, 2a 05 (2a)', 'Emil Hansen, 2a 07 (2a)'].join('\n');
+        const read = readLectio(text);
+        expect(read.names).toEqual(['Emil Hansen', 'Ida Lund', 'Emil Hansen']);
+        expect(read.repeated).toBe(0);
+    });
+
+    it('samme navn og nummer i to hold (fælles elev) kommer med én gang', () => {
+        const text = ['Emil Hansen, 2a 04 (2a)', 'Ida Lund, 2a 05 (2a)', 'Antal elever: 2', 'Tidspunkt: 8',
+            'Emil Hansen, 2a 04 (2a)', 'Bo Berg, 2b 01 (2b)'].join('\n');
+        expect(readLectio(text).names).toEqual(['Emil Hansen', 'Ida Lund', 'Bo Berg']);
+        expect(extractLectioNames(text)).toBe('Emil Hansen\nIda Lund\nBo Berg');
+    });
+
+    it('et navn skrevet til i hånden to gange bliver stående (intet nummer at kende det på)', () => {
+        const text = ['Emil Hansen, 2a 04 (2a)', 'Ida Lund, 2a 05 (2a)', 'Bo Berg', 'Bo Berg', 'Kim Ravn, 2a 06 (2a)',
+            'Åse Krog, 2a 08 (2a)', 'Ole Dam, 2a 09 (2a)', 'Lis Bak, 2a 10 (2a)', 'Per Hald, 2a 11 (2a)', 'Ane Ry, 2a 12 (2a)'].join('\n');
+        const read = readLectio(text);
+        expect(read.names.filter(n => n === 'Bo Berg')).toHaveLength(2);
+        expect(read.repeated).toBe(0);
+    });
+});

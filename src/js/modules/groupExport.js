@@ -138,7 +138,7 @@ function columnWidths(rows) {
     return widths.map(w => ({ wch: Math.min(40, Math.max(10, w + 2)) }));
 }
 
-/** Filnavnet "3_a - stamgrupper - <dato>.xlsx", klassens navn gjort lovligt som filnavn. */
+/** Filnavnet "3.a - stamgrupper - <dato>.xlsx", klassens navn gjort lovligt som filnavn. */
 function workbookFileName(sheets) {
     const what = sheets.length > 1 ? 'grupper' : sheets[0].name.toLowerCase();
     return `${safeFileName(state.currentClass?.name)} - ${what} - ${todayStamp()}.xlsx`;

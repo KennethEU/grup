@@ -5,9 +5,11 @@
 // med tre steder (autoSave, updateClass og restoreBackup). Glemmes det i
 // gendannelsen, står det i filen, men ikke i klassen bagefter, og så fejler
 // testen her, uden at nogen har skullet huske at skrive en ny test.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { classStore } from './classStore.js';
 import { exportClasses, restoreBackup } from './backup.js';
+import { state } from './state.js';
+import { autoSave } from './classActions.js';
 
 beforeEach(() => {
     localStorage.clear();
@@ -37,6 +39,7 @@ const content = {
     topics: ['Klima'],
     columnOrders: { Niveau: ['Lav', 'Høj'] },
     hiddenColumns: ['Niveau'],
+    scaleNotes: { Niveau: { outside: ['Middel'], categories: ['Lav', 'Høj'] } },
 };
 
 function seed() {
@@ -86,6 +89,7 @@ describe('hele klassen tur-retur gennem backup-filen', () => {
                 data: [{ Navn: 'Cecilie', _rowId: 'r9' }], rules: [], id_column: null,
                 separations: [], togetherGroups: [], preferGroups: [], settings: {},
                 matrixSettings: {}, matrixRules: [], topics: [], columnOrders: {}, hiddenColumns: [],
+                scaleNotes: {},
             });
         }
 
@@ -103,5 +107,57 @@ describe('hele klassen tur-retur gennem backup-filen', () => {
             before.name = after.name;
         }
         expect(after).toEqual(before);
+    });
+});
+
+// Klassens felter er de samme de tre steder, der gemmer en klasse (511.
+// gennemsyn). Tur-retur-testen herover ser kun de felter, `content` øverst
+// har. Glemmes et nyt felt i autoSave, falder updateClass tilbage på det
+// gemte (togetherGroups, preferGroups, hiddenColumns, scaleNotes), og
+// lærerens ændring bliver aldrig gemt, uden en fejl. Sådan forsvandt
+// hiddenColumns engang. Testene kender ingen feltnavne selv: de spørger
+// updateClass, hvilke felter en klasse har i lageret, og kræver, at
+// `content`, autoSave og gendannelsen har præcis de samme.
+describe('klassens felter er de samme de tre steder', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        state.currentClass = null;
+    });
+
+    /** Felterne, updateClass skriver i lageret, når alle felter sendes med. */
+    function storedFields() {
+        seed();
+        const res = classStore.updateClass('3a.csv', JSON.parse(JSON.stringify(content)));
+        expect(res.success).toBe(true);
+        const cls = JSON.parse(localStorage.getItem('grupdk_classes')).find(c => c.filename === '3a.csv');
+        return Object.keys(cls.content).sort();
+    }
+
+    const sentKeys = (spy) => Object.keys(spy.mock.calls.at(-1)[1]).sort();
+
+    it('testklassen øverst har hvert felt, updateClass gemmer', () => {
+        expect(Object.keys(content).sort()).toEqual(storedFields());
+    });
+
+    it('autoSave sender præcis de felter, updateClass gemmer', async () => {
+        const fields = storedFields();
+        state.activeView = 'standard';
+        state.displayColumn = 'Navn';
+        state.currentClass = { filename: '3a.csv', name: '3.a', ...JSON.parse(JSON.stringify(content)) };
+        const spy = vi.spyOn(classStore, 'updateClass');
+        await autoSave();
+        expect(spy).toHaveBeenCalled();
+        expect(sentKeys(spy)).toEqual(fields);
+    });
+
+    it('gendannelsen fra backup sender præcis de felter, updateClass gemmer', async () => {
+        const fields = storedFields();
+        const file = JSON.parse(JSON.stringify((await exportClasses(['3a.csv'])).data));
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        const spy = vi.spyOn(classStore, 'updateClass');
+        const res = await restoreBackup(file, { collisionMode: 'overwrite' });
+        expect(res.written).toBe(1);
+        expect(sentKeys(spy)).toEqual(fields);
     });
 });

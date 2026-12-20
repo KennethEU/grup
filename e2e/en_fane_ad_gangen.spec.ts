@@ -288,3 +288,134 @@ test('et åbent "Slet elev" lukkes, når den anden fane tager låsen', async ({ 
     await expect(a.locator('.modal-content')).toHaveCount(0);
     expect(await a.evaluate(() => (window as any).appDebug.state.currentClass.data.length)).toBe(before);
 });
+
+// 475. gennemsyn, 17/12 2026: hænger fane A over et sekund (en tung
+// udregning, en fane i dvale), tager B låsen med magt. B's besked om at give
+// slip står så i kø i A og kom FØR besked om, at låsen var taget. A gemte sin
+// gamle udgave og skrev B's rettelse væk (rød i Chromium og Firefox før).
+// Svarer et objekt, ikke selve løftet: et løfte, der returneres fra en async
+// funktion, ventes der på, og så hang testen, til A var færdig med at hænge.
+async function hang(p: Page, ms: number) {
+    const busy = p.evaluate((t) => { const end = Date.now() + t; while (Date.now() < end) { /* hænger */ } }, ms);
+    await new Promise(r => setTimeout(r, 200));
+    return { busy };
+}
+
+test('en fane, der har hængt, skriver ikke oven i den fane, der tog låsen', async ({ context }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Haenger');
+    const b = await openSecondTab(context, 'Haenger');
+    await expect(banner(b)).toBeVisible();
+    await a.evaluate(() => { (window as any).appDebug.state.currentClass.topics = ['Kun i A']; });
+
+    const { busy } = await hang(a, 6000);
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(b)).toHaveCount(0, { timeout: 10000 });
+    await editFirstCell(b, 'Fra B');
+    await expect.poll(() => storedFirst(b)).toBe('Fra B');
+
+    await busy;
+    await expect(banner(a)).toBeVisible({ timeout: 10000 });
+    await a.waitForTimeout(1500);
+    expect(await storedFirst(b)).toBe('Fra B');
+
+    // Lukkes B, får A klassen igen og kan gemme. Mærket om, at B tog låsen
+    // (grupdk_lock_stolen), må ikke låse A ude bagefter.
+    await b.close({ runBeforeUnload: true });
+    await expect(banner(a)).toHaveCount(0, { timeout: 10000 });
+    expect(await firstName(a)).toBe('Fra B');
+    await editFirstCell(a, 'Igen i A');
+    await expect.poll(() => storedFirst(a)).toBe('Igen i A');
+});
+
+// Det samme med et udskudt gem: elevlisten gemmer 1 sek. efter en rettet
+// celle (debouncedAutoSave i StudentTable.vue). Hænger A i det sekund, er
+// gemmet forfaldent, når A vågner.
+test('et udskudt gem i en fane, der har hængt, skriver ikke oven i den fane, der tog låsen', async ({ context }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Udskudt');
+    const b = await openSecondTab(context, 'Udskudt');
+    await expect(banner(b)).toBeVisible();
+
+    const ca = a.locator('tbody tr').nth(1).locator('td.cell-data').first();
+    await ca.click();
+    await a.keyboard.press('ControlOrMeta+a');
+    await a.keyboard.type('Rettet i A');
+    await a.locator('.settings-panel').click();
+    const { busy } = await hang(a, 6000);
+
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(b)).toHaveCount(0, { timeout: 10000 });
+    await editFirstCell(b, 'Fra B');
+    await expect.poll(() => storedFirst(b)).toBe('Fra B');
+
+    await busy;
+    await expect(banner(a)).toBeVisible({ timeout: 10000 });
+    await a.waitForTimeout(1500);
+    expect(await storedFirst(b)).toBe('Fra B');
+});
+
+// Et klik, læreren gav, mens A hang, står i kø. Fraværsknappen gemmer med det
+// samme (ingen debounce). I Chromium kom klikket før lagerets mærke fra B, så
+// A skrev sin gamle klasse oven i B's rettelse (479. gennemsyn, rød 3 af 3).
+// Nu venter skrivningen på browserens låseoversigt (deferWrite i classLock.js).
+const storedRows = (p: Page) => p.evaluate(() => JSON.parse(localStorage.getItem('grupdk_classes') || '[]')[0]?.content?.data
+    ?.map((r: any) => r.Navn + (r._excluded ? ' (væk)' : '')).join('|'));
+const absentInMemory = (p: Page, i: number) => p.evaluate((n) => !!(window as any).appDebug.state.currentClass?.data?.[n]?._excluded, i);
+
+// Klikket skal stå i kø, mens fanen hænger: `queuedBefore` er fraværet lige
+// efter hænget i samme evaluate, før køen køres (skal være false). Chromium
+// får et rigtigt museklik. Playwrights WebKit leverer ikke musen til en fane
+// bagved, og Firefox kan lande klikket før hænget, så de to får klikket som
+// en opgave i kø (setTimeout), der også kører først efter hænget.
+async function clickPresenceWhileHanging(p: Page, row: number, browserName: string) {
+    const viaTimer = browserName !== 'chromium';
+    const box = await p.locator('tbody tr').nth(row).locator('input.presence-toggle').boundingBox();
+    const busy = p.evaluate(({ t, n, viaTimer }) => {
+        if (viaTimer) {
+            setTimeout(() => (document.querySelectorAll('tbody tr')[n].querySelector('input.presence-toggle') as HTMLElement).click(), 0);
+        }
+        const end = Date.now() + t;
+        while (Date.now() < end) { /* hænger */ }
+        return !!(window as any).appDebug.state.currentClass?.data?.[n]?._excluded;
+    }, { t: 6000, n: row, viaTimer });
+    await new Promise(r => setTimeout(r, 200));
+    // Musen, ikke locator.click: den venter på siden og ville klikke efter.
+    const click = viaTimer ? Promise.resolve()
+        : p.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2).catch(() => {});
+    return { busy, click };
+}
+
+test('et klik i kø i en fane, der har hængt, skriver ikke oven i den fane, der tog låsen', async ({ context, browserName }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Koeklik');
+    const b = await openSecondTab(context, 'Koeklik');
+    await expect(banner(b)).toBeVisible();
+
+    const { busy, click } = await clickPresenceWhileHanging(a, 2, browserName);
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(b)).toHaveCount(0, { timeout: 10000 });
+    await editFirstCell(b, 'Fra B');
+    await expect.poll(() => storedFirst(b)).toBe('Fra B');
+
+    expect(await busy).toBe(false); // klikket stod i kø under hænget
+    await click;
+    // Klikket nåede frem i A (ellers beviser testen intet).
+    await expect.poll(() => absentInMemory(a, 2)).toBe(true);
+    await expect(banner(a)).toBeVisible({ timeout: 10000 });
+    await a.waitForTimeout(1500);
+    expect(await storedFirst(b)).toBe('Fra B');
+});
+
+test('et klik i kø i en fane, der har hængt, gemmes, når ingen anden fane har taget låsen', async ({ page, browserName }) => {
+    await createClass(page, 'Alene');
+    const { busy, click } = await clickPresenceWhileHanging(page, 2, browserName);
+    expect(await busy).toBe(false); // klikket stod i kø under hænget
+    await click;
+    // Klikket nåede frem (ellers beviser testen intet), og det står i lageret.
+    await expect.poll(() => absentInMemory(page, 2)).toBe(true);
+    await expect.poll(() => storedRows(page)).toContain('Clara (væk)');
+    // Og en genindlæsning viser det.
+    await page.reload();
+    await expect(page.locator('tbody tr').nth(2).locator('input.presence-toggle')).not.toBeChecked({ timeout: 30000 });
+});

@@ -17,6 +17,11 @@
 //                                slettet det sidste minut (classStore,
 //                                _repairLostWrites): så skriver en anden fane
 //                                ikke en slettet klasse ind igen
+//   grupdk_lock_stolen           { filename, by }: den klasse, en fane sidst
+//                                tog med magt med "Arbejd her i stedet", og
+//                                fanens tilfældige id (classLock.js). Kun
+//                                filnavnet, ingen elevdata. Fjernes, når
+//                                klassen slettes (forgetStolenClass)
 // sessionStorage (kun mens fanen er åben):
 //   grupdk_nav_view, grupdk_class_tab, grupdk_storage_warned
 
@@ -27,6 +32,8 @@ export const UNREADABLE_CLASSES_KEY = 'grupdk_unreadable_classes';
 // Sletninger det sidste minut (se _repairLostWrites i classStore.js). Begynder
 // heller ikke med 'grupdk_classes' eller et af præfikserne.
 export const RECENT_DELETES_KEY = 'grupdk_recent_deletes';
+// Låsen taget med magt (classLock.js, 475. gennemsyn). Heller ikke et præfiks.
+export const LOCK_STOLEN_KEY = 'grupdk_lock_stolen';
 
 export const GROUPS_PREFIX = 'grupdk_groups_';
 export const TOPICS_PREFIX = 'grupdk_topics_';

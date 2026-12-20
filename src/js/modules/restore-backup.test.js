@@ -308,6 +308,49 @@ describe('restoreBackup', () => {
         expect((await inspectBackup(backupOfRows(file, both))).studentsAtRisk).toEqual([]);
     });
 
+    // Fornavn og Efternavn i hver sin kolonne (464. gennemsyn). Vis står på
+    // Fornavn, og før parrede advarslen kun på den: Emil Berg i klassen så
+    // ud til at være med, fordi backuppen havde en Emil (Emil Hansen).
+    it('Fornavn og Efternavn: en anden Emil i backuppen dækker ikke Emil Berg', async () => {
+        classStore.createClass('3a', 'Fornavn,Efternavn\nEmil,Berg\nAnna,Holm\n', true);
+        const file = classStore.getClasses()[0].filename;
+        expect(classStore.getClass(file).content.id_column).toBe('Fornavn');
+        // Klassen er oprettet på ny siden backuppen: kun navnene parrer.
+        const backup = backupOfRows(file, [
+            { Fornavn: 'Emil', Efternavn: 'Hansen', _rowId: 'x1' },
+            { Fornavn: 'anna', Efternavn: ' Holm ', _rowId: 'x2' },
+        ]);
+        expect((await inspectBackup(backup)).studentsAtRisk).toEqual([{ filename: file, count: 1 }]);
+        const res = await restoreBackup(backup, { collisionMode: 'overwrite' });
+        // Kvitteringen nævner hele navnet, ikke kun "Emil".
+        expect(res.lostStudents).toEqual([{ filename: file, names: ['Emil Berg'] }]);
+    });
+
+    it('Fornavn og Efternavn: en gammel backup uden Efternavn parrer på Vis-kolonnen som før', async () => {
+        classStore.createClass('3a', 'Fornavn,Efternavn\nEmil,Berg\nAnna,Holm\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const backup = backupOfRows(file, [{ Fornavn: 'Emil', _rowId: 'x1' }, { Fornavn: 'Anna', _rowId: 'x2' }]);
+        expect((await inspectBackup(backup)).studentsAtRisk).toEqual([]);
+    });
+
+    // Et kort navn kan være det samme for to elever på hver sin tid: "Emil"
+    // var Emil Hansen i backuppen og er Emil Berg i klassen nu (464.).
+    it('Vis på Kort navn: parrer på de fulde navne, ikke på det korte', async () => {
+        classStore.createClass('3a', 'Navn,Kort navn\nEmil Berg,Emil\nAnna Holm,Anna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const cls = classStore.getClass(file);
+        if (cls.content.id_column !== 'Kort navn') {
+            classStore.updateClass(file, { ...cls.content, id_column: 'Kort navn' });
+        }
+        expect(classStore.getClass(file).content.id_column).toBe('Kort navn');
+        const backup = backupOfRows(file, [
+            { Navn: 'Emil Hansen', 'Kort navn': 'Emil', _rowId: 'x1' },
+            { Navn: 'Anna Holm', 'Kort navn': 'Anna H', _rowId: 'x2' },
+        ]);
+        const res = await restoreBackup(backup, { collisionMode: 'overwrite' });
+        expect(res.lostStudents).toEqual([{ filename: file, names: ['Emil Berg'] }]);
+    });
+
     it('står klassen to gange i filen, tælles tabet kun for den første udgave', async () => {
         classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
         const file = classStore.getClasses()[0].filename;
@@ -636,5 +679,42 @@ describe('restoreBackup — forkerte former inde i en klasse', () => {
         const copy = await restoreBackup([{ ...entry, groups: { standard: [null] } }],
             { collisionMode: 'rename' });
         expect(copy.partial[0].replacedGroups).toBeUndefined();
+    });
+});
+
+// 490. gennemsyn: writeClassExtras siger, hvor mange sessioner lofterne (50
+// sessioner, 90 dage) tog, men en mutant, der lod restoreBackup glemme tallet,
+// overlevede. Kvitteringen ville så sige "gendannet" uden at nævne tabet.
+// To klasser, så tallene lægges sammen og ikke bare den sidste står.
+describe('restoreBackup — sessioner, lofterne tog, tælles på tværs af klasser', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        window.notifyError = () => {};
+    });
+
+    it('lægger tallene fra hver klasse sammen', async () => {
+        const old = new Date(Date.now() - 200 * 24 * 3600 * 1000).toISOString();
+        const recent = new Date().toISOString();
+        const entry = (filename, metas) => ({
+            filename,
+            name: filename.replace(/\.csv$/, ''),
+            data: [{ Navn: 'Bo', _rowId: 'r1' }],
+            columns: ['Navn'],
+            rules: [],
+            id_column: 'Navn',
+            groups: null,
+            groupTopics: {},
+            history: metas,
+            sessions: Object.fromEntries(metas.map(m => [m.id, { ...m, groups: [] }])),
+        });
+        const meta = (id, date) => ({ id, date, name: id, type: 'STANDARD_ONLY' });
+        const res = await restoreBackup([
+            entry('3a.csv', [meta('a1', old), meta('a2', recent)]),
+            entry('3b.csv', [meta('b1', old), meta('b2', old), meta('b3', recent)]),
+        ], { collisionMode: 'overwrite' });
+
+        expect(res.written).toBe(2);
+        expect(res.prunedSessions).toBe(3);
     });
 });

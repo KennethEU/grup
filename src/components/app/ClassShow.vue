@@ -110,8 +110,9 @@ const gridColumns = computed(() => shownColumns.value || columns.value);
 // Hver måling (scrollHeight) får browseren til at lægge hele arket ud igen,
 // og et træk i vinduet sender mange resize-hændelser. Derfor:
 //   - halveres der mellem trinene (højst 4 målinger + den første),
-//   - prøves der ikke flere kolonner, når selv det bredeste ark ikke kan
-//     spare rækker nok (fx 240 elever), og
+//   - prøves der ikke hvert antal kolonner, når selv det bredeste ark ikke
+//     kan spare rækker nok (fx 240 elever): kun det bredeste måles én gang,
+//     fordi det ruller mindre end de almindelige kolonner, og
 //   - flere hændelser i samme billede samles til én tilpasning.
 const FIT_STEPS = [];
 for (let f = 100; f >= 55; f -= 5) FIT_STEPS.push(f / 100);   // 1, 0.95 … 0.55
@@ -151,6 +152,16 @@ function fitToScreen() {
         const n = groups.value.length;
         const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
         const most = Math.min(n, Math.floor((grid.clientWidth + gap) / (MIN_COLUMN_WIDTH + gap)));
+        // Passer intet, står arket med det antal kolonner, der ruller mindst
+        // (493. gennemsyn, 18/12 2026). Før faldt det tilbage til de
+        // almindelige kolonner: 120 elever i 29 grupper ved 1920×1080 rullede
+        // 371 px med 5 kolonner, hvor 9 kolonner kun rullede 30 px.
+        // bestStep har lige målt højden med den mindste skrift, når den
+        // svarer -1, så det koster ingen ekstra måling.
+        let lowest = { columns: base, height: el.scrollHeight };
+        const remember = (c) => {
+            if (el.scrollHeight < lowest.height) lowest = { columns: c, height: el.scrollHeight };
+        };
         // Højst så meget lavere kan arket blive: rækkerne med base kolonner
         // mod rækkerne med flest kolonner. Er det ikke nok, ruller det alligevel.
         const hopeless = most <= base
@@ -159,9 +170,18 @@ function fitToScreen() {
             for (let c = base + 1; c <= most; c++) {
                 const s = bestStep(c);
                 if (s >= 0) { cols = c; step = s; break; }
+                remember(c);
             }
+        } else if (most > base) {
+            // Ét forsøg med flest kolonner: det ruller stadig, men mindre.
+            setColumns(most);
+            fits(FIT_STEPS[FIT_STEPS.length - 1]);
+            remember(most);
         }
-        if (step < 0) setColumns(base);
+        if (step < 0) {
+            cols = lowest.columns;
+            setColumns(cols);
+        }
     }
     el.style.setProperty('--fit', String(FIT_STEPS[step < 0 ? FIT_STEPS.length - 1 : step]));
     shownColumns.value = cols === base ? 0 : cols;

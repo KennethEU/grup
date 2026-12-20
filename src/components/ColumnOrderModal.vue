@@ -9,14 +9,14 @@
 // Rangeringen gemmes på klassen som `columnOrders`, ikke i `settings`, som
 // bliver erstattet, når man går tilbage til en tidligere kørsel.
 import { ref, computed, onMounted } from 'vue';
-import { GripVertical, ChevronUp, ChevronDown } from 'lucide-vue-next';
+import { GripVertical, ChevronUp, ChevronDown, ArrowDownToLine, ArrowUpToLine } from 'lucide-vue-next';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { useReorderDrag, useReorderKeys } from '../composables/useReorderDrag.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
-import { autoSave } from '../js/modules/classActions.js';
+import { autoSave, saveAndConfirm } from '../js/modules/classActions.js';
 import { isInternalField } from '../js/modules/students.js';
 import { columnIsNumeric, ownCell, valueKey } from '../js/modules/cells.js';
-import { rankSteps, restoreRemovedRanking } from '../js/modules/columnOrders.js';
+import { rankSteps, restoreRemovedRanking, suggestOrder, scaleOrder, scaleNotesFor, setScaleNote, alphabetical } from '../js/modules/columnOrders.js';
 
 const props = defineProps({
     // Kolonnen, der skal rangeres, hvis vinduet er åbnet fra en advarsel om
@@ -37,6 +37,10 @@ const columns = computed(() => {
 
 const selectedColumn = ref('');
 const order = ref([]);      // værdierne i den rækkefølge læreren vil have
+// Værdier, læreren har sat "Uden for skalaen" (430. gennemsyn). De gemmes
+// ikke i rangeringen, så motoren regner dem som en tom celle, men i
+// `scaleNotes`, så de ikke kommer tilbage som nye værdier næste gang.
+const outside = ref([]);
 const overlayRef = ref(null);
 const tooMany = ref(false);
 const valueCount = ref(0);
@@ -60,7 +64,7 @@ function uniqueValues(col) {
         const key = valueKey(v);
         if (!set.has(key)) set.set(key, v);
     }
-    return [...set.values()].sort((a, b) => a.localeCompare(b, 'da', { numeric: true }));
+    return alphabetical(set.values());
 }
 
 /**
@@ -76,6 +80,7 @@ const columnHasNumbers = computed(() =>
 function load(col) {
     selectedColumn.value = col;
     order.value = [];
+    outside.value = [];
     tooMany.value = false;
     valueCount.value = 0;
     if (!col) return;
@@ -91,6 +96,10 @@ function load(col) {
     // der er kommet til bagefter, lægges nederst frem for at forsvinde. Så kan
     // hun flytte dem på plads i stedet for at starte forfra.
     const saved = (state.currentClass?.columnOrders || {})[col];
+    const notes = scaleNotesFor(state.currentClass, col);
+    // Uden for skalaen: læreren har valgt det før. De står under stregen,
+    // også når ingen elev har værdien lige nu, og er aldrig "nye".
+    const outsideKeys = new Set(notes.outside.map(valueKey));
     if (Array.isArray(saved) && saved.length) {
         // rankSteps: samme værdi kun ÉN gang (første vinder), som motoren
         // får trinene. En rangering fra en håndredigeret backup kan have
@@ -103,11 +112,36 @@ function load(col) {
         // slettede trinnet: en senere efternøler med "Middel" blev tom.
         const known = rankSteps(saved);
         const seen = new Set(known.map(valueKey));
-        const added = found.filter(v => !seen.has(valueKey(v)));
+        const added = found.filter(v => !seen.has(valueKey(v)) && !outsideKeys.has(valueKey(v)));
         order.value = [...known, ...added];
+        outside.value = notes.outside.filter(v => !seen.has(valueKey(v)));
     } else {
-        order.value = found;
+        // Intet gemt: et forslag. Kolonnen fra Kategorisér i reglernes
+        // rækkefølge, kendte skalaord (Lav, Middel, Høj) i skalaens, ellers
+        // alfabetisk (suggestOrder i columnOrders.js, 424. og 428. gennemsyn).
+        // Trykker læreren bare "Gem", er det den rækkefølge, motoren får.
+        // Ukendte værdier ved siden af en skala ("Andet", "Ved ikke") står
+        // fra start uden for skalaen, ikke som det højeste trin.
+        const suggestion = suggestOrder(found.filter(v => !outsideKeys.has(valueKey(v))), notes);
+        order.value = suggestion.order;
+        outside.value = [...notes.outside, ...suggestion.outside];
     }
+}
+
+/**
+ * Sæt en værdi uden for skalaen (430. gennemsyn). Den gemmes ikke i
+ * rangeringen, og elever med den regnes som en tom celle, fx "Andet" fra
+ * Kategorisér eller "Ved ikke".
+ */
+function takeOut(i) {
+    const [v] = order.value.splice(i, 1);
+    if (v !== undefined) outside.value = [...outside.value, v];
+}
+
+/** Tag en værdi med på skalaen igen. Den lægges nederst (højeste trin), og læreren flytter den på plads. */
+function takeBack(i) {
+    const [v] = outside.value.splice(i, 1);
+    if (v !== undefined) order.value = [...order.value, v];
 }
 
 // De værdier, mindst én elev har lige nu. Et gemt trin uden for den
@@ -131,10 +165,11 @@ function save() {
     if (!col || order.value.length < 2) return;
     if (!state.currentClass.columnOrders) state.currentClass.columnOrders = {};
     state.currentClass.columnOrders[col] = [...order.value];
-    autoSave();
-    if (window.notifySuccess) {
-        window.notifySuccess(`"${col}" er nu rangeret: ${order.value.join(' → ')} (lavest først).`);
-    }
+    // Tom liste fjerner noten (setScaleNote).
+    setScaleNote(state.currentClass, col, 'outside', outside.value);
+    // Teksten bygges nu: vinduet lukker lige efter, før lageret svarer.
+    const out = outside.value.length ? ` Uden for skalaen: ${outside.value.join(', ')}.` : '';
+    saveAndConfirm(`"${col}" er nu rangeret: ${order.value.join(' → ')} (lavest først).${out}`);
     // true: rækkefølgen er gemt. Kom læreren fra opskriften, får reglen så
     // kolonnen (modalActions.closeColumnOrder).
     emit('close', true);
@@ -145,8 +180,12 @@ function remove() {
     const cls = state.currentClass;
     if (!col || !cls?.columnOrders) return;
     const removed = cls.columnOrders[col];
+    const removedOutside = scaleNotesFor(cls, col).outside;
     const filename = cls.filename;
     delete cls.columnOrders[col];
+    // Værdierne uden for skalaen hørte til rangeringen. Uden den er der
+    // ingen skala at stå uden for. "Fortryd" lægger dem tilbage.
+    setScaleNote(cls, col, 'outside', []);
     autoSave();
     // Ctrl+Z tager kun elevrækkerne tilbage, ikke rangeringen. Derfor har
     // beskeden sin egen "Fortryd" (360. gennemsyn).
@@ -154,7 +193,7 @@ function remove() {
     if (window.notify && Array.isArray(removed)) {
         window.notify(msg, 'info', Math.max(10000, msg.length * 60), {
             label: 'Fortryd',
-            run: () => undoRemove(filename, col, removed),
+            run: () => undoRemove(filename, col, removed, removedOutside),
         });
     } else if (window.notifyInfo) {
         window.notifyInfo(msg);
@@ -162,11 +201,10 @@ function remove() {
     emit('close');
 }
 
-function undoRemove(filename, col, steps) {
-    const res = restoreRemovedRanking(state.currentClass, filename, col, steps);
+function undoRemove(filename, col, steps, outsideSteps) {
+    const res = restoreRemovedRanking(state.currentClass, filename, col, steps, outsideSteps);
     if (res === 'restored') {
-        autoSave();
-        window.notifySuccess?.(`Rangeringen af "${col}" er tilbage: ${steps.join(' → ')} (lavest først).`);
+        saveAndConfirm(`Rangeringen af "${col}" er tilbage: ${steps.join(' → ')} (lavest først).`);
     } else if (res === 'other-class') {
         window.notifyInfo?.('Rangeringen kan kun lægges tilbage i den klasse, den blev fjernet fra. Åbn den klasse og ranger kolonnen igen.');
     } else if (res === 'column-gone') {
@@ -182,18 +220,22 @@ function undoRemove(filename, col, steps) {
  * Kommer læreren fra advarslen, er svaret givet. Kommer hun fra knappen i
  * elevlisten, er den første kolonne næsten altid navnekolonnen, og den kan
  * ikke rangeres. Derfor: en kolonne, der allerede ER rangeret, ellers den
- * første, der overhovedet KAN rangeres.
+ * første, der ligner en skala (kendte skalaord som Lav, Middel, Høj, se
+ * scaleOrder i columnOrders.js, 424. gennemsyn), ellers den første, der
+ * overhovedet KAN rangeres. Før åbnede vinduet på fx Køn.
  */
 function bestStartColumn() {
     if (props.column && columns.value.includes(props.column)) return props.column;
     const orders = state.currentClass?.columnOrders || {};
     const ranked = columns.value.find(c => Array.isArray(orders[c]) && orders[c].length >= 2);
     if (ranked) return ranked;
-    const canBeRanked = columns.value.find(c => {
+    const canBeRanked = columns.value.filter(c => {
         const n = uniqueValues(c).length;
         return n >= 2 && n <= MAX_VALUES;
     });
-    return canBeRanked || columns.value[0] || '';
+    const scaleLike = canBeRanked.find(c => scaleOrder(uniqueValues(c)) !== null);
+    if (scaleLike) return scaleLike;
+    return canBeRanked[0] || columns.value[0] || '';
 }
 
 onMounted(() => {
@@ -230,7 +272,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
         sjældent en skala. Er det tal, virker reglerne allerede af sig selv.
       </p>
 
-      <p v-else-if="order.length < 2" class="note">
+      <p v-else-if="order.length + outside.length < 2" class="note">
         "{{ selectedColumn }}" har
         {{ valueCount === 0 ? 'ingen udfyldte værdier' : 'kun én værdi' }}.
         Der er ikke noget at rangere.
@@ -275,10 +317,35 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                     :aria-label="`Flyt ${v} ned`" @click="move(i, 1)">
               <ChevronDown :size="13" />
             </button>
+            <!-- Uden for skalaen (430. gennemsyn): fx "Andet" eller "Ved
+                 ikke", som ikke er mere eller mindre end de andre. -->
+            <button class="step take-out" type="button"
+                    :title="`Tag &quot;${v}&quot; ud af skalaen`"
+                    :aria-label="`Tag ${v} ud af skalaen`" @click="takeOut(i)">
+              <ArrowDownToLine :size="13" />
+            </button>
           </li>
         </TransitionGroup>
+        <p v-if="order.length < 2" class="hint-line hint-line--warning">
+          Der skal stå mindst to værdier på skalaen.
+        </p>
         <p class="hint-line">Tallet er den værdi programmet regner med, og 1 er lavest.
-          Elever med en værdi, der ikke står her, behandles som om feltet var tomt.</p>
+          Elever med en værdi, der ikke står på skalaen, behandles som om feltet var tomt.</p>
+
+        <template v-if="outside.length">
+          <p class="outside-heading"><span>Uden for skalaen</span></p>
+          <ul class="order-list outside-list">
+            <li v-for="(v, i) in outside" :key="v" class="outside-row">
+              <span class="col-name">{{ v }}</span>
+              <span v-if="!presentKeys.has(valueKey(v))" class="absent">ingen elever lige nu</span>
+              <button class="step take-back" type="button"
+                      :title="`Tag &quot;${v}&quot; med på skalaen`"
+                      :aria-label="`Tag ${v} med på skalaen`" @click="takeBack(i)">
+                <ArrowUpToLine :size="13" />
+              </button>
+            </li>
+          </ul>
+        </template>
       </div>
 
       <div class="actions">
@@ -346,6 +413,37 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
   white-space: nowrap;
   flex-shrink: 0;
 }
+/* Uden for skalaen (430. gennemsyn): en streg med overskriften i midten og
+   rækkerne under den, uden håndtag og rangtal: de har ingen plads på skalaen. */
+.outside-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 14px 4px;
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.outside-heading::before,
+.outside-heading::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px dashed var(--border-strong);
+}
+.outside-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  block-size: 34px;
+  /* Navnet står under skalaens navne: håndtag, rangtal og mellemrum (ca. 47px). */
+  padding-inline: 49px 2px;
+  border-block-end: 1px solid var(--rule);
+}
+.outside-row:last-child { border-block-end: none; }
+.outside-row .col-name { color: var(--text-muted); font-style: italic; }
+.hint-line--warning { color: var(--color-error); }
 .btn.ghost { background: transparent; color: var(--text-muted); margin-inline-end: auto; padding-inline: 0; }
 .btn.ghost:hover { color: var(--color-error); }
 </style>

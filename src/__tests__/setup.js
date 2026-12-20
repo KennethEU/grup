@@ -36,10 +36,25 @@ function ensureWorkingLocalStorage() {
         key: (i) => Array.from(store.keys())[i] ?? null,
         get length() { return store.size; },
     };
+    // Som browserens Storage: Object.keys(localStorage) giver de gemte
+    // nøgler, ikke metodenavnene. Før gav den getItem, setItem … og intet
+    // andet, så en test, der tog et øjebliksbillede af lageret med
+    // Object.keys, sammenlignede to ens lister og kunne ikke fejle (473.
+    // gennemsyn: classLock.test.js og persistence.test.js). Metoderne ligger
+    // stadig på objektet selv, så vi.spyOn(localStorage, 'setItem') virker.
+    const own = (p) => typeof p === 'string' && !(p in polyfill) && store.has(p);
+    const storage = new Proxy(polyfill, {
+        get: (target, p, receiver) => (own(p) ? store.get(p) : Reflect.get(target, p, receiver)),
+        has: (target, p) => own(p) || Reflect.has(target, p),
+        ownKeys: () => Array.from(store.keys()).filter(k => !(k in polyfill)),
+        getOwnPropertyDescriptor: (target, p) => (own(p)
+            ? { value: store.get(p), enumerable: true, configurable: true, writable: true }
+            : Reflect.getOwnPropertyDescriptor(target, p)),
+    });
     Object.defineProperty(globalThis, 'localStorage', {
         configurable: true,
         writable: true,
-        value: polyfill,
+        value: storage,
     });
 }
 ensureWorkingLocalStorage();

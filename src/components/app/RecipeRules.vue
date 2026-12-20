@@ -18,7 +18,7 @@ import { ruleHints } from '../../js/modules/hints.js';
 import RuleMark from './RuleMark.vue';
 import { useReorderDrag } from '../../composables/useReorderDrag.js';
 import { modalActions, reopenRecipeSoon } from '../../js/modules/modalState.js';
-import { autoSave } from '../../js/modules/classActions.js';
+import { saveAndConfirm } from '../../js/modules/classActions.js';
 import RecipeToken from './RecipeToken.vue';
 import './recipe.css';
 
@@ -246,8 +246,7 @@ function notifyDeleted(index, rule) {
 function undoDelete(filename, key, index, rule) {
     const status = restoreDeletedRule(state.currentClass, filename, key, index, rule);
     if (status === 'restored') {
-        autoSave();
-        window.notifySuccess?.('Reglen er tilbage.');
+        saveAndConfirm('Reglen er tilbage.');
     } else if (status === 'other-class') {
         window.notifyInfo?.('En regel kan kun lægges tilbage i den klasse, den blev fjernet fra.');
     } else if (status === 'column-gone') {

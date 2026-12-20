@@ -4,6 +4,8 @@
 // store er de? Motoren får bagefter kun en liste af pladser pr. pulje.
 
 // n elever delt så jævnt som muligt på g grupper: [5, 5, 4, 4, 4, 4].
+import { normalizeText } from './values.js';
+
 export function splitEven(n, g) {
   if (g <= 0) return [];
   const base = Math.floor(n / g);
@@ -140,7 +142,11 @@ export function computeLayout(task) {
     return finish(task, [{ index: 0, n: task.n, groups: g, sizes }], true, []);
   }
 
-  const topicCount = task.view === 'home' ? task.topics.length : 0;
+  // Følger emnerne Opdel (en Opdel-værdi står på emnelisten), får gruppen
+  // emnet fra sin pulje, og antallet rundes ikke til et multiplum af emnerne:
+  // det gik alligevel ikke op og gav bare flere små grupper (436. gennemsyn,
+  // Kenneths ja 17/12 2026). Appen regner med samme regel (topicsFollowSplit).
+  const topicCount = task.view === 'home' && !topicsFollowSplit(task) ? task.topics.length : 0;
   const { counts, notes } = planGroupCounts(poolSizes, task.locked.length, task.size, topicCount);
   const pools = task.pools.map((pool, i) => ({
     index: i,
@@ -149,6 +155,13 @@ export function computeLayout(task) {
     sizes: splitEven(poolSizes[i], counts[i]),
   }));
   return finish(task, pools, false, notes);
+}
+
+// Står mindst én Opdel-værdi på emnelisten? (Som splitTopic i topics.js.)
+export function topicsFollowSplit(task) {
+  if (!task.topics.length || !task.splitRules.length) return false;
+  const wanted = new Set(task.topics.map(normalizeText).filter((key) => key !== null));
+  return task.splitRules.some((rule) => rule.valueKeys.some((key) => wanted.has(key)));
 }
 
 function finish(task, pools, wholeTask, notes) {

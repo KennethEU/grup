@@ -360,3 +360,46 @@ test('en låst matrixgruppe låses op, når stamgrupperne dannes igen', async ({
     ).toBe(false);
     expect(await lockedNow()).toBe(false);
 });
+
+// 515. (lærertur): en ny elev kom i klassen efter stamgrupperne og kom med i
+// matrixen uden en stamgruppe ("kommer alligevel med i en matrixgruppe").
+// Bagefter giver læreren eleven en stamgruppe med "Tilføj efternøler" i
+// Stamgrupperne, som beskeden dér siger. Matrixen er ikke dannet af andre
+// stamgrupper end før, så den må ikke kalde sig forældet.
+test('en ny elev, der kom med i matrixen uden stamgruppe og bagefter får en, udløser ikke hintet', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Matrix ny elev');
+    await generateGroups(page);
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('#add-row-btn').click();
+    await page.keyboard.type('Ny Elev');
+    await page.keyboard.press('Escape');
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await viewName(page, 'Matrix');
+    await generateGroups(page);
+    await expect.poll(
+        () => page.evaluate(() => !!(window as any).appDebug.state.matrixSourceFingerprint),
+        { timeout: 90000 }
+    ).toBe(true);
+    // I matrixen står beskeden i opskriftens advarsler (lukket vindue), så
+    // den tælles, ikke ses.
+    const homeless = page.locator('.gh-hint-text', { hasText: 'står ikke i nogen stamgruppe (Ny Elev)' });
+    await expect(homeless).not.toHaveCount(0);
+
+    await viewName(page, 'Grupper');
+    await page.locator('.gh-hint-action', { hasText: 'Tilføj efternøler' }).click();
+    await page.locator('.btn-confirm').click();
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toContainText('Ny Elev → Gruppe');
+
+    await viewName(page, 'Matrix');
+    await expect(page.locator('#matrix-display .group-card').filter({ hasText: 'Ny Elev' })).toHaveCount(1);
+    await expect(homeless).toHaveCount(0);
+    await expect(hint(page)).toHaveCount(0);
+
+    // Næste uge: aftrykket er gemt, så beskeden kommer heller ikke efter en genindlæsning.
+    await page.reload();
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await expect(page.locator('#matrix-display .group-card, .group-card').first()).toBeVisible();
+    if (!(await page.locator('#matrix-display').count())) await viewName(page, 'Matrix');
+    await expect(page.locator('#matrix-display .group-card').filter({ hasText: 'Ny Elev' })).toHaveCount(1);
+    await expect(hint(page)).toHaveCount(0);
+});

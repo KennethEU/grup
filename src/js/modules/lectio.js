@@ -73,6 +73,27 @@ function nameOnLine(line) {
     return beforeHold.slice(beforeHold.lastIndexOf('\t') + 1).trim();
 }
 
+/**
+ * Elevens kendetegn i Lectio: navnet og elevens nummer ("2bx 01" i
+ * ", 2bx 01 (2bx)" på lektionssiden og i kolonnen ID i "Lærere og
+ * elever"). To elever med samme navn har hvert sit nummer. Står samme
+ * navn og nummer to gange, er det den samme elev, fx når to hold med
+ * fælles elever er kopieret, eller den samme side er sat ind to gange.
+ */
+function studentKey(name, id) {
+    const norm = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+    return norm(id) ? `${norm(name)}|${norm(id)}` : null;
+}
+
+/** Kendetegnet for en linje fra lektionssiden (se studentKey). */
+function keyOnLine(line) {
+    const m = LECTIO_SUFFIX.exec(line);
+    if (!m) return null;
+    // ", 2bx 01 (2bx)" → "2bx 01"
+    const id = m[0].replace(/^,/, '').replace(/\(.*$/, '');
+    return studentKey(nameOnLine(line), id);
+}
+
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Lærerens egen liste ved siden af en Lectio-liste
 //
@@ -130,20 +151,22 @@ function readLectioLines(all) {
     const gap = pageGaps(all, matched, first, last);
 
     const names = [];
+    const keys = [];        // elevens kendetegn (studentKey), null for linjer uden hold
     let hits = 0;
     let skipped = 0;
     let trimmed = 0;        // linjer fra lærerens egen liste med flere kolonner
     all.forEach((raw, i) => {
         const line = raw.trim();
-        if (matched[i]) { hits++; names.push(nameOnLine(line)); return; }
+        if (matched[i]) { hits++; names.push(nameOnLine(line)); keys.push(keyOnLine(line)); return; }
         if ((i < first || i > last || gap[i]) && isPageText(line)) { skipped++; return; }
         const own = ownRow(raw);   // raw: også "Navn" + tomme celler til sidst
         if (own?.header) { skipped++; return; }
-        if (own) { names.push(own.name); if (own.dropped) trimmed++; return; }
+        if (own) { names.push(own.name); keys.push(null); if (own.dropped) trimmed++; return; }
         names.push(line);
+        keys.push(null);
     });
     if (hits < Math.ceil(names.length * 0.8)) return null;
-    return { names, skipped, trimmed };
+    return { names, keys, skipped, trimmed };
 }
 
 /**
@@ -208,6 +231,9 @@ function readLectioTable(all) {
     // ellers ville blive elever. Et navn skrevet til i hånden lige dér
     // springes derfor også over.
     const names = [];
+    const keys = [];        // elevens kendetegn (studentKey), null uden ID
+    // Et navn uden kendetegn (lærerens egen liste, en linje skrevet til i hånden).
+    const pushLoose = (list) => { for (const n of list) { names.push(n); keys.push(null); } };
     let students = 0;
     let skipped = 0;
     let trimmed = 0;
@@ -216,6 +242,7 @@ function readLectioTable(all) {
     const before = lastBefore > 0 ? readLectioLines(all.slice(0, lastBefore + 1)) : null;
     if (before) {           // … undtagen en lektionsside dér
         names.push(...before.names);
+        keys.push(...before.keys);
         students += before.names.length;
         skipped = before.skipped;
         trimmed = before.trimmed;
@@ -226,7 +253,7 @@ function readLectioTable(all) {
     // sidens tekst.
     for (const raw of all.slice(menuFrom, header)) {
         const own = ownTableRow(raw);
-        if (own && !own.header) { names.push(own.name); if (own.dropped) trimmed++; }
+        if (own && !own.header) { pushLoose([own.name]); if (own.dropped) trimmed++; }
         else skipped++;
     }
 
@@ -242,7 +269,9 @@ function readLectioTable(all) {
         // lektionssiden har kolon,
         // punktum eller tabulator og springes over nedenfor.
         if (isLectioLine(line)) {
-            names.push(...loose, nameOnLine(line));
+            pushLoose(loose);
+            names.push(nameOnLine(line));
+            keys.push(keyOnLine(line));
             loose = [];
             students++;
             continue;
@@ -255,17 +284,24 @@ function readLectioTable(all) {
         }
         if (cells.length >= 4 && cells[0].toLowerCase() === 'elev') {
             const name = (cells[2] + ' ' + cells[3]).replace(/\s+/g, ' ').trim();
-            if (name) { names.push(...loose, name); loose = []; students++; continue; }
+            if (name) {
+                pushLoose(loose);
+                names.push(name);
+                keys.push(studentKey(name, cells[1]));
+                loose = [];
+                students++;
+                continue;
+            }
         }
         if (cells.length === 1 && !isPageText(line)) { loose.push(line); continue; }
         // Lærerens egen liste under tabellen.
         const own = ownTableRow(raw);
-        if (own && !own.header) { names.push(own.name); if (own.dropped) trimmed++; continue; }
+        if (own && !own.header) { pushLoose([own.name]); if (own.dropped) trimmed++; continue; }
         skipped++;
     }
-    names.push(...loose);
+    pushLoose(loose);
     if (students < 2) return null;
-    return { names, skipped, trimmed };
+    return { names, keys, skipped, trimmed };
 }
 
 /**
@@ -288,16 +324,33 @@ function findLastIndex(all, end, test) {
 
 /**
  * Læs en tekst som en Lectio-liste. Svaret er navnene (én pr. elev),
- * antallet af linjer fra Lectios side, der er sprunget over, og antallet af
- * linjer fra lærerens egen liste, hvor kun første kolonne kom med. Eller
- * null, når teksten ikke er fra Lectio.
+ * antallet af linjer fra Lectios side, der er sprunget over, antallet af
+ * linjer fra lærerens egen liste, hvor kun første kolonne kom med, og
+ * antallet af elever, der stod mere end én gang med samme navn og nummer
+ * (`repeated`, kun taget med første gang). Eller null, når teksten ikke er
+ * fra Lectio.
  *
- * @returns {{ names: string[], skipped: number, trimmed: number } | null}
+ * Før blev en elev, der stod på to kopierede sider (fx to hold med fælles
+ * elever), til to elever, og noten om ens navne bad læreren skrive et
+ * mellemnavn, selv om det var den samme elev (454. gennemsyn).
+ *
+ * @returns {{ names: string[], skipped: number, trimmed: number, repeated: number } | null}
  */
 export function readLectio(text) {
     const all = lines(text);
     if (all.length < 2) return null;
-    return readLectioTable(all) || readLectioLines(all);
+    const read = readLectioTable(all) || readLectioLines(all);
+    if (!read) return null;
+    const seen = new Set();
+    const names = [];
+    let repeated = 0;
+    read.names.forEach((name, i) => {
+        const key = read.keys[i];
+        if (key && seen.has(key)) { repeated++; return; }
+        if (key) seen.add(key);
+        names.push(name);
+    });
+    return { names, skipped: read.skipped, trimmed: read.trimmed, repeated };
 }
 
 /**

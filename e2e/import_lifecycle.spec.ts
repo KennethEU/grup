@@ -187,3 +187,60 @@ test('at forlade importen under fillæsning opretter ingen klasse bagefter', asy
     await expect(page.getByRole('button', { name: 'Importér filer', exact: true })).toBeDisabled();
     expect(await storedStudents(page)).toEqual([]);
 });
+
+// "Skift filer" fra en fil til en anden: navnefeltet følger med, så klassen
+// ikke får den første fils navn. Et navn, læreren selv har skrevet, bliver
+// stående (437. gennemsyn).
+test('navnefeltet følger filen ved "Skift filer", men lærerens eget navn bliver', async ({ page }) => {
+    await openImport(page);
+    const fileA = { name: '3.a samf.csv', mimeType: 'text/csv', buffer: Buffer.from('Name\nAnna') };
+    const fileB = { name: '3.b samf.csv', mimeType: 'text/csv', buffer: Buffer.from('Name\nBo') };
+    const field = page.locator('#import-class-name-file');
+    const input = page.locator('input[type=file]');
+
+    await input.setInputFiles(fileA);
+    await expect(field).toHaveValue('3.a samf');
+    // Feltet er nulstillet, så samme fil kan vælges igen og stadig giver "change".
+    expect(await input.evaluate((el: HTMLInputElement) => el.value)).toBe('');
+
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Skift filer' }).click();
+    await (await chooser).setFiles(fileB);
+    await expect(field).toHaveValue('3.b samf');
+
+    await field.fill('Min egen klasse');
+    const chooser2 = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Skift filer' }).click();
+    await (await chooser2).setFiles(fileA);
+    await expect(field).toHaveValue('Min egen klasse');
+
+    await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('grupdk_classes') || '[]')
+        .map((e: any) => e.content.name ?? e.name))).toContain('Min egen klasse');
+});
+
+// En backup (.json) bærer selv klassernes navne, og navnefeltet er skjult for
+// den. Feltet deles med "Indsæt tekst", så før stod backupfilens navn dér som
+// navnet på den næste klasse. Et navn, læreren selv har skrevet, bliver
+// stående (441. gennemsyn).
+test('en backup skriver ikke sit filnavn i navnefeltet, som "Indsæt tekst" deler', async ({ page }) => {
+    await openImport(page);
+    const input = page.locator('input[type=file]');
+    const pasteField = page.locator('#import-class-name-paste');
+    const toPaste = () => page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    const toDrop = () => page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
+
+    // Først en CSV (feltet får filens navn), så en backup i stedet.
+    await input.setInputFiles({ name: '3.a samf.csv', mimeType: 'text/csv', buffer: Buffer.from('Name\nAnna') });
+    await expect(page.locator('#import-class-name-file')).toHaveValue('3.a samf');
+    await input.setInputFiles(backup('grupper-backup-2026-12-16.json', 'x.csv', 'Bo'));
+    await toPaste();
+    await expect(pasteField).toHaveValue('');
+
+    // Lærerens eget navn røres ikke af en backup.
+    await pasteField.fill('Min egen klasse');
+    await toDrop();
+    await input.setInputFiles(backup('grupper-backup-2026-12-16.json', 'x.csv', 'Bo'));
+    await toPaste();
+    await expect(pasteField).toHaveValue('Min egen klasse');
+});

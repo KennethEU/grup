@@ -261,6 +261,236 @@ describe('nearestStudent', () => {
         const s = nearestStudent('Gustav Fogh', index, new Set(['r2']));
         expect(s).toBeNull();
     });
+
+    // 469. gennemsyn: "Jensen" og "Hansen" er kun 2 fra hinanden, så en ny
+    // elev blev bundet til en gammel med samme fornavn. Nu måles hvert ord.
+    describe('et andet efternavn er ikke en stavefejl', () => {
+        const danish = buildNameIndex([
+            student('r1', 'Emil Hansen'),
+            student('r2', 'Ida Larsen'),
+            student('r3', 'Oliver Pedersen'),
+            student('r4', 'Freja Kristensen'),
+            student('r5', 'Mohammed Ali'),
+        ], 'Navn');
+
+        it.each(['Emil Jensen', 'Ida Hansen', 'Emil Hanna'])('%s får intet forslag', (name) => {
+            expect(nearestStudent(name, danish)).toBeNull();
+        });
+
+        it.each([
+            ['Oliver Petersen', 'r3'],
+            ['Emil Hnasen', 'r1'],
+            ['Emil Hansn', 'r1'],
+            ['Freja Christensen', 'r4'],
+            ['Muhammad Ali', 'r5'],
+        ])('%s er stadig en stavemåde', (name, rowId) => {
+            const s = nearestStudent(name, danish);
+            expect(s && s.rowId).toBe(rowId);
+            expect(s.reason).toBe('stavemåde');
+        });
+    });
+});
+
+// 467. gennemsyn: en klasse med Fornavn og Efternavn har Fornavn under "Vis:"
+// (pickDisplayColumn). En indsat liste med fulde navne gav "Tilføj som ny
+// elev" for begge Emil'er, og Gendan lavede to ekstra elever.
+describe('Gendan med fulde navne, når Vis kun er en del af navnet', () => {
+    const parts = [
+        { _rowId: 'p1', Fornavn: 'Emil', Efternavn: 'Hansen' },
+        { _rowId: 'p2', Fornavn: 'Emil', Efternavn: 'Berg' },
+        { _rowId: 'p3', Fornavn: 'Ida', Efternavn: 'Krog' },
+        { _rowId: 'p4', Fornavn: 'Maja Sofie', Efternavn: 'Lund' },
+    ];
+    const cols = ['Fornavn', 'Efternavn'];
+    const items = (text, data = parts, vis = 'Fornavn', columns = cols) =>
+        resolveTextGroups(parseGroupsText(text).groups, data, vis, [], { columns }).groups.flatMap(g => g.items);
+
+    it('binder fulde navne på Fornavn og Efternavn samlet', () => {
+        const r = items('Gruppe 1\nEmil Hansen\nIda Krog\n\nGruppe 2\nEmil Berg\nMaja Sofie Lund');
+        expect(r.map(i => [i.status, i.rowId])).toEqual([
+            ['bound', 'p1'], ['bound', 'p3'], ['bound', 'p2'], ['bound', 'p4']]);
+        // Kortet viser Vis-navnet, som i resten af appen.
+        expect(r[0].label).toBe('Emil');
+    });
+
+    it('finder kolonnerne af rækkerne, når de ikke er givet', () => {
+        const r = resolveTextGroups(parseGroupsText('Gruppe 1\nEmil Berg').groups, parts, 'Fornavn').groups[0].items;
+        expect(r[0]).toMatchObject({ status: 'bound', rowId: 'p2' });
+    });
+
+    it('lader Vis-navnet vinde over det fulde navn', () => {
+        // Appens egen kopi skriver Vis-navnet. To Emil'er er stadig "Hvem er hvem?".
+        const r = items('Gruppe 1\nEmil');
+        expect(r[0].status).toBe('ambiguous');
+        expect(r[0].candidates.map(c => c.rowId)).toEqual(['p1', 'p2']);
+    });
+
+    it('gætter ikke mellem to elever med samme fulde navn', () => {
+        const twins = [...parts, { _rowId: 'p5', Fornavn: 'Emil', Efternavn: 'Hansen' }];
+        const r = items('Gruppe 1\nEmil Hansen', twins);
+        expect(r[0].status).toBe('ambiguous');
+        expect(r[0].candidates.map(c => c.rowId)).toEqual(['p1', 'p5']);
+    });
+
+    it('bruger Navn-kolonnen, når Vis står på Kort navn', () => {
+        const data = [
+            { _rowId: 'k1', Navn: 'Emil Hansen', 'Kort navn': 'Emil H' },
+            { _rowId: 'k2', Navn: 'Emil Berg', 'Kort navn': 'Emil B' },
+        ];
+        const r = items('Gruppe 1\nEmil Berg\nEmil Hansen', data, 'Kort navn', ['Navn', 'Kort navn']);
+        expect(r.map(i => [i.status, i.rowId])).toEqual([['bound', 'k2'], ['bound', 'k1']]);
+    });
+
+    // En ny elev med et fornavn, klassen har i forvejen: Vis-navnet "Emil"
+    // siger intet, når vi ved, at eleven hedder Emil Hansen.
+    it('lader en ny Emil være ny, når der er to Emil\'er', () => {
+        const r = items('Gruppe 1\nEmil Jensen');
+        expect(r[0]).toMatchObject({ status: 'unmatched', action: 'add', rowId: null });
+    });
+
+    it('binder ikke en ny Emil til den eneste Emil i klassen', () => {
+        const one = parts.filter(p => p._rowId !== 'p2');
+        const r = items('Gruppe 1\nEmil Jensen', one);
+        expect(r[0]).toMatchObject({ status: 'unmatched', action: 'add', rowId: null });
+    });
+
+    it('skiller to Emil\'er ad på efternavnet, når et mellemnavn mangler i klassen', () => {
+        const r = items('Gruppe 1\nEmil Bo Hansen');
+        expect(r[0]).toMatchObject({ status: 'unmatched', action: 'bind', rowId: 'p1' });
+    });
+
+    it('finder eleven med et mellemnavn ud fra det fulde navn', () => {
+        const r = items('Gruppe 1\nIda Marie Krog');
+        expect(r[0]).toMatchObject({ status: 'unmatched', action: 'bind', rowId: 'p3' });
+        expect(r[0].suggestion.reason).toBe('navnedele');
+    });
+});
+
+// 468. gennemsyn: "Tilføj som ny elev" skrev hele navnet i Vis-kolonnen.
+// Med Fornavn og Efternavn stod "Emil Jensen" i Fornavn med en tom Efternavn,
+// og med Vis = "Kort navn" stod det fulde navn som det korte og Navn var tom.
+describe('Gendan: en ny elevs navn i klassens navnekolonner', () => {
+    const run = (data, columns, vis, text) => {
+        setClass(data, { columns });
+        state.displayColumn = vis;
+        const r = resolveTextGroups(parseGroupsText(text).groups, state.currentClass.data, vis, [], { columns });
+        const plan = buildPlan({ groups: r.groups, data: state.currentClass.data, displayColumn: vis,
+            markAbsent: false, existingGroups: [] });
+        expect(applyPlan(plan)).toBe(true);
+        return state.currentClass.data;
+    };
+    const strip = (rows, cols) => rows.map(r => Object.fromEntries(cols.map(c => [c, r[c]])));
+
+    it('deler navnet på Fornavn og Efternavn, når Vis er Fornavn', () => {
+        const cols = ['Fornavn', 'Efternavn'];
+        const data = run([
+            { _rowId: 'p1', Fornavn: 'Emil', Efternavn: 'Hansen' },
+            { _rowId: 'p2', Fornavn: 'Ida', Efternavn: 'Krog' },
+        ], cols, 'Fornavn', 'Gruppe 1\nEmil Hansen\nAnna Marie Jensen');
+        expect(strip(data, cols)[0]).toEqual({ Fornavn: 'Anna Marie', Efternavn: 'Jensen' });
+        expect(data).toHaveLength(3);
+    });
+
+    it('bruger Mellemnavn, når klassen har den', () => {
+        const cols = ['Fornavn', 'Mellemnavn', 'Efternavn'];
+        const data = run([
+            { _rowId: 'p1', Fornavn: 'Emil', Mellemnavn: '', Efternavn: 'Hansen' },
+        ], cols, 'Efternavn', 'Gruppe 1\nHansen\nAnna Marie Jensen');
+        expect(strip(data, cols)[0]).toEqual({ Fornavn: 'Anna', Mellemnavn: 'Marie', Efternavn: 'Jensen' });
+    });
+
+    it('et navn på ét ord står i Fornavn som før', () => {
+        const cols = ['Fornavn', 'Efternavn'];
+        const data = run([{ _rowId: 'p1', Fornavn: 'Emil', Efternavn: 'Hansen' }],
+            cols, 'Fornavn', 'Gruppe 1\nEmil\nZara');
+        expect(strip(data, cols)[0]).toEqual({ Fornavn: 'Zara', Efternavn: '' });
+    });
+
+    it('skriver det fulde navn i Navn og laver det korte, når Vis er Kort navn', () => {
+        const cols = ['Navn', 'Kort navn'];
+        const data = run([
+            { _rowId: 'k1', Navn: 'Emil Hansen', 'Kort navn': 'Emil H.' },
+            { _rowId: 'k2', Navn: 'Ida Krog', 'Kort navn': 'Ida' },
+        ], cols, 'Kort navn', 'Gruppe 1\nEmil H.\nEmil Berg\nSofie Lund');
+        const added = strip(data.slice(0, 2), cols);
+        expect(added).toEqual([
+            { Navn: 'Emil Berg', 'Kort navn': 'Emil B.' },
+            { Navn: 'Sofie Lund', 'Kort navn': 'Sofie' },
+        ]);
+        // De gamle beholder deres egne korte navne.
+        expect(data.find(r => r.Navn === 'Emil Hansen')['Kort navn']).toBe('Emil H.');
+    });
+
+    it('deler på Fornavn og Efternavn, når de korte navne er lavet af dem', () => {
+        const cols = ['Fornavn', 'Efternavn', 'Kort navn'];
+        const data = run([
+            { _rowId: 'p1', Fornavn: 'Emil', Efternavn: 'Hansen', 'Kort navn': 'Emil H.' },
+            { _rowId: 'p2', Fornavn: 'Ida', Efternavn: 'Krog', 'Kort navn': 'Ida' },
+        ], cols, 'Kort navn', 'Gruppe 1\nEmil H.\nEmil Berg');
+        expect(strip(data, cols)[0]).toEqual({ Fornavn: 'Emil', Efternavn: 'Berg', 'Kort navn': 'Emil B.' });
+    });
+
+    it('et navn på ét ord står i Efternavn, når Vis er Efternavn', () => {
+        // Appens egen kopi skriver Vis-navnet: med Vis = Efternavn er hver linje ét ord.
+        const cols = ['Fornavn', 'Efternavn'];
+        const data = run([{ _rowId: 'p1', Fornavn: 'Emil', Efternavn: 'Hansen' }],
+            cols, 'Efternavn', 'Gruppe 1\nHansen\nZara');
+        expect(strip(data, cols)[0]).toEqual({ Fornavn: '', Efternavn: 'Zara' });
+    });
+
+    it('et navn på to ord står i Mellemnavn, når Vis er Mellemnavn', () => {
+        const cols = ['Fornavn', 'Mellemnavn', 'Efternavn'];
+        const data = run([{ _rowId: 'p1', Fornavn: 'Emil', Mellemnavn: 'Bo', Efternavn: 'Hansen' }],
+            cols, 'Mellemnavn', 'Gruppe 1\nBo\nAnna Jensen');
+        expect(strip(data, cols)[0]).toEqual({ Fornavn: '', Mellemnavn: 'Anna Jensen', Efternavn: '' });
+    });
+
+    it('en klasse kun med Navn er som før', () => {
+        const cols = ['Navn'];
+        const data = run([{ _rowId: 'n1', Navn: 'Emil Hansen' }], cols, 'Navn', 'Gruppe 1\nEmil Hansen\nAnna Marie Jensen');
+        expect(strip(data, cols)[0]).toEqual({ Navn: 'Anna Marie Jensen' });
+    });
+});
+
+// 467. gennemsyn: et navn med færre ord, der passer på flere elever, blev
+// "Tilføj som ny elev". Nu vælger læreren, som ved ens navne.
+describe('et kort navn, der passer på flere elever', () => {
+    it('bliver "Hvem er hvem?" og ikke en ny elev', () => {
+        const data = [student('r1', 'Emil Hansen'), student('r2', 'Emil Berg'), student('r3', 'Ida Krog')];
+        const r = resolveTextGroups(parseGroupsText('Gruppe 1\nEmil\nIda').groups, data, 'Navn').groups[0].items;
+        expect(r[0].status).toBe('ambiguous');
+        expect(r[0].rowId).toBeNull();
+        expect(r[0].candidates.map(c => c.rowId)).toEqual(['r1', 'r2']);
+        expect(r[1]).toMatchObject({ status: 'unmatched', action: 'bind', rowId: 'r3' });
+        // Uden et valg kan planen ikke bruges.
+        const plan = buildPlan({ groups: [{ number: 1, items: r }], data, displayColumn: 'Navn' });
+        expect(plan.blocking.join(' ')).toMatch(/passer på flere elever/);
+    });
+
+    // 470. gennemsyn: før kunne et tvetydigt navn kun bindes eller springes
+    // over. "Emil" alene kan være en ny elev.
+    it('kan tilføjes som ny elev, når ingen af dem er den rigtige', () => {
+        const data = [student('r1', 'Emil Hansen'), student('r2', 'Emil Berg'), student('r3', 'Ida Krog')];
+        const r = resolveTextGroups(parseGroupsText('Gruppe 1\nEmil\nIda').groups, data, 'Navn').groups[0].items;
+        r[0].action = 'add';
+        const plan = buildPlan({ groups: [{ number: 1, items: r }], data, displayColumn: 'Navn' });
+        expect(plan.blocking).toEqual([]);
+        expect(plan.newStudents).toEqual([{ name: 'Emil', group: 1 }]);
+        expect(plan.groups[0].members).toEqual([{ addName: 'Emil' }, { rowId: 'r3' }]);
+        // Skiftes der tilbage til en af eleverne, er den nye elev væk igen.
+        r[0].action = 'bind';
+        r[0].rowId = 'r2';
+        const back = buildPlan({ groups: [{ number: 1, items: r }], data, displayColumn: 'Navn' });
+        expect(back.newStudents).toEqual([]);
+        expect(back.groups[0].members).toEqual([{ rowId: 'r2' }, { rowId: 'r3' }]);
+    });
+
+    it('regner en elev, der allerede er bundet, fra', () => {
+        const data = [student('r1', 'Emil Hansen'), student('r2', 'Emil Berg')];
+        const r = resolveTextGroups(parseGroupsText('Gruppe 1\nEmil Hansen\nEmil').groups, data, 'Navn').groups[0].items;
+        expect(r[0]).toMatchObject({ status: 'bound', rowId: 'r1' });
+        expect(r[1]).toMatchObject({ status: 'unmatched', action: 'bind', rowId: 'r2' });
+    });
 });
 
 describe('resolveTextGroups', () => {
@@ -838,6 +1068,28 @@ describe('applyPlan', () => {
         expect(window.notifySuccess).not.toHaveBeenCalled();
     });
 
+    // 520. gennemsyn: klassen (nye elever, fravær, emner) er den største
+    // nøgle og kan blive afvist, mens grupperne gemmes. Gemmet har allerede
+    // vist den røde besked, og den grønne kvittering må ikke stå under den.
+    it('kvitterer ikke som gemt, når klassen blev afvist, men grupperne gemt', async () => {
+        const { autoSave } = await import('./classActions.js');
+        autoSave.mockReturnValueOnce(Promise.resolve({ error: 'Lagerplads fuld! Slet nogle klasser.', storageFull: true }));
+        const { ok } = restore('Gruppe 1\nAnna Quist Fassov\nHelt Ny Elev');
+        expect(ok).toBe(true);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(window.notifySuccess).not.toHaveBeenCalled();
+    });
+
+    it('kvitterer grønt, når både klassen og grupperne er gemt', async () => {
+        const { autoSave } = await import('./classActions.js');
+        autoSave.mockReturnValueOnce(Promise.resolve({ success: true }));
+        restore('Gruppe 1\nAnna Quist Fassov');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(window.notifySuccess).toHaveBeenCalledWith(expect.stringContaining('1 gruppe gendannet'));
+    });
+
     it('gendanner lige så godt fra en kolonne', () => {
         const cls = [
             student('r1', 'Anna', { Vismandsgrupper: 'Gruppe 1' }),
@@ -1097,5 +1349,72 @@ describe('udmeldte elever i en gendannet tekst (404. gennemsyn)', () => {
         const { groups } = parseGroupsText('Gruppe 1\nBo Jensen');
         const r = resolveTextGroups(groups, data, 'Navn');
         expect(r.groups[0].items[0]).toMatchObject({ gone: false, action: 'add' });
+    });
+});
+
+// 472. gennemsyn: en gruppeliste, som en lærer selv har skrevet i Word,
+// Docs eller en mail. "Gruppe 1: Anna, Bo" blev til emnet "Anna, Bo" og en
+// tom gruppe, og listetegn foran navnene blev kun fundet som stavemåder.
+describe('Gendan en liste, læreren selv har skrevet (472.)', () => {
+    const data = [
+        student('a', 'Anna Holm'), student('b', 'Bo Berg'), student('c', 'Carl Lund'),
+        student('h', 'Hansen, Bo'), student('i', 'Ida Bjerre'),
+    ];
+    const resolve = (text, topics = []) => resolveTextGroups(parseGroupsText(text).groups, data, 'Navn', topics);
+    const bound = (g) => g.items.map(it => [it.raw, it.status, it.rowId]);
+
+    it('læser navnene efter kolonet som gruppens elever, ikke som emnet', () => {
+        const r = resolve('Gruppe 1: Anna Holm, Bo Berg og Carl Lund\nGruppe 2: Ida Bjerre; Hansen, Bo');
+        expect(r.groups[0].topic).toBeNull();
+        expect(bound(r.groups[0])).toEqual([
+            ['Anna Holm', 'bound', 'a'], ['Bo Berg', 'bound', 'b'], ['Carl Lund', 'bound', 'c']]);
+        expect(bound(r.groups[1])).toEqual([['Ida Bjerre', 'bound', 'i'], ['Hansen, Bo', 'bound', 'h']]);
+    });
+
+    it('beholder emnet foran et kolon og et enkelt navn efter overskriften', () => {
+        const r = resolve('Gruppe 1 - Klima: Anna Holm, Bo Berg\nGruppe 2: Ida Bjerre');
+        expect(r.groups[0].topic).toBe('Klima');
+        expect(r.groups[0].explicitTopic).toBe(true);
+        expect(bound(r.groups[0]).map(x => x[2])).toEqual(['a', 'b']);
+        expect(r.groups[1].topic).toBeNull();
+        expect(bound(r.groups[1])).toEqual([['Ida Bjerre', 'bound', 'i']]);
+    });
+
+    it('lader et rigtigt emne med komma være et emne', () => {
+        const r = resolve('Gruppe 1: Klima, energi og miljø\nAnna Holm\nGruppe 2: EU, Danmark\nBo Berg');
+        expect(r.groups[0].topic).toBe('Klima, energi og miljø');
+        expect(r.groups[1].topic).toBe('EU, Danmark');
+        expect(bound(r.groups[0])).toEqual([['Anna Holm', 'bound', 'a']]);
+        // Også når gruppen er tom: emnet bliver ikke til elever.
+        const empty = resolve('Gruppe 1: Klima, energi og miljø\nGruppe 2: Anna Holm, Mette Mus, Rasmus Ræv');
+        expect(empty.groups[0].topic).toBe('Klima, energi og miljø');
+        expect(empty.groups[0].items).toEqual([]);
+        expect(empty.groups[1].topic).toBe('Anna Holm, Mette Mus, Rasmus Ræv');
+    });
+
+    it('deler en navnelinje med komma, men ikke "Hansen, Bo"', () => {
+        const r = resolve('Gruppe 1\nAnna Holm, Bo Berg (fraværende)\nHansen, Bo');
+        expect(bound(r.groups[0])).toEqual([
+            ['Anna Holm', 'bound', 'a'], ['Bo Berg', 'bound', 'b'], ['Hansen, Bo', 'bound', 'h']]);
+        // Fraværet bag linjen hører kun til det sidste navn.
+        expect(r.groups[0].items.map(it => it.absent)).toEqual([false, true, false]);
+    });
+
+    it('deler ikke en linje, hvor de fleste stykker ikke er elever', () => {
+        const r = resolve('Gruppe 1\nAnna Holm, Mette Mus, Rasmus Ræv');
+        expect(r.groups[0].items).toHaveLength(1);
+    });
+
+    it('fjerner listetegn og listenumre foran navnene', () => {
+        const r = resolve('Gruppe 1\n1. Anna Holm\n2) Bo Berg\n3.\tCarl Lund\nGruppe 2\n• Ida Bjerre\n- Hansen, Bo');
+        expect(bound(r.groups[0])).toEqual([
+            ['Anna Holm', 'bound', 'a'], ['Bo Berg', 'bound', 'b'], ['Carl Lund', 'bound', 'c']]);
+        expect(bound(r.groups[1])).toEqual([['Ida Bjerre', 'bound', 'i'], ['Hansen, Bo', 'bound', 'h']]);
+    });
+
+    it('fjerner ikke en bindestreg inde i et navn', () => {
+        const d = [student('s', 'Sara El-Amin')];
+        const r = resolveTextGroups(parseGroupsText('Gruppe 1\nSara El-Amin').groups, d, 'Navn');
+        expect(r.groups[0].items[0]).toMatchObject({ status: 'bound', rowId: 's' });
     });
 });

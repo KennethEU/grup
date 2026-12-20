@@ -97,6 +97,11 @@ export function useTopbarNav() {
             }
             state.navView = navView;
             state.classViewTab = classTab;
+            // En genindlæsning åbner den fane, der står i sessionStorage
+            // (selectClass i useClasses.js). Uden dette landede F5 efter
+            // Tilbage på fanen fra FØR Tilbage, fx Grupper i stedet for
+            // Elevliste (514. gennemsyn).
+            saveNavState();
         }
     };
 
@@ -105,8 +110,15 @@ export function useTopbarNav() {
     // klassen er hentet. Uden dette sagde skridtet "dashboard", og Tilbage
     // landede på "Ingen klasse valgt". Kører efter klikket, så et nyt skridt fra
     // switchTab er lagt først, og det forrige skridt beholder sin egen visning.
+    //
+    // Det samme gælder sessionStorage, som genindlæsningen læser (selectClass
+    // i useClasses.js). Flere veje skifter visning uden switchTab: Gendan i
+    // Historik og Dan grupper åbner Grupper, genvejene i Oversigt og den tomme
+    // elevliste åbner Import & backup, en slettet klasse giver Oversigt. Uden
+    // dette åbnede F5 bagefter den visning, læreren stod på før (516.).
     watch(() => [state.navView, state.classViewTab], ([navView, classTab]) => {
         history.replaceState({ ...(history.state || {}), navView, classTab }, '');
+        saveNavState();
     });
 
     return { navigateTo, guideEvent, showGuide, currentTabs, activeTabId, switchTab, onPopState };

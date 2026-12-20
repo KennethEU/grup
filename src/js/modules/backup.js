@@ -11,9 +11,11 @@ import { classStore, MAX_ROWS_PER_CLASS } from './classStore.js';
 import { keepShaped, isRuleShape, isSeparationShape } from './classShape.js';
 import { fetchClass, saveClassData } from './api.js';
 import { HISTORY_PREFIX } from './storageKeys.js';
-import { claimClassForWrite } from './classLock.js';
+import { claimClassForWrite, hasDeferredWrites, deferredWritesSettled } from './classLock.js';
 import { teacherColumns } from './students.js';
 import { sameNameKey } from './cells.js';
+import { nameParts } from './headerWords.js';
+import { SHORT_NAME_COLUMN, pickShortNameSource } from './shortNames.js';
 
 const OPEN_ELSEWHERE = 'Klassen er åben i en anden fane.';
 
@@ -145,6 +147,9 @@ function validateBackupEntry(cls) {
         && (typeof cls.columnOrders !== 'object' || Array.isArray(cls.columnOrders))) {
         return 'columnOrders skal være et opslag pr. kolonne';
     }
+    // scaleNotes er ikke elevdata, kun et forslag og et valg i Ranger. Har
+    // feltet forkert form, gendannes klassen uden det (restoreBackup) i
+    // stedet for at blive afvist.
     return null;
 }
 
@@ -197,8 +202,8 @@ function sessionsNotInBackup(stored, backupHistory) {
  * men ikke om elever.
  *
  * En elev tæller som "med", hvis backuppen har samme `_rowId` ELLER samme
- * navn i klassens navnekolonne (Vis-kolonnen, ellers den første kolonne),
- * og den elev i backuppen ikke allerede dækker en anden.
+ * navn (studentNameColumns: Fornavn og Efternavn, ellers Vis-kolonnen eller
+ * den første kolonne), og den elev i backuppen ikke allerede dækker en anden.
  * Id alene duer ikke: en klasse, der er oprettet på ny fra samme liste, har
  * nye `_rowId`'er, og så ville alle elever se tabt ud.
  */
@@ -207,8 +212,8 @@ function studentsNotInBackup(filename, backupRows) {
 }
 
 /**
- * Det samme som studentsNotInBackup, men med elevernes navne (cellen i
- * navnekolonnen, '' når den er tom). Kvitteringen efter "Overskriv mine"
+ * Det samme som studentsNotInBackup, men med elevernes navne (navnekolonnerne
+ * samlet, fx "Emil Berg"; '' når de er tomme). Kvitteringen efter "Overskriv mine"
  * nævner dem, så læreren kan tilføje dem igen.
  */
 function lostStudentNames(filename, backupRows) {
@@ -221,7 +226,13 @@ function lostStudentNames(filename, backupRows) {
     const nameColumn = visible.includes(content.id_column) ? content.id_column : visible[0];
     const list = Array.isArray(backupRows) ? backupRows.filter(r => r && typeof r === 'object') : [];
     const idOf = r => (r._rowId != null && r._rowId !== '' ? String(r._rowId) : null);
-    const nameOf = r => (nameColumn ? sameNameKey(r[nameColumn] ?? '') : '');
+    const keyColumns = studentNameColumns(visible, rows, nameColumn, list);
+    // Nøglen er alle navnekolonnerne samlet. Tom, når de alle er tomme.
+    const nameOf = r => {
+        const parts = keyColumns.map(c => sameNameKey(r[c] ?? ''));
+        return parts.some(Boolean) ? parts.join('\u0001') : '';
+    };
+    const shownName = r => keyColumns.map(c => String(r[c] ?? '').trim()).filter(Boolean).join(' ');
 
     // Hver elev i backuppen kan kun dække ÉN elev i klassen (412. gennemsyn).
     // Før talte navnet som et sæt: havde klassen to "Anna Holm" og backuppen
@@ -253,9 +264,35 @@ function lostStudentNames(filename, backupRows) {
         const key = nameOf(r);
         const left = key ? nameCounts.get(key) || 0 : 0;
         if (left > 0) nameCounts.set(key, left - 1);
-        else lost.push(nameColumn ? String(r[nameColumn] ?? '').trim() : '');
+        else lost.push(shownName(r));
     }
     return lost;
+}
+
+/**
+ * Hvilke kolonner er elevens navn, når klassen og backuppen parres? (464.
+ * gennemsyn, samme fejl som 458. i "Erstat elevlisten".)
+ *
+ *  - Har klassen Fornavn og Efternavn (og evt. Mellemnavn), og har
+ *    backuppen dem også, er det dem. Vis står typisk på Fornavn, og før
+ *    dækkede backuppens Emil Hansen så klassens Emil Berg.
+ *  - Står Vis på "Kort navn", parres der på kolonnen, de korte navne er
+ *    lavet ud fra. Et kort navn kan skifte ("Emil" bliver "Emil H", når en
+ *    Emil mere kommer til), og to forskellige elever kan have haft det samme.
+ *  - Ellers Vis-kolonnen, som før.
+ *
+ * En kolonne, backuppen slet ikke har (en gammel backup), bruges ikke; så
+ * parres der som før.
+ */
+function studentNameColumns(visible, rows, nameColumn, backupRows) {
+    const inBackup = c => backupRows.some(r => Object.prototype.hasOwnProperty.call(r, c));
+    const parts = nameParts(visible);
+    if (parts && parts.parts.every(inBackup)) return parts.parts;
+    if (nameColumn === SHORT_NAME_COLUMN) {
+        const source = pickShortNameSource(visible.filter(c => c !== SHORT_NAME_COLUMN), rows);
+        if (source && inBackup(source)) return [source];
+    }
+    return nameColumn ? [nameColumn] : [];
 }
 
 /**
@@ -362,6 +399,11 @@ export async function restoreBackup(entries, opts = {}) {
     const writtenHere = new Set();
     // Klasser, der stod flere gange i filen og derfor er gendannet som kopi.
     const repeatedInFile = [];
+    // Gem, der står i kø efter et hæng (deferWrite i classLock.js), skrives
+    // først. Gendannelsen skriver med det samme, og bagefter skrev køen
+    // skærmens gamle udgave oven i backuppen (487. gennemsyn). Ventetiden
+    // ender altid; står intet i kø, går det videre med det samme.
+    if (hasDeferredWrites()) await deferredWritesSettled();
     const existingNames = await existingFilenames();
 
     const reservedNames = new Set([...existingNames, ...entries.map(entry => entry.filename)]);
@@ -436,6 +478,8 @@ export async function restoreBackup(entries, opts = {}) {
             // 369, 12/12 2026). Låsen holdes, mens klassen skrives.
             let release = null;
             if (overwriting) {
+                // Også en kø, der er begyndt undervejs (fanen har hængt igen).
+                if (hasDeferredWrites()) await deferredWritesSettled();
                 release = await claimClassForWrite(target);
                 if (!release) {
                     const knownName = displayName || cls.filename;
@@ -485,6 +529,10 @@ export async function restoreBackup(entries, opts = {}) {
                         // Backuppen bærer også de skjulte kolonner, så klassen ikke
                         // står med alle Lectio-kolonnerne foldet ud igen.
                         hiddenColumns: Array.isArray(cls.hiddenColumns) ? cls.hiddenColumns : [],
+                        // Noter om skalaen (værdier uden for skalaen, Kategorisér-
+                        // reglernes rækkefølge). Et opslag; alt andet bliver tomt.
+                        scaleNotes: (cls.scaleNotes && typeof cls.scaleNotes === 'object'
+                            && !Array.isArray(cls.scaleNotes)) ? cls.scaleNotes : {},
                         // En klasse uden elever har kun denne liste til at bære
                         // sine kolonner. Se updateClass() i classStore.js.
                         columns: Array.isArray(cls.columns) ? cls.columns : undefined,

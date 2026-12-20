@@ -203,3 +203,25 @@ test('gendanner grupper med emner fra udskriften og springer matrixen over', asy
     expect(memberNames(afterRestore)).toEqual(memberNames(beforeRestore));
 });
 
+
+// 472. gennemsyn: en liste, læreren selv har skrevet i Word eller en mail,
+// med navnene efter kolonet og et nummer foran navnene. Før blev
+// "Anna, Bob" til gruppens emne, og gruppen blev tom.
+test('gendanner en liste med navne efter kolonet og listenumre', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Gendan Komma');
+    await generateGroups(page);
+    await openRestoreDialog(page);
+
+    await page.locator('#rg-text').fill('Gruppe 1: Anna, Bob og Clara\nGruppe 2\n1. David\n2. Emma\n• Frank\n');
+    await page.getByRole('button', { name: 'Læs listen' }).click();
+    await expect(page.locator('.preview-head')).toContainText('2 grupper med 6 elever');
+    await expect(page.locator('.modal-content')).not.toContainText('Er det');
+    await expect(page.locator('.modal-content')).not.toContainText('Tilføj som ny elev');
+
+    await page.getByRole('button', { name: 'Gendan 2 grupper' }).click();
+    const group1 = page.locator('.group-card').filter({ hasText: 'Gruppe 1' });
+    for (const n of ['Anna', 'Bob', 'Clara']) await expect(group1).toContainText(n);
+    await expect(group1).not.toContainText('Anna, Bob');
+    const group2 = page.locator('.group-card').filter({ hasText: 'Gruppe 2' });
+    for (const n of ['David', 'Emma', 'Frank']) await expect(group2).toContainText(n);
+});

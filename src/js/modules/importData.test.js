@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { utils, read as readWorkbook, write as writeWorkbook } from '../../vendor/xlsx.mjs';
-import { compactImportSheet, normalizeImportHeaders, sheetDataCells, readClassText, sameNameNote, looksLikeHeaderRow, planPaste, sheetToImportCsv, XLSX_READ_OPTIONS, hiddenSheetParts, hiddenSheetNote, sheetsToOffer, fillMergedCells, mergedCellsNote, sheetToImport } from './importData.js';
+import { compactImportSheet, normalizeImportHeaders, sheetDataCells, readClassText, sameNameNote, looksLikeHeaderRow, planPaste, sheetToImportCsv, XLSX_READ_OPTIONS, hiddenSheetParts, hiddenSheetNote, sheetsToOffer, fillMergedCells, mergedCellsNote, sheetToImport, errorCellsNote } from './importData.js';
+import { pickDisplayColumn } from './students.js';
 import klasse from '../../../testdata/realistisk_klasse.json';
 
 describe('grænserne for indlæsning af regneark', () => {
@@ -561,6 +562,69 @@ describe('flettede celler i en Excel-fil', () => {
 });
 
 // (248) Kenneth 6/12 2026: to elever med samme navn kan ikke skelnes bagefter.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Fejlceller fra Excel (#I/T, #DIVISION/0!) bliver tomme (530. gennemsyn).
+// SheetJS giver den engelske kode, som en dansk lærer ikke kender, og som
+// tekst ville Klyng samle alle "#N/A" som én værdi.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+describe('fejlceller i en Excel-fil', () => {
+    const bookWith = (sheet) => {
+        const book = utils.book_new();
+        utils.book_append_sheet(book, sheet, 'Ark1');
+        return book;
+    };
+    const roundTrip = (sheet, bookType) =>
+        readWorkbook(writeWorkbook(bookWith(sheet), { type: 'array', bookType }), XLSX_READ_OPTIONS).Sheets.Ark1;
+    const withErrors = () => {
+        const sheet = utils.aoa_to_sheet([['Navn', 'Snit', 'Hold'], ['Anna', null, 'A'], ['Bo', 7, null], ['Ce', 4, 'B']]);
+        sheet.B2 = { t: 'e', v: 0x07, w: '#DIV/0!', f: 'AVERAGE(D2:E2)' };
+        sheet.C3 = { t: 'e', v: 0x2A, w: '#N/A', f: 'VLOOKUP(A3,Hold!A:B,2,0)' };
+        return sheet;
+    };
+
+    for (const bookType of ['xlsx', 'biff8']) {
+        it(`bliver tomme celler, og antallet tælles (${bookType})`, () => {
+            const sheet = roundTrip(withErrors(), bookType);
+            expect(sheet.B2.t).toBe('e'); // sådan læser SheetJS filen
+            const imported = sheetToImport(sheet, utils, 40);
+            expect(imported.errorCells).toBe(2);
+            const r = readClassText(imported.csv, 'auto', 40);
+            expect(r.data.map(d => d.Snit)).toEqual(['', '7', '4']);
+            expect(r.data.map(d => d.Hold)).toEqual(['A', '', 'B']);
+            expect(imported.csv).not.toContain('#');
+        });
+    }
+
+    it('en fejl i en flettet celle tælles for hver elev, den dækker', () => {
+        const sheet = utils.aoa_to_sheet([['Navn', 'Hold'], ['Anna', null], ['Bo', null], ['Ce', 'B']]);
+        sheet.B2 = { t: 'e', v: 0x2A, w: '#N/A' };
+        sheet['!merges'] = [utils.decode_range('B2:B3')];
+        const imported = sheetToImport(roundTrip(sheet, 'xlsx'), utils, 40);
+        expect(imported.mergedFilled).toBe(1);
+        expect(imported.errorCells).toBe(2);
+        expect(readClassText(imported.csv, 'auto', 40).data.map(d => d.Hold)).toEqual(['', '', 'B']);
+    });
+
+    it('ingen fejlceller giver 0 og ingen besked', () => {
+        const sheet = roundTrip(utils.aoa_to_sheet([['Navn', 'Snit'], ['Anna', 7], ['Bo', 4]]), 'xlsx');
+        expect(sheetToImport(sheet, utils, 40).errorCells).toBe(0);
+        expect(errorCellsNote(0)).toBeNull();
+    });
+
+    it('beskeden', () => {
+        expect(errorCellsNote(1)).toBe('1 celle viste en fejl i Excel (fx #I/T eller #DIVISION/0!, ' +
+            'fra en formel, der ikke kunne regnes ud) og er sat ind som tom. ' +
+            'Skal værdierne med, så ret formlerne i Excel og importér filen igen.');
+        expect(errorCellsNote(3)).toContain('3 celler viste en fejl');
+        expect(errorCellsNote(3)).toContain('sat ind som tomme');
+    });
+
+    it('indsat tekst røres ikke: dér ser læreren værdien i udsnittet', () => {
+        const r = readClassText('Navn;Snit\nAnna;#I/T\nBo;7\nCe;4', 'auto', 40);
+        expect(r.data.map(d => d.Snit)).toEqual(['#I/T', '7', '4']);
+    });
+});
+
 describe('readClassText: en kolonne med "Efternavn, Fornavn" (266. gennemsyn)', () => {
     it('bliver én navnekolonne, også under "Navn"', () => {
         const text = 'Hansen, Anne\nJensen, Bo\nBerg, Carl\nDahl, Dea\nHolm, Emil\nKrag, Frida\nLund, Gry';
@@ -696,5 +760,43 @@ describe('readClassText: en sumlinje nederst (342. gennemsyn)', () => {
         const r = readClassText(sheetToImportCsv(back.Sheets.Ark1, utils, 500), 'auto', 500);
         expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce']);
         expect(r.warnings.join(' ')).toContain('"Gennemsnit"');
+    });
+});
+
+describe('Fornavn og Efternavn i hver sin kolonne (462. gennemsyn)', () => {
+    const read = (text) => readClassText(planPaste(text).content, 'auto', 500);
+
+    it('to med samme fornavn, men forskellige efternavne, peger på Kort navn', () => {
+        const r = read('Fornavn\tEfternavn\tKøn\nEmil\tHansen\tM\nEmil\tBerg\tM\nIda\tHolm\tK\n');
+        expect(pickDisplayColumn(r.headers, r.data)).toBe('Fornavn');
+        expect(sameNameNote(r.data, 'Fornavn', r.headers)).toBe('2 elever hedder Emil i "Fornavn". De står ens på gruppekortene. '
+            + 'Vælg "+ Lav kort navn (fornavn)" under "Vis:" i elevlisten, så får de et bogstav fra efternavnet med.');
+    });
+
+    it('to med samme fulde navn beder stadig om et mellemnavn og nævner hele navnet', () => {
+        const r = read('Fornavn\tEfternavn\nEmil\tHansen\nemil\thansen\nEmil\tBerg\n');
+        expect(sameNameNote(r.data, 'Fornavn', r.headers)).toBe('2 elever hedder Emil Hansen. '
+            + 'Skriv fx et mellemnavn eller et forbogstav, så du kan kende dem fra hinanden.');
+    });
+
+    it('et mellemnavn skiller to ens fornavne og efternavne ad', () => {
+        const r = read('Fornavn\tMellemnavn\tEfternavn\nEmil\tBo\tHansen\nEmil\t\tHansen\n');
+        expect(sameNameNote(r.data, 'Fornavn', r.headers)).toMatch(/^2 elever hedder Emil i "Fornavn"\./);
+    });
+
+    it('flere ens fornavne står i én note', () => {
+        const r = read('Fornavn\tEfternavn\nEmil\tHansen\nEmil\tBerg\nIda\tHolm\nIda\tDahl\n');
+        expect(sameNameNote(r.data, 'Fornavn', r.headers)).toMatch(/^Nogle elever har samme fornavn: Emil \(2\) og Ida \(2\)\. De står ens/);
+    });
+
+    it('Efternavn først: gruppekortene viser fornavnet', () => {
+        const r = read('Efternavn\tFornavn\nHansen\tEmil\nBerg\tIda\n');
+        expect(pickDisplayColumn(r.headers, r.data)).toBe('Fornavn');
+    });
+
+    it('en Navn-kolonne går stadig forud, og uden kolonnerne er noten som før', () => {
+        expect(pickDisplayColumn(['Fornavn', 'Efternavn', 'Navn'], [])).toBe('Navn');
+        expect(sameNameNote([{ Fornavn: 'Emil', Efternavn: 'A' }, { Fornavn: 'Emil', Efternavn: 'B' }], 'Fornavn'))
+            .toMatch(/^2 elever hedder Emil\. Skriv/);
     });
 });

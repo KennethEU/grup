@@ -2,8 +2,8 @@
 // der ikke duer.
 //
 // Et kolonnenavn står mange steder: i `columns`, i hver elevrække, i reglerne,
-// i de skjulte kolonner, i sorteringen, i rangeringen (`columnOrders`) og i
-// visningskolonnen. Indgrebene ligger her, så der er ét sted at læse, hvad
+// i de skjulte kolonner, i sorteringen, i rangeringen (`columnOrders` og
+// `scaleNotes`) og i visningskolonnen. Indgrebene ligger her, så der er ét sted at læse, hvad
 // der skal følge med. Glemmes visningskolonnen, står grupperne med "(uden navn)".
 
 import { teacherColumns } from './students.js';
@@ -185,6 +185,12 @@ export function renameColumn(cls, ui, oldName, rawName) {
         delete orders[oldName];
         orderMoved = true;
     }
+    // Noterne om skalaen (Uden for skalaen, Kategorisér) følger med af samme grund.
+    const notes = cls.scaleNotes;
+    if (notes && typeof notes === 'object' && Object.hasOwn(notes, oldName)) {
+        notes[name] = notes[oldName];
+        delete notes[oldName];
+    }
 
     if (Array.isArray(cls.hiddenColumns)) {
         const hi = cls.hiddenColumns.indexOf(oldName);
@@ -282,6 +288,10 @@ export function deleteColumn(cls, ui, colName) {
     if (cls.columnOrders
         && Object.prototype.hasOwnProperty.call(cls.columnOrders, colName)) {
         delete cls.columnOrders[colName];
+    }
+    if (cls.scaleNotes && typeof cls.scaleNotes === 'object'
+        && Object.hasOwn(cls.scaleNotes, colName)) {
+        delete cls.scaleNotes[colName];
     }
 
     if (Array.isArray(cls.hiddenColumns)) {

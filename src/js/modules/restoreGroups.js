@@ -23,6 +23,9 @@ import { groupDisplayName } from './groups.js';
 import { unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling, topicKey } from './topics.js';
 import { MAX_ROWS_PER_CLASS } from './classStore.js';
+import { nameParts, FULL_NAME_HEADERS } from './headerWords.js';
+import { SHORT_NAME_COLUMN, pickShortNameInput, shortNames, splitIntoParts } from './shortNames.js';
+import { stripMarkBeforeTab, stripBulletSpace } from './csv.js';
 
 // ────────────────────────────────────────────────────────────────────────
 // Navne-normalisering
@@ -160,8 +163,19 @@ const MATRIX_SECTION_RE = /^(?:runde\s*\d+\s*·\s*)?matrixgrupper$/i;
  * kilde-parentesen og derefter "(fraværende)", så den sidste skal af først.
  * En parentes midt i navnet røres ikke, kun den der står yderst til højre.
  */
+// Et listenummer med mellemrum foran et navn: "1. Anna Holm", "12) Bo Berg".
+// Emnelisten rører ikke "2. verdenskrig" (topics.js), men et elevnavn
+// begynder aldrig med et tal og et punktum.
+const NUMBER_SPACE_RE = /^\d{1,3}[.)]\s+/;
+
 function cleanMemberLine(line) {
-    let s = String(line).trim();
+    // Listetegn fra Word, Docs og mails ("1.\tAnna", "• Anna", "- Anna",
+    // "1. Anna"). De samme tegn som klasselisten og emnelisten (csv.js), så
+    // de tre veje ikke driver fra hinanden. Før blev "1. Anna Holm" kun
+    // fundet som en stavemåde, og et kort navn som "1. Bo" kunne blive en ny
+    // elev (472. gennemsyn).
+    let s = stripBulletSpace(stripMarkBeforeTab(String(line).trim()))
+        .replace(NUMBER_SPACE_RE, '').trim();
     let absent = false;
 
     const gone = GONE_RE.test(s);
@@ -315,6 +329,43 @@ function levenshtein(a, b) {
     return prev[b.length];
 }
 
+/**
+ * Er forskellen ord for ord lille nok til at være en stavefejl?
+ *
+ * Grænsen for hele navnet (15 %, mindst 2) er for løs i korte efternavne:
+ * "Jensen" og "Hansen" er kun 2 fra hinanden, og så blev en ny elev "Emil
+ * Jensen" bundet til "Emil Hansen" (469. gennemsyn). Nu må hvert ord højst
+ * have én rettelse pr. fire bogstaver, og mindst én. To bogstaver, der har
+ * byttet plads ("Hnasen"), tæller som én rettelse. "Pedersen/Petersen",
+ * "Kristensen/Christensen" og "Mohammed/Muhammad" er stadig stavemåder.
+ * Har navnene ikke lige mange ord, gælder kun grænsen for hele navnet.
+ */
+function wordsAreTypos(tokens, other) {
+    if (tokens.length !== other.length) return true;
+    return tokens.every((w, i) => {
+        const len = Math.max(w.length, other[i].length);
+        return editDistanceWithSwaps(w, other[i]) <= Math.max(1, Math.floor(len / 4));
+    });
+}
+
+/** Som levenshtein, men to naboer, der har byttet plads, koster 1. */
+function editDistanceWithSwaps(a, b) {
+    if (a === b) return 0;
+    const d = [];
+    for (let i = 0; i <= a.length; i++) {
+        d.push([i]);
+        for (let j = 1; j <= b.length; j++) {
+            if (i === 0) { d[0][j] = j; continue; }
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            d[i][j] = Math.min(d[i][j - 1] + 1, d[i - 1][j] + 1, d[i - 1][j - 1] + cost);
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    return d[a.length][b.length];
+}
+
 /** Er alle ord i `short` med i `long`, i samme rækkefølge? */
 function tokensAreSubsequence(shortTokens, longTokens) {
     let i = 0;
@@ -327,14 +378,28 @@ function tokensAreSubsequence(shortTokens, longTokens) {
 /**
  * Byg opslagstabellen over klassens elever, som den ser ud i lærerens
  * visningskolonne.
+ *
+ * Hver elev kendes også på sit fulde navn, når Vis-kolonnen kun er en del af
+ * det (467. gennemsyn). En klasse med Fornavn og Efternavn får Fornavn under
+ * "Vis:" (pickDisplayColumn), og "Kort navn" er heller ikke hele navnet. Før
+ * blev en indsat liste med fulde navne ("Emil Hansen", "Emil Berg") ikke
+ * genkendt: begge Emil'er stod som "Tilføj som ny elev", og Gendan lavede to
+ * nye elever med hele navnet i Fornavn. Nu slås navnet også op på:
+ *  - Fornavn (Mellemnavn) Efternavn samlet (nameParts);
+ *  - en kolonne med hele navnet (Navn, Elev …), når Vis står på en anden.
+ * Vis-navnet vinder altid (lookupName): appens egen kopi bruger det.
+ *
+ * @param {string[]} [columns]  klassens kolonner. Uden dem læses de af rækkerne.
  */
-export function buildNameIndex(data, displayColumn) {
+export function buildNameIndex(data, displayColumn, columns) {
     const rows = Array.isArray(data) ? data : [];
     const entries = [];
     const byName = new Map();
+    const byAlias = new Map();
     // Opslagskortet bygges én gang: uden det gennemløb hvert navneopslag hele
     // klassen (300 elever: ~3 ms pr. "Læs"). Samme svar: første række pr. id.
     const byId = buildStudentIndex(rows);
+    const aliasOf = fullNameReaders(columns, rows, displayColumn);
 
     for (const r of rows) {
         if (!r || typeof r !== 'object') continue;
@@ -342,14 +407,59 @@ export function buildNameIndex(data, displayColumn) {
         if (!rowId) continue;
         const label = memberDisplayName(rowId, rows, displayColumn, byId);
         const norm = normalizeName(label);
-        const entry = { rowId, label, norm, tokens: norm ? norm.split(' ') : [] };
+        const aliases = [];
+        for (const read of aliasOf) {
+            const a = normalizeName(read(r));
+            if (a && a !== norm && !aliases.includes(a)) aliases.push(a);
+        }
+        const entry = { rowId, label, norm, tokens: norm ? norm.split(' ') : [],
+            aliasTokens: aliases.map(a => a.split(' ')) };
         entries.push(entry);
+        for (const a of aliases) {
+            if (!byAlias.has(a)) byAlias.set(a, []);
+            byAlias.get(a).push(entry);
+        }
         if (!norm) continue;
         if (!byName.has(norm)) byName.set(norm, []);
         byName.get(norm).push(entry);
     }
 
-    return { entries, byName };
+    return { entries, byName, byAlias };
+}
+
+// Hvordan elevens fulde navn læses, når Vis-kolonnen ikke er det: én
+// funktion pr. kilde (se buildNameIndex). Tom, når Vis allerede er hele navnet.
+function fullNameReaders(columns, rows, displayColumn) {
+    let cols = Array.isArray(columns) ? columns.filter(c => typeof c === 'string' && c) : [];
+    if (!cols.length) {
+        const seen = new Set();
+        for (const r of rows) {
+            if (r && typeof r === 'object') Object.keys(r).forEach(k => seen.add(k));
+        }
+        cols = [...seen];
+    }
+    cols = cols.filter(c => !isInternalField(c));
+    const readers = [];
+    const parts = nameParts(cols);
+    if (parts) readers.push(r => parts.parts.map(c => String(r?.[c] ?? '').trim()).filter(Boolean).join(' '));
+    for (const c of cols) {
+        if (c === displayColumn || !FULL_NAME_HEADERS.has(c.trim().toLowerCase())) continue;
+        readers.push(r => r?.[c]);
+    }
+    return readers;
+}
+
+/**
+ * Eleverne med præcis det navn: først på Vis-navnet, ellers på det fulde
+ * navn (buildNameIndex).
+ */
+export function lookupName(index, rawName) {
+    const norm = normalizeName(rawName);
+    if (!norm) return [];
+    const shown = index.byName.get(norm);
+    if (shown && shown.length) return shown;
+    // Hver elev står højst én gang under et navn (aliases i buildNameIndex).
+    return index.byAlias?.get(norm) || [];
 }
 
 /**
@@ -376,16 +486,14 @@ export function nearestStudent(rawName, index, takenIds = new Set()) {
     const tokens = norm.split(' ');
 
     // 1. Ord-delmængde
-    const subs = pool.filter(e => {
-        if (e.tokens.length === tokens.length) return false;
-        return e.tokens.length > tokens.length
-            ? tokensAreSubsequence(tokens, e.tokens)
-            : tokensAreSubsequence(e.tokens, tokens);
-    });
+    const subs = partialNameHits(tokens, pool);
     if (subs.length === 1) return { rowId: subs[0].rowId, label: subs[0].label, reason: 'navnedele' };
     if (subs.length > 1) return null;
 
     // 2. Stavefejl
+    // Kun mod Vis-navnet. Mod det fulde navn ville "Emil Jensen" (en ny
+    // elev) være en "stavefejl" for "Emil Hansen" (afstand 2), og den nye
+    // elev blev bundet til den gamle (467. gennemsyn).
     const scored = pool
         .map(e => ({ e, d: levenshtein(norm, e.norm) }))
         .sort((a, b) => a.d - b.d);
@@ -396,8 +504,27 @@ export function nearestStudent(rawName, index, takenIds = new Set()) {
 
     if (best.d > limit) return null;
     if (runnerUp && runnerUp.d - best.d < 2) return null;
+    if (!wordsAreTypos(tokens, best.e.norm.split(' '))) return null;
 
     return { rowId: best.e.rowId, label: best.e.label, reason: 'stavemåde' };
+}
+
+/**
+ * Eleverne, hvis navn er de indsatte ord med flere eller færre ord imellem
+ * ("Emil" i "Emil Hansen", "Sadaq Hagi-Ali" i "Sadaq Liban Abdi Hagi-Ali").
+ * Har eleven et fulde navn (buildNameIndex), måles der KUN på det: ved vi,
+ * at eleven hedder Emil Hansen, siger Vis-navnet "Emil" intet om "Emil
+ * Jensen", der er en ny elev. Og "Emil Bo Hansen" passer kun på den ene af
+ * to Emil'er.
+ */
+export function partialNameHits(tokens, pool) {
+    const fits = (own) => {
+        if (!own.length || own.length === tokens.length) return false;
+        return own.length > tokens.length
+            ? tokensAreSubsequence(tokens, own)
+            : tokensAreSubsequence(own, tokens);
+    };
+    return pool.filter(e => (e.aliasTokens?.length ? e.aliasTokens.some(fits) : fits(e.tokens)));
 }
 
 /**
@@ -433,7 +560,7 @@ export function candidateDetails(hits, data, displayColumn, opts = {}) {
  *   redigerer direkte (`rowId` og `action`).
  */
 export function resolveTextGroups(parsed, data, displayColumn, classTopics = [], opts = {}) {
-    const index = buildNameIndex(data, displayColumn);
+    const index = buildNameIndex(data, displayColumn, opts.columns);
     const knownTopics = new Set(
         (Array.isArray(classTopics) ? classTopics : []).map(t => topicKey(t)).filter(Boolean));
 
@@ -447,6 +574,39 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
         items: g.names.map(n => ({ raw: n.raw, absent: n.absent, gone: !!n.gone }))
     }));
 
+    // Navnene på én linje med komma: "Gruppe 1: Anna Holm, Bo Berg" og
+    // "Anna Holm, Bo Berg" under overskriften. Før blev det første til
+    // gruppens emne og gruppen tom, og det andet til én ny elev med et langt
+    // navn (472. gennemsyn). Delt bliver der kun, når det ligner en navneliste
+    // i DENNE klasse (splitNameList), så "Klima, energi og miljø" stadig er et
+    // emne, og "Hansen, Bo" stadig er én elev.
+    for (const g of groups) {
+        if (g.topic && g.items.length === 0) {
+            const colon = g.topic.indexOf(':');
+            const head = colon > 0 ? g.topic.slice(0, colon).trim() : '';
+            const list = colon > 0 ? g.topic.slice(colon + 1) : g.topic;
+            const parts = splitNameList(list, index);
+            if (parts) {
+                g.topic = head || null;
+                g.explicitTopic = !!head;
+                g.items = parts.map(cleanMemberLine).filter(m => m.raw)
+                    .map(m => ({ raw: m.raw, absent: m.absent, gone: m.gone }));
+            }
+        }
+        g.items = g.items.flatMap(it => {
+            const parts = splitNameList(it.raw, index);
+            if (!parts) return [it];
+            // Mærket bag linjen ("(fraværende)", "(ikke i klassen)") hører til
+            // det sidste navn, ikke til dem alle.
+            const last = parts.length - 1;
+            return parts.map((p, i) => {
+                const m = cleanMemberLine(p);
+                return { raw: m.raw, absent: m.absent || (i === last && it.absent),
+                    gone: m.gone || (i === last && it.gone) };
+            }).filter(m => m.raw);
+        });
+    }
+
     // Emnet på sin egen linje lige under overskriften (udskriften). Kun når
     // overskriften ingen emne havde, linjen ikke er en elev i klassen, og den
     // er et af klassens emner. Et ukendt ord gættes ikke om til et emne, for
@@ -455,7 +615,7 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
         if (g.topic || g.items.length === 0) continue;
         const first = g.items[0];
         if (first.absent) continue;
-        if (index.byName.has(normalizeName(first.raw))) continue;
+        if (lookupName(index, first.raw).length) continue;
         if (!knownTopics.has(topicKey(first.raw))) continue;
         g.topic = first.raw;
         g.explicitTopic = true;
@@ -465,7 +625,7 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
     // Runde 1: entydige og tvetydige match
     for (const g of groups) {
         for (const it of g.items) {
-            const hits = index.byName.get(normalizeName(it.raw)) || [];
+            const hits = lookupName(index, it.raw);
             if (hits.length === 1) {
                 it.status = 'bound';
                 it.rowId = hits[0].rowId;
@@ -496,6 +656,18 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
                 it.action = 'skip';
                 continue;
             }
+            // Passer navnet på flere elever med flere eller færre ord ("Emil"
+            // mod "Emil Hansen" og "Emil Berg"), vælger læreren, som ved ens
+            // navne. Før blev det "Tilføj som ny elev", og Gendan lavede en
+            // ekstra Emil, mens de rigtige mistede deres gruppe (467. gennemsyn).
+            const pool = index.entries.filter(e => !taken.has(e.rowId));
+            const several = partialNameHits(normalizeName(it.raw).split(' '), pool);
+            if (several.length > 1) {
+                it.status = 'ambiguous';
+                it.rowId = null;
+                it.candidates = candidateDetails(several, data, displayColumn, opts);
+                continue;
+            }
             const s = nearestStudent(it.raw, index, taken);
             it.suggestion = s;
             // Er der et forslag, står det som det valgte, men det er synligt
@@ -506,6 +678,38 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
     }
 
     return { groups };
+}
+
+/**
+ * Del en linje med flere navne ("Anna Holm, Bo Berg og Ida Bjerre") i navne,
+ * eller svar null, når linjen ikke er en navneliste.
+ *
+ * Er hele linjen en elev ("Hansen, Bo"), er den ét navn. Ellers deles
+ * på komma, semikolon og " og "/" & ", og to stykker, der sammen er en elev
+ * ("Hansen" + "Bo"), sættes sammen igen. Mindst halvdelen af stykkerne skal
+ * være elever i klassen (helt navn eller en del af et), og et emne som
+ * "Klima, energi og miljø" deles derfor ikke. Står der kun ét navn
+ * ("Gruppe 3: Anna Holm"), skal det være en elev.
+ *
+ * @returns {string[]|null}
+ */
+export function splitNameList(text, index) {
+    const s = String(text ?? '').trim();
+    if (!s) return null;
+    if (lookupName(index, s).length) return [s];
+    const isStudent = (part) => lookupName(index, part).length > 0
+        || partialNameHits(normalizeName(part).split(' '), index.entries).length > 0;
+
+    const pieces = s.split(/\s*[,;]\s*|\s+(?:og|&)\s+/i).map(p => p.trim()).filter(Boolean);
+    const parts = [];
+    for (let i = 0; i < pieces.length; i++) {
+        const joined = i + 1 < pieces.length ? `${pieces[i]}, ${pieces[i + 1]}` : null;
+        if (joined && lookupName(index, joined).length) { parts.push(joined); i++; continue; }
+        parts.push(pieces[i]);
+    }
+    if (parts.length === 1) return isStudent(parts[0]) ? parts : null;
+    const hits = parts.filter(isStudent).length;
+    return hits * 2 >= parts.length ? parts : null;
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -668,14 +872,12 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
     for (const g of (groups || [])) {
         const members = [];
         for (const it of (g.items || [])) {
-            // Et tvetydigt navn kan også springes over. Passer navnet på to
-            // elever, og er ingen af dem den rigtige, er der ellers ingen vej
-            // ud uden at rette i teksten.
-            if (it.status === 'ambiguous') {
-                if (it.action === 'skip') continue;
-                if (!it.rowId) { unresolved++; continue; }
-            }
-            if (it.status === 'unmatched') {
+            // Et tvetydigt navn kan også springes over eller tilføjes som ny
+            // elev. Passer navnet på to elever, og er ingen af dem den rigtige,
+            // er der ellers ingen vej ud uden at rette i teksten. "Emil" alene
+            // kan være en ny Emil, når klassen har Emil Hansen og Emil Berg
+            // (470. gennemsyn).
+            if (it.status === 'ambiguous' || it.status === 'unmatched') {
                 if (it.action === 'skip') continue;
                 if (it.action === 'add') {
                     members.push(it.absent ? { addName: it.raw, absent: true } : { addName: it.raw });
@@ -861,6 +1063,68 @@ export function buildPlan({ groups, data, displayColumn, markAbsent = true,
 // ────────────────────────────────────────────────────────────────────────
 
 /**
+ * Hvor en ny elevs fulde navn skal stå (468. gennemsyn). Før kom hele navnet
+ * altid i Vis-kolonnen: med Fornavn og Efternavn stod "Emil Jensen" i Fornavn
+ * med en tom Efternavn, og med Vis = "Kort navn" stod det fulde navn som det
+ * korte, og Navn var tom. Nu som i Erstat elevlisten (459. og 460.):
+ *  - Vis er Fornavn, Mellemnavn eller Efternavn: navnet deles på delene;
+ *  - Vis er "Kort navn": navnet skrives i den kolonne, de korte navne er
+ *    lavet af (eller deles på Fornavn og Efternavn), og det korte navn regnes
+ *    ud for hele klassen, så en ny Emil får et bogstav fra efternavnet.
+ *
+ * @returns {{split: object|null, column: string|null, shortTarget: string|null, shortSource: string|function|null}}
+ */
+export function newStudentNaming(columns, rows, displayColumn) {
+    const cols = (Array.isArray(columns) ? columns : []).filter(c => typeof c === 'string' && !isInternalField(c));
+    const parts = nameParts(cols);
+    if (parts && parts.parts.includes(displayColumn)) {
+        return { split: parts, column: null, shortTarget: null, shortSource: null };
+    }
+    if (displayColumn === SHORT_NAME_COLUMN) {
+        const others = cols.filter(c => c !== SHORT_NAME_COLUMN);
+        const input = pickShortNameInput(others, rows, undefined);
+        if (input) {
+            const split = input.last
+                ? (parts && parts.first === input.first && parts.last === input.last
+                    ? parts : { first: input.first, middle: null, last: input.last })
+                : null;
+            return { split, column: split ? null : input.source, shortTarget: SHORT_NAME_COLUMN, shortSource: input.source };
+        }
+    }
+    return { split: null, column: displayColumn || null, shortTarget: null, shortSource: null };
+}
+
+// Cellerne med navnet for én ny elev (se newStudentNaming).
+function newStudentCells(name, naming, displayColumn) {
+    if (naming.split) {
+        const parts = splitIntoParts(name, naming.split);
+        // Står Vis på Efternavn, og navnet er ét ord ("Hansen", som appens
+        // egen kopi skriver det), ville delingen lægge det i Fornavn, og
+        // kortet stod uden navn. Så står hele navnet i Vis-kolonnen som før.
+        const shown = naming.split.parts?.includes(displayColumn) ? displayColumn : null;
+        if (shown && !String(parts[shown] ?? '').trim()) return { [shown]: name };
+        return parts;
+    }
+    const col = naming.column || displayColumn;
+    return col ? { [col]: name } : {};
+}
+
+// Det korte navn til de nye elever, regnet for hele klassen. Kun de nye (de
+// første `newCount` rækker efter unshift; data er reaktiv, så rækkerne er
+// ikke de samme objekter som dem, der blev lagt ind), og kun en tom celle.
+function fillNewShortNames(naming, data, newCount) {
+    const target = naming.shortTarget;
+    const source = naming.shortSource;
+    if (!target || !source) return;
+    const fullName = typeof source === 'function' ? source : (r => r?.[source]);
+    const shorts = shortNames(data.map(r => String(fullName(r) ?? '')));
+    data.forEach((r, i) => {
+        if (i >= newCount || String(r[target] ?? '').trim()) return;
+        r[target] = shorts[i];
+    });
+}
+
+/**
  * Udfør planen.
  *
  * Rækkefølgen er den samme som `history.restoreSession()` bruger, og den er
@@ -889,6 +1153,8 @@ export function applyPlan(plan) {
         || (state.currentClass.columns && state.currentClass.columns[0])
         || '';
 
+    const naming = newStudentNaming(state.currentClass.columns, data, displayColumn);
+
     // 1. Nye elever. Samlet unshift, så de står i lærerens rækkefølge øverst
     // og ikke bagvendt, som ét unshift pr. elev ville give.
     const created = new Map();   // navn → række
@@ -898,7 +1164,7 @@ export function applyPlan(plan) {
             if (!m.addName || created.has(m.addName)) return;
             const row = {};
             (state.currentClass.columns || []).forEach(c => { row[c] = ''; });
-            if (displayColumn) row[displayColumn] = m.addName;
+            Object.assign(row, newStudentCells(m.addName, naming, displayColumn));
             created.set(m.addName, row);
             newRows.push(row);
         });
@@ -906,6 +1172,7 @@ export function applyPlan(plan) {
     if (newRows.length > 0) {
         data.unshift(...newRows);
         ensureRowIds(data);
+        fillNewShortNames(naming, data, newRows.length);
     }
 
     // 2. Grupperne
@@ -998,7 +1265,7 @@ export function applyPlan(plan) {
     const unlockedNote = unlockedMatrixText(unlockMatrixGroups(state.storedMatrixGroups), { later: true });
 
     const saved = storage.saveGroupsToStorage({ quiet: true });
-    autoSave();
+    const classSaved = autoSave();
     markClean();
 
     state.activeView = 'standard';
@@ -1029,7 +1296,19 @@ export function applyPlan(plan) {
         if (absentCount > 0) {
             parts.push(`${absentCount} markeret fraværende`);
         }
-        window.notifySuccess?.(parts.join(', ') + '.');
+        // Den grønne kvittering venter på klassens gem. Nye elever, fravær og
+        // emnelisten står i klassen, og den er den største nøgle: grupperne
+        // kunne gemmes, mens klassen blev afvist. Så stod den grønne
+        // kvittering under den røde besked om fuldt lager (som Erstat
+        // elevlisten før 518. gennemsyn), og efter en genindlæsning manglede
+        // de nye elever og fraværet (520. gennemsyn). Den røde besked er
+        // allerede vist af gemmet, og retryFailedSave gemmer klassen, når
+        // læreren gør plads. En anden fejl (fx klassen er slettet i en anden
+        // fane) har sin egen besked fra gemmet.
+        Promise.resolve(classSaved).then(res => {
+            if (res && res.error) return;
+            window.notifySuccess?.(parts.join(', ') + '.');
+        });
     }
     if (unlockedNote) window.notifyInfo?.(unlockedNote);
 

@@ -1,4 +1,4 @@
-import { state } from './state.js';
+import { state, onRowsGone } from './state.js';
 import { modalActions } from './modalState.js';
 import * as api from './api.js';
 import * as storage from './storage.js';
@@ -7,6 +7,7 @@ import { namesText } from './recipe.js';
 import { ensureRowIds, ROW_ID, orderIdsByRow, teacherColumns, ghostRemovedMembers } from './students.js';
 import { messageName } from './lookups.js';
 import { STORAGE_FULL_GENERAL } from './classStore.js';
+import { deferredWritesSettled } from './classLock.js';
 import { notificationState, notificationActions } from './notificationState.js';
 
 // Ting, der venter på at blive skrevet ind i klassen, når fanen lukkes.
@@ -158,7 +159,7 @@ export function autoSave() {
     state.currentClass.id_column = displayColValue;
 
     const cls = state.currentClass;
-    return api.saveClassData(cls.filename, {
+    const result = api.saveClassData(cls.filename, {
         data: cls.data,
         rules: cls.rules,
         id_column: displayColValue,
@@ -171,10 +172,73 @@ export function autoSave() {
         togetherGroups: cls.togetherGroups || [],
         preferGroups: cls.preferGroups || [],
         hiddenColumns: cls.hiddenColumns || [],
+        // Noter om skalaen pr. kolonne (Ranger og Kategorisér, scaleNotesFor
+        // i columnOrders.js).
+        scaleNotes: cls.scaleNotes || {},
         // Kun brugt, når klassen ingen elever har: så er der ingen
         // rækker at udlede kolonnerne af (se updateClass i classStore.js).
         columns: cls.columns || [],
     });
+
+    // Blev et gem af netop denne klasse afvist, og går et almindeligt gem nu
+    // igennem (der er blevet plads, fx i en anden fane), er det afviste gemt
+    // med: et gem skriver hele klassen. Før blev den røde besked stående og
+    // sagde "det seneste kunne ikke gemmes", til læreren lukkede den (499.
+    // gennemsyn). Kun den samme klasse i hukommelsen tæller (samme objekt):
+    // er læreren skiftet klasse, er det afviste tabt, og et gem i den nye
+    // klasse må ikke sige "gemt nu" om det. Et svar fra køen efter et hæng
+    // (`deferred`) står endnu ikke i lageret.
+    return Promise.resolve(result).then(res => {
+        if (res && res.error) {
+            rejectedClass = cls;
+        } else if (res && res.success && !res.unchanged && !res.deferred && rejectedClass === cls) {
+            rejectedClass = null;
+            settleStorageNotices(res);
+        }
+        return res;
+    });
+}
+
+/**
+ * Gem den åbne klasse, og vis den grønne kvittering først, når lageret har
+ * sagt ja. Afvises klassen (fuldt lager), har gemmet selv vist den røde
+ * besked, og retryFailedSave() gemmer, når læreren gør plads. Før stod den
+ * grønne "gemt" under den røde, og ændringen var væk efter en genindlæsning
+ * (524. gennemsyn, samme regel som Gendan grupper i 520. og Hent frem i 522.).
+ *
+ * Teksten skal være bygget, før funktionen kaldes: flere vinduer lukker lige
+ * efter, og svaret kommer først et øjeblik senere.
+ *
+ * "Uændret" og et svar fra køen (`deferred`) er ikke en fejl og kvitteres grønt.
+ * @param {string} text den grønne kvittering
+ * @returns {Promise} lagerets svar, som autoSave()
+ */
+export function saveAndConfirm(text) {
+    return Promise.resolve(autoSave()).then(res => {
+        if (!(res && res.error)) window.notifySuccess?.(text);
+        return res;
+    });
+}
+
+// Klassen i hukommelsen, hvis seneste gem blev afvist (se autoSave).
+let rejectedClass = null;
+
+/**
+ * Venter noget i den åbne klasse på et nyt forsøg, fordi lageret var fuldt
+ * (klassen eller dens grupper)? Kun et opslag, skriver intet. Bruges, når en
+ * anden fane giver plads med en nøgle, der ikke er klasselisten, fx en
+ * slettet session i Historik (onForeignClassesChange i useClasses.js, 512.
+ * gennemsyn): så kaldes retryFailedSave() kun, når der er noget at gemme.
+ */
+export function hasRejectedSave() {
+    return (rejectedClass !== null && rejectedClass === state.currentClass)
+        || storage.hasUnsavedGroups();
+}
+
+/** Den almene røde besked om fuldt lager, hvis den står. */
+function storageFullNotice() {
+    return notificationState.notifications
+        .find(n => n.type === 'error' && n.message === STORAGE_FULL_GENERAL);
 }
 
 /**
@@ -198,17 +262,49 @@ export function autoSave() {
  * mindst én ting faktisk blev gemt nu. De særlige beskeder om grupperne
  * ("… dan grupperne igen") fjernes, når grupperne er gemt. Er en besked
  * fjernet, får læreren at vide, at det nu er gemt.
+ *
+ * Svaret siger, om noget STADIG ikke er gemt (`{ pending: true }`). Backuppen
+ * bruger det: den læser lageret, så det, der kun står i hukommelsen, kommer
+ * ikke med (433. gennemsyn).
+ *
+ * @returns {Promise<{ pending: boolean }>}
  */
 export async function retryFailedSave() {
-    const notice = notificationState.notifications
-        .find(n => n.type === 'error' && n.message === STORAGE_FULL_GENERAL);
     let res;
     try {
         res = await autoSave();
+        // Har fanen lige hængt (fx efter en time skjult i Chrome), venter
+        // gemmet på låseoversigten (deferWrite i classLock.js) og svarer
+        // "gemt", før det står i lageret. Backuppen læste så lageret, før
+        // køen nåede frem, og filen manglede det, der lige var gemt igen
+        // (483. gennemsyn). Vent på køen, og gem igen: det andet svar siger,
+        // om noget stadig venter. "Uændret" tæller ikke som "gemt nu", for
+        // det er uvist, om køen havde noget nyt. Så kan den røde besked blive
+        // stående, men kvitteringen siger aldrig "gemt nu" om noget, der
+        // ikke var tabt.
+        if (res && res.deferred) {
+            await deferredWritesSettled();
+            res = await autoSave();
+        }
     } catch (e) {
         console.error('[classActions] Nyt forsøg på at gemme fejlede:', e);
-        return;
+        return { pending: true };
     }
+    // Er beskeden allerede fjernet af gemmet selv (autoSave ovenfor), finder
+    // dette kald ingen besked og kvitterer ikke en gang til.
+    return settleStorageNotices(res);
+}
+
+/**
+ * Prøv grupperne igen, og fjern de røde beskeder om fuldt lager, der ikke
+ * længere passer. `res` er svaret fra klassens gem (autoSave). Delt af
+ * retryFailedSave() og et almindeligt gem, der går igennem, mens beskeden
+ * står (autoSave ovenfor).
+ *
+ * @returns {{ pending: boolean }}
+ */
+function settleStorageNotices(res) {
+    const notice = storageFullNotice();
     const groups = storage.retryUnsavedGroups();
 
     const classSaved = !!(res && res.success && !res.unchanged);
@@ -227,12 +323,14 @@ export async function retryFailedSave() {
         notificationActions.remove(notice.id);
         removed = true;
     }
-    if (!removed) return;
+    const pending = !classOk || groups.state === 'failed';
+    if (!removed) return { pending };
     // Står klassen stadig ikke gemt, er kun grupperne gemt, og den almene
     // besked bliver stående. Så må kvitteringen ikke sige "det hele".
     window.notifySuccess?.(classOk
         ? 'Der er plads igen, og det, der ikke kunne gemmes, er gemt nu.'
         : 'Grupperne er gemt nu.');
+    return { pending };
 }
 
 /**
@@ -258,6 +356,10 @@ export function ghostRemovedStudents(removedRows) {
     if (mtx.changed) state.storedMatrixGroups = mtx.groups;
     storage.saveGroupsToStorage();
 }
+
+// Fortryd og gentag (state.js) melder de elever, de tager ud af klassen,
+// hertil, så de også står som spøgelser på gruppekortene.
+onRowsGone(ghostRemovedStudents);
 
 export function handleAddRow() {
     if (!state.currentClass) return;

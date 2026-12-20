@@ -299,6 +299,30 @@ export function columnIsNumeric(rows, col) {
 }
 
 /**
+ * Står kolonnen med procenter, fx "3,5%" (495. gennemsyn, 18/12 2026)?
+ *
+ * Kopierer læreren en fraværskolonne fra Excel eller Lectio, kommer cellerne
+ * som teksten "3,5%", og motoren regner kun en celle med cifre som et tal
+ * (`parseNumber` i motor/engine/values.js). Så kan Balancér og Ensartede
+ * ikke bruge kolonnen. Før sagde opskriften "alle har hver sin værdi", hvad
+ * der er netop det, Balancér skal bruge. Nu kan beskederne sige, at det er
+ * %-tegnet. Flertallet af de udfyldte celler, som i columnIsNumeric.
+ */
+const PERCENT_PATTERN = /^[+-]?\s*(\d+([.,]\d*)?|[.,]\d+)\s*%$/;
+export function columnIsPercent(rows, col) {
+    if (!col || !Array.isArray(rows)) return false;
+    let filled = 0;
+    let percent = 0;
+    for (const r of rows) {
+        const text = String((r || {})[col] ?? '').trim();
+        if (text === '') continue;
+        filled++;
+        if (PERCENT_PATTERN.test(text)) percent++;
+    }
+    return filled > 0 && percent * 2 > filled;
+}
+
+/**
  * Hvornår er to navne "det samme navn"? Samme tegnform, mellemrum foldet,
  * store og små bogstaver ens. Ét sted, så noten ved importen (sameNameNote
  * i importData.js) og "Vis for klassen" (ClassShow.vue, forslag 239) aldrig

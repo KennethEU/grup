@@ -1,7 +1,9 @@
 // engineAnswer.js: motorens svar. Om det holder kontrakten, og hvordan
 // beskederne i det vises, sorteres og slås sammen.
 
+import { toRaw } from 'vue';
 import { ROW_ID } from './students.js';
+import { onlyOutsideScale, outsideScaleOf } from './columnOrders.js';
 import { joinNames, namesText } from './nameList.js';
 
 /**
@@ -116,8 +118,18 @@ function orList(names) {
  * Har opskriften allerede sagt det samme før kørslen? Så skal motorens
  * besked ikke stå to gange. Sammenligningen sker på kode, regel og kolonne,
  * ikke på teksten. Det gælder kun "cellerne er ikke tal".
+ *
+ * Samme vej tier også noten om værdier, læreren har sat uden for skalaen
+ * (se første linje i funktionen). Alle tre steder, motorens beskeder vises
+ * (opskriftens tjek, prøvekørslen og "Sidste dannelse"), går gennem her.
  */
 export function coveredByRecipeHint(msg, input, hintIds) {
+    // Værdier, læreren selv har sat "Uden for skalaen" i Ranger: motorens
+    // note om dem ("… som ikke står i rækkefølgen …") er et valg, ikke noget
+    // at rette, og vises ingen steder (430. gennemsyn, onlyOutsideScale i
+    // columnOrders.js). toRaw: opskriften sender svaret fra en ref (proxy),
+    // og WeakMap'en kender kun det rå input.
+    if (onlyOutsideScale(msg, input, outsideScaleOf.get(toRaw(input)))) return true;
     const rule = Number.isInteger(msg.rule) ? input.rules[msg.rule] : null;
     if (msg.code !== 'non-numeric-cells' || !rule) return false;
     const col = msg.column || rule.column || null;
@@ -181,9 +193,16 @@ export function resultSlot(msg) {
     return ['slot', rule ?? '', msg?.pool ?? '', avoid ? [...students].sort().join(',') : ''].join('~');
 }
 
-/** Er beskeden en advarsel, som et resultat på samme plads har afløst? */
+/**
+ * Er beskeden en advarsel, som et resultat på samme plads har afløst?
+ * Fordels "kan ikke gå helt lige op" før kørslen har samme kode som
+ * resultatet ("rule-not-met"). Før havde de også samme nøgle, men nævner
+ * resultatet en Skal sammen-blok (eleverne står i nøglen, 506. gennemsyn),
+ * er nøglerne forskellige, og så er det pladsen, der afgør det.
+ */
 export function replacedByResult(msg, keys) {
-    return WARNING_CODES.has(msg?.code) && keys.has(resultSlot(msg));
+    const ruleNote = msg?.code === 'rule-not-met' && Number.isInteger(msg?.rule);
+    return (WARNING_CODES.has(msg?.code) || ruleNote) && keys.has(resultSlot(msg));
 }
 
 /**

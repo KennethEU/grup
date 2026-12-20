@@ -10,7 +10,7 @@
 // 'type' (regeltypen), 'column' (kolonnen) eller 'value' (værdien).
 
 import { RULE_TYPES, RULE_OPTIONS, RULES_WITHOUT_VALUES } from './ruleTypes.js';
-import { columnIsNumeric, valueKey, canonicalSpellings } from './cells.js';
+import { columnIsNumeric, columnIsPercent, valueKey, canonicalSpellings } from './cells.js';
 import { rankingAffectsColumn } from './columnOrders.js';
 import { plannedNewGroups } from './groups.js';
 
@@ -335,7 +335,7 @@ export function matrixSummary({ strategy = 'full_strict', repType = 'group', tar
 const NUMBER_TYPES = new Set([RULE_TYPES.BALANCE, RULE_TYPES.MINIMIZEDIFF]);
 
 /**
- * @returns {{ ok: boolean, reason: ''|'tom'|'tekst'|'unik', note: string }}
+ * @returns {{ ok: boolean, reason: ''|'tom'|'tekst'|'procent'|'unik', note: string }}
  */
 export function columnFitness(rows, column, type, columnOrders = {}) {
     const fine = { ok: true, reason: '', note: '' };
@@ -344,6 +344,11 @@ export function columnFitness(rows, column, type, columnOrders = {}) {
     if (!filled.length) return { ok: false, reason: 'tom', note: 'kolonnen er tom' };
     if (NUMBER_TYPES.has(type)) {
         if (columnIsNumeric(rows, column) || rankingAffectsColumn(rows, column, columnOrders?.[column])) return fine;
+        // Procenter ("3,5%") er tal for læreren, men ikke for motoren. Hver
+        // elev har ofte sin egen, så uniqueness ville sige "alle har hver sin
+        // værdi", hvad Balancér netop kan bruge. Ingen Ranger-knap: at stille
+        // 30 procenter i rækkefølge er ikke vejen (495. gennemsyn).
+        if (columnIsPercent(rows, column)) return { ok: false, reason: 'procent', note: 'tal med %-tegn (skriv dem uden %)' };
         // En tekstkolonne, hvor (næsten) alle har hver sin værdi (fx Navn),
         // giver ingen mening at rangere: læreren skulle stille alle navnene i
         // rækkefølge. Derfor ingen Ranger-knap, men samme grund som Fordel.

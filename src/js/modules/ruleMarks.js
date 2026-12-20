@@ -111,6 +111,7 @@ function judgeOnGroups(input, answer, judged) {
     return {
         total: (judged.avoid || []).length + (judged.prefer || []).length + (judged.together || []).length,
         brokenPrefer,
+        brokenTogether,
         brokenAvoid: [...brokenAvoid, ...brokenTogether, ...brokenPrefer],
         lockedBreak,
     };
@@ -150,13 +151,13 @@ export function ruleMarks(input, answer, sources, severityOf, judged = null) {
     // hovedpersonen og makkerne som elever.
     const results = messages.filter(m => m.code === 'rule-not-met' && !Number.isInteger(m.rule) && (m.students || []).length);
     const measured = judged && Array.isArray(answer?.groups) ? judgeOnGroups(input, answer, judged) : null;
-    let total, brokenPrefer, brokenAvoid, lockedBreak = false;
+    let total, brokenPrefer, brokenAvoid, lockedBreak = false, brokenTogether = [];
     if (measured) {
         // Målt på grupperne, aftale for aftale (kritisk gennemgang 15/12, F8
         // og F13). Tre "Gerne med én af" med de samme tre elever er tre
         // aftaler med hver sin hovedperson, og en undgåelse i en låst gruppe
         // er brudt, selv om motoren aldrig fik den.
-        ({ total, brokenPrefer, brokenAvoid, lockedBreak } = measured);
+        ({ total, brokenPrefer, brokenAvoid, lockedBreak, brokenTogether } = measured);
     } else {
         // Uden grupper (eller uden klassens aftaler): som før, ud fra beskederne.
         const together = input?.agreements?.together || [];
@@ -182,6 +183,10 @@ export function ruleMarks(input, answer, sources, severityOf, judged = null) {
             // Hvor mange af de brudte, der er Gerne med én af (så "Vis den
             // brudte" kan åbne den rigtige fane).
             brokenPrefer: brokenPrefer.length,
+            // Og hvor mange der er Skal sammen (så den åbner "Skal sammen").
+            // Uden grupper kan en Skal sammen ikke være brudt (så stoppede
+            // motoren i stedet), og tallet er 0.
+            brokenTogether: brokenTogether.length,
             brokenIds: [...new Set(brokenAvoid.flat().map(String))],
             mark: { state, label },
         },

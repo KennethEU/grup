@@ -1,5 +1,7 @@
 // students.js: eleverne. Række-id'er, kolonner, navne og opslag.
 
+import { nameParts, FULL_NAME_HEADERS } from './headerWords.js';
+
 // ─── Elev-identitet ────────────────────────────────────────────────────────
 
 /**
@@ -162,11 +164,16 @@ export function ensureRowIds(data) {
  *
  * @param {Object|Array} cls  klassen (eller bare dens elevrækker)
  * @param {string} oldIdCol   kolonnen, der var identiteten; udledes hvis tom
- * @param {Object} refs       { separations, groupSets } der skal oversættes
+ * @param {Object} refs       { separations, togetherGroups, preferGroups, groupSets }
+ *                            der skal oversættes
  * @returns {{ rowIdsAdded: number, refsRemapped: number }}
  */
 export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
     const data = Array.isArray(cls) ? cls : (cls && cls.data);
+    // Elevernes _rowId FØR ensureRowIds. Et id, appen ikke selv laver (fx
+    // tallet 7 eller "R1" i en backup, der er rettet i hånden), får et nyt.
+    // Grupper og aftaler peger stadig på det gamle, så de oversættes nedenfor.
+    const idsBefore = Array.isArray(data) ? data.map(row => row && row[ROW_ID]) : [];
     const rowIdsAdded = ensureRowIds(data);
 
     // Uden en ID-kolonne kan navne-referencer ikke oversættes. Mangler
@@ -193,6 +200,21 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
     }
     const knownRowIds = new Set(rows.map(r => r && r[ROW_ID]));
 
+    // Gammelt id -> nyt id, for de elever, der lige har fået et nyt
+    // (450. gennemsyn). Før blev grupperne til spøgelser med navnet "7", og
+    // alle aftaler pegede på elever, der ikke fandtes. Står det gamle id på
+    // flere rækker, gælder det den første, som opslaget i findRowById().
+    // Et gammelt id, som en anden elev stadig har, røres ikke: det er hendes.
+    const replacedIds = new Map();
+    rows.forEach((row, i) => {
+        if (!row || typeof row !== 'object') return;
+        const before = idsBefore[i];
+        if (before == null || before === row[ROW_ID]) return;
+        const key = String(before).trim();
+        if (!key || knownRowIds.has(key) || replacedIds.has(key)) return;
+        replacedIds.set(key, row[ROW_ID]);
+    });
+
     let refsRemapped = 0;
 
     // Id'er uddeles fra en PULJE, én ad gangen. Står "Anna Hansen" to steder
@@ -216,12 +238,14 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
         for (const v of values) {
             const s = memberIdStr(v);
             if (knownRowIds.has(s)) claim(pool, s);
+            else if (replacedIds.has(s)) claim(pool, replacedIds.get(s));
         }
     };
 
     const translateOne = (pool, value) => {
         const v = memberIdStr(value);
         if (knownRowIds.has(v)) return v;              // allerede migreret
+        if (replacedIds.has(v)) { refsRemapped++; return replacedIds.get(v); }
         const queue = pool.get(v);
         if (queue && queue.length > 0) { refsRemapped++; return queue.shift(); }
         // Flere referencer end elever med det navn, eller et ukendt navn:
@@ -231,7 +255,8 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
 
     // Hver undgåelse er sin egen pulje: eleverne i ÉN undgåelse er forskellige,
     // men den samme elev må gerne optræde i flere undgåelser.
-    for (const sep of [...(refs.separations || []), ...(refs.togetherGroups || [])]) {
+    for (const sep of [...(refs.separations || []), ...(refs.togetherGroups || []),
+        ...(refs.preferGroups || [])]) {
         if (!sep || !Array.isArray(sep.ids)) continue;
         const pool = makePool();
         claimAll(pool, sep.ids);
@@ -256,7 +281,8 @@ export function migrateRefsToRowIds(cls, oldIdCol, refs = {}) {
                 // hvis det ER et navn. Et allerede migreret medlem er fx
                 // strengen "r12", og et id må aldrig vises som navn.
                 const rawName = String((isObject ? (m.name ?? m.id) : m) ?? '').trim();
-                if (!rawName || ROW_ID_PATTERN.test(rawName)) {
+                // Et gammelt id er heller ikke et navn ("7" må ikke stå på kortet).
+                if (!rawName || ROW_ID_PATTERN.test(rawName) || replacedIds.has(rawName)) {
                     if (!isObject) return id;           // ren streng forbliver ren streng
                     const { name, ...rest } = m;      // det ubrugelige navn ryger ud
                     return { ...rest, id };
@@ -526,10 +552,8 @@ export function ghostRemovedMembers(groups, names) {
 // ─── Vis-kolonnen ved en ny klasse ────────────────────────────────────────
 
 // Kolonnenavne, der betyder elevens navn. Små bogstaver.
-const NAME_HEADERS = new Set([
-    'navn', 'navne', 'fulde navn', 'elevnavn', 'elevens navn', 'elev', 'elever',
-    'name', 'full name', 'student', 'student name',
-]);
+// Ordlisten står i headerWords.js (FULL_NAME_HEADERS).
+const NAME_HEADERS = FULL_NAME_HEADERS;
 
 // En celle, der kun er et løbenummer: "1", "12." eller "3)".
 const RUNNING_NUMBER = /^\d{1,4}[.)]?$/;
@@ -540,9 +564,12 @@ const RUNNING_NUMBER = /^\d{1,4}[.)]?$/;
  * med tal.
  *
  *  1. en kolonne, der hedder Navn, Elev eller lignende;
- *  2. ellers den første kolonne, hvor mindst halvdelen af de udfyldte celler
+ *  2. ellers Fornavn, når klassen har både Fornavn og Efternavn, også når
+ *     Efternavn står først (462. gennemsyn; før stod efternavnene alene på
+ *     gruppekortene);
+ *  3. ellers den første kolonne, hvor mindst halvdelen af de udfyldte celler
  *     ikke er et løbenummer;
- *  3. ellers den første kolonne.
+ *  4. ellers den første kolonne.
  *
  * @param {string[]} headers
  * @param {object[]} rows
@@ -553,6 +580,8 @@ export function pickDisplayColumn(headers, rows) {
     if (!cols.length) return undefined;
     const byName = cols.find(c => NAME_HEADERS.has(c.trim().toLowerCase()));
     if (byName) return byName;
+    const parts = nameParts(cols);
+    if (parts) return parts.first;
     const list = Array.isArray(rows) ? rows : [];
     const textual = cols.find(c => {
         const filled = list.map(r => String(r?.[c] ?? '').trim()).filter(Boolean);

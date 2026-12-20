@@ -68,6 +68,32 @@ const nameOf = (rowId) => {
 };
 
 const ambiguousItems = computed(() => flatten(it => it.status === 'ambiguous'));
+
+// Valget "Ingen af dem: tilføj som ny elev" i "Hvem er hvem?". Værdien kan
+// ikke være et elev-id (de har ingen mellemrum).
+const ADD_NEW = 'tilføj ny';
+const ambiguousValue = (it) => (it.action === 'add' ? ADD_NEW : (it.rowId ?? ''));
+function chooseAmbiguous(it, value) {
+    if (value === ADD_NEW) {
+        it.action = 'add';
+        it.rowId = null;
+    } else {
+        it.action = 'bind';
+        it.rowId = value || null;
+    }
+}
+// "Spring navnet over" af og på igen: tilbage til det, der var valgt.
+// rowId bliver stående under skip, men "tilføj som ny elev" står kun i
+// action. Uden det blev "Ingen af dem" til "Vælg elev …", og knappen var
+// spærret igen (471. gennemsyn).
+function skipAmbiguous(it, skip) {
+    if (skip) {
+        it.addBeforeSkip = it.action === 'add';
+        it.action = 'skip';
+    } else {
+        it.action = it.addBeforeSkip ? 'add' : 'bind';
+    }
+}
 const unmatchedItems = computed(() => flatten(it => it.status === 'unmatched'));
 
 function flatten(pred) {
@@ -268,11 +294,16 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
             </p>
             <div v-for="(row, i) in ambiguousItems" :key="'amb' + i" class="row">
               <div :id="'rg-amb-' + i" class="row-name">{{ row.it.raw }} <span class="muted">· Gruppe {{ row.groupNo }}</span></div>
-              <select v-model="row.it.rowId" class="full-width" :aria-label="`Hvilken elev er \u201d${row.it.raw}\u201d?`" :disabled="row.it.action === 'skip'">
-                <option :value="null">Vælg elev …</option>
+              <!-- Sidste valg: ingen af dem. "Emil" alene kan være en ny elev,
+                   når klassen har Emil Hansen og Emil Berg (470. gennemsyn).
+                   Valget står i action, ikke i rowId (chooseAmbiguous). -->
+              <select :value="ambiguousValue(row.it)" class="full-width" :aria-label="`Hvilken elev er \u201d${row.it.raw}\u201d?`" :disabled="row.it.action === 'skip'"
+                      @change="chooseAmbiguous(row.it, $event.target.value)">
+                <option value="">Vælg elev …</option>
                 <option v-for="c in row.it.candidates" :key="c.rowId" :value="c.rowId">
                   {{ c.label }} ({{ c.detail }})
                 </option>
+                <option :value="ADD_NEW">Ingen af dem: tilføj som ny elev</option>
               </select>
               <!-- Uden den her ville knappen være død, hvis ingen af de to
                    elever er den rigtige. -->
@@ -282,7 +313,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                 <input type="checkbox"
                        :aria-describedby="'rg-amb-' + i"
                        :checked="row.it.action === 'skip'"
-                       @change="row.it.action = $event.target.checked ? 'skip' : 'bind'">
+                       @change="skipAmbiguous(row.it, $event.target.checked)">
                 <span>Spring navnet over</span>
               </label>
             </div>

@@ -321,6 +321,14 @@ test('en umulig Skal sammen giver advarslen, og knappen danner uden aftalen', as
     await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 30000 });
     await expect(page.locator('.toast').filter({ hasText: 'tilsidesat i denne kørsel' })).toBeVisible();
     expect(await page.evaluate(() => (window as any).appDebug.engineStats.status)).toBe('ok');
+    // Aftalen gælder stadig, og de seks står ikke samlet: opskriftens mærke
+    // siger "1 brudt", ikke "alle holdt", og "Vis den brudte" åbner fanen
+    // Skal sammen (491. gennemsyn, 18/12 2026).
+    const dialog = await openRecipe(page);
+    await expect(dialog.locator('.recipe__agreed')).toContainText('1 brudt');
+    await dialog.getByRole('button', { name: 'Vis den brudte' }).click();
+    const agreements = page.getByRole('dialog', { name: 'Aftaler', exact: true });
+    await expect(agreements.getByRole('tab', { name: /Skal sammen/ })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('en motor, der kaster en fejl: en rolig besked, og grupperne står urørte', async ({ page }) => {

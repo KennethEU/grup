@@ -29,8 +29,10 @@ test('Tom browser: linket på forsiden åbner gendannelsen, og backuppen kommer 
         { timeout: 15000 }).toBeGreaterThan(0);
     const backup = await page.evaluate(async () => await (window as any).__blobs.at(-1).text());
 
-    // En tom browser: alt er væk.
-    await page.evaluate(() => localStorage.clear());
+    // En tom browser: alt er væk. Også sessionStorage, for siden 516. åbner
+    // F5 den fane, læreren stod på (her Import & backup). En ny computer har
+    // ingen af de to lagre, så den lander på forsiden.
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await gotoAppReady(page);
     await expect(page.getByRole('heading', { name: 'Ingen klasse valgt' })).toBeVisible();
 

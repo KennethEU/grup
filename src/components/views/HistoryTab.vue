@@ -13,6 +13,7 @@ import { FolderOpen, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
 import PromptModal from '../PromptModal.vue';
 import { useCloseOnReadOnly } from '../../composables/useCloseOnReadOnly.js';
+import { onDeferredFlush } from '../../js/modules/classLock.js';
 
 // Tilstand for de tre vinduer
 const showRestoreConfirm = ref(false);
@@ -116,8 +117,18 @@ async function onForeignStorage(e) {
     const active = document.activeElement;
     if (!active || active === document.body) listRef.value?.focus();
 }
-onMounted(() => window.addEventListener('storage', onForeignStorage));
-onUnmounted(() => window.removeEventListener('storage', onForeignStorage));
+// Har fanen lige hængt, venter et gem på låseoversigten (deferWrite i
+// classLock.js). Listen læses forfra, når køen er skrevet eller droppet, fordi
+// en anden fane har taget klassen.
+let stopFlushListen = null;
+onMounted(() => {
+    window.addEventListener('storage', onForeignStorage);
+    stopFlushListen = onDeferredFlush(() => updateHistory());
+});
+onUnmounted(() => {
+    window.removeEventListener('storage', onForeignStorage);
+    stopFlushListen?.();
+});
 
 // ─── Slet de valgte (forslag 242, Kenneths ja 5/12 2026) ────────────────────
 // Et flueben pr. session og én knap med én samlet bekræftelse. Det er til

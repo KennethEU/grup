@@ -87,7 +87,9 @@ export function normalizedGoal(rule, measure, baseline) {
 
 // Bygger rangordens-rækken. results: målingerne pr. regel (samme rækkefølge
 // som task.rules), avoid og matrix: målingerne for aftalerne og kilderne.
-export function precedence(task, failures, results, avoid, matrixSources, baselines, prefer = null) {
+// blanks: { early, late } fra rules.mjs measureBlanks, eller null, når der
+// ingen elever uden værdi er at sprede (så er rækken som før).
+export function precedence(task, failures, results, avoid, matrixSources, baselines, prefer = null, blanks = null) {
   const steps = [];
   steps.push({ step: 0, label: 'Faste krav (antal fejl)', value: failures.length });
   for (const r of task.rules) {
@@ -108,8 +110,12 @@ export function precedence(task, failures, results, avoid, matrixSources, baseli
       steps.push({ step: 4, label: `${r.name} på "${r.column}" (regel ${r.index})`, rule: r.index, value: results[r.index].value });
     }
   }
+  // Elever uden værdi spredes (474., rules.mjs measureBlanks): Balancér og
+  // Ensartede før målene, Klyng og Saml efter Saml. Kun når der er nogen.
+  if (blanks && blanks.early) steps.push({ step: 4.5, label: 'Elever uden værdi spredes (Balancér, Ensartede)', value: blanks.early.value });
   steps.push(weightedStep(5, 'Mål (vægtet)', task.rules.filter((r) => GOAL_TYPES.has(r.type)), results, baselines));
   steps.push(weightedStep(6, 'Saml (vægtet)', task.rules.filter((r) => r.type === 'group_sort'), results, baselines));
+  if (blanks && blanks.late) steps.push({ step: 6.5, label: 'Elever uden værdi spredes (Klyng, Saml)', value: blanks.late.value });
   return { steps, vector: steps.map((s) => s.value) };
 }
 

@@ -282,6 +282,15 @@ function onResizeOrScroll() { if (active.value) measure(); }
 function onShow() { start(); }
 
 let autoTimer = null;
+// Har læreren rørt opskriftens vindue, mens guiden ventede på at komme?
+let touchedRecipe = false;
+function onEarlyTouch(e) {
+    if (dialogEl()?.contains(e.target)) touchedRecipe = true;
+}
+function stopEarlyTouch() {
+    document.removeEventListener('pointerdown', onEarlyTouch, true);
+    document.removeEventListener('keydown', onEarlyTouch, true);
+}
 onMounted(() => {
     document.addEventListener('keydown', onKeydown, true);
     window.addEventListener('resize', onResizeOrScroll);
@@ -296,6 +305,14 @@ onMounted(() => {
     // guiden komme næste gang i stedet for at være "set" uden at være vist.
     if (props.autoStart && !hasSeenGuide(undefined, props.seenKey)) {
         const hadGroups = props.hasGroups;
+        // Er læreren allerede i gang i opskriften (klikker et ord eller
+        // "+ Tilføj regel", eller skriver), lukkede guiden vinduet midt i
+        // det og lagde sig ovenpå (497. gennemsyn). Så venter guiden til
+        // næste gang, som ved et hurtigt "Dan grupper" herunder.
+        if (props.waitForRecipe) {
+            document.addEventListener('pointerdown', onEarlyTouch, true);
+            document.addEventListener('keydown', onEarlyTouch, true);
+        }
         autoTimer = setTimeout(async () => {
             if (hasSeenGuide(undefined, props.seenKey)) return;
             // Uden grupper åbner opskriften selv: vent, til den er åben, så
@@ -304,6 +321,7 @@ onMounted(() => {
                 await new Promise(r => setTimeout(r, 100));
                 if (unmounted) return;
             }
+            stopEarlyTouch();
             // Står et andet vindue fremme (fx telefonbeskeden eller Aftaler),
             // venter guiden til næste gang i stedet for at lægge sig oven på det.
             if (!props.waitForRecipe && (isModalOpen() || $('dialog[open]'))) return;
@@ -311,6 +329,7 @@ onMounted(() => {
             // på "Dan grupper"), lægger guiden sig ikke over de nye grupper.
             // Den er ikke "set", så den kommer næste gang fanen åbnes.
             if (!hadGroups && props.hasGroups) return;
+            if (touchedRecipe) return;
             start();
             if (active.value) markGuideSeen(undefined, props.seenKey);
         }, 700);
@@ -322,6 +341,7 @@ onUnmounted(() => {
     window.removeEventListener('scroll', onResizeOrScroll, true);
     window.removeEventListener(props.showEvent, onShow);
     document.removeEventListener('cancel', onCancel, true);
+    stopEarlyTouch();
     unmounted = true;
     clearTimeout(autoTimer);
     clearTimeout(movingTimer);

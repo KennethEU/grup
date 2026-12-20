@@ -192,7 +192,7 @@ test('Saml: grænsen regnes også på et stort hold (402.)', () => {
   assert.equal(computeBounds(task, layout).get(0).value, 5);
 });
 
-test('Saml: på det store hold stopper motoren ved grænsen og siger "kunne ikke undgås" (402.)', async () => {
+test('Saml: på det store hold stopper motoren ved grænsen, og rene grupper er opfyldt (402., 519.)', async () => {
   // Frø 6 når grænsen i 4. forsøg. Sekundgrænsen nås aldrig. (Til 403.
   // gennemsyn var det frø 1; da eleverne uden værdi kom sidst i opbygningen,
   // nåede holdet grænsen i 3 af 10 frø med appens budget mod 1 før, men ikke
@@ -200,8 +200,53 @@ test('Saml: på det store hold stopper motoren ved grænsen og siger "kunne ikke
   const answer = await run({ ...storSaml(), seed: 6, budget: { maxSeconds: 120, maxAttempts: 20, minAttempts: 2 } }, {});
   assert.equal(answer.status, 'ok');
   assert.ok(answer.stats.attempts < 20, `${answer.stats.attempts} forsøg`);
-  const note = answer.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
-  assert.equal(note.unavoidable, true);
+  // Grænsen her er 39 forskellige i 39 grupper: hver gruppe har kun én
+  // værdi. Til 519. stod der "ikke helt opfyldt. Det kunne ikke undgås",
+  // fordi tallet regner alle grupper som den største (6). Nu er det opfyldt.
+  assert.ok(answer.groups.every((g) => new Set(g.members.map((id) => id.replace(/\d+$/, '')).filter((v) => v !== 'x')).size <= 1));
+  assert.equal(answer.rules.find((r) => r.rule === 0).met, true);
+  assert.equal(answer.messages.some((m) => m.code === 'rule-not-met' && m.rule === 0), false);
+});
+
+// 519. (Kenneth 20/12): 19 elever i 6 grupper (4, 3, 3, 3, 3, 3), 4 med A og
+// 15 med B. A fylder gruppen på 4, og B står 3 og 3. Hver gruppe har kun én
+// værdi, men reglens tal er 6 − (⌈4/4⌉ + ⌈15/4⌉) = 1, fordi det regner alle
+// grupper som den største. Før stod der "ikke helt opfyldt. Det kunne ikke
+// undgås" uden en gruppe; nu er Saml opfyldt. En blandet gruppe er det ikke.
+function renSaml() {
+  const students = [];
+  for (let i = 0; i < 4; i++) students.push({ _rowId: `A${i}`, Niveau: 'A' });
+  for (let i = 0; i < 15; i++) students.push({ _rowId: `B${i}`, Niveau: 'B' });
+  return {
+    contractVersion: 3,
+    view: 'home',
+    students,
+    rules: [{ type: 'group_sort', column: 'Niveau' }],
+    agreements: { avoid: [], together: [] },
+    size: { mode: 'count', count: 6 },
+    locked: [],
+    topics: [],
+  };
+}
+
+test('Saml: rene grupper er opfyldt, også når tallet ikke er 0 (519.)', async () => {
+  const answer = await run({ ...renSaml(), seed: 1 }, {});
+  assert.equal(answer.status, 'ok');
+  const sizes = answer.groups.map((g) => g.members.length).sort((a, b) => b - a);
+  assert.deepEqual(sizes, [4, 3, 3, 3, 3, 3]);
+  const kinds = answer.groups.map((g) => new Set(g.members.map((id) => id[0])).size);
+  assert.deepEqual(kinds, [1, 1, 1, 1, 1, 1]);
+  assert.equal(answer.rules.find((r) => r.rule === 0).met, true);
+  assert.equal(answer.messages.some((m) => m.code === 'rule-not-met'), false);
+});
+
+test('Saml: en blandet gruppe er stadig ikke opfyldt (519.)', async () => {
+  // A0 og B0 skal være sammen, så én gruppe må blandes.
+  const input = renSaml();
+  input.agreements = { avoid: [], together: [['A0', 'B0']] };
+  const answer = await run({ ...input, seed: 1 }, {});
+  assert.equal(answer.status, 'ok');
+  assert.equal(answer.rules.find((r) => r.rule === 0).met, false);
 });
 
 test('Saml: et afbrudt regnestykke giver null eller det rigtige tal, aldrig et andet (402.)', () => {

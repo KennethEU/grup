@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
-import { groupTopic } from './groupTopic.js';
+import { groupTopic, isTopicPlaceholder } from './groupTopic.js';
 import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex, teacherColumns } from './students.js';
 import { joinNames } from './nameList.js';
 import { messageName } from './lookups.js';
@@ -58,10 +58,19 @@ function savedMemberOf(raw) {
     return { id: '', name: '' };
 }
 
+// Et gemt emne, som groupTopic() læser et emne: tekst, trimmet, og
+// matrixkortets pladsholder ('MATRIX', 'M_') er intet emne. Sessioner gemt
+// før 13/12 2026 (4f3c7a3) tog emnet råt og kan bære begge dele med; uden
+// rensningen kom 'MATRIX' tilbage som et rigtigt emne (439. gennemsyn).
+function savedTopic(value) {
+    const s = topicText(value).trim();
+    return isTopicPlaceholder(s) ? '' : s;
+}
+
 /**
  * Ét gemt gruppesæt, som det kan bruges: kun grupper, der er objekter, hver
  * med et navn, der kan bruges som identitet (giveUsableGroupNames), og et
- * emne, der er tekst (topicText). Rører ikke den gemte payload.
+ * emne, der er tekst (savedTopic). Rører ikke den gemte payload.
  *
  * Tælleren siger, hvor mange grupper der blev ladt ude eller omdøbt, så
  * beskeden til læreren kan sige det.
@@ -70,7 +79,7 @@ function savedMemberOf(raw) {
  */
 function usableSavedGroups(groups) {
     const list = Array.isArray(groups) ? groups : [];
-    const kept = readableGroups(list).map(g => ({ ...g, topic: topicText(g.topic) }));
+    const kept = readableGroups(list).map(g => ({ ...g, topic: savedTopic(g.topic) }));
     const renamed = giveUsableGroupNames(kept);
     return { groups: kept, dropped: list.length - kept.length, renamed };
 }
@@ -386,6 +395,11 @@ export function restoreSession(sessionId) {
     // er de to forskellige (det gemte id er et navn, eleven har et _rowId).
     const placedIds = new Set();
 
+    // Spøgelser: elever i sessionen, der ikke længere står i klassen (slettet
+    // eller udmeldt siden). Ét pr. gemt id, også når eleven er spøgelse i både
+    // stam- og matrixgrupperne. De nævnes i beskeden nedenfor.
+    const ghostNames = new Map();
+
     // `resolve` er gruppesættets eget opslag. Se makeSessionResolver().
     const mapRestoredMembers = (resolve, savedMembers) => savedMembers.map(raw => {
         const { saved, student: studentObj } = resolve(raw);
@@ -398,6 +412,8 @@ export function restoreSession(sessionId) {
             return resolvedId;
         } else {
             // Spøgelse: eleven står ikke længere i klasselisten.
+            const ghostKey = String(saved.id ?? saved.name ?? '').trim();
+            if (!ghostNames.has(ghostKey)) ghostNames.set(ghostKey, plainText(saved.name) || 'Ukendt');
             return {
                 id: saved.id,
                 name: saved.name || "Ukendt",
@@ -534,7 +550,7 @@ export function restoreSession(sessionId) {
     // en genindlæsning, og så hører sessionens emner ikke til dem. Og
     // beskeden ovenfor skal stå alene, ikke sammen med den almene om et
     // fuldt lager (238).
-    if (groupsSaved) autoSave();
+    const classSaved = groupsSaved ? autoSave() : undefined;
 
     // Aftrykket skal følge med, ellers peger det stadig på de grupper, der
     // lige blev skiftet ud, og så tror kørselsmenuen, at læreren har flyttet
@@ -609,6 +625,46 @@ export function restoreSession(sessionId) {
             + `. Sæt ${n === 1 ? 'eleven' : 'dem'} ind med "Tilføj efternøler".`
         );
     }
+
+    // Spøgelser: sessionen har elever, der ikke længere står i klassen. De
+    // står på kortene med et mærke, men en grøn "hentet frem" alene lignede
+    // en hel gendannelse, og grupperne har nu en elev mindre end dengang
+    // (535. gennemsyn: 120 elever, to slettet, Gendan sagde intet).
+    if (ghostNames.size > 0 && window.notifyInfo) {
+        const n = ghostNames.size;
+        const names = joinNames([...ghostNames.values()].slice(0, 3));
+        window.notifyInfo(
+            `${n} ${n === 1 ? 'elev' : 'elever'} i sessionen står ikke længere i klassen`
+            + ` (${names}${n > 3 ? ' m.fl.' : ''}).`
+            + ` ${n === 1 ? 'Eleven står' : 'De står'} stadig på kortene med et mærke.`
+        );
+    }
+
+    // Gik alt godt, siges det, hvilken session der nu står på skærmen (489.
+    // gennemsyn). Før skiftede Gendan bare til Grupper-fanen uden et ord,
+    // mens "Gendan grupper" og kørselsmenuen begge kvitterer. Sessioner, der
+    // er gemt samme dag, ligner hinanden, så navnet er det, læreren kan
+    // genkende. Navnet tages fra Historiks liste (den omdøbes altid), ellers
+    // fra sessionen selv. Er der allerede sagt noget ovenfor, står den besked
+    // alene.
+    const nothingSaid = groupsSaved && topicResults.every(r => r !== 'stale')
+        && !(topicResults.includes('cleared') && (sessionTopics.length > 0 || matrixSet.groups.some(g => g.topic)))
+        && dropped === 0 && renamed === 0 && latecomers.length === 0
+        && ghostNames.size === 0;
+    if (nothingSaid) {
+        const entry = storage.getHistory().find(s => s && s.id === sessionId);
+        const name = topicText(entry?.name ?? session.name).trim();
+        // Den grønne kvittering venter på klassens gem (emnelisten kan have
+        // fået sessionens emner). Bliver klassen afvist, fordi lageret er
+        // fuldt, har gemmet allerede vist den røde besked, og
+        // retryFailedSave() gemmer klassen, når læreren gør plads. En grøn
+        // "hentet frem" under den røde var to beskeder, der sagde hver sit
+        // (522. gennemsyn, som Gendan grupper i 520.).
+        Promise.resolve(classSaved).then(res => {
+            if (res && res.error) return;
+            window.notifySuccess?.(name ? `Sessionen "${name}" er hentet frem.` : 'Sessionen er hentet frem.');
+        });
+    }
 }
 
 export function loadSessionForPreview(sessionId) {
@@ -643,12 +699,15 @@ export function loadSessionForPreview(sessionId) {
     });
 
     // Ét opslag pr. gruppesæt. Se makeSessionResolver().
+    // Emnet i klassens stavemåde, som "Gendan" giver gruppen (useClassSpelling
+    // i restoreSession). Ellers stod "klima" her og "Klima" på kortet bagefter.
+    const classTopics = Array.isArray(state.currentClass.topics) ? state.currentClass.topics : [];
     const previewSet = (set) => {
         const resolve = makeSessionResolver(set, currentStudents);
         return set.map(g => ({
             name: g.name,
             members: mapMembers(resolve, membersOf(g)),
-            topic: g.topic
+            topic: g.topic ? classTopicSpelling(classTopics, g.topic) : ''
         }));
     };
 

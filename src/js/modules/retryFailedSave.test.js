@@ -55,7 +55,8 @@ describe('retryFailedSave', () => {
 
         // Læreren har gjort plads.
         spy.mockRestore();
-        await retryFailedSave();
+        // Svaret siger, at intet venter længere (backuppen bruger det).
+        await expect(retryFailedSave()).resolves.toEqual({ pending: false });
 
         expect(classStore.getClass(filename).content.data).toHaveLength(3);
         expect(errors()).toHaveLength(0);
@@ -66,7 +67,8 @@ describe('retryFailedSave', () => {
         blockWrites();
         state.currentClass.data.push({ Navn: 'Carl' });
         await autoSave();
-        await retryFailedSave();
+        // Stadig ikke gemt: backuppen skal sige, at ændringen ikke er med.
+        await expect(retryFailedSave()).resolves.toEqual({ pending: true });
 
         expect(errors().map(n => n.message)).toEqual([STORAGE_FULL_GENERAL]);
         expect(successes()).toHaveLength(0);
@@ -95,9 +97,89 @@ describe('retryFailedSave', () => {
         expect(successes()).toHaveLength(0);
     });
 
+    // 499. gennemsyn: pladsen kom en anden vej (fx en anden fane), og
+    // læreren retter videre. Gemmet skriver hele klassen, også det afviste,
+    // så den røde besked passer ikke længere.
+    it('et almindeligt gem, der går igennem, fjerner den røde besked og kvitterer én gang', async () => {
+        const spy = blockWrites();
+        state.currentClass.data.push({ Navn: 'Carl' });
+        await autoSave();
+        expect(errors()).toHaveLength(1);
+
+        spy.mockRestore();
+        state.currentClass.data.push({ Navn: 'Ditte' });
+        await expect(autoSave()).resolves.toMatchObject({ success: true });
+
+        expect(classStore.getClass(filename).content.data).toHaveLength(4);
+        expect(errors()).toHaveLength(0);
+        expect(successes().map(n => n.message)).toEqual(
+            ['Der er plads igen, og det, der ikke kunne gemmes, er gemt nu.']);
+    });
+
+    it('et gem i en anden klasse i hukommelsen siger ikke "gemt nu" om det afviste', async () => {
+        const spy = blockWrites();
+        state.currentClass.data.push({ Navn: 'Carl' });
+        await autoSave();
+        expect(errors()).toHaveLength(1);
+        // Læreren skifter klasse (her: samme klasse hentet forfra). Carl er
+        // tabt med den gamle hukommelse.
+        spy.mockRestore();
+        const cls = classStore.getClass(filename, { track: true });
+        state.currentClass = { filename, name: cls.name, ...cls.content };
+        state.currentClass.data.push({ Navn: 'Ditte' });
+        await expect(autoSave()).resolves.toMatchObject({ success: true });
+
+        expect(errors().map(n => n.message)).toEqual([STORAGE_FULL_GENERAL]);
+        expect(successes()).toHaveLength(0);
+    });
+
+    it('når det afviste er gemt, fjerner et senere gem ikke en ny besked fra noget andet', async () => {
+        const spy = blockWrites();
+        state.currentClass.data.push({ Navn: 'Carl' });
+        await autoSave();
+        spy.mockRestore();
+        state.currentClass.data.push({ Navn: 'Ditte' });
+        await autoSave();
+        expect(errors()).toHaveLength(0);
+        clearNotices();
+
+        // En anden skrivning (ikke klassen) bliver afvist senere.
+        notificationActions.add(STORAGE_FULL_GENERAL, 'error', 0);
+        state.currentClass.data.push({ Navn: 'Erik' });
+        await expect(autoSave()).resolves.toMatchObject({ success: true });
+        expect(errors().map(n => n.message)).toEqual([STORAGE_FULL_GENERAL]);
+        expect(successes()).toHaveLength(0);
+    });
+
+    it('et almindeligt gem, der stadig afvises: den røde besked står, ingen kvittering', async () => {
+        blockWrites();
+        state.currentClass.data.push({ Navn: 'Carl' });
+        await autoSave();
+        state.currentClass.data.push({ Navn: 'Ditte' });
+        await autoSave();
+
+        expect(errors().map(n => n.message)).toEqual([STORAGE_FULL_GENERAL]);
+        expect(successes()).toHaveLength(0);
+    });
+
+    it('et uændret gem fjerner ikke den røde besked', async () => {
+        const spy = blockWrites();
+        state.currentClass.data.push({ Navn: 'Carl' });
+        await autoSave();
+        spy.mockRestore();
+        await autoSave();
+        // Nu gemt (og beskeden væk). Sæt en ny besked, som om noget andet
+        // blev afvist, og gem uden ændringer.
+        clearNotices();
+        notificationActions.add(STORAGE_FULL_GENERAL, 'error', 0);
+        await expect(autoSave()).resolves.toMatchObject({ unchanged: true });
+        expect(errors()).toHaveLength(1);
+        expect(successes()).toHaveLength(0);
+    });
+
     it('ingen åben klasse: intet sker', async () => {
         state.currentClass = null;
-        await expect(retryFailedSave()).resolves.toBeUndefined();
+        await expect(retryFailedSave()).resolves.toEqual({ pending: false });
         expect(notificationState.notifications).toHaveLength(0);
     });
 });
@@ -165,7 +247,8 @@ describe('retryFailedSave: grupperne', () => {
             }
             return realSet(key, value);
         });
-        await retryFailedSave();
+        // Klassen er gemt, grupperne ikke: noget venter stadig.
+        await expect(retryFailedSave()).resolves.toEqual({ pending: true });
 
         expect(classStore.getClass(filename).content.data).toHaveLength(3);
         expect(storedGroups().standard).toHaveLength(1);

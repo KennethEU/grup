@@ -39,6 +39,30 @@ describe('onPopState: fanen fra browserens historik', () => {
     });
 });
 
+// 514. gennemsyn: F5 efter Tilbage åbnede fanen fra før Tilbage.
+describe('onPopState: genindlæsningen husker fanen', () => {
+    beforeEach(() => {
+        state.currentClass = { filename: 'test.json', data: [] };
+        state.navView = 'class';
+        state.classViewTab = 'groups';
+        sessionStorage.setItem('grupdk_nav_view', 'class');
+        sessionStorage.setItem('grupdk_class_tab', 'groups');
+    });
+
+    it('Tilbage til Elevliste skriver Elevliste i sessionStorage', () => {
+        const { onPopState } = useTopbarNav();
+        onPopState({ state: { navView: 'class', classTab: 'students' } });
+        expect(sessionStorage.getItem('grupdk_class_tab')).toBe('students');
+        expect(sessionStorage.getItem('grupdk_nav_view')).toBe('class');
+    });
+
+    it('Tilbage til Import & backup skriver visningen', () => {
+        const { onPopState } = useTopbarNav();
+        onPopState({ state: { navView: 'import', classTab: 'groups' } });
+        expect(sessionStorage.getItem('grupdk_nav_view')).toBe('import');
+    });
+});
+
 describe('onPopState: visningen fra browserens historik (232)', () => {
     let onPopState;
     beforeEach(() => {

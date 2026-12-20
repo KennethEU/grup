@@ -226,6 +226,36 @@ function colorSyntaxProblems(file, src) {
         }
     });
     hasSelectorProblems(file, src);
+    if (/\.(css|vue|html)$/.test(file)) namedColorProblems(file, src);
+}
+
+// Tjek 7c: kun oklch() og tokens (CLAUDE.md). Navngivne farver (`white`),
+// hex (`#fff`), rgb() og hsl() glider ellers ind, når en regel kopieres fra
+// et andet projekt. Til 16/12 2026 stod `color: white` 18 steder (440.
+// gennemsyn); nu `var(--text-on-primary)`, som er den samme farve.
+// Kun CSS: i en .vue-fil læses <style>-blokken, ikke skabelon eller script,
+// for dér er `#add-row-btn` en selektor og ikke en farve. Et url(...) springes
+// over: en SVG i en data-URI kan ikke læse appens tokens.
+const NAMED_COLORS = 'white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink|brown|navy|maroon|teal|lime|olive|aqua|fuchsia';
+function namedColorProblems(file, src) {
+    const blank = m => m.replace(/[^\n]/g, ' ');
+    let css = src;
+    if (file.endsWith('.vue') || file.endsWith('.html')) {
+        // Behold kun <style>-indholdet, og bevar linjenumrene.
+        css = src.replace(/<style\b[^>]*>([\s\S]*?)<\/style>|[^<]+|</g,
+            (m, inner) => inner !== undefined ? blank(m.slice(0, m.indexOf('>') + 1)) + inner + '        ' : blank(m));
+    }
+    css = css.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/url\([^)]*\)/g, blank);
+    const value = new RegExp(`:\\s*[^;{}]*?(\\b(?:${NAMED_COLORS})\\b|#[0-9a-fA-F]{3,8}\\b|\\b(?:rgba?|hsla?)\\()`, 'i');
+    css.split('\n').forEach((line, i) => {
+        // Kun erklæringer (egenskab: værdi), ikke selektorer som `a:hover`.
+        const decl = line.match(/(?:^|[{;])\s*(--[\w-]+|[a-z-]+)\s*:([^;{}]*)/gi);
+        if (!decl) return;
+        for (const d of decl) {
+            const m = d.match(value);
+            if (m) problems.push(`${rel(file)}:${i + 1}: "${m[1].replace(/\($/, '()')}" er ikke oklch() eller et token. Brug fx var(--text-on-primary) eller oklch(1 0 0)`);
+        }
+    });
 }
 
 // Tjek 7b: `:has()` kom først i Firefox 121, og appen skal virke i Firefox

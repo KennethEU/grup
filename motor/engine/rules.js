@@ -30,9 +30,70 @@ export function evenSpreadPairs(m, k) {
   return extra * pairs(base + 1) + (k - extra) * pairs(base);
 }
 
+// Det bedst mulige, når m markerede elever skal spredes på k grupper, og
+// Skal sammen-blokkene allerede binder loads[i] markerede sammen (484.
+// gennemsyn). Blokkene står hver i sin gruppe, og resten fyldes på de
+// laveste grupper ("vandfyldning"). To blokke i samme gruppe er aldrig
+// bedre: man kan altid flytte den ene til en gruppe uden blok uden at få
+// flere par. Gruppernes pladser tælles ikke med, så tallet er en nedre
+// grænse. Før var grænsen max(jævn spredning, blokkenes egne par), og den
+// var for lav, når en blok med flere markerede også tog en gruppe fra de
+// andre: 40 i 30 grupper med en blok på 3 gav 10, men 11 er det mindste.
+// Så nåede motoren aldrig "det bedst mulige" og prøvede til budgettet.
+// Flere blokke end grupper: den gamle grænse.
+export function blockedSpreadPairs(m, k, loads) {
+  const used = loads.filter((x) => x > 0);
+  if (!used.length) return evenSpreadPairs(m, k);
+  let forced = 0;
+  for (const x of used) forced += pairs(x);
+  if (used.length > k) return Math.max(evenSpreadPairs(m, k), forced);
+  // Grupperne stigende: de tomme først, så blokkene.
+  const xs = new Array(k - used.length).fill(0).concat(used.sort((a, b) => a - b));
+  let rest = m;
+  for (const x of used) rest -= x;
+  // De j laveste grupper står på level; løft dem til den næste.
+  let j = 1;
+  let level = xs[0];
+  while (rest > 0) {
+    while (j < k && xs[j] <= level) j++;
+    const next = j < k ? xs[j] : Infinity;
+    if (rest >= (next - level) * j) {
+      rest -= (next - level) * j;
+      level = next;
+      continue;
+    }
+    level += Math.floor(rest / j);
+    const extra = rest % j;
+    let sum = extra * pairs(level + 1) + (j - extra) * pairs(level);
+    for (let i = j; i < k; i++) sum += pairs(xs[i]);
+    return sum;
+  }
+  let sum = j * pairs(level);
+  for (let i = j; i < k; i++) sum += pairs(xs[i]);
+  return sum;
+}
+
 // Grænsen for "ensartet nok" (spec. 6.8): varians ≤ max(1; 0,1 · (spænd/2)²).
 export function similarityLimit(span) {
   return Math.max(1, 0.1 * (span / 2) * (span / 2));
+}
+
+// Er en gruppe "ensartet nok" (Ensartede og Saml med tal)? På en rangeret
+// kolonne: ingen er mere end ét trin fra hinanden (Lav og Middel ja, Lav og
+// Høj nej). Med tal: variansen er under grænsen ovenfor. Før gjaldt grænsen
+// også rangeringer, men med tre trin er den størst mulige varians netop 1,
+// så enhver gruppe var "ensartet nok" (426. gennemsyn, Kenneths ja 17/12 2026).
+export function similarEnough(rule, values, v) {
+  if (rule.ranked) {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const x of values) {
+      if (x < min) min = x;
+      if (x > max) max = x;
+    }
+    return max - min <= 1 + EPSILON;
+  }
+  return v <= similarityLimit(rule.span) + EPSILON;
 }
 
 const EPSILON = 1e-9;
@@ -94,15 +155,14 @@ export function separateBest(ctx, rule, blocks) {
 export function separatePoolBest(task, rule, blocks, p, k) {
   let m = 0;
   for (const s of task.pools[p].members) m += rule.marked[s];
-  const spread = evenSpreadPairs(m, k);
-  let forced = 0;
+  const loads = [];
   for (const block of blocks) {
     if (task.poolOf[block[0]] !== p) continue;
     let inBlock = 0;
     for (const s of block) inBlock += rule.marked[s];
-    forced += pairs(inBlock);
+    loads.push(inBlock);
   }
-  return Math.max(spread, forced);
+  return blockedSpreadPairs(m, k, loads);
 }
 
 // Undgå hinanden (6.3): alle aftaler som ét tal, i par.
@@ -414,14 +474,13 @@ export function measureBalance(ctx, rule) {
 // Ensartede (6.8): summen af gruppernes varians. En gruppe uden tal tæller
 // ikke; ingen grupper med tal = "ikke målt" (svar3 21).
 export function measureMinimizediff(ctx, rule) {
-  const limit = similarityLimit(rule.span);
   let measured = 0;
   const perGroup = ctx.groups.map((members) => {
     const values = numbersOf(rule, members);
     if (!values.length) return { met: null, value: 0 };
     measured++;
     const v = variance(values);
-    return { met: v <= limit + EPSILON, value: v };
+    return { met: similarEnough(rule, values, v), value: v };
   });
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   const met = measured === 0 ? null : perGroup.every((g) => g.met !== false);
@@ -484,13 +543,16 @@ export function measureGroupSort(ctx, rule) {
     return {
       value,
       best: 0,
-      met: value === 0,
+      // Opfyldt, når tallet er 0, ELLER når hver gruppe kun har én værdi
+      // (519., Kenneth 20/12). Tallet regner alle grupper som den største,
+      // så grupper på 3 med et par på 4 gav "ikke helt opfyldt", selv om
+      // ingen gruppe var blandet.
+      met: value === 0 || perGroup.every((g) => g.met !== false),
       groups: perGroup,
       parts: { variance: 0, valueCount: value },
       today: todayShare(perGroup),
     };
   }
-  const limit = similarityLimit(rule.span);
   let varianceSum = 0;
   const withoutNumbers = [];
   const perGroup = groups.map((members, g) => {
@@ -498,7 +560,7 @@ export function measureGroupSort(ctx, rule) {
     if (values.length) {
       const v = variance(values);
       varianceSum += v;
-      return { met: v <= limit + EPSILON, value: v };
+      return { met: similarEnough(rule, values, v), value: v };
     }
     withoutNumbers.push(g);
     const k = distinctTexts(rule, members);
@@ -508,10 +570,12 @@ export function measureGroupSort(ctx, rule) {
   const anyMeasured = perGroup.some((g) => g.met !== null);
   const without = new Set(withoutNumbers);
   const numbersOk = perGroup.every((g, i) => without.has(i) || g.met !== false);
+  // Grupperne uden tal: som Saml på tekst herover (519.).
+  const textOk = counted === 0 || withoutNumbers.every((g) => perGroup[g].met !== false);
   return {
     value: varianceSum,
     best: null,
-    met: anyMeasured ? numbersOk && counted === 0 : null,
+    met: anyMeasured ? numbersOk && textOk : null,
     groups: perGroup,
     parts: { variance: varianceSum, valueCount: counted },
     today: todayShare(perGroup),
@@ -573,6 +637,99 @@ export const GOAL_TYPES = new Set(['distribute', 'balance', 'minimizediff']);
 export const BASELINE_SAMPLES = 200;
 export const BASELINE_SEED = 20261103;
 
+// ---------------------------------------------------------------------------
+// Elever uden værdi spredes (474. og 476. gennemsyn, Kenneths ja 17/12 2026).
+// Balancér, Ensartede, Saml og Klyng måler ikke en elev uden værdi i reglens
+// kolonne (tom celle, eller en værdi uden for rangeringen). Før lagde motoren
+// dem derfor i samme gruppe: en gruppe uden tal tæller ikke under Balancér,
+// og under Klyng og Saml blev de tilovers, når de andre blev samlet. Beskeden
+// siger "placeres frit", så de skal stå spredt. Ét trin i rangordenen, lige
+// to steder, tæller par af elever uden værdi i samme gruppe:
+//   - 'blanks' (Balancér og Ensartede) lige før målene. Ellers vinder
+//     Balancér ved at samle dem.
+//   - 'blanksLate' (Klyng og Saml med tal eller rangering) efter Saml: kun
+//     mellem ellers lige gode delinger. Klyng koster det intet.
+// Saml på tekst er ikke med, og en liste med præcis de samme elever som en
+// Saml på tekst (fx Klyng og Saml på samme kolonne) heller ikke: dér må en
+// elev uden værdi ikke tage pladsen fra en værdi (403. og 406. gennemsyn). Med trinnet blev Middel i prøven fra 403.
+// kun samlet i 18 af 20 frø (før 20), og de tomme blev alligevel ikke spredt
+// på 120 elever (målt 17/12).
+//
+// Én liste pr. forskellig mængde elever uden værdi (to regler på samme
+// kolonne tælles én gang, og en liste for Balancér tæller ikke igen sent).
+// En regel, hvor færre end to eller alle elever er uden værdi, giver ingen
+// liste. Uden lister er rækken den samme som før.
+export const BLANK_TYPES = new Set(['balance', 'minimizediff', 'group_sort', 'cluster']);
+const EARLY_BLANK_TYPES = new Set(['balance', 'minimizediff']);
+
+// [{ marked, early }]: early lister først.
+export function blankLists(task) {
+  if (task.blankLists) return task.blankLists;
+  const lists = [];
+  const seen = new Set();
+  const rules = [...task.rules.filter((r) => EARLY_BLANK_TYPES.has(r.type)), ...task.rules.filter((r) => !EARLY_BLANK_TYPES.has(r.type))];
+  // Elever med tom celle under hver Saml på tekst (de lister springes over).
+  for (const rule of task.rules) {
+    if (rule.type !== 'group_sort' || rule.mode !== 'text') continue;
+    let key = '';
+    for (let s = 0; s < task.n; s++) key += rule.textId[s] < 0 ? '1' : '0';
+    seen.add(key);
+  }
+  for (const rule of rules) {
+    if (!BLANK_TYPES.has(rule.type)) continue;
+    if (rule.type === 'group_sort' && rule.mode === 'text') continue;
+    // Tal og rangering: et tal mangler. Klyng: en tom celle.
+    const byNumber = rule.num !== null;
+    const marked = new Uint8Array(task.n);
+    let m = 0;
+    for (let s = 0; s < task.n; s++) {
+      const blank = byNumber ? Number.isNaN(rule.num[s]) : rule.textId[s] < 0;
+      if (blank) {
+        marked[s] = 1;
+        m++;
+      }
+    }
+    if (m < 2 || m === task.n) continue;
+    let key = '';
+    for (let s = 0; s < task.n; s++) key += marked[s] ? '1' : '0';
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lists.push({ marked, early: EARLY_BLANK_TYPES.has(rule.type) });
+  }
+  task.blankLists = lists;
+  return lists;
+}
+
+// Par af elever uden værdi i samme gruppe, listerne for ét trin lagt sammen
+// (early: true eller false). Bedst mulige: jævn spredning pr. pulje med
+// Skal sammen-blokkene taget med (blockedSpreadPairs, som Adskil).
+export function measureBlanks(ctx, blocks = [], early = true) {
+  const { task, groups } = ctx;
+  let value = 0;
+  let best = 0;
+  for (const { marked, early: listEarly } of blankLists(task)) {
+    if (listEarly !== early) continue;
+    for (const members of groups) {
+      let count = 0;
+      for (const s of members) count += marked[s];
+      value += pairs(count);
+    }
+    task.pools.forEach((pool, p) => {
+      let m = 0;
+      for (const s of pool.members) m += marked[s];
+      const loads = [];
+      for (const block of blocks) {
+        if (task.poolOf[block[0]] !== p) continue;
+        let inBlock = 0;
+        for (const s of block) inBlock += marked[s];
+        loads.push(inBlock);
+      }
+      best += blockedSpreadPairs(m, ctx.groupsInPool[p].length, loads);
+    });
+  }
+  return { value, best };
+}
+
 // Trinenes rækkefølge for en opgave: [{ kind, rule? }]. Bruges både af den
 // præcise måling og af søgningens tællere, så de altid står ens.
 export function levelPlan(task) {
@@ -591,8 +748,12 @@ export function levelPlan(task) {
   for (const rule of task.rules) {
     if (rule.type === 'separate' || rule.type === 'cluster') levels.push({ kind: 'heavy', rule: rule.index });
   }
+  // Elever uden værdi spredes (se measureBlanks).
+  const blanks = blankLists(task);
+  if (blanks.some((l) => l.early)) levels.push({ kind: 'blanks', rule: null });
   levels.push({ kind: 'goals', rule: null });
   levels.push({ kind: 'collect', rule: null });
+  if (blanks.some((l) => !l.early)) levels.push({ kind: 'blanksLate', rule: null });
   // Fordels dagens test: kun til at vælge mellem ellers lige gode delinger.
   if (task.rules.some((rule) => rule.type === 'distribute')) levels.push({ kind: 'today', rule: null });
   return levels;
@@ -679,6 +840,9 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
   const avoid = measureAvoid(ctx);
   const prefer = measurePrefer(ctx, blocks);
   const sources = task.view === 'matrix' && task.matrix ? measureMatrixSources(ctx) : null;
+  const lists = blankLists(task);
+  const blanks = lists.some((l) => l.early) ? measureBlanks(ctx, blocks, true) : null;
+  const blanksLate = lists.some((l) => !l.early) ? measureBlanks(ctx, blocks, false) : null;
   const weights = goalWeights(task);
   const vector = [];
   for (const level of levelPlan(task)) {
@@ -686,6 +850,8 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
     else if (level.kind === 'avoid') vector.push(avoid.value);
     else if (level.kind === 'prefer') vector.push(prefer.value);
     else if (level.kind === 'sources') vector.push(sources.value);
+    else if (level.kind === 'blanks') vector.push(blanks.value);
+    else if (level.kind === 'blanksLate') vector.push(blanksLate.value);
     else if (level.kind === 'today') {
       if (!tieBreak) continue;
       let misses = 0;
@@ -701,7 +867,7 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
       vector.push(sum);
     }
   }
-  return { results, avoid, prefer, sources, vector };
+  return { results, avoid, prefer, sources, blanks, blanksLate, vector };
 }
 
 // Er en værdi nede på en grænse fra bounds.js? (Lidt luft for afrunding.)
@@ -755,5 +921,7 @@ export function atBestPossible(task, evaluation, bounds = null) {
   if (evaluation.avoid.value > evaluation.avoid.best) return false;
   if (evaluation.prefer && evaluation.prefer.value > evaluation.prefer.best) return false;
   if (evaluation.sources && evaluation.sources.value > evaluation.sources.best) return false;
+  if (evaluation.blanks && evaluation.blanks.value > evaluation.blanks.best) return false;
+  if (evaluation.blanksLate && evaluation.blanksLate.value > evaluation.blanksLate.best) return false;
   return true;
 }

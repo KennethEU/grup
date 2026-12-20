@@ -17,6 +17,8 @@ import {
     getInsertIndex,
 } from './useDragDrop.js';
 import { matrixSourceById, homeGroupAbsentCounts } from '../js/modules/matrix.js';
+import { saveGroupsToStorage } from '../js/modules/storage.js';
+import { autoSave } from '../js/modules/classActions.js';
 import { ghostRemovedMembers } from '../js/modules/students.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -285,6 +287,42 @@ describe('excludePicked', () => {
         expect(state.storedStandardGroups[0].members).toEqual(['Bob']);
         // Det forladte objekt er urørt — det er netop pointen.
         expect(staleGroup.members).toEqual(['Anna', 'Bob']);
+    });
+
+    // 526. gennemsyn: "Meld fraværende" kvitterede grønt, også når lageret
+    // var fuldt og den røde besked stod over den.
+    describe('den grønne kvittering venter på gemmet', () => {
+        const text = 'Anna er meldt fraværende og taget ud af gruppen.';
+        let notified;
+        beforeEach(() => {
+            notified = [];
+            window.notifySuccess = (msg) => notified.push(msg);
+        });
+
+        it('kvitterer, når klassen og grupperne er gemt', async () => {
+            autoSave.mockReturnValueOnce(Promise.resolve({ success: true }));
+            pickUpMember('Anna', state.storedStandardGroups[0], 'Anna');
+            expect(excludePicked('Navn', text)).toBe(true);
+            await Promise.resolve(); await Promise.resolve();
+            expect(notified).toEqual([text]);
+        });
+
+        it('tier, når klassen blev afvist', async () => {
+            autoSave.mockReturnValueOnce(Promise.resolve({ error: 'fuldt' }));
+            pickUpMember('Anna', state.storedStandardGroups[0], 'Anna');
+            expect(excludePicked('Navn', text)).toBe(true);
+            await Promise.resolve(); await Promise.resolve();
+            expect(notified).toEqual([]);
+        });
+
+        it('tier, når grupperne blev afvist', async () => {
+            saveGroupsToStorage.mockReturnValueOnce(false);
+            autoSave.mockReturnValueOnce(Promise.resolve({ success: true }));
+            pickUpMember('Anna', state.storedStandardGroups[0], 'Anna');
+            expect(excludePicked('Navn', text)).toBe(true);
+            await Promise.resolve(); await Promise.resolve();
+            expect(notified).toEqual([]);
+        });
     });
 });
 

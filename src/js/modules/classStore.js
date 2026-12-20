@@ -1,12 +1,12 @@
 // classStore.js: klasserne i localStorage. Oprette, læse, gemme, omdøbe,
 // slette, og importen af en elevliste.
 
-import { readClassText } from './importData.js';
+import { readClassText, sameNameNote } from './importData.js';
 import { ensureRowIds, isInternalField, columnsOfRows, pickDisplayColumn } from './students.js';
 import { CLASSES_KEY, UNREADABLE_CLASSES_KEY, RECENT_DELETES_KEY, STORAGE_WARNED_KEY, GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX } from './storageKeys.js';
 import { storageRead, storageWrite, storageRemove } from './safeStorage.js';
 import { isRecord } from './classShape.js';
-import { isClassReadOnly } from './classLock.js';
+import { writeBlocked, deferWrite } from './classLock.js';
 import { sameNameKey, sameNameShown } from './cells.js';
 
 /**
@@ -61,12 +61,18 @@ export const STORAGE_FULL_RENAME = 'Browserens lagerplads er fuld, så det nye n
 /** Beskeden, når noget forsøger at skrive en klasse, en anden fane har. */
 export const READ_ONLY_MESSAGE = 'Klassen er åben i en anden fane. Tryk "Arbejd her i stedet", eller luk den anden fane, og prøv igen.';
 
+/** Klassen, en nøgle til grupper, emner eller historik hører til (ellers null). */
+function classOfKey(key) {
+    for (const prefix of [GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX]) {
+        if (key.startsWith(prefix)) return key.slice(prefix.length);
+    }
+    return null;
+}
+
 /** Hører nøglen til en klasse, der kun kan ses i denne fane? */
 function readOnlyKey(key) {
-    for (const prefix of [GROUPS_PREFIX, TOPICS_PREFIX, HISTORY_PREFIX]) {
-        if (key.startsWith(prefix)) return isClassReadOnly(key.slice(prefix.length));
-    }
-    return false;
+    const filename = classOfKey(key);
+    return filename !== null && writeBlocked(filename);
 }
 
 /**
@@ -89,6 +95,9 @@ function safeStorageSet(key, value, { quiet = false } = {}) {
     // emner og historik ejes af den anden fane (classLock.js, fund 2.1).
     // Svaret er "gemt", så der ikke kommer fejlbeskeder; der er intet at gemme.
     if (readOnlyKey(key)) return true;
+    // Har fanen lige hængt, venter skrivningen på låseoversigten (classLock.js,
+    // deferWrite). Svaret er "gemt": den kommer få ms senere.
+    if (deferWrite(classOfKey(key), () => safeStorageSet(key, value, { quiet }), { key, value })) return true;
     try {
         localStorage.setItem(key, value);
         // Lageret kan være vokset over 80 %, mens fanen har stået åben.
@@ -542,6 +551,11 @@ class ClassStore {
             this._seenModified.set(filename, cls.last_modified || null);
             this._seenContent.set(filename, JSON.stringify(cls.content ?? null));
             this._seenRestored.set(filename, cls.restored_at || null);
+            // Klassen findes og åbnes nu. Er den før slettet i en anden fane
+            // og siden oprettet igen dér med samme filnavn (filnavnet kommer
+            // af navnet), skal en ny sletning give beskeden igen. Ellers
+            // lukkede fanen klassen uden et ord (534. gennemsyn).
+            this._deletedElsewhereWarned.delete(filename);
         }
         return viaJson(cls);
     }
@@ -674,13 +688,13 @@ class ClassStore {
      *
      * `content` har de samme feltnavne, som klassen har i lageret: data, rules,
      * id_column, separations, togetherGroups, preferGroups, settings,
-     * matrixSettings, matrixRules, topics, columnOrders, hiddenColumns og
-     * columns. Kun de felter læses (listen i `newContent` herunder). Alt
+     * matrixSettings, matrixRules, topics, columnOrders, hiddenColumns,
+     * scaleNotes og columns. Kun de felter læses (listen i `newContent` herunder). Alt
      * andet i objektet ses der bort fra, så fx en backups `groups` eller
      * `filename` aldrig havner inde i klassens indhold.
      *
      * Et felt, der mangler i `content`, giver for togetherGroups,
-     * preferGroups og hiddenColumns det gemte (en vej, der ikke kender
+     * preferGroups, hiddenColumns og scaleNotes det gemte (en vej, der ikke kender
      * feltet, må ikke tørre lærerens valg af). De øvrige felter skrives,
      * som de er sendt, så de skal altid med.
      */
@@ -689,15 +703,21 @@ class ClassStore {
         // klassen (classLock.js, fund 2.1). Intet skrives, og der er ingen fejl.
         // En gendannelse (allowCreate) får en fejl: den ville ellers tælle
         // klassen som gendannet og bagefter rydde dens grupper i lageret.
-        if (isClassReadOnly(filename)) {
+        if (writeBlocked(filename)) {
             if (options.allowCreate) return { error: READ_ONLY_MESSAGE, readOnly: true };
             return { success: true, unchanged: true, readOnly: true };
+        }
+        // Har fanen lige hængt, venter gemmet på låseoversigten (classLock.js,
+        // deferWrite) og køres igen med de samme argumenter. En gendannelse
+        // venter ikke: den har sin egen lås (claimClassForWrite).
+        if (!options.allowCreate && deferWrite(filename, () => this.updateClass(filename, content, options))) {
+            return { success: true, deferred: true };
         }
         // En kopi af det, der gemmes (viaJson), så lageret ikke holder fast i
         // skærmens objekter.
         const {
             data, rules, id_column: idColumn, separations, settings, matrixSettings,
-            matrixRules, topics, columnOrders, togetherGroups, preferGroups, hiddenColumns, columns,
+            matrixRules, topics, columnOrders, togetherGroups, preferGroups, hiddenColumns, scaleNotes, columns,
         } = isRecord(content) ? viaJson(content) : {};
         let classes = this._readClassesForWrite();
         let idx = classes.findIndex(c => c.filename === filename);
@@ -734,7 +754,15 @@ class ClassStore {
             // der ikke kender feltet, tørre lærerens valg af.
             hiddenColumns: Array.isArray(hiddenColumns)
                 ? hiddenColumns.filter(c => typeof c === 'string')
-                : storedList('hiddenColumns')
+                : storedList('hiddenColumns'),
+            // Noter om skalaen pr. kolonne: værdier uden for skalaen og
+            // Kategorisér-reglernes rækkefølge (scaleNotesFor i
+            // columnOrders.js). Et opslag som columnOrders, og som
+            // hiddenColumns falder det tilbage på det gemte, når kalderen ikke
+            // sender det. Sidst, så nøglerækkefølgen for de andre felter er
+            // som før (_hasOwnChange sammenligner JSON-tekst).
+            scaleNotes: isRecord(scaleNotes) ? scaleNotes
+                : (isRecord(stored.scaleNotes) ? stored.scaleNotes : {})
         };
 
         if (data && data.length > 0) {
@@ -845,7 +873,10 @@ class ClassStore {
             // Skrivningen fejlede. Smid den ændrede liste væk igen, så
             // cachen ikke viser ændringen, som om den var gemt.
             this._invalidateClassesCache();
-            return { error: 'Lagerplads fuld! Slet nogle klasser.' };
+            // `storageFull`: den almene røde besked er allerede vist (med
+            // mindre `quiet`), så en kalder, der selv viser `error`, kan lade
+            // være (Erstat elevlisten, 518. gennemsyn).
+            return { error: 'Lagerplads fuld! Slet nogle klasser.', storageFull: true };
         }
         // Nu er det her den udgave, denne fane kender.
         this._rememberOwnWrite(classes, filename);
@@ -1019,6 +1050,13 @@ class ClassStore {
                     + `Den nye hedder "${shownName}", så du kan kende dem fra hinanden.`);
             }
             if (warnings.length) result.warning = warnings.join('\n\n');
+            // Noten om ens navne (sameNameNote) står i udsnittet, når læreren
+            // indsætter tekst. En fil (Excel, CSV) har intet udsnit, så
+            // importen af filer skal have den med i sin besked. Den ligger for
+            // sig selv og ikke i `warning`, så indsæt-vejen ikke siger den
+            // to gange (456. gennemsyn).
+            const sameNames = sameNameNote(data, newClass.content.id_column, headers);
+            if (sameNames) result.sameNames = sameNames;
             return result;
 
         } catch (e) {

@@ -996,3 +996,48 @@ test('et kolonneomdøb i den ene fane: den anden skriver ikke det gamle navn til
     await tabB.keyboard.press('Tab');
     await expect(warning(tabB)).toBeVisible({ timeout: 10000 });
 });
+
+/**
+ * Samme klasse slettes to gange i den anden fane (534. gennemsyn).
+ *
+ * Fane B sletter "2a", importerer "2a" igen (samme filnavn, for det kommer af
+ * navnet), og fane A åbner den nye. Sletter B den igen, skal A sige det igen.
+ * Før huskede A, at den allerede havde advaret om filnavnet, og lukkede
+ * klassen anden gang uden et ord.
+ */
+test('en klasse, der slettes anden gang i den anden fane, giver beskeden igen', async ({ context }) => {
+    const tabA = await context.newPage();
+    await createClass(tabA, '2a Igen');
+    // Tæl beskederne i fane A, så en besked, der forsvinder af sig selv,
+    // ikke gør tællingen usikker.
+    await tabA.evaluate(() => {
+        const w = window as any;
+        w.__deletedWarnings = 0;
+        const orig = w.notifyError;
+        w.notifyError = (m: string, ...rest: unknown[]) => {
+            if (String(m).includes('slettet i en anden fane')) w.__deletedWarnings++;
+            return orig(m, ...rest);
+        };
+    });
+    const warnings = () => tabA.evaluate(() => (window as any).__deletedWarnings);
+
+    const tabB = await context.newPage();
+    await gotoAppReady(tabB);
+    await expect(tabB.locator('.class-trigger')).toContainText('2a Igen', { timeout: 30000 });
+
+    await deleteClass(tabB, '2a Igen');
+    await expect.poll(warnings, { timeout: 10000 }).toBe(1);
+    await expect.poll(() => tabA.evaluate(() => (window as any).appDebug.state.currentClass), { timeout: 10000 }).toBeNull();
+
+    // B opretter klassen igen med samme navn, og A åbner den i klassemenuen.
+    await createClass(tabB, '2a Igen');
+    await tabA.locator('.class-trigger').click();
+    await tabA.locator('.class-list .class-item').filter({ hasText: '2a Igen' })
+        .filter({ has: tabA.locator('.delete-btn') }).first().locator('.name').click();
+    await expect.poll(() => tabA.evaluate(() => (window as any).appDebug.state.currentClass?.name), { timeout: 10000 })
+        .toBe('2a Igen');
+
+    await deleteClass(tabB, '2a Igen');
+    await expect.poll(warnings, { timeout: 10000 }).toBe(2);
+    await expect.poll(() => tabA.evaluate(() => (window as any).appDebug.state.currentClass), { timeout: 10000 }).toBeNull();
+});

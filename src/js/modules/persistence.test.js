@@ -113,6 +113,40 @@ describe('klasselisten — to faner', () => {
         window.notifyError = () => {};
     });
 
+    // Den anden fane sletter 2.a, importerer 2.a igen (samme filnavn, for det
+    // kommer af navnet) og sletter den igen. Fanen her åbnede den nye 2.a
+    // imellem. Før huskede fanen, at den allerede havde advaret om filnavnet,
+    // så anden sletning lukkede klassen uden et ord (534. gennemsyn).
+    it('en klasse, der kommer igen og slettes igen, advarer igen', () => {
+        const msgs = [];
+        window.notifyError = (m) => msgs.push(m);
+        const otherTabDeletes = (file) => {
+            const list = JSON.parse(localStorage.getItem('grupdk_classes'));
+            localStorage.setItem('grupdk_classes', JSON.stringify(list.filter(c => c.filename !== file)));
+            classStore._invalidateClassesCache();
+        };
+
+        classStore.createClass('2.a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        classStore.getClass(file, { track: true });
+        otherTabDeletes(file);
+        classStore.warnClassDeletedElsewhere(file, '2.a');
+        classStore.warnClassDeletedElsewhere(file, '2.a');   // samme sletning: én besked
+        expect(msgs).toHaveLength(1);
+
+        // Den anden fane opretter 2.a igen (udenom fanens egen createClass).
+        const list = JSON.parse(localStorage.getItem('grupdk_classes'));
+        list.push({ filename: file, name: '2.a', last_modified: new Date().toISOString(), content: { columns: ['Navn'], data: [{ Navn: 'Bo', _rowId: 'r1' }], rules: [], id_column: 'Navn' } });
+        localStorage.setItem('grupdk_classes', JSON.stringify(list));
+        classStore._invalidateClassesCache();
+
+        // Fanen her åbner den (selectClass → fetchClass med track).
+        classStore.getClass(file, { track: true });
+        otherTabDeletes(file);
+        classStore.warnClassDeletedElsewhere(file, '2.a');
+        expect(msgs).toHaveLength(2);
+    });
+
     // En fane uden egne rettelser må ikke skrive sin gamle udgave over den
     // anden fanes. Det skete før ved hvert gem uden ændring — et klik i en
     // celle, og især når fanen blev lukket (flushPendingWrites). Se
@@ -363,6 +397,16 @@ describe('historik — en session, som en anden klasse også har', () => {
 
     it('kan en anden klasses liste ikke læses, bliver payloaden liggende', async () => {
         localStorage.setItem('grupdk_history_3a.csv', '{ødelagt');
+        const history = await import('./history.js');
+        expect(history.deleteSession('egen')).toBe(true);
+        expect(localStorage.getItem('grupdk_session_egen')).toBeTruthy();
+    });
+
+    // Gyldig JSON, men ikke en liste (fx en håndrettet backup): vi ved heller
+    // ikke, hvad den nævner. Mutationstesten i 473. gennemsyn viste, at ingen
+    // test holdt øje med den gren.
+    it('er en anden klasses liste ikke en liste, bliver payloaden også liggende', async () => {
+        localStorage.setItem('grupdk_history_3a.csv', '{"delt":true}');
         const history = await import('./history.js');
         expect(history.deleteSession('egen')).toBe(true);
         expect(localStorage.getItem('grupdk_session_egen')).toBeTruthy();
@@ -649,6 +693,35 @@ describe('oprydning i gemte sessioner', () => {
         // "doed" ville ellers stå i Historik-fanen og svare
         // "Kunne ikke hente session data!" hver eneste gang.
         expect(storage.getHistory().map(e => e.id)).toEqual(['lever']);
+    });
+
+    // 494. gennemsyn (mutationstest): de tre næste var ikke prøvet.
+    it('en historik, der er gyldig JSON, men ikke en liste, får heller ikke sessionerne slettet', () => {
+        storage.saveSessionPayload({ id: 's1', name: 'Mandag', groups: [] });
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify({ id: 's1' }));
+
+        expect(storage.cleanupOrphanedPayloads()).toBe(0);
+        expect(storage.loadSessionPayload('s1')).toBeTruthy();
+    });
+
+    it('en linje helt uden id bliver stående', () => {
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([{ name: 'Uden id' }]));
+
+        storage.cleanupOrphanedPayloads();
+
+        expect(storage.getHistory()).toEqual([{ name: 'Uden id' }]);
+    });
+
+    it('en ulæselig liste i én klasse stopper ikke fjernelsen af døde linjer i en anden', () => {
+        localStorage.setItem('grupdk_history_2b.csv', '{ødelagt');
+        localStorage.setItem('grupdk_history_3a.csv', JSON.stringify([
+            { id: 'doed', date: new Date().toISOString(), name: 'Tirsdag' },
+        ]));
+
+        storage.cleanupOrphanedPayloads();
+
+        expect(storage.getHistory()).toEqual([]);
+        expect(localStorage.getItem('grupdk_history_2b.csv')).toBe('{ødelagt');
     });
 });
 
@@ -1370,6 +1443,78 @@ describe('gamle sessioner i klasser, der ikke bliver åbnet', () => {
         expect(JSON.parse(localStorage.getItem('grupdk_history_aug.csv'))).toHaveLength(1);
         expect(localStorage.getItem('grupdk_session_gl')).toBeTruthy();
     });
+
+    // 494. gennemsyn (mutationstest): en historik, der er gyldig JSON, men
+    // ikke en liste, kan ikke læses. Så ved vi ikke, hvad den nævner.
+    it('en historik, der ikke er en liste, røres ikke, og så slettes ingen payloads', () => {
+        put('grupdk_history_ny.csv', { id: 'gl' });
+        put('grupdk_history_aug.csv', [{ id: 'gl', date: daysAgo(120) }]);
+        session('gl');
+
+        expect(storage.pruneStaleHistories()).toBe(1);
+
+        expect(JSON.parse(localStorage.getItem('grupdk_history_ny.csv'))).toEqual({ id: 'gl' });
+        expect(localStorage.getItem('grupdk_session_gl')).toBeTruthy();
+    });
+
+    // 494.: et id rettet i hånden kan stå som tallet 5 i én liste og "5" i en
+    // anden. Nøglen er den samme, så payloaden bruges stadig.
+    it('en payload, en anden liste nævner med et tal-id, bliver liggende', () => {
+        put('grupdk_history_aug.csv', [{ id: '5', date: daysAgo(120) }]);
+        put('grupdk_history_ny.csv', [{ id: 5, date: daysAgo(1) }]);
+        session('5');
+
+        expect(storage.pruneStaleHistories()).toBe(1);
+
+        expect(localStorage.getItem('grupdk_session_5')).toBeTruthy();
+    });
+});
+
+// 494. gennemsyn (mutationstest): opstartens oprydning efter slettede klasser
+// blev kun prøvet med alle tre nøgler på én gang. Den anden fane skriver
+// typisk kun én af dem ned igen efter sletningen.
+describe('oprydning efter en slettet klasse — kun én nøgle er tilbage', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        state.currentClass = null;
+        localStorage.setItem('grupdk_classes', JSON.stringify([{ filename: '3a.csv', name: '3a', content: {} }]));
+    });
+
+    it('kun grupperne', () => {
+        localStorage.setItem('grupdk_groups_slettet.csv', JSON.stringify({ standard: [], matrix: null }));
+        expect(storage.cleanupOrphanedClassData()).toBe(1);
+        expect(localStorage.getItem('grupdk_groups_slettet.csv')).toBeNull();
+    });
+
+    it('kun emnerne', () => {
+        localStorage.setItem('grupdk_topics_slettet.csv', JSON.stringify({ 'S_Gruppe 1': 'Liberalisme' }));
+        expect(storage.cleanupOrphanedClassData()).toBe(1);
+        expect(localStorage.getItem('grupdk_topics_slettet.csv')).toBeNull();
+    });
+
+    it('kun historikken, med sin session', () => {
+        localStorage.setItem('grupdk_history_slettet.csv', JSON.stringify([{ id: 'x', date: new Date().toISOString() }]));
+        localStorage.setItem('grupdk_session_x', JSON.stringify({ id: 'x', groups: [] }));
+        expect(storage.cleanupOrphanedClassData()).toBe(1);
+        expect(localStorage.getItem('grupdk_history_slettet.csv')).toBeNull();
+        expect(localStorage.getItem('grupdk_session_x')).toBeNull();
+    });
+
+    it('en klasseliste, der ikke er en liste, rydder ingenting', () => {
+        localStorage.setItem('grupdk_classes', JSON.stringify({ filename: '3a.csv' }));
+        localStorage.setItem('grupdk_groups_3a.csv', JSON.stringify({ standard: [], matrix: null }));
+        expect(storage.cleanupOrphanedClassData()).toBe(0);
+        expect(localStorage.getItem('grupdk_groups_3a.csv')).toBeTruthy();
+    });
+
+    it('sletningen glemmer også emnerne, fanen har læst', () => {
+        // Får en ny klasse samme filnavn, må den ikke se den slettede klasses emner.
+        state.currentClass = { filename: 'slettet.csv', name: 'slettet', data: [], columns: ['Navn'] };
+        localStorage.setItem('grupdk_topics_slettet.csv', JSON.stringify({ 'S_Gruppe 1': 'Liberalisme' }));
+        expect(storage.getTopic('Gruppe 1', 'S_')).toBe('Liberalisme');
+        storage.cleanupClassStorage('slettet.csv');
+        expect(storage.getTopic('Gruppe 1', 'S_')).toBeNull();
+    });
 });
 
 // 319. gennemsyn: ved fuldt lager fik læreren to røde beskeder (safeStorageSets
@@ -1407,7 +1552,9 @@ describe('historik — fuldt lager giver én besked, og et halvt omdøb rulles t
         expect(history.saveCurrentSession('Mandag', false)).toBeNull();
         vi.restoreAllMocks();
         expect(errors).toHaveLength(1);
-        const payloads = Object.keys(localStorage).filter(k => k.startsWith('grupdk_session_'));
+        // length og key(i), ikke Object.keys: se snapshot i classLock.test.js.
+        const payloads = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+            .filter(k => k.startsWith('grupdk_session_'));
         expect(payloads).toEqual([]);
     });
 

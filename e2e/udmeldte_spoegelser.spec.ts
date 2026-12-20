@@ -94,3 +94,44 @@ test('Erstat elevlisten: Ctrl+Z tager Bob tilbage, også efter en genindlæsning
     await expect(card(page).filter({ hasText: 'Bob' })).toHaveCount(1);
     await expect(card(page).locator('.ghost')).toHaveCount(0);
 });
+
+// 431. gennemsyn: fortryd kan også tage elever UD af klassen, fx de nye fra
+// "Erstat elevlisten". Er grupperne dannet med dem imellem, stod de bagefter
+// som "(uden navn)" på kortene. Nu står de med navn og spøgelse, som efter
+// Slet, og et gentag gør dem levende igen.
+test('Erstat, Dan grupper og Ctrl+Z: de nye står med navn og spøgelse', async ({ page }) => {
+    await createClass(page, 'Spøgelser nye');
+    await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await page.getByRole('radio', { name: /Erstat elevlisten i/ }).check();
+    const names = ['Anna', 'Bob', 'Clara', 'David', 'Emma', 'Frank', 'Gitte', 'Hans', 'Ida', 'Jens', 'Karen', 'Lars', 'Mie', 'Ole'];
+    await page.locator('textarea:visible').first().fill(['Navn', ...names].join('\n'));
+    await page.getByRole('button', { name: 'Erstat elevlisten' }).click();
+    await expect(page.locator('.toast.success').filter({ hasText: 'er erstattet' })).toBeVisible();
+    await goToGroups(page);
+    await generateGroups(page);
+    await expect(card(page).filter({ hasText: 'Mie' })).toHaveCount(1);
+
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.locator('th').filter({ hasText: 'Navn' }).first().click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.locator('tr').filter({ hasText: 'Mie' })).toHaveCount(0);
+    await goToGroups(page);
+    await expect(card(page).filter({ hasText: '(uden navn)' })).toHaveCount(0);
+    await expect(card(page).locator('.ghost').filter({ hasText: 'Mie' })).toHaveCount(1);
+    await expect(card(page).locator('.ghost').filter({ hasText: 'Ole' })).toHaveCount(1);
+    // Gentag: de nye er levende igen.
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await page.evaluate(() => (window as any).appDebug.redo());
+    await goToGroups(page);
+    await expect(card(page).filter({ hasText: 'Mie' })).toHaveCount(1);
+    await expect(card(page).locator('.ghost')).toHaveCount(0);
+
+    // Fortryd igen: spøgelserne er gemt og overlever en genindlæsning.
+    await page.evaluate(() => (window as any).appDebug.undo());
+    await expect(card(page).locator('.ghost').filter({ hasText: 'Mie' })).toHaveCount(1);
+    await page.reload();
+    await goToGroups(page);
+    await expect(card(page).locator('.ghost').filter({ hasText: 'Mie' })).toHaveCount(1);
+    await expect(card(page).filter({ hasText: '(uden navn)' })).toHaveCount(0);
+});

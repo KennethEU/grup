@@ -279,8 +279,8 @@ function onExcludePickedHere() {
     const name = pickedMemberName.value;
     const pickedIndex = props.group.members.findIndex(
         m => resolveMemberId(m) === String(pickedMemberId.value));
-    if (excludePicked(props.idColumn)) {
-        window.notifySuccess?.(`${name} er meldt fraværende og taget ud af gruppen.`);
+    // Kvitteringen venter på lagerets svar (526. gennemsyn, se excludeMember).
+    if (excludePicked(props.idColumn, `${name} er meldt fraværende og taget ud af gruppen.`)) {
         focusAfterPickAction(null, pickedIndex);
     }
 }
@@ -716,7 +716,7 @@ function memberTitle(m) {
 .pick-action-btn:hover {
     background: var(--primary);
     border-color: var(--primary);
-    color: white;
+    color: var(--text-on-primary);
 }
 
 /* "Fortryd" er den stille af de to: den ene tager eleven ud af gruppen, den
@@ -770,7 +770,7 @@ function memberTitle(m) {
 .receive-picked-btn:focus-visible {
     background: var(--primary);
     border-block-start-color: var(--primary);
-    color: white;
+    color: var(--text-on-primary);
 }
 
 /* Pladsholderen, hvor eleven lander */

@@ -245,3 +245,192 @@ test('Slet en anden klasse med fuldt lager: det, der ikke kunne gemmes, gemmes n
     await expect(page.locator('.class-trigger')).toContainText('Fuld g', { timeout: 30000 });
     await expect(page.locator('#table-container tr[data-row-id]')).toHaveCount(1);
 });
+
+// (498. gennemsyn) Plads kan også komme andre veje end de tre, der prøver
+// igen (slet en klasse i menuen, slet sessioner i Historik, Eksportér): en
+// anden fane sletter noget, eller læreren sletter den ulæselige kopi. Før
+// gemte et klasseskift så kun det, der ventede (flushPendingEdits), og den
+// afviste ændring var væk, selv om der nu var plads. Skiftet prøver nu selv
+// igen (retryFailedSave i selectClass).
+test('Et klasseskift gemmer det afviste, når der er blevet plads en anden vej', async ({ page }) => {
+    await createClass(page, 'Fuld k', CSV);
+    await closeRecipe(page);
+    await page.locator('.class-trigger').click();
+    await page.locator('.glass-dropdown .add-btn').click();
+    await page.locator('.modal-overlay input[type="text"]').first().fill('Fuld j');
+    await page.getByRole('button', { name: /^Opret$/ }).click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuld j', { timeout: 30000 });
+    await closeRecipe(page);
+
+    const storedRows = () => page.evaluate(() => {
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        const cls = classes.find((c: any) => c.name === 'Fuld j');
+        return cls?.content?.data?.length ?? -1;
+    });
+    expect(await storedRows()).toBe(0);
+
+    // Et ballastfelt, som "den anden vej" fjerner. Så en fast kvote på det,
+    // der står nu (som i testen ovenfor).
+    await page.evaluate(() => {
+        localStorage.setItem('e2e_ballast', 'x'.repeat(5000));
+        const size = () => {
+            let total = 0;
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i)!;
+                total += k.length + (localStorage.getItem(k) || '').length;
+            }
+            return total;
+        };
+        const limit = size();
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key: string, value: string) {
+            if (this === localStorage) {
+                const old = localStorage.getItem(key);
+                const after = size() - (old === null ? 0 : key.length + old.length)
+                    + key.length + String(value).length;
+                if (after > limit) {
+                    throw new DOMException('Kvoten er fuld (e2e)', 'QuotaExceededError');
+                }
+            }
+            return original.call(this, key, value);
+        };
+    });
+    await clearToasts(page);
+
+    await page.locator('#add-row-btn').click();
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.waitForTimeout(1500);
+    expect(await storedRows()).toBe(0);
+
+    // Pladsen kommer uden om appens tre veje (som en sletning i en anden fane).
+    await page.evaluate(() => localStorage.removeItem('e2e_ballast'));
+
+    // Læreren skifter klasse uden at røre klassen igen.
+    await page.locator('.class-trigger').click();
+    await page.locator('.class-list .class-item button.name').filter({ hasText: 'Fuld k' }).first().click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuld k', { timeout: 30000 });
+
+    await expect.poll(storedRows).toBe(1);
+    await page.locator('.class-trigger').click();
+    await page.locator('.class-list .class-item button.name').filter({ hasText: 'Fuld j' }).first().click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuld j', { timeout: 30000 });
+    await expect(page.locator('#table-container tr[data-row-id]')).toHaveCount(1);
+});
+
+// (499. gennemsyn) Pladsen kom en anden vej, og læreren retter videre i samme
+// klasse. Gemmet skriver hele klassen, også det afviste. Før stod den røde
+// "det seneste kunne ikke gemmes" alligevel, til læreren lukkede den.
+test('Næste gem efter plads fjerner den røde besked og siger, at det er gemt', async ({ page }) => {
+    await createClass(page, 'Fuld m', CSV);
+    await closeRecipe(page);
+    const storedRows = () => page.evaluate(() => {
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        const cls = classes.find((c: any) => c.name === 'Fuld m');
+        return cls?.content?.data?.length ?? -1;
+    });
+    expect(await storedRows()).toBe(4);
+
+    await page.evaluate(() => {
+        localStorage.setItem('e2e_ballast', 'x'.repeat(5000));
+        const size = () => {
+            let total = 0;
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i)!;
+                total += k.length + (localStorage.getItem(k) || '').length;
+            }
+            return total;
+        };
+        const limit = size();
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key: string, value: string) {
+            if (this === localStorage) {
+                const old = localStorage.getItem(key);
+                const after = size() - (old === null ? 0 : key.length + old.length)
+                    + key.length + String(value).length;
+                if (after > limit) {
+                    throw new DOMException('Kvoten er fuld (e2e)', 'QuotaExceededError');
+                }
+            }
+            return original.call(this, key, value);
+        };
+    });
+    await clearToasts(page);
+
+    await page.locator('#add-row-btn').click();
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.waitForTimeout(1500);
+    expect(await storedRows()).toBe(4);
+
+    // Pladsen kommer uden om appens egne veje (som en sletning i en anden fane).
+    await page.evaluate(() => localStorage.removeItem('e2e_ballast'));
+
+    await page.locator('#add-row-btn').click();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(storedRows).toBe(6);
+    await expect(page.locator('.toast.error')).toHaveCount(0);
+    await expect(page.locator('.toast', { hasText: 'er gemt nu' })).toBeVisible();
+});
+
+// (499. gennemsyn) Den røde besked siger ikke, hvilken klasse der blev
+// afvist. Skifter læreren klasse, mens lageret stadig er fuldt, er det
+// afviste tabt. Et gem i den nye klasse må så ikke sige "gemt nu" om det.
+test('Plads efter et klasseskift: et gem i den nye klasse siger ikke, at det tabte er gemt', async ({ page }) => {
+    await createClass(page, 'Fuld n', CSV);
+    await closeRecipe(page);
+    await page.locator('.class-trigger').click();
+    await page.locator('.glass-dropdown .add-btn').click();
+    await page.locator('.modal-overlay input[type="text"]').first().fill('Fuld o');
+    await page.getByRole('button', { name: /^Opret$/ }).click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuld o', { timeout: 30000 });
+    await closeRecipe(page);
+
+    await page.evaluate(() => {
+        localStorage.setItem('e2e_ballast', 'x'.repeat(5000));
+        const size = () => {
+            let total = 0;
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i)!;
+                total += k.length + (localStorage.getItem(k) || '').length;
+            }
+            return total;
+        };
+        const limit = size();
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key: string, value: string) {
+            if (this === localStorage) {
+                const old = localStorage.getItem(key);
+                const after = size() - (old === null ? 0 : key.length + old.length)
+                    + key.length + String(value).length;
+                if (after > limit) {
+                    throw new DOMException('Kvoten er fuld (e2e)', 'QuotaExceededError');
+                }
+            }
+            return original.call(this, key, value);
+        };
+    });
+    await clearToasts(page);
+
+    // Afvist i Fuld o, og skiftet sker, mens lageret stadig er fuldt.
+    await page.locator('#add-row-btn').click();
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.waitForTimeout(1500);
+    await page.locator('.class-trigger').click();
+    await page.locator('.class-list .class-item button.name').filter({ hasText: 'Fuld n' }).first().click();
+    await expect(page.locator('.class-trigger')).toContainText('Fuld n', { timeout: 30000 });
+
+    // Nu kommer pladsen, og læreren retter i Fuld n.
+    await page.evaluate(() => localStorage.removeItem('e2e_ballast'));
+    const storedRows = () => page.evaluate(() => {
+        const classes = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        return classes.find((c: any) => c.name === 'Fuld n')?.content?.data?.length ?? -1;
+    });
+    await page.locator('#add-row-btn').click();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(storedRows).toBe(5);
+    await page.waitForTimeout(500);
+    await expect(page.locator('.toast', { hasText: 'er gemt nu' })).toHaveCount(0);
+    await expect(page.locator('.toast.error', { hasText: 'det seneste kunne ikke gemmes' })).toBeVisible();
+});
