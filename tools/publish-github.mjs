@@ -30,9 +30,11 @@ const REPO_URL = 'git@github.com:KennethEU/grup.git';
 const AUTHOR = ['-c', 'user.name=Kenneth Bozkurt Madsen', '-c', 'user.email=KennethEU@users.noreply.github.com'];
 // Ligger i repoet, men hører ikke til kildekoden på GitHub: det byggede
 // program, vores egne noter og Claudes og Codex' regler (CLAUDE.md, AGENTS.md).
+// Motoren har sin egen CLAUDE.md, og en sti her gælder kun præcis den fil, så
+// den står for sig (Kenneth 22/12 2026).
 // Stier fra repoets rod.
 // Tilføj stier her, hvis det ændrer sig.
-const LEAVE_OUT = ['dist', 'docs', 'CLAUDE.md', 'AGENTS.md', 'TODO.md'];
+const LEAVE_OUT = ['dist', 'docs', 'CLAUDE.md', 'AGENTS.md', 'TODO.md', 'motor/CLAUDE.md'];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const git = (args, cwd = root) =>
