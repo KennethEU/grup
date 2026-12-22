@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { buildEngineInput, appBudget, judgedAgreements, ruleSources } from './engineInput.js';
 import { ruleMarks } from './ruleMarks.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, issueKey, severityOf, dedupeAnswerMessages, attemptsText, resultSlot, replacedByResult, noteKeys } from './engineAnswer.js';
-import { runEngine, tryEngine, abortEngine, stopEngine, freeNumbers, playbackToRecording, runStatusFor, dropIdleEngineWorker } from './engineRun.js';
+import { runEngine, tryEngine, abortEngine, stopEngine, freeNumbers, playbackToRecording, runStatusFor, shownLastNotes, dropIdleEngineWorker } from './engineRun.js';
 import { seatingAt, frameCount } from './replay.js';
 import { state } from './state.js';
 import { listRuns, clearRuns } from './runHistory.js';
@@ -303,6 +303,8 @@ describe('svaret → appens form', () => {
         const ids = ['hint:non-numeric:stam:balance:Karakter'];
         expect(coveredByRecipeHint({ code: 'non-numeric-cells', rule: 0 }, input, ids)).toBe(true);
         expect(coveredByRecipeHint({ code: 'non-numeric-cells', rule: 0 }, input, [])).toBe(false);
+        // En kolonne, hvis navn begynder ens, tæller ikke (gennemgang 22/12 2026).
+        expect(coveredByRecipeHint({ code: 'non-numeric-cells', rule: 0 }, input, ['hint:non-numeric:stam:balance:Karakter gammel'])).toBe(false);
         // Appens gamle feasibility:*-advarsler findes ikke længere.
         expect(coveredByRecipeHint({ code: 'separate-unavoidable', rule: 0 }, input, ['feasibility:separate:Karakter:x'])).toBe(false);
     });
@@ -859,5 +861,39 @@ describe('runStatusFor — mærkerne hører kun til sidste kørsel', () => {
         groups[1].members.push(moved);
         expect(marks()).not.toBeNull();
 
+    });
+
+    // 543. (Kenneths ja 21/12 2026): en regel uden kolonne sendes ikke til
+    // motoren, og det skal læreren have at vide efter dannelsen.
+    it('en regel uden kolonne giver en blå note, som går væk, når reglen fjernes eller udfyldes', async () => {
+        vi.stubGlobal('Worker', function FakeWorker() { worker = fakeWorker(() => {}); return worker; });
+        window.notifyInfo = vi.fn();
+        state.currentClass = { ...makeClass(), filename: 'uden-kolonne' };   // Klyng uden kolonne er sidst
+        state.groupMode = 'size';
+        state.storedStandardGroups = [];
+        const p = tryEngine(false);
+        worker.onmessage({ data: { type: 'answer', answer: {
+            contractVersion: 3, status: 'ok',
+            groups: [{ members: ['r1', 'r2'] }, { members: ['r3', 'r4', 'r5'] }],
+            rules: [0, 1, 2, 3].map(rule => ({ rule, met: true })),
+            messages: [], playback: null, stats: { attempts: 3, winner: 1, sameAsWinner: 2 },
+        } } });
+        expect(await p).toBe('done');
+
+        const text = 'Klyng mangler en kolonne og er sprunget over. Vælg en kolonne, eller fjern reglen.';
+        const notes = () => shownLastNotes(false).filter(n => n.text === text);
+        expect(notes()).toHaveLength(1);
+        expect(notes()[0]).toMatchObject({ type: 'info' });
+
+        // Fjernes linjen, er input det samme, men noten passer ikke længere.
+        const rule = state.currentClass.rules.pop();
+        expect(runStatusFor(false)).not.toBeNull();
+        expect(notes()).toHaveLength(0);
+        state.currentClass.rules.push(rule);
+        expect(notes()).toHaveLength(1);
+
+        // Vælges en kolonne, er det en ny opskrift.
+        rule.column = 'Køn';
+        expect(shownLastNotes(false)).toEqual([]);
     });
 });

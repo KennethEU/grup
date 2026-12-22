@@ -30,13 +30,14 @@
 // elev i én bestemt gruppe" uden at måle alt forfra (spec. 13): læg eleven
 // ind, læs value(g), tag eleven ud igen.
 
-import { pairs, fairDeviation, poolMeans, poolValueCounts, levelPlan, goalWeights, GOAL_TYPES, blankLists } from './rules.js';
+import { balanceLimit, varianceLimit, pairs, fairDeviation, poolMeans, poolValueCounts, levelPlan, goalWeights, GOAL_TYPES, blankLists } from './rules.js';
 
 export function buildModules(task, layout, baselines) {
   const G = layout.total;
   const groupPool = Int32Array.from(layout.groups.map((g) => g.pool));
   const plan = levelPlan(task);
   const levelOfRule = new Map();
+  const metLevelOfRule = new Map();
   let avoidLevel = -1;
   let preferLevel = -1;
   let sourcesLevel = -1;
@@ -50,6 +51,7 @@ export function buildModules(task, layout, baselines) {
     else if (level.kind === 'avoid') avoidLevel = i;
     else if (level.kind === 'prefer') preferLevel = i;
     else if (level.kind === 'sources') sourcesLevel = i;
+    else if (level.kind === 'goalMet') metLevelOfRule.set(level.rule, i);
     else if (level.kind === 'goals') goalsLevel = i;
     else if (level.kind === 'today') todayLevel = i;
     else if (level.kind === 'collect') collectLevel = i;
@@ -59,7 +61,13 @@ export function buildModules(task, layout, baselines) {
   });
   const weights = goalWeights(task);
   const modules = [];
+  // Målenes "opfyldt" (goalUnmet i rules.js). Pr. regel: trinet, modulet der
+  // siger, om en gruppe er rød (tallet er over limit), og for Fordel også
+  // modulet med afstanden fra det retfærdige antal (uneven, ellers -1).
+  const gates = [];
   const size = new Int32Array(G); // deles med state.js
+  // Lægger et modul til og giver dets plads i listen.
+  const push = (module) => modules.push(module) - 1;
 
   for (const rule of task.rules) {
     switch (rule.type) {
@@ -72,18 +80,26 @@ export function buildModules(task, layout, baselines) {
         break;
       case 'distribute': {
         const w = scale(weights.get(rule.index), baselines.get(rule.index)?.value);
-        if (w > 0) modules.push(distributeModule(task, rule, G, groupPool, size, goalsLevel, w));
-        modules.push(todayModule(task, rule, G, groupPool, size, todayLevel));
+        const uneven = push(distributeModule(task, rule, G, groupPool, size, goalsLevel, w));
+        const today = push(todayModule(task, rule, G, groupPool, size, todayLevel));
+        gates.push({ rule: rule.index, level: metLevelOfRule.get(rule.index), bad: today, limit: 0.5, uneven });
         break;
       }
       case 'balance': {
         const w = scale(weights.get(rule.index), baselines.get(rule.index)?.value);
-        if (w > 0) modules.push(balanceModule(task, rule, G, groupPool, goalsLevel, w));
+        const distance = push(balanceModule(task, rule, G, groupPool, goalsLevel, w));
+        gates.push({ rule: rule.index, level: metLevelOfRule.get(rule.index), bad: distance, limit: balanceLimit(rule), uneven: -1 });
         break;
       }
       case 'minimizediff': {
         const w = scale(weights.get(rule.index), baselines.get(rule.index)?.value);
-        if (w > 0) modules.push(varianceModule(rule, G, goalsLevel, w));
+        const spread = push(varianceModule(rule, G, goalsLevel, w));
+        const gate = { rule: rule.index, level: metLevelOfRule.get(rule.index), bad: spread, limit: varianceLimit(rule), uneven: -1 };
+        if (rule.ranked) {
+          gate.bad = push(rangeModule(rule, G, goalsLevel));
+          gate.limit = 0.5;
+        }
+        gates.push(gate);
         break;
       }
       case 'group_sort': {
@@ -110,7 +126,7 @@ export function buildModules(task, layout, baselines) {
   for (const { marked, early } of blankLists(task)) {
     modules.push(marksModule(marked, G, early ? blanksLevel : blanksLateLevel, null));
   }
-  return { modules, levels: plan, size, groupPool, G };
+  return { modules, gates, levels: plan, size, groupPool, G };
 }
 
 function scale(weight, baseline) {
@@ -375,7 +391,10 @@ function distributeModule(task, rule, G, groupPool, size, level, weight) {
     for (const [v, c] of m) poolTotal[v * task.pools.length + p] = c;
   });
   const P = task.pools.length;
-  const poolN = task.pools.map((p) => p.members.length);
+  // Puljens antal grupper: spændet er ⌊c / k⌋…⌈c / k⌉ (fairDeviation i rules.js),
+  // så gruppens egen størrelse er uden betydning for reglens tal.
+  const poolGroups = new Int32Array(P);
+  for (let g = 0; g < G; g++) poolGroups[groupPool[g]]++;
   const cachedDev = new Float64Array(G);
   const cachedSize = new Int32Array(G).fill(-1);
   const touched = Array.from({ length: G }, () => []);
@@ -392,10 +411,9 @@ function distributeModule(task, rule, G, groupPool, size, level, weight) {
   }
   function full(g) {
     const p = groupPool[g];
-    const N = poolN[p];
-    const s = size[g];
+    const inPool = poolGroups[p];
     let dev = 0;
-    for (const [v, c] of poolValues[p]) dev += fairDeviation(count[v * G + g], c, s, N);
+    for (const [v, c] of poolValues[p]) dev += fairDeviation(count[v * G + g], c, inPool);
     return dev;
   }
 
@@ -416,15 +434,14 @@ function distributeModule(task, rule, G, groupPool, size, level, weight) {
       count[v * G + g]--;
     },
     value(g) {
-      const s = size[g];
-      if (s !== cachedSize[g]) return full(g);
+      if (size[g] !== cachedSize[g]) return full(g);
       const p = groupPool[g];
-      const N = poolN[p];
+      const inPool = poolGroups[p];
       let dev = cachedDev[g];
       for (const v of touched[g]) {
         const c = poolTotal[v * P + p];
         if (c === 0) continue;
-        dev += fairDeviation(count[v * G + g], c, s, N) - fairDeviation(original[v * G + g], c, s, N);
+        dev += fairDeviation(count[v * G + g], c, inPool) - fairDeviation(original[v * G + g], c, inPool);
       }
       return dev;
     },
@@ -432,12 +449,11 @@ function distributeModule(task, rule, G, groupPool, size, level, weight) {
       const v = textId[out];
       const u = textId[inn];
       const p = groupPool[g];
-      const N = poolN[p];
-      const s = size[g];
-      if (s !== cachedSize[g]) {
+      const inPool = poolGroups[p];
+      if (size[g] !== cachedSize[g]) {
         // Størrelsen er ændret siden sidst: regn hele gruppen med de nye antal.
         let dev = 0;
-        for (const [val, c] of poolValues[p]) dev += fairDeviation(count[val * G + g] - (val === v ? 1 : 0) + (val === u ? 1 : 0), c, s, N);
+        for (const [val, c] of poolValues[p]) dev += fairDeviation(count[val * G + g] - (val === v ? 1 : 0) + (val === u ? 1 : 0), c, inPool);
         return dev;
       }
       let dev = cachedDev[g];
@@ -445,12 +461,12 @@ function distributeModule(task, rule, G, groupPool, size, level, weight) {
       if (v >= 0) {
         const c = poolTotal[v * P + p];
         const k = count[v * G + g];
-        if (c > 0) dev += fairDeviation(k - 1, c, s, N) - fairDeviation(k, c, s, N);
+        if (c > 0) dev += fairDeviation(k - 1, c, inPool) - fairDeviation(k, c, inPool);
       }
       if (u >= 0) {
         const c = poolTotal[u * P + p];
         const k = count[u * G + g];
-        if (c > 0) dev += fairDeviation(k + 1, c, s, N) - fairDeviation(k, c, s, N);
+        if (c > 0) dev += fairDeviation(k + 1, c, inPool) - fairDeviation(k, c, inPool);
       }
       return dev;
     },
@@ -641,6 +657,43 @@ function varianceModule(rule, G, level, weight) {
       const m = total / c;
       const v = squares / c - m * m;
       return v > 0 ? v : 0;
+    },
+  };
+}
+
+// Ensartede på en rangeret kolonne: 1, når to elever i gruppen er mere end ét
+// trin fra hinanden (similarEnough i rules.js), ellers 0. Vægten er 0: tallet
+// bruges kun til at se, om reglen er opfyldt.
+function rangeModule(rule, G, level) {
+  const num = rule.num;
+  let R = 1;
+  for (const x of num) if (x > R) R = x;
+  const count = new Int32Array((R + 1) * G);
+  const wide = (g, out, inn) => {
+    let min = -1;
+    let max = -1;
+    for (let r = 0; r <= R; r++) {
+      if (count[r * G + g] - (r === out ? 1 : 0) + (r === inn ? 1 : 0) <= 0) continue;
+      if (min < 0) min = r;
+      max = r;
+    }
+    return max - min > 1 ? 1 : 0;
+  };
+  return {
+    rule: rule.index,
+    level,
+    weight: 0,
+    add(s, g) {
+      if (num[s] === num[s]) count[num[s] * G + g]++;
+    },
+    remove(s, g) {
+      if (num[s] === num[s]) count[num[s] * G + g]--;
+    },
+    value(g) {
+      return wide(g, -1, -1);
+    },
+    after(g, out, inn) {
+      return wide(g, num[out], num[inn]);
     },
   };
 }

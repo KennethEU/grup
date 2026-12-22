@@ -159,9 +159,11 @@ export function measureAvoid(ctx) {
 // med plads til begges Skal sammen-blokke, se blocksAllow), eller ingen
 // gruppe i puljen har plads til to. I matrix kan en makker heller ikke
 // nås, når den står i samme kilde som hovedpersonen, og kilden kan spredes
-// med højst én i hver gruppe (kilderne vejer tungere).
+// med højst én i hver gruppe (kilderne vejer tungere). Er en Undgå hinanden
+// brudt i svaret, skiller den ikke længere nogen med sikkerhed.
 export function measurePrefer(ctx) {
   const { task, groups } = ctx;
+  const avoidKept = measureAvoid(ctx).value === 0;
   const groupOf = new Map();
   groups.forEach((members, i) => members.forEach((id) => groupOf.set(id, i)));
   const perGroup = groups.map(() => ({ met: true, value: 0 }));
@@ -224,7 +226,7 @@ export function measurePrefer(ctx) {
     // Til at nå: samme pulje, ingen Undgå hinanden-aftale med hovedpersonen,
     // og plads til begges Skal sammen-blokke (se blocksAllow).
     const reachable = partners.some((id) => task.poolKeyOf.get(id) === key
-      && !task.avoid.some((list) => list.includes(id) && list.includes(main))
+      && !(avoidKept && task.avoid.some((list) => list.includes(id) && list.includes(main)))
       && !spreadSameSource(task, main, id, groups.length)
       && blocksAllow(main, id, key));
     if (!reachable || biggest < 2) best++;
@@ -294,7 +296,7 @@ export function measureCluster(ctx, rule) {
 }
 
 // Fordel: afstanden uden for det "retfærdige" spænd ⌊f⌋…⌈f⌉, hvor
-// f = (antal i puljen med værdien) · (gruppens størrelse) / (puljens størrelse).
+// f = (antal i puljen med værdien) / (puljens antal grupper).
 export function measureDistribute(ctx, rule) {
   const { task, groups, groupPools } = ctx;
   const poolInfo = new Map();
@@ -315,13 +317,13 @@ export function measureDistribute(ctx, rule) {
       if (v !== null && v !== undefined) here.set(v, (here.get(v) || 0) + 1);
     }
     const s = members.length;
+    // Det retfærdige spænd: c elever med værdien i puljens k grupper giver
+    // ⌊c / k⌋ eller ⌈c / k⌉ i hver (spec. 6.6: 13 piger i 6 grupper er 2 eller 3).
+    const k = groupPools.filter((key) => key === groupPools[i]).length;
     let deviation = 0;
     for (const [v, c] of info.counts) {
       const n = here.get(v) || 0;
-      const product = c * s;
-      const low = Math.floor(product / info.size);
-      const high = product % info.size === 0 ? low : low + 1;
-      deviation += Math.max(0, low - n) + Math.max(0, n - high);
+      deviation += Math.max(0, Math.floor(c / k) - n, n - Math.ceil(c / k));
     }
     // "Opfyldt" som i dag (svar.md 9): ingen værdi flere gange end
     // ⌈størrelse / antal værdier⌉, og alle værdier med (højst så mange som pladser).

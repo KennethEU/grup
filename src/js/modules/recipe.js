@@ -117,6 +117,27 @@ export function ruleIsIncomplete(rule) {
 }
 
 /**
+ * Regler uden kolonne: motoren får dem aldrig (buildEngineInput springer dem
+ * over), så grupperne dannes uden dem. Opskriften viser kun en grå linje, og
+ * en ny lærer kan tro, at "Fordel" blev brugt. Efter dannelsen siger en blå
+ * note det (543. gennemsyn, Kenneths ja 21/12 2026: "Byg begge").
+ * Svarer med én linje pr. regeltype, i opskriftens rækkefølge. Den gamle
+ * "Opdel" i matrixen har sin egen besked (matrixExcludedRuleHint).
+ */
+export function skippedRuleTypes(rules, isMatrix = false) {
+    const types = (rules || [])
+        .filter(r => r && !String(r.column || r.attribute || '').trim())
+        .map(r => r.type || r.name)
+        .filter(type => type && !(isMatrix && type === RULE_TYPES.AGGREGATE));
+    return [...new Set(types)];
+}
+
+/** Notens tekst for én regeltype uden kolonne. */
+export function skippedRuleText(type) {
+    return `${ruleTypeLabel(type)} mangler en kolonne og er sprunget over. Vælg en kolonne, eller fjern reglen.`;
+}
+
+/**
  * Første linje: hvor store grupperne skal være.
  *
  * `mode` 'size' = elever pr. gruppe, 'number' = antal grupper. `mod` '+' eller

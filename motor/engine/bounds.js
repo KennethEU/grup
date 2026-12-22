@@ -28,7 +28,7 @@ const EPSILON = 1e-9;
 const WORK_LIMIT = 30000000;
 
 // Map(regelnummer → grænse):
-//   Balancér: { value, minBad }
+//   Balancér: { value, minBad, badPools }
 //     value  – den mindst mulige sum af afstande (samme mål som reglen),
 //     minBad – det mindst mulige antal grupper uden for de 5 %.
 //   Fordel: { todayImpossible, pools, groups, minMisses, groupPool }
@@ -80,7 +80,7 @@ export function computeBounds(task, layout) {
 // 2" fik grænsen 0, selv om én af de tre altid står alene. Motoren stoppede
 // så ikke ved det bedste, og beskeden sagde "Prøv at danne igen".
 // Her bruges puljens størrelser på to måder, og den højeste grænse gælder:
-// clusterMinAlone (par og grupper på 3) og clusterOddGroups (alle størrelser,
+// clusterMinAlone (grupper på højst 4) og clusterOddGroups (alle størrelser,
 // 210. gennemsyn).
 export function clusterBound(task, layout, rule) {
   const counts = poolValueCounts(task, rule);
@@ -89,7 +89,7 @@ export function clusterBound(task, layout, rule) {
     const values = [...counts[pool.index].values()];
     // Elever uden værdi i puljen (samme test som measureCluster: textId < 0).
     const withoutValue = task.pools[pool.index].members.filter((s) => rule.textId[s] < 0).length;
-    const tighter = Math.max(clusterMinAlone(values, pool.sizes), clusterOddGroups(values, pool.sizes, withoutValue));
+    const tighter = Math.max(clusterMinAlone(values, pool.sizes, withoutValue), clusterOddGroups(values, pool.sizes, withoutValue));
     if (tighter > pools[pool.index]) pools[pool.index] = tighter;
   }
   return { value: pools.reduce((sum, v) => sum + v, 0), pools };
@@ -115,27 +115,86 @@ export function clusterOddGroups(valueCounts, sizes, withoutValue) {
 }
 
 // Én pulje. valueCounts: hvor mange elever, der har hver værdi; sizes:
-// gruppernes størrelser.
-// En "klynge" er to eller flere med samme værdi i samme gruppe. To klynger
-// fylder mindst 4 pladser, så i en gruppe på højst 3 er der plads til én.
-// En værdi med et ulige antal (3, 5 …) kan kun stå uden nogen alene, hvis en
-// af dens klynger er på 3 (kun klynger på 2 giver et lige antal). Den klynge
-// fylder en hel gruppe på 3, og hver gruppe på 3 kan kun tage én. Så: de
-// værdier med ulige antal, der ikke kan få en gruppe på 3, har hver mindst én
-// elev alene. Værdier med kun én elev står altid alene.
-// Elever uden værdi tæller ikke og ændrer intet ved grænsen.
-// Grupper større end 3: 0 ud over enlige værdier (to klynger kan dele en
+// gruppernes størrelser; withoutValue: elever uden værdi i puljen.
+// En "klynge" er to eller flere med samme værdi i samme gruppe.
+// En værdi med et ulige antal (3, 5 …) har mindst én klynge med et ulige
+// antal i sig (kun klynger på 2 og 4 giver et lige antal). I en gruppe på
+// højst 4 er en ulige klynge enten én elev alene eller en klynge på 3, og der
+// er højst én klynge på 3 i hver gruppe (to fylder 6). Så hver værdi med et
+// ulige antal klares på én af tre måder:
+//   - en af dens elever står alene,
+//   - en klynge på 3 fylder en gruppe på 3,
+//   - en klynge på 3 står i en gruppe på 4. Den sidste plads har så en elev
+//     uden værdi eller en elev, der står alene (en anden værdi). Hver af dem
+//     kan kun tage én gruppes sidste plads.
+// Værdier med kun én elev står altid alene. Grænsen er det mindste antal
+// ekstra elever alene, der får regnestykket til at gå op (561. gennemsyn:
+// 120 elever i grupper på 4 med 71 Tysk og 15 Spansk giver mindst 1 alene;
+// før gav grænsen 0, og noten sagde "nok det bedste").
+// Grupper større end 4: kun de enlige værdier (to klynger på 3 kan dele en
 // gruppe, og så holder argumentet ikke).
-export function clusterMinAlone(valueCounts, sizes) {
+// withoutValue SKAL være det rigtige antal: for få gør grænsen for høj.
+export function clusterMinAlone(valueCounts, sizes, withoutValue) {
   let single = 0;
   let oddMany = 0;
   for (const count of valueCounts) {
     if (count === 1) single++;
     else if (count % 2 === 1) oddMany++;
   }
-  if (sizes.some((size) => size > 3)) return single;
+  if (sizes.some((size) => size > 4)) return single;
   const trios = sizes.filter((size) => size === 3).length;
-  return single + Math.max(0, oddMany - trios);
+  const fours = sizes.filter((size) => size === 4).length;
+  // extra: elever alene ud over de enlige værdier. Hver af dem klarer sin egen
+  // værdi og kan samtidig fylde den sidste plads i en gruppe på 4.
+  let extra = 0;
+  while (extra < oddMany && oddMany > extra + trios + Math.min(fours, single + extra + withoutValue)) extra++;
+  return single + extra;
+}
+
+// Klyng med Undgå hinanden (563. gennemsyn): hvor mange af én værdis elever
+// må mindst stå alene, når nogle af dem skal undgå hinanden?
+// count: hvor mange i puljen har værdien; apart: par [a, b] (0 … count-1)
+// af dem, der skal i hver sin gruppe; biggest: puljens største gruppe.
+// Eleverne deles i klynger, hvor ingen skal undgå hinanden. En klynge på 4
+// eller mere kan altid deles i klynger på 2 og 3, så kun klynger på 2 og 3
+// (3 kun, når en gruppe har plads) regnes. Gruppernes antal og de andre
+// værdier ses der bort fra, så tallet kan være for lavt, aldrig for højt.
+// Det regnes eksakt over alle delmængder, så kun op til APART_MAX elever;
+// ellers null (ingen grænse).
+// Kun til noten efter kørslen (messages.js). Søgningen ser den ikke, så
+// sæt 1 og 2 er uændrede.
+// Den svære testklasse (30 elever): 3 Spansk, hvoraf Tilde og William skal
+// undgå hinanden, så én står altid alene. Noten sagde "nok det bedste, denne
+// klasse tillader" uden at nævne aftalen.
+const APART_MAX = 14;
+export function clusterApartMinAlone(count, apart, biggest) {
+  if (count > APART_MAX) return null;
+  if (count === 0) return 0;
+  if (biggest < 2) return count;
+  const ok = new Array(count).fill(0).map(() => new Array(count).fill(true));
+  for (const [a, b] of apart) { ok[a][b] = false; ok[b][a] = false; }
+  const full = (1 << count) - 1;
+  const best = new Int8Array(1 << count).fill(-1);
+  best[0] = 0;
+  const solve = (mask) => {
+    if (best[mask] >= 0) return best[mask];
+    let i = 0;
+    while (!(mask & (1 << i))) i++;
+    const rest = mask & ~(1 << i);
+    let result = 1 + solve(rest);
+    for (let j = i + 1; j < count && result > 0; j++) {
+      if (!(rest & (1 << j)) || !ok[i][j]) continue;
+      const without = rest & ~(1 << j);
+      result = Math.min(result, solve(without));
+      if (biggest < 3) continue;
+      for (let k = j + 1; k < count && result > 0; k++) {
+        if ((without & (1 << k)) && ok[i][k] && ok[j][k]) result = Math.min(result, solve(without & ~(1 << k)));
+      }
+    }
+    best[mask] = result;
+    return result;
+  };
+  return solve(full);
 }
 
 // Saml på tekst: hvor lavt kan reglens tal komme? (Kritisk gennemgang 2.6.)
@@ -379,27 +438,6 @@ export function minMissesInPool(valueCounts, sizes) {
   return k;
 }
 
-// Fordel, når hver gruppe har det retfærdige antal (reglens tal er 0): hvor
-// mange grupper kan slet ikke bestå dagens test uden at blive mindre
-// retfærdige? (213. gennemsyn)
-// En gruppe på s pladser skal have mindst ⌊c · s / N⌋ af en værdi med c af
-// puljens N elever (fairDeviation i rules.js). Er det flere end dagens grænse
-// ⌈s / antal værdier⌉, falder gruppen uden om dagens test i enhver retfærdig
-// deling. Eksempel: 93 piger, 51 drenge og 6 "Andet" af 150 i grupper på 5:
-// mindst 3 piger i hver, og grænsen er 2 (⌈5/3⌉; med kun to værdier var den 3). Så kan ingen gruppe bestå, og en ny dannelse hjælper ikke.
-// Gælder KUN, når delingen er retfærdig. minMissesInPool kender ikke det
-// retfærdige antal og når derfor kun en lavere grænse (her 24 af 30).
-export function fairForcedMisses(valueCounts, poolSize, groupSizes) {
-  const V = valueCounts.length;
-  if (V === 0 || poolSize <= 0) return 0;
-  let forced = 0;
-  for (const size of groupSizes) {
-    const maxEach = Math.ceil(size / V);
-    if (valueCounts.some((c) => Math.floor((c * size) / poolSize) > maxEach)) forced++;
-  }
-  return forced;
-}
-
 function balanceBound(task, layout, rule) {
   const scale = integerScale(task, rule);
   if (!scale) return null;
@@ -407,6 +445,7 @@ function balanceBound(task, layout, rule) {
   const tolerance = 0.05 * rule.span;
   let value = 0;
   let minBad = 0;
+  let badPools = 0; // puljer, hvor mindst én gruppe må være uden for
   for (const pool of layout.pools) {
     const target = means[pool.index];
     if (target === null) continue;
@@ -420,8 +459,9 @@ function balanceBound(task, layout, rule) {
     if (!part) return null;
     value += part.value;
     minBad += part.minBad;
+    if (part.minBad > 0) badPools++;
   }
-  return { value, minBad };
+  return { value, minBad, badPools };
 }
 
 // Ganger tallene med 1, 10 eller 100, så de bliver hele tal. Ellers null.
@@ -500,8 +540,9 @@ function poolBound(numbers, missing, sizes, target, tolerance, scale) {
 
 // Fordel: det mindst mulige tal for reglen i én pulje, når nogle elever skal
 // være sammen (509. gennemsyn). Reglens tal er summen af afstandene fra den
-// retfærdige andel ⌊c · s / N⌋…⌈c · s / N⌉ (fairDeviation i rules.js). Uden
-// blokke er det altid 0 (en afrunding af tabellen c · s / N findes altid), så
+// retfærdige andel ⌊c / k⌋…⌈c / k⌉ i puljens k grupper (fairDeviation i
+// rules.js). Uden blokke er det altid 0 (grupperne er højst én elev forskellige
+// i størrelse, så sådan en deling findes altid), så
 // det er blokkene, der kan tvinge tallet op: tre piger, der skal sammen i en
 // gruppe på 4 med halvt piger, giver 4 for meget i den gruppe og for lidt
 // i de andre.
@@ -536,7 +577,7 @@ export function fordelBlockMinDeviation(valueCounts, blanks, sizes, blocks, budg
   if (N === 0 || !sizes.length) return 0;
   if (sizes.reduce((a, b) => a + b, 0) !== N) return null;
   const V = valueCounts.length;
-  const fair = (n, v, s) => fairDeviation(n, valueCounts[v], s, N);
+  const fair = (n, v) => fairDeviation(n, valueCounts[v], sizes.length);
   const list = blocks
     .map((b) => ({ counts: b.counts, blanks: b.blanks, size: b.counts.reduce((x, y) => x + y, 0) + b.blanks }))
     .filter((b) => b.size > 0)
@@ -600,8 +641,8 @@ export function fordelBlockMinDeviation(valueCounts, blanks, sizes, blocks, budg
 
 // Blokkene, der koster noget i ENHVER gruppestørrelse i puljen (510.
 // gennemsyn). En blok koster i en gruppe på s, når en værdi har flere end
-// ⌈c · s / N⌉, eller når blokkens elever uden værdi og de mindste andele
-// ⌊c · s / N⌋ ikke kan være der (samme regnestykke som costlyFordelBlocks
+// ⌈c / k⌉, eller når blokkens elever uden værdi og de mindste andele
+// ⌊c / k⌋ ikke kan være der (samme regnestykke som costlyFordelBlocks
 // i messages.js). Grænsen med færre blokke er aldrig højere end med dem
 // alle (færre bånd), så fordelBlockMinDeviation med kun disse er stadig en
 // nedre grænse, og "Det kunne ikke undgås" er stadig bevist: tallet ≥ det
@@ -613,8 +654,8 @@ export function fordelCostlyBlocks(valueCounts, blanks, sizes, blocks) {
   const costs = (block, s) => {
     let needed = block.blanks;
     for (let v = 0; v < valueCounts.length; v++) {
-      const low = Math.floor((valueCounts[v] * s) / N);
-      const high = (valueCounts[v] * s) % N === 0 ? low : low + 1;
+      const low = Math.floor(valueCounts[v] / sizes.length);
+      const high = valueCounts[v] % sizes.length === 0 ? low : low + 1;
       if (block.counts[v] > high) return true;
       needed += Math.max(block.counts[v], low);
     }
@@ -632,10 +673,10 @@ function transportMin(nodes, valueCounts, blanks, fair, budget) {
   const G = nodes.length;
   // Prisen for x elever med værdi v i knude j (m ens grupper: jævnt delt).
   const price = (v, j, x) => {
-    const { m, size } = nodes[j];
+    const { m } = nodes[j];
     const q = Math.floor(x / m);
     const r = x - q * m;
-    return r * fair(q + 1, v, size) + (m - r) * fair(q, v, size);
+    return r * fair(q + 1, v) + (m - r) * fair(q, v);
   };
   // Hvad er tilbage at fordele, og hvor meget plads er der?
   const left = valueCounts.slice();

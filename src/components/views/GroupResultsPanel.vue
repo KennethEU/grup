@@ -2,6 +2,7 @@
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { UI_NAMES } from '../../js/modules/page.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
+import { isColumnMasked } from '../../js/modules/lookups.js';
 import GroupCard from './GroupCard.vue';
 import { modalActions } from '../../js/modules/modalState.js';
 import * as groupActions from '../../js/modules/groupActions.js';
@@ -54,11 +55,13 @@ const viewRules = computed(() => {
     return (cls.matrixRules || []).filter(r => !MATRIX_EXCLUDED_RULES.includes(r?.type || r?.name));
 });
 
-// De kolonner, reglerne står på. Dem viser mærkaterne på kortene.
+// De kolonner, reglerne står på. Dem viser mærkaterne på kortene. En kolonne,
+// læreren har skjult i elevlisten, vises heller ikke her: før stod karakteren
+// på kortet foran klassen, selv om elevlisten viste prikker (gennemgang 22/12 2026).
 const activeRuleColumns = computed(() => {
     const cols = [];
     viewRules.value.forEach(r => {
-        if (r.column && !cols.includes(r.column)) cols.push(r.column);
+        if (r.column && !cols.includes(r.column) && !isColumnMasked(r.column)) cols.push(r.column);
     });
     return cols;
 });
@@ -68,7 +71,7 @@ const activeRuleColumns = computed(() => {
 const balanceColumns = computed(() => {
     const cols = [];
     for (const r of viewRules.value) {
-        if (r.type === 'balance' && r.column && !cols.includes(r.column)) cols.push(r.column);
+        if (r.type === 'balance' && r.column && !cols.includes(r.column) && !isColumnMasked(r.column)) cols.push(r.column);
     }
     return cols;
 });

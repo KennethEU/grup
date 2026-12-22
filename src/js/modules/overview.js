@@ -78,6 +78,9 @@ export function openOverview() {
         const topic = topicOf(g, 'S_');
         (g.members || []).forEach(m => {
             const cleanM = memberId(m);
+            // Står en elev i to stamgrupper, gælder den første, som i Kopiér
+            // og Excel (buildGroupTable i groupExport.js).
+            if (cleanM in standardGroupMap) return;
             studentTopicMap[cleanM] = topic;
             standardGroupMap[cleanM] = groupShortName(g.name);
         });

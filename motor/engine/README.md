@@ -30,7 +30,14 @@ const before = check(input); // beskederne før kørslen, uden grupper
 - Beskeden `rule-not-met` har ud over `unavoidable` feltet `likelyBest`:
   `true`, når mange forsøg endte samme sted, så en ny dannelse næppe hjælper.
   Teksten siger så "det er nok det bedste, denne klasse tillader" i stedet for
-  "Prøv at danne igen" (spørgsmål 43 i `spec/spoergsmaal.md`).
+  "Prøv at danne igen" (spørgsmål 43 i `spec/spoergsmaal.md`). Står der andre
+  mål i opskriften (Fordel, Balancér, Ensartede, og Saml-reglerne indbyrdes),
+  nævnes de: "Det er nok det bedste, når Fordel på "Niveau" også skal med."
+  Målene opfyldes oppefra (545., se `goalUnmet`), så et mål kan være brudt,
+  fordi et mål over det er opfyldt. Adskil, Adskil
+  altid og Klyng i opskriften nævnes først, for de står i trinnet over målene
+  og Saml: "når Klyng på "Sprog" og Fordel på "Køn" også skal med" (566.
+  gennemsyn, `tools/maal-tre-regler.mjs`).
 - `stats` har også `winner` (det vindende forsøgs nummer blandt de færdige)
   og `sameAsWinner` (hvor mange andre forsøg der endte lige så godt), så
   appen kan skrive "Forsøg 13 af 20 – det bedste. 9 andre endte lige så
@@ -69,7 +76,7 @@ const before = check(input); // beskederne før kørslen, uden grupper
 | `sizes.js` | Antal grupper og størrelser (spec. 4). `planGroupCounts` er ren (kun tal ind) og bruges også af appen til skønnet i opskriften, så app og motor ikke kan sige hvert sit antal |
 | `feasibility.js` | Skal sammen-tjekket og tom matrix-kilde (spec. 5.1) |
 | `rules.js` | Regelmodulerne: mål, bedst mulige, opfyldt, rangordenen (spec. 6, 7, 16). Fra 17/12 2026 også to trin for elever uden værdi (`measureBlanks`) og "ét trin" som grænse for Ensartede på en rangeret kolonne (`similarEnough`) |
-| `bounds.js` | Hvor godt Balancér overhovedet kan blive, hvor mange grupper der mindst må falde uden om Fordels dagens test, og hvor mange der mindst må stå alene med Klyng (par og grupper på 3, og grupper med et ulige antal pladser), hvor få forskellige værdier Saml på tekst mindst kan have i grupperne, og Fordels mindste tal med Skal sammen-blokke (kun til noten efter kørslen) |
+| `bounds.js` | Hvor godt Balancér overhovedet kan blive, hvor mange grupper der mindst må falde uden om Fordels dagens test, og hvor mange der mindst må stå alene med Klyng (grupper på højst 4, og grupper med et ulige antal pladser), hvor få forskellige værdier Saml på tekst mindst kan have i grupperne, Fordels mindste tal med Skal sammen-blokke og Klyngs mindste tal med Undgå hinanden (`clusterApartMinAlone`; begge kun til noten efter kørslen) |
 | `modules.js` | De samme regler som små tællere pr. gruppe (spec. 10.2) |
 | `state.js` | Hvem er hvor, og hvad det koster ("prøv" og "gør"). Et bytte af to elever prøves uden at flytte dem (`trySwap`, modulernes `after`) |
 | `search.js` | Ét forsøg: byg grådigt, forbedr, ryst (spec. 10) |

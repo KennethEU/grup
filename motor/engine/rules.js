@@ -93,7 +93,7 @@ export function similarEnough(rule, values, v) {
     }
     return max - min <= 1 + EPSILON;
   }
-  return v <= similarityLimit(rule.span) + EPSILON;
+  return v <= varianceLimit(rule);
 }
 
 const EPSILON = 1e-9;
@@ -202,7 +202,8 @@ export function avoidListBest(ctx, list) {
 // nogen af sine makkere. Tallet står på hovedpersonens gruppe.
 // blocks er Skal sammen-blokkene (fra checkFeasibility); de afgør, om
 // aftalen overhovedet kan opfyldes (se preferBest).
-export function measurePrefer(ctx, blocks = []) {
+// avoidKept: er alle Undgå hinanden-aftaler holdt i netop denne deling?
+export function measurePrefer(ctx, blocks = [], avoidKept = measureAvoid(ctx).value === 0) {
   const { task, groups } = ctx;
   const groupOf = groupIndex(task, groups);
   const perGroup = groups.map(() => ({ met: true, value: 0 }));
@@ -214,7 +215,7 @@ export function measurePrefer(ctx, blocks = []) {
       perGroup[g].value++;
       perGroup[g].met = false;
     }
-    best += preferBest(ctx, agreement, blocks);
+    best += preferBest(ctx, agreement, blocks, avoidKept);
   }
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   return { value, best, met: value === 0, groups: perGroup };
@@ -223,18 +224,22 @@ export function measurePrefer(ctx, blocks = []) {
 // 1, når aftalen ikke kan opfyldes med denne opdeling: ingen af makkerne er
 // til at nå (se reachablePartners), eller ingen gruppe i hovedpersonens pulje
 // har plads til to. Ellers 0.
-export function preferBest(ctx, agreement, blocks = []) {
+export function preferBest(ctx, agreement, blocks = [], avoidKept = true) {
   const { task } = ctx;
   const p = task.poolOf[agreement.main];
   const capacities = (ctx.groupsInPool[p] || []).map((g) => ctx.groups[g].length);
   const biggest = capacities.length ? Math.max(...capacities) : 0;
-  if (!reachablePartners(task, agreement, ctx.groups.length, blocks, capacities).length) return 1;
+  if (!reachablePartners(task, agreement, ctx.groups.length, blocks, capacities, () => avoidKept).length) return 1;
   return biggest >= 2 ? 0 : 1;
 }
 
 // De makkere, hovedpersonen overhovedet kan komme i gruppe med: i samme
 // pulje (Opdel), og uden en Undgå hinanden-aftale med hovedpersonen (den
-// vejer tungere og vinder altid).
+// vejer tungere og vinder altid). Men kan Undgå hinanden ikke holdes (5 elever
+// i 4 grupper), ender to af dem sammen alligevel, og så kan det lige så godt
+// være de to. Derfor spørges avoidHolds(liste): skiller den aftale dem med
+// sikkerhed? Uden den kaldte motoren ønsket umuligt og stoppede for tidligt
+// (gennemgang 22/12 2026).
 // I matrix også: ikke fra samme kilde (stamgruppe eller emne) som
 // hovedpersonen, når kilden kan spredes med højst én i hver af de groupCount
 // grupper. Så ville de to stå i samme gruppe på blandingens bekostning, og
@@ -243,12 +248,18 @@ export function preferBest(ctx, agreement, blocks = []) {
 // Og til sidst: Skal sammen-blokkene skal kunne være der (se fitsWithBlocks).
 // capacities er pladserne i grupperne i hovedpersonens pulje; uden dem
 // regnes der, som om der altid er plads.
-export function reachablePartners(task, agreement, groupCount, blocks = [], capacities = null) {
+export function reachablePartners(task, agreement, groupCount, blocks = [], capacities = null, avoidHolds = null) {
   const p = task.poolOf[agreement.main];
+  const holds = avoidHolds || ((list) => avoidCanHold(task, list, p, capacities ? capacities.length : groupCount));
   return agreement.partners.filter((s) => task.poolOf[s] === p
-    && !task.avoid.some((list) => list.includes(s) && list.includes(agreement.main))
+    && !task.avoid.some((list) => list.includes(s) && list.includes(agreement.main) && holds(list))
     && !sameSpreadSource(task, agreement.main, s, groupCount)
     && fitsWithBlocks(task, blocks, agreement.main, s, capacities));
+}
+
+// Er der grupper nok i puljen til, at alle i aftalen kan få hver sin?
+export function avoidCanHold(task, list, pool, groupCount) {
+  return list.filter((s) => task.poolOf[s] === pool).length <= groupCount;
 }
 
 // Kan a og b stå i samme gruppe, når Skal sammen-blokkene flyttes samlet?
@@ -361,14 +372,19 @@ export function shownMet(rule, measure) {
   return measure.met;
 }
 
-// Fordel (6.6): afstanden uden for det "retfærdige" spænd ⌊f⌋…⌈f⌉, hvor
-// f = (antal i puljen med værdien) · (gruppens størrelse) / (puljens størrelse).
-// "Opfyldt" er dagens test (svar.md 9, svar6 39); det nye "retfærdige antal"
-// står i fair.
-export function fairDeviation(n, c, s, N) {
-  const product = c * s;
-  const low = Math.floor(product / N);
-  const high = product % N === 0 ? low : low + 1;
+// Fordel (6.6): afstanden uden for det "retfærdige" spænd ⌊c / k⌋…⌈c / k⌉, hvor
+// c er antallet i puljen med værdien, og k er puljens antal grupper. 13 piger i
+// 6 grupper: nogle får 3, andre 2 (specifikationens eget eksempel, og det, noten
+// før kørslen lover). Puljens grupper er altid højst én elev forskellige i
+// størrelse (splitEven i sizes.js), så sådan en deling findes altid.
+// Til 22/12 2026 blev spændet regnet efter gruppens størrelse, c · s / N. Så
+// måtte en gruppe på 5 få 2 og en på 4 få 0: 6 drenge i 6 grupper blev til
+// 2, 2, 2, 0, 0, 0, og mærket var grønt (gennemgangen 22/12).
+// "Opfyldt" er dagens test (svar.md 9, svar6 39); det "retfærdige antal" står
+// i fair.
+export function fairDeviation(n, c, k) {
+  const low = Math.floor(c / k);
+  const high = c % k === 0 ? low : low + 1;
   return (low > n ? low - n : 0) + (n > high ? n - high : 0);
 }
 
@@ -393,10 +409,11 @@ export function poolValueCounts(task, rule) {
 export function measureDistribute(ctx, rule) {
   const { task, groups, groupPool } = ctx;
   const info = poolValueCounts(task, rule);
+  const groupsInPool = task.pools.map(() => 0);
+  for (const p of groupPool) groupsInPool[p]++;
   const perGroup = groups.map((members, g) => {
     const p = groupPool[g];
-    const N = task.pools[p].members.length;
-    if (N === 0) return { met: true, value: 0 };
+    if (task.pools[p].members.length === 0) return { met: true, value: 0 };
     const counts = info[p];
     const here = new Map();
     for (const s of members) {
@@ -405,7 +422,7 @@ export function measureDistribute(ctx, rule) {
     }
     const size = members.length;
     let deviation = 0;
-    for (const [v, c] of counts) deviation += fairDeviation(here.get(v) || 0, c, size, N);
+    for (const [v, c] of counts) deviation += fairDeviation(here.get(v) || 0, c, groupsInPool[p]);
     // Dagens test: ingen værdi flere gange end ⌈størrelse / antal værdier⌉,
     // og alle værdier med (højst så mange som pladser).
     const valueCount = counts.size;
@@ -453,10 +470,15 @@ export function poolMeans(task, rule) {
   });
 }
 
+// Grænsen for "opfyldt" i én gruppe: Balancérs afstand og Ensartedes varians.
+// Søgningen (modules.js) bruger de samme.
+export const balanceLimit = (rule) => 0.05 * rule.span + EPSILON;
+export const varianceLimit = (rule) => similarityLimit(rule.span) + EPSILON;
+
 export function measureBalance(ctx, rule) {
   const { task, groups, groupPool } = ctx;
   const means = poolMeans(task, rule);
-  const tolerance = 0.05 * rule.span;
+  const limit = balanceLimit(rule);
   let measured = 0;
   const perGroup = groups.map((members, g) => {
     const values = numbersOf(rule, members);
@@ -464,7 +486,7 @@ export function measureBalance(ctx, rule) {
     if (!values.length || target === null) return { met: null, value: 0 };
     measured++;
     const distance = Math.abs(mean(values) - target);
-    return { met: distance <= tolerance + EPSILON, value: distance };
+    return { met: distance <= limit, value: distance };
   });
   const value = perGroup.reduce((sum, g) => sum + g.value, 0);
   const met = measured < 2 ? null : perGroup.every((g) => g.met !== false);
@@ -751,12 +773,35 @@ export function levelPlan(task) {
   // Elever uden værdi spredes (se measureBlanks).
   const blanks = blankLists(task);
   if (blanks.some((l) => l.early)) levels.push({ kind: 'blanks', rule: null });
+  // Målene: først om hver regel er opfyldt, i opskriftens rækkefølge (545.,
+  // se goalUnmet), derefter den vægtede sum.
+  for (const rule of task.rules) if (GOAL_TYPES.has(rule.type)) levels.push({ kind: 'goalMet', rule: rule.index });
   levels.push({ kind: 'goals', rule: null });
   levels.push({ kind: 'collect', rule: null });
   if (blanks.some((l) => !l.early)) levels.push({ kind: 'blanksLate', rule: null });
   // Fordels dagens test: kun til at vælge mellem ellers lige gode delinger.
   if (task.rules.some((rule) => rule.type === 'distribute')) levels.push({ kind: 'today', rule: null });
   return levels;
+}
+
+// Er et mål opfyldt? (545., Kenneths ja 21/12 2026.) Giver antallet af puljer,
+// hvor reglen IKKE er opfyldt; uden Opdel er det 0 eller 1. "Opfyldt" er det,
+// læreren ser (shownMet): Balancér og Ensartede har ingen røde grupper, og
+// Fordel har ingen, der ikke består dagens test, eller er så lige, som puljen
+// tillader. Før var målene kun én vægtet sum. Så kunne den øverste regel være
+// rød, selv om den kunne opfyldes, fordi reglerne under den blev lidt pænere.
+// En regel, der ikke kan opfyldes, giver det samme tal i alle delinger, så
+// den står ikke i vejen for dem under sig.
+export function goalUnmet(rule, measure, groupPool) {
+  const red = new Set();
+  const uneven = new Set();
+  measure.groups.forEach((g, i) => {
+    if (g.met === false) red.add(groupPool[i]);
+    if (g.value > 0) uneven.add(groupPool[i]);
+  });
+  let pools = 0;
+  for (const p of red) if (rule.type !== 'distribute' || uneven.has(p)) pools++;
+  return pools;
 }
 
 // Vægtene for målene og Saml: med n regler vejer den øverste n … den nederste 1.
@@ -838,7 +883,7 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
   const ctx = makeContext(task, groups, groupPool);
   const results = task.rules.map((rule) => measureRule(ctx, rule, blocks));
   const avoid = measureAvoid(ctx);
-  const prefer = measurePrefer(ctx, blocks);
+  const prefer = measurePrefer(ctx, blocks, avoid.value === 0);
   const sources = task.view === 'matrix' && task.matrix ? measureMatrixSources(ctx) : null;
   const lists = blankLists(task);
   const blanks = lists.some((l) => l.early) ? measureBlanks(ctx, blocks, true) : null;
@@ -847,6 +892,7 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
   const vector = [];
   for (const level of levelPlan(task)) {
     if (level.kind === 'heavy') vector.push(results[level.rule].value);
+    else if (level.kind === 'goalMet') vector.push(goalUnmet(task.rules[level.rule], results[level.rule], groupPool));
     else if (level.kind === 'avoid') vector.push(avoid.value);
     else if (level.kind === 'prefer') vector.push(prefer.value);
     else if (level.kind === 'sources') vector.push(sources.value);
@@ -867,7 +913,7 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
       vector.push(sum);
     }
   }
-  return { results, avoid, prefer, sources, blanks, blanksLate, vector };
+  return { results, avoid, prefer, sources, blanks, blanksLate, vector, groupPool };
 }
 
 // Er en værdi nede på en grænse fra bounds.js? (Lidt luft for afrunding.)
@@ -899,6 +945,10 @@ export function atBestPossible(task, evaluation, bounds = null) {
     const r = evaluation.results[rule.index];
     if (rule.type === 'aggregate') continue;
     const bound = bounds ? bounds.get(rule.index) : null;
+    // Balancér kan have det mindst mulige tal og stadig være rød: én gruppe
+    // lidt over grænsen, hvor to lige under også var muligt. Så er det kun
+    // det bedste, hvis lige så mange puljer beviseligt må være røde (545.).
+    if (rule.type === 'balance' && bound && goalUnmet(rule, r, evaluation.groupPool) > bound.badPools) return false;
     // I hver pulje må der ikke være flere grupper uden om dagens test, end
     // der beviseligt må være (bounds.js minMisses). Før var det nok, at
     // puljen ikke kunne bestå i ALLE grupper; så stoppede motoren også med 2

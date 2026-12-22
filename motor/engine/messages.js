@@ -11,10 +11,15 @@
 // bruger {elev} (den første i students, hovedpersonen) og {andre} (resten,
 // med "eller").
 
-import { fordelBlockMinDeviation, fordelCostlyBlocks } from './bounds.js';
-import { evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners, sameSpreadSource, poolValueCounts } from './rules.js';
+import { fordelBlockMinDeviation, fordelCostlyBlocks, clusterApartMinAlone } from './bounds.js';
+import { GOAL_TYPES, evenSpreadPairs, atBound, pairs, separatePoolBest, clusterPoolBest, reachablePartners, sameSpreadSource, poolValueCounts, avoidCanHold } from './rules.js';
 
 const MAX_GROUPS_IN_TEXT = 5;
+
+// Navnene på de regler, der vejes sammen (ending i postRunMessages).
+const GOAL_NAMES = { distribute: 'Fordel', balance: 'Balancér', minimizediff: 'Ensartede', group_sort: 'Saml' };
+// De tunge regler, som står i trinnet over målene (levelMates herunder).
+const HEAVY_NAMES = { strict_separate: 'Adskil altid', separate: 'Adskil', cluster: 'Klyng' };
 
 // ------------------------------------------------------------ hjælpere
 
@@ -167,7 +172,13 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
   // en hel gruppe, siger beskeden om tomme celler det, og "har kun 1 elev"
   // springes over for den pulje. Før kom to advarsler om den samme ene elev
   // (417. gennemsyn: én ny elev uden Emne gav "2 advarsler").
-  const emptyPoolIsSmall = (members) => task.splitRules.length === 1 && members.length < smallest;
+  // Med "Antal grupper" er der ingen størrelse at måle mod, men en pulje på én
+  // elev står alene, uanset hvordan størrelsen er valgt. Før kom beskeden kun
+  // med "Elever pr. gruppe", selv om grupperne blev de samme (gennemgang 22/12
+  // 2026). Er alle grupper på én, er det lærerens eget valg.
+  const standsAlone = (members) => members.length === 1 && layout.groups.some((g) => g.size > 1);
+  const isSmall = (members) => (smallest ? members.length < smallest : standsAlone(members));
+  const emptyPoolIsSmall = (members) => task.splitRules.length === 1 && isSmall(members);
   for (const rule of task.splitRules) {
     const empty = [];
     for (let s = 0; s < task.n; s++) if (rule.textId[s] < 0) empty.push(s);
@@ -187,10 +198,10 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
       );
     }
   }
-  if (smallest) {
+  if (task.splitRules.length) {
     task.pools.forEach((pool, p) => {
       const emptyPool = task.splitRules.length === 1 && pool.values[0] === '';
-      if (pool.members.length < smallest && !emptyPool) {
+      if (isSmall(pool.members) && !emptyPool) {
         // Én elev i puljen står alene i sin gruppe. "Gruppen bliver mindre"
         // sagde det ikke tydeligt nok (237. gennemsyn: den eneste med "Andet"
         // i en Køn-kolonne stod alene, og beskeden lød som en lille skævhed).
@@ -256,16 +267,25 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
       if (min > 0 && sizes.some((x) => x > min)) {
         const limiting = sources.filter((s) => s.full === min).map((s) => s.label);
         const w = sourceWords(task);
-        // Hvor mange fra samme stamgruppe en matrixgruppe højst kan få
-        const most = Math.ceil(Math.max(...sizes) / min);
+        // Hvor mange fra samme stamgruppe en matrixgruppe højst får I DAG:
+        // regnet på dem, der er til stede. Er de overskydende elever netop de
+        // fraværende, får ingen gruppe to, og så siger noten det ikke (574.).
+        const most = Math.ceil(Math.max(...sources.map((s) => s.members.length)) / min);
+        // Eleverne i låste matrixgrupper er ikke med i tallene her. Uden den
+        // oplysning stod der "har kun 2 elever" om en stamgruppe med 3, og
+        // rådet om at danne stamgrupperne igen passede ikke (gennemgang 22/12
+        // 2026).
+        const locked = task.locked.length > 0;
         out.push(
           message(
             task,
             { type: 'note', code: 'matrix-limited-by', values: limiting },
             `Hver matrixgruppe får én elev fra ${w.each}. ` +
-              `${sourcesText(task, limiting, w)} har kun ${min} ${min === 1 ? 'elev' : 'elever'}, så der bliver ${min} ${min === 1 ? 'matrixgruppe' : 'matrixgrupper'}. ` +
-              `Eleverne til overs fra de større ${w.many} fordeles, så nogle matrixgrupper får ${most === 2 ? 'to' : `op til ${most}`} fra samme ${w.one}. ` +
-              `Vil du have præcis én fra hver, skal ${w.theMany} være lige store${w.one === 'stamgruppe' ? ': dan dem fx igen med et andet antal grupper' : ''}.`,
+              `${sourcesText(task, limiting, w)} har kun ${min} ${min === 1 ? 'elev' : 'elever'}${locked ? ' uden for de låste grupper' : ''}, så der bliver ${min} ${locked ? (min === 1 ? 'ny matrixgruppe' : 'nye matrixgrupper') : min === 1 ? 'matrixgruppe' : 'matrixgrupper'}.` +
+              (most < 2
+                ? ''
+                : ` Eleverne til overs fra de større ${w.many} fordeles, så nogle matrixgrupper får ${most === 2 ? 'to' : `op til ${most}`} fra samme ${w.one}.` +
+                  (locked ? '' : ` Vil du have præcis én fra hver, skal ${w.theMany} være lige store${w.one === 'stamgruppe' ? ': dan dem fx igen med et andet antal grupper' : ''}.`)),
           ),
         );
       }
@@ -372,8 +392,12 @@ export function preRunMessages(task, layout, blocks, withRuleLimits = true, sepa
       const types = new Set([a.type, b.type]);
       let code = null;
       if (a.type === b.type) {
+        // To Adskil med hver sin værdi (Leder og Kasserer) er to lovlige regler,
+        // der sagtens kan holde begge to (findTwinRule i recipe.js siger det
+        // samme). Før stod der "trækker hver sin vej" om dem, også når begge var
+        // opfyldt (gennemgang 22/12 2026).
         const same = a.type !== 'separate' && a.type !== 'strict_separate' ? true : sameSet(a.selected, b.selected);
-        code = same ? 'duplicate-rule' : 'opposing-rules';
+        if (same) code = 'duplicate-rule';
       } else if (types.has('balance') && types.has('minimizediff')) code = 'opposing-rules';
       else if ((types.has('separate') || types.has('strict_separate')) && (types.has('cluster') || types.has('group_sort'))) code = 'opposing-rules';
       if (!code) continue;
@@ -515,7 +539,7 @@ function ruleLimitMessages(task, layout, blocks, poolCount) {
     if (reachable && room) continue;
     // Matrix: står alle makkerne, der ellers kunne nås, i samme kilde som
     // hovedpersonen? Så er det blandingen af stamgrupperne, der skiller dem.
-    const avoided = (s) => task.avoid.some((list) => list.includes(s) && list.includes(agreement.main));
+    const avoided = (s) => task.avoid.some((list) => list.includes(s) && list.includes(agreement.main) && avoidCanHold(task, list, p, sizes.length));
     const bySource = agreement.partners.some((s) => task.poolOf[s] === p && !avoided(s)
       && sameSpreadSource(task, agreement.main, s, layout.total));
     // Skal sammen: er der en makker, som kun blokkene skiller fra hovedpersonen?
@@ -595,17 +619,16 @@ function unevenValues(task, rule, p, k) {
 
 // Fordel: eleverne i de Skal sammen-blokke i puljen p, der står i en gruppe,
 // som ikke har sin retfærdige andel (deviant), og som selv koster noget dér:
-// blokken har flere af én værdi end gruppens retfærdige andel ⌈c · s / N⌉,
+// blokken har flere af én værdi end gruppens retfærdige andel ⌈c / k⌉,
 // eller fylder så meget, at en anden værdi ikke kan få sin mindste andel
-// ⌊c · s / N⌋ (fairDeviation i rules.js). Samme regnestykke som advarslen
+// ⌊c / k⌋ (fairDeviation i rules.js). Samme regnestykke som advarslen
 // før kørslen (fordelCosts i src/js/modules/hints.js), men med gruppens
 // faktiske størrelse. Tom liste, hvis ingen blok forklarer noget.
 // Blokken kan også skubbe en anden gruppe skævt (tre piger i én gruppe
 // efterlader for få til de andre), så forklaringen kræver kun ÉN dyr blok
 // i en skæv gruppe, ikke at hver skæv gruppe har sin egen.
-function costlyFordelBlocks(task, rule, blocks, groups, deviant, p) {
-  const N = task.pools[p].members.length;
-  if (!N) return [];
+function costlyFordelBlocks(task, rule, blocks, groups, deviant, p, k) {
+  if (!task.pools[p].members.length) return [];
   const counts = poolValueCounts(task, rule)[p];
   const students = [];
   // En skæv gruppe i puljen rummer kun puljens elever, så blokke fra andre
@@ -623,8 +646,8 @@ function costlyFordelBlocks(task, rule, blocks, groups, deviant, p) {
     }
     let costly = false;
     for (const [v, c] of counts) {
-      const low = Math.floor((c * size) / N);
-      const high = (c * size) % N === 0 ? low : low + 1;
+      const low = Math.floor(c / k);
+      const high = c % k === 0 ? low : low + 1;
       const here = inBlock.get(v) || 0;
       if (here > high) costly = true;
       needed += Math.max(here, low);
@@ -659,6 +682,56 @@ function fordelPoolLeast(task, rule, blocks, groups, poolGroups, p) {
   // Kun blokke, der koster noget i enhver gruppestørrelse (510. gennemsyn,
   // se fordelCostlyBlocks i bounds.js).
   return fordelBlockMinDeviation(valueCounts, blanks, sizes, fordelCostlyBlocks(valueCounts, blanks, sizes, inPool));
+}
+
+// Klyng: det mindste antal alene i puljen p (null = hele opgaven), når
+// Undgå hinanden mellem elever med samme værdi holdes, og de elever, der
+// skal undgå hinanden i de værdier, hvor aftalen gør tallet større. Null,
+// når ingen aftale gør tallet større, når en af de aftaler er brudt i
+// grupperne (så er aftalen ikke grunden). En værdi med for mange elever til
+// at regne eksakt tæller som uden aftaler. Se clusterApartMinAlone i bounds.js.
+function clusterApartLeast(task, rule, groups, poolGroups, p) {
+  const members = p === null ? task.pools.flatMap((pool) => pool.members) : task.pools[p].members;
+  const byValue = new Map();
+  for (const s of members) {
+    const v = rule.textId[s];
+    if (v < 0) continue;
+    if (!byValue.has(v)) byValue.set(v, []);
+    byValue.get(v).push(s);
+  }
+  const groupOf = new Map();
+  groups.forEach((g, i) => g.forEach((s) => groupOf.set(s, i)));
+  const biggest = Math.max(0, ...poolGroups.map((g) => groups[g].length));
+  let least = 0;
+  let raised = false;
+  const students = [];
+  for (const list of byValue.values()) {
+    const index = new Map(list.map((s, i) => [s, i]));
+    const apart = [];
+    const inPairs = new Set();
+    for (const avoidList of task.avoid) {
+      const same = avoidList.filter((s) => index.has(s));
+      for (let a = 0; a < same.length; a++) {
+        for (let b = a + 1; b < same.length; b++) {
+          // En brudt aftale forklarer intet.
+          if (groupOf.get(same[a]) === groupOf.get(same[b])) return null;
+          apart.push([index.get(same[a]), index.get(same[b])]);
+          inPairs.add(same[a]);
+          inPairs.add(same[b]);
+        }
+      }
+    }
+    const plain = list.length === 1 ? 1 : 0;
+    if (!apart.length) { least += plain; continue; }
+    // For mange elever til at regne eksakt: 0 er stadig en gyldig grænse.
+    const alone = clusterApartMinAlone(list.length, apart, biggest) ?? plain;
+    least += alone;
+    if (alone > plain) {
+      raised = true;
+      students.push(...inPairs);
+    }
+  }
+  return raised ? { least, students } : null;
 }
 
 // "66 med "M" og 54 med "K"": hvor mange i puljerne har hver værdi, flest
@@ -734,8 +807,12 @@ function selectedSpellings(rule) {
 //   - "Det kunne ikke undgås", når tallet er det bedst mulige (unavoidable),
 //   - "det er nok det bedste, klassen tillader", når mange forsøg hver for
 //     sig endte med præcis samme resultat (likelyBest; så hjælper det næppe
-//     at danne igen),
-//   - ellers "Prøv at danne igen".
+//     at danne igen). For et mål eller en Saml med andre i samme trin
+//     (for Saml også målene over den):
+//     "det er nok det bedste, når … også skal med" (levelMates),
+//   - ellers "Prøv at danne igen" (en Saml med mål i opskriften: "Saml viger
+//     for …"). Nævner noten et Skal sammen-par som grunden, nævner en Saml
+//     ikke målene.
 // Adskil, Adskil altid, Klyng og Fordel får én besked pr. pulje (med Opdel),
 // og Undgå hinanden én pr. aftale og pulje, så nøglen er den samme som
 // advarslen før kørslen (spørgsmål 47). De andre regler får én besked i alt.
@@ -751,9 +828,55 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
   // Med "Fuld" i matrix er hele opgaven én pulje (som før kørslen).
   const poolList = wholeTask ? [null] : task.pools.map((_, p) => p);
   const groupsIn = (p) => groups.map((_, g) => g).filter((g) => p === null || groupPool[g] === p);
-  const ending = (unavoidable, short = false) => {
+  // Målene (Fordel, Balancér, Ensartede) opfyldes oppefra i opskriften
+  // (goalUnmet i rules.js, 545., Kenneths ja 21/12 2026). Et mål kan altså
+  // være rødt, fordi et mål over det er opfyldt. Og kan det øverste slet ikke
+  // opfyldes, bestemmer målene under det med, HVOR mange grupper der er røde,
+  // for resten er én vægtet sum (spec. 7.2), og det samme er Saml-reglerne
+  // indbyrdes. "Det bedste, denne klasse tillader" ville så være forkert.
+  // Står der andre mål i opskriften, nævnes de i stedet.
+  // Saml står i trinnet lige under målene og viger altid for dem. Med Saml
+  // Snit øverst og Fordel Køn og Fordel Niveau under var Saml opfyldt alene,
+  // men brudt med de to, og noten sagde "det bedste, denne klasse tillader"
+  // (547. gennemsyn). En Saml nævner derfor også målene i opskriften.
+  // withGoals = false: noten nævner selv grunden (et Skal sammen-par), og så
+  // nævner en Saml ikke målene. Saml på tekst med Fordel Køn og et par Lav og
+  // Middel endte præcis samme sted uden Fordel, men noten sagde "når Fordel
+  // på "Køn" også skal med" og derefter parret (548. gennemsyn).
+  // Adskil, Adskil altid og Klyng står i et trin OVER målene og Saml
+  // (levelPlan i rules.js), så målene kun kan vælge inden for det, de tunge
+  // regler tillader. Med 28 elever i grupper på 3, Klyng Sprog, Fordel Køn
+  // og Balancér Fagligt niveau var Balancér brudt, og noten sagde "når
+  // Fordel på "Køn" også skal med". Men Balancér holdt både alene og med
+  // Fordel: de 3 elever med Spansk skal stå sammen, og deres snit ligger
+  // for langt fra klassens (566. gennemsyn, tools/maal-tre-regler.mjs).
+  // Nu nævnes de tunge regler i opskriften først. Ikke med withGoals =
+  // false: dér nævner noten selv grunden (548.).
+  const levelMates = (rule, withGoals = true) => {
+    if (!rule) return [];
+    const sameLevel = (r) => (GOAL_TYPES.has(rule.type)
+      ? GOAL_TYPES.has(r.type)
+      : r.type === rule.type || (withGoals && GOAL_TYPES.has(r.type)));
+    if (!GOAL_TYPES.has(rule.type) && rule.type !== 'group_sort') return [];
+    const above = withGoals ? task.rules.filter((r) => HEAVY_NAMES[r.type]) : [];
+    return [...above, ...task.rules.filter((r) => r.index !== rule.index && sameLevel(r))];
+  };
+  const ruleName = (r) => `${HEAVY_NAMES[r.type] || GOAL_NAMES[r.type]} på ${quote(r.column)}`;
+  const ending = (unavoidable, short = false, rule = null, withGoals = true) => {
     if (unavoidable) return short ? ' Det kunne ikke undgås.' : ' Det kunne ikke undgås med denne klasse.';
-    if (likelyBest) return ' Mange forsøg endte samme sted, så det er nok det bedste, denne klasse tillader.';
+    if (likelyBest) {
+      const mates = levelMates(rule, withGoals);
+      if (mates.length) return ` Mange forsøg endte samme sted. Det er nok det bedste, når ${joinAnd(mates.map(ruleName))} også skal med.`;
+      return ' Mange forsøg endte samme sted, så det er nok det bedste, denne klasse tillader.';
+    }
+    // En Saml under et mål: at danne igen hjælper sjældent, for Saml viger for
+    // målet hver gang. Med Saml Snit og Balancér Karakter (60 elever) gav 16
+    // dannelser, også med 120 sek., præcis samme Saml (547. gennemsyn). Sig
+    // hvorfor i stedet for "Prøv at danne igen".
+    if (withGoals && rule && rule.type === 'group_sort') {
+      const goals = task.rules.filter((r) => GOAL_TYPES.has(r.type));
+      if (goals.length) return ` Saml viger for ${joinAnd(goals.map((r) => `${GOAL_NAMES[r.type]} på ${quote(r.column)}`))}.`;
+    }
     return ' Prøv at danne igen.';
   };
   const note = (finding, text) => {
@@ -796,7 +919,16 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
             continue;
           }
           unavoidable = false;
-          text = `Fordel på ${quote(rule.column)}${inPool(task, p)} går ikke helt op i ${bad.length === 1 ? '1 gruppe' : `${bad.length} grupper`} (${groupList(bad)}).`;
+          // En gruppe, der har sin retfærdige andel, tælles ikke med, selv om
+          // den ikke består dagens test: den er så lige, som klassen tillader.
+          // Med 17 "Pige", 9 "Dreng" og 1 "Andet" i 9 grupper består næsten
+          // ingen gruppe dagens test (alle tre værdier med), heller ikke når
+          // delingen er så lige som muligt. Så stod der "9 grupper", hvor kun
+          // 2 var skæve (545., 22/12 2026).
+          // En skæv gruppe nævnes også, når den tilfældigvis består dagens test
+          // (gennemgang 22/12): før stod der "1 gruppe", hvor 2 var skæve.
+          const deviant = groupsIn(p).filter((g) => r.groups[g].value > 0);
+          text = `Fordel på ${quote(rule.column)}${inPool(task, p)} går ikke helt op i ${deviant.length === 1 ? '1 gruppe' : `${deviant.length} grupper`} (${groupList(deviant)}).`;
           // Står en Skal sammen-blok med for mange af én værdi i en af de
           // skæve grupper, siger beskeden det. Før stod der kun "nok det
           // bedste" eller "Prøv at danne igen", og læreren kunne ikke se, at
@@ -805,8 +937,7 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
           // i bounds.js, eksakt for gruppernes størrelser), slutter noten med
           // "Det kunne ikke undgås" (509. gennemsyn).
           if (p !== null) {
-            const deviant = groupsIn(p).filter((g) => r.groups[g].value > 0);
-            fordelBlock = costlyFordelBlocks(task, rule, info.blocks || [], groups, deviant, p);
+            fordelBlock = costlyFordelBlocks(task, rule, info.blocks || [], groups, deviant, p, poolCount(p));
             const least = fordelPoolLeast(task, rule, info.blocks || [], groups, groupsIn(p), p);
             unavoidable = least !== null && value <= least;
           }
@@ -820,6 +951,18 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
             : Math.max(clusterPoolBest(task, rule, p), bound?.pools?.[p] ?? 0);
           unavoidable = value <= best;
           text = `Klyng på ${quote(rule.column)}${inPool(task, p)}: ${value === 1 ? '1 elev står alene med sin værdi' : `${value} elever står alene med deres værdi`} (${groupList(bad)}).`;
+          // Undgå hinanden mellem elever med samme værdi kan tvinge nogen til
+          // at stå alene (563. gennemsyn). Er det grunden, siger noten det.
+          if (!unavoidable) {
+            const apart = clusterApartLeast(task, rule, groups, groupsIn(p), p);
+            if (apart && value <= apart.least) {
+              out.push(note({ rule: rule.index, pool: p, values, unavoidable: true, students: apart.students },
+                text + ending(true, true) + (apart.students.length === 2
+                  ? ' Det kommer af et par med samme værdi, der skal undgå hinanden ({elever}).'
+                  : ' Det kommer af elever med samme værdi, der skal undgå hinanden ({elever}).')));
+              continue;
+            }
+          }
         } else {
           const best = p === null ? r.best : separatePoolBest(task, rule, info.blocks || [], p, poolCount(p));
           unavoidable = value <= best;
@@ -838,7 +981,7 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
           students.push(...fordelBlock);
           blockText = ' Det kommer af elever, der skal være sammen og har flere af samme værdi, end én gruppe skal have ({elever}).';
         }
-        out.push(note({ rule: rule.index, pool: p, values, unavoidable, students }, text + ending(unavoidable) + blockText));
+        out.push(note({ rule: rule.index, pool: p, values, unavoidable, students }, text + ending(unavoidable, false, rule) + blockText));
       }
       continue;
     }
@@ -869,8 +1012,12 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
     // 10 Middel og 10 Høj i 7 grupper må én gruppe blandes.
     const bound = rule.type === 'balance' || (rule.type === 'group_sort' && rule.mode === 'text')
       ? bounds.get(rule.index) : null;
-    const boundReached = Boolean(bound) && (atBound(r.value, bound.value)
-      || (rule.type === 'balance' && bad.length <= bound.minBad));
+    // Balancér: tallet kan være det mindst mulige, mens en anden deling med
+    // et lidt større tal har alle grupper inden for. Så kunne det undgås
+    // (545.), og derfor skal mindst én gruppe beviseligt være uden for.
+    const boundReached = Boolean(bound) && (rule.type === 'balance'
+      ? bound.minBad > 0 && (atBound(r.value, bound.value) || bad.length <= bound.minBad)
+      : atBound(r.value, bound.value));
     // Ensartede og Saml på en rangeret kolonne: en Skal sammen-blok, hvis
     // elever er mere end ét trin fra hinanden (fx Lav og Høj), gør sin gruppe
     // rød i enhver deling (similarEnough, 426.). Står der sådan en blok i
@@ -891,7 +1038,7 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
       const blockText = wide.length === 2
         ? ' Det kommer af et par, der skal være sammen, men er mere end ét trin fra hinanden ({elever}).'
         : ' Det kommer af elever, der skal være sammen, men er mere end ét trin fra hinanden ({elever}).';
-      out.push(note({ rule: rule.index, unavoidable: forced, students: wide }, text + ending(forced) + blockText));
+      out.push(note({ rule: rule.index, unavoidable: forced, students: wide }, text + ending(forced, false, rule, false) + blockText));
       continue;
     }
     const isUnavoidable = unavoidable || boundReached;
@@ -908,10 +1055,10 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
       const blockText = mixed.length === 2
         ? ' Det kommer af et par, der skal være sammen, men har hver sin værdi ({elever}).'
         : ' Det kommer af elever, der skal være sammen, men har forskellige værdier ({elever}).';
-      out.push(note({ rule: rule.index, unavoidable: isUnavoidable, students: mixed }, text + ending(isUnavoidable) + blockText));
+      out.push(note({ rule: rule.index, unavoidable: isUnavoidable, students: mixed }, text + ending(isUnavoidable, false, rule, false) + blockText));
       continue;
     }
-    out.push(note({ rule: rule.index, unavoidable: isUnavoidable }, text + ending(isUnavoidable)));
+    out.push(note({ rule: rule.index, unavoidable: isUnavoidable }, text + ending(isUnavoidable, false, rule)));
   }
   // Undgå hinanden: én besked pr. aftale og pulje, med aftalens elever (som
   // advarslen før kørslen).
@@ -961,7 +1108,7 @@ export function postRunMessages(task, groups, evaluation, info = {}) {
         if (wholeTask || groupPool[h] === p) capacities.push(members.length);
       });
       const biggest = capacities.length ? Math.max(...capacities) : 0;
-      const reachable = reachablePartners(task, agreement, groups.length, info.blocks || [], capacities).length > 0;
+      const reachable = reachablePartners(task, agreement, groups.length, info.blocks || [], capacities, () => evaluation.avoid.value === 0).length > 0;
       const unavoidable = !reachable || biggest < 2;
       out.push(
         note(

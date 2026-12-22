@@ -385,7 +385,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
                         <li><strong>Deles op først:</strong> Opdel deler klassen, før noget andet sker.</li>
                         <li><strong>Brydes kun, hvis intet andet er muligt:</strong> Adskil altid står altid først.</li>
                         <li><strong>Vejer tungt:</strong> Klyng og Adskil. Kan to af dem ikke holdes samtidig, vinder den øverste altid.</li>
-                        <li><strong>Mål:</strong> Fordel, Balancér og Ensartede kommer så tæt på, som de kan. Alle trækker, men den øverste vejer mest, den næste lidt mindre, og så videre.</li>
+                        <li><strong>Mål:</strong> Fordel, Balancér og Ensartede. Kan de ikke alle opfyldes, går den øverste forud, så den næste, og så videre. De andre kommer så tæt på, som de kan.</li>
                         <li><strong>Hvis det kan lade sig gøre:</strong> Saml står altid sidst.</li>
                     </ul>
                     <p>Typen bestemmer trinnet. Inden for trinnet bestemmer du rækkefølgen: træk i en regel, eller brug pilene. En regel kan ikke flyttes til et andet trin.</p>

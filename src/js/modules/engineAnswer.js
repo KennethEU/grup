@@ -133,7 +133,9 @@ export function coveredByRecipeHint(msg, input, hintIds) {
     const rule = Number.isInteger(msg.rule) ? input.rules[msg.rule] : null;
     if (msg.code !== 'non-numeric-cells' || !rule) return false;
     const col = msg.column || rule.column || null;
-    return hintIds.some(id => id.startsWith('hint:non-numeric:') && id.includes(`:${rule.type}:${col}`));
+    // Hele kolonnenavnet: ellers skjulte advarslen om "Snit gammel" motorens
+    // note om "Snit" (gennemgang 22/12 2026).
+    return hintIds.some(id => id.startsWith('hint:non-numeric:') && id.endsWith(`:${rule.type}:${col}`));
 }
 
 // ─── Én sag, én besked, og hvornår den er rød ───────────────────────────────

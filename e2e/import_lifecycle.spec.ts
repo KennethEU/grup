@@ -244,3 +244,18 @@ test('en backup skriver ikke sit filnavn i navnefeltet, som "Indsæt tekst" dele
     await toPaste();
     await expect(pasteField).toHaveValue('Min egen klasse');
 });
+
+test('mangler navnet ved "Opret klasse", rulles navnefeltet frem og får fokus', async ({ page }) => {
+    // Med en lang liste står navnefeltet oven for skærmen, og beskeden
+    // står nederst under knappen (gennemsyn 543., 20/12 2026).
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openImport(page);
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    const rows = ['Navn\tKøn', ...Array.from({ length: 40 }, (_, i) => `Elev ${i + 1}\tPige`)];
+    await page.locator('textarea').fill(rows.join('\n'));
+    await page.getByRole('button', { name: 'Opret klasse' }).click();
+    await expect(page.getByText('Angiv venligst et navn til klassen.')).toBeVisible();
+    const name = page.locator('#import-class-name-paste');
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport();
+});

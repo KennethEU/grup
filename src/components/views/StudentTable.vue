@@ -538,7 +538,8 @@ function onCellBeforeInput(event) {
 
 function getCellText(row, col) {
     if (isMasked(col)) return '\u2022\u2022\u2022\u2022\u2022';
-    return row[col] || '';
+    // ?? og ikke ||: tallet 0 skal stå der (gennemgang 22/12 2026).
+    return row[col] ?? '';
 }
 
 function onCellKeydown(e, rowIndex, colIndex) {

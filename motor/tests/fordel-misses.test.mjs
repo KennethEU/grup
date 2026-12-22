@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { buildTask } from '../engine/task.js';
 import { computeLayout } from '../engine/sizes.js';
 import { checkFeasibility } from '../engine/feasibility.js';
-import { computeBounds, minMissesInPool, fairForcedMisses } from '../engine/bounds.js';
+import { computeBounds, minMissesInPool } from '../engine/bounds.js';
 import { makeContext, measureDistribute, evaluate, computeBaselines, atBestPossible, poolValueCounts } from '../engine/rules.js';
 import { postRunMessages } from '../engine/messages.js';
 import { run } from '../engine/engine.js';
@@ -141,10 +141,9 @@ test('grænsen er aldrig over det, gyldige svar faktisk når (facit og den nuvæ
   assert.ok(checked > 300, `kun ${checked} tjekket`);
 });
 
-// 6 A og 1 B i grupper på 4 og 3. Begge delinger nedenfor har det retfærdige
-// antal (tallet er 0), men kun i den ene består en gruppe dagens test.
-function sixAndOne() {
-  const input = classInput('AAAAAAB', 2);
+// Syv elever i grupper på 4 og 3.
+function fourAndThree(letters) {
+  const input = classInput(letters, 2);
   const task = buildTask(input);
   const layout = computeLayout(task);
   const groupPool = layout.groups.map((g) => g.pool);
@@ -159,8 +158,8 @@ function sixAndOne() {
   return { input, task, layout, bounds, judge };
 }
 
-test('to grupper uden om, hvor én er nok: retfærdigt, men motoren stopper ikke', () => {
-  const { layout, bounds, judge } = sixAndOne();
+test('6 A og 1 B: tre A i hver er det retfærdige, også når dagens test hellere vil have fire og to', () => {
+  const { layout, bounds, judge } = fourAndThree('AAAAAAB');
   assert.deepEqual(layout.pools[0].sizes, [4, 3]);
   assert.deepEqual(bounds.get(0).minMisses, [1]);
   // AAAB + AAA: tre A i begge grupper (højst 2 er tilladt), altså 2 uden om.
@@ -172,18 +171,30 @@ test('to grupper uden om, hvor én er nok: retfærdigt, men motoren stopper ikke
   assert.equal(two.atBest, false, 'motoren må ikke stoppe her');
 });
 
-test('én gruppe uden om, og én er det mindst mulige: motoren stopper', () => {
-  const { judge } = sixAndOne();
-  // AAAA + AAB: kun den første gruppe falder uden om.
+test('fire A i den ene gruppe og to i den anden er skævt, selv om kun én gruppe er uden om dagens test', () => {
+  // Til 22/12 2026 talte den som lige så retfærdig (4 af 7 pladser må få 4 A),
+  // og så valgte motoren den, fordi færre grupper er uden om dagens test. Det
+  // var grunden til, at 6 drenge i 6 grupper blev til 2, 2, 2, 0, 0, 0.
+  const { judge } = fourAndThree('AAAAAAB');
   const one = judge([[0, 1, 2, 3], [4, 5, 6]]);
+  assert.equal(one.evaluation.results[0].misses, 1);
+  assert.equal(one.evaluation.results[0].value, 2, 'én A for meget og én for lidt');
+  assert.equal(one.atBest, false);
+});
+
+test('én gruppe uden om, og én er det mindst mulige: motoren stopper', () => {
+  // 5 A og 2 B: AAAB + AAB. Kun den første falder uden om (højst 2 A).
+  const { judge } = fourAndThree('AAAAABB');
+  const one = judge([[0, 1, 2, 5], [3, 4, 6]]);
+  assert.equal(one.evaluation.results[0].value, 0);
   assert.equal(one.evaluation.results[0].misses, 1);
   assert.equal(one.note.unavoidable, true);
   assert.equal(one.note.evenAsPossible, true);
   assert.equal(one.atBest, true);
 });
 
-test('som appen (uden frø): motoren ender på én gruppe uden om i alle 30 kørsler', async () => {
-  const { input, task } = sixAndOne();
+test('som appen (uden frø): motoren ender på tre A i hver gruppe i alle 30 kørsler', async () => {
+  const { input, task } = fourAndThree('AAAAAAB');
   const realRandom = Math.random;
   try {
     for (let seed = 1; seed <= 30; seed++) {
@@ -191,11 +202,31 @@ test('som appen (uden frø): motoren ender på én gruppe uden om i alle 30 kør
       const answer = await run({ ...input, seed: null }, {});
       const groups = answer.groups.map((g) => g.members.map((id) => task.indexOf.get(id)));
       const measure = measureDistribute(makeContext(task, groups, groups.map(() => 0)), task.rules[0]);
-      assert.equal(measure.misses, 1, `hovedfrø ${seed}`);
+      assert.equal(measure.value, 0, `hovedfrø ${seed}`);
       assert.equal(answer.rules[0].met, true, 'retfærdigt er opfyldt (250)');
     }
   } finally {
     Math.random = realRandom;
+  }
+});
+
+// Fundet i gennemgangen 22/12 2026: "Fordel Køn jævnt i grupperne" gav 6 drenge
+// i 6 grupper som 2, 2, 2, 0, 0, 0 med et grønt mærke, når grupperne ikke var
+// lige store. Noten før kørslen og specifikationens eksempel (13 piger i 6
+// grupper: 2 eller 3) siger det modsatte.
+test('Fordel: alle grupper får ⌊antal/grupper⌋ eller ⌈antal/grupper⌉, også når grupperne ikke er lige store', async () => {
+  for (const [n, boys, target] of [[27, 6, 4], [30, 7, 4], [26, 6, 4], [29, 9, 3], [27, 13, 4], [33, 8, 5], [23, 17, 4]]) {
+    const students = Array.from({ length: n }, (_, i) => ({ _rowId: `e${i}`, Køn: (i * 7) % n < boys ? 'Dreng' : 'Pige', Tal: String((i * 5) % 11) }));
+    for (const rules of [[{ type: 'distribute', column: 'Køn' }], [{ type: 'balance', column: 'Tal' }, { type: 'distribute', column: 'Køn' }]]) {
+      const answer = await run({
+        contractVersion: 3, view: 'home', students, rules, columnOrders: {}, agreements: { together: [], avoid: [] }, lockedGroups: [],
+        size: { mode: 'perGroup', target, adjust: 'plus' }, topics: [], budget: { maxSeconds: 10, maxAttempts: 20, minAttempts: 3 }, seed: 1,
+      });
+      const isBoy = new Set(students.filter((s) => s.Køn === 'Dreng').map((s) => s._rowId));
+      const counts = answer.groups.map((g) => g.members.filter((id) => isBoy.has(id)).length);
+      const k = counts.length;
+      assert.ok(counts.every((c) => c >= Math.floor(boys / k) && c <= Math.ceil(boys / k)), `${n} elever, ${boys} drenge, ${rules.length} regler: ${counts}`);
+    }
   }
 });
 
@@ -264,9 +295,9 @@ test('matrix "Fuld": "så lige, som klassen tillader", når grænsen er nået', 
 test('matrix "Fuld": "så lige, som klassen tillader", når det retfærdige antal selv er over dagens grænse', async () => {
   // 24 elever i 3 matrixgrupper på 8: Køn er uden om i alle 3 grupper.
   // minMissesInPool siger kun 2, og indtil 213. gennemsyn stod der derfor
-  // "Prøv at danne igen". Men 14 piger af 24 er mindst 4 i hver gruppe på 8
-  // (⌊14 · 8 / 24⌋), og dagens grænse er 3 (⌈8/3⌉). Så kan ingen gruppe bestå
-  // i en retfærdig deling (fairForcedMisses), og en ny dannelse hjælper ikke.
+  // "Prøv at danne igen". Men 14 piger i 3 grupper er mindst 4 i hver
+  // (⌊14 / 3⌋), og dagens grænse er 3 (⌈8/3⌉). Så kan ingen gruppe bestå
+  // i en retfærdig deling, og en ny dannelse hjælper ikke.
   // At "kunne ikke undgås" altid hviler på et bevis, tjekker sæt 1-testen i
   // messages.test.mjs.
   const input = load('testdata/saet-1/014-rigtig-realistisk-matrix.json');
@@ -274,7 +305,6 @@ test('matrix "Fuld": "så lige, som klassen tillader", når det retfærdige anta
   const layout = computeLayout(task);
   const counts = [...poolValueCounts(task, task.rules[0])[0].values()];
   assert.equal(minMissesInPool(counts, layout.pools[0].sizes), 2);
-  assert.equal(fairForcedMisses(counts, task.pools[0].members.length, layout.pools[0].sizes), 3);
   const answer = await run(input);
   const [note] = fordelNotes(input, answer);
   assert.equal(note.text, 'Fordel på "Køn": grupperne er så lige, som klassen tillader (14 med "Pige", 9 med "Dreng" og 1 med "Andet" i 3 grupper).');
@@ -283,12 +313,13 @@ test('matrix "Fuld": "så lige, som klassen tillader", når det retfærdige anta
 });
 
 test('matrix "Fuld": ikke "kunne ikke undgås", når det retfærdige antal ikke er nået', async () => {
-  // Sprog er uden om i 1 gruppe, og grænsen siger 1, men Fordels tal er ikke 0:
-  // en anden deling kunne være mere retfærdig.
+  // Sprog er uden om dagens test i 1 gruppe, og grænsen siger 1, men Fordels tal
+  // er ikke 0: en anden deling kunne være mere retfærdig. Noten nævner begge de
+  // skæve grupper, også den, der tilfældigvis består dagens test.
   const input = load('testdata/saet-1/263-matrix-159.json');
   const answer = await run(input);
   const note = fordelNotes(input, answer).find((m) => input.rules[m.rule].column === 'Sprog');
-  assert.match(note.text, /1 gruppe /);
+  assert.match(note.text, /går ikke helt op i 2 grupper /);
   const task = buildTask(input);
   const groups = answer.groups.map((g) => g.members.map((id) => task.indexOf.get(id)));
   const rule = task.rules.find((r) => r.index === note.rule);

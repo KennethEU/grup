@@ -44,7 +44,7 @@ for (const file of readdirSync(inputDir).filter((f) => f.endsWith('.json') && !f
   const baselines = computeBaselines(task, layout, groupPool);
   const bounds = computeBounds(task, layout);
   const plan = levelPlan(task).filter((l) => l.kind !== 'today');
-  const goalsAt = plan.findIndex((l) => l.kind === 'goals');
+  const goalsAt = plan.findIndex((l) => l.kind === 'goalMet' || l.kind === 'goals');
   const stem = file.replace(/\.json$/, '');
   const seeds = [];
   for (const name of readdirSync(runDir).filter((f) => f.startsWith(`${stem}.seed`) && f.endsWith('.json')).sort()) {

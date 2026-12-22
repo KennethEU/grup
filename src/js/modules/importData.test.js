@@ -746,6 +746,81 @@ describe('readClassText: en sumlinje nederst (342. gennemsyn)', () => {
         expect(middle.data.map(d => d.Navn)).toEqual(['Anna', 'Snit', 'Bo']);
     });
 
+    it('"Antal elever" nederst og "Gennemsnit" over den springes begge over (564.)', () => {
+        const r = readClassText(list + 'Gennemsnit\t\t8,25\nAntal elever\t4\t\n', 'auto', 40);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce', 'Dan']);
+        expect(r.warnings.join(' ')).toContain('"Gennemsnit" og "Antal elever"');
+    });
+
+    it('små ord, et tal eller en parentes efter sum-ordet tæller; et navn gør ikke (564.)', () => {
+        for (const label of ['Gennemsnit for klassen', 'I alt (4 elever)', 'Gns. karakter:', 'Sum 2.x']) {
+            expect(readClassText(list + label + '\t\t33\n', 'auto', 40).data, label).toHaveLength(4);
+        }
+        for (const name of ['Sum Jensen', 'Antal Holm', 'Snit-Hansen', 'Totalt Ny']) {
+            expect(readClassText(list + name + '\t\t7\n', 'auto', 40).data.map(d => d.Navn), name).toContain(name);
+        }
+    });
+
+    it('et hårdt mellemrum og et kolon efter sum-ordet tæller også (565.)', () => {
+        const r = readClassText(list + 'Gennemsnit\t\t8,25\nAntal\u00a0elever\t4\t\n', 'auto', 40);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce', 'Dan']);
+        for (const label of ['Gennemsnit: 2.x', 'Gennemsnit\u00a0for klassen', 'I\u00a0alt: (4)']) {
+            expect(readClassText(list + label + '\t\t33\n', 'auto', 40).data, label).toHaveLength(4);
+        }
+        expect(readClassText(list + 'Sum: Jensen\t\t7\n', 'auto', 40).data.map(d => d.Navn)).toContain('Sum: Jensen');
+    });
+
+    it('"Antal Elever" med stort E er også en sumlinje; et navn er stadig en elev (567.)', () => {
+        const r = readClassText(list + 'Gennemsnit\t\t8,25\nAntal Elever\t4\t\n', 'auto', 40);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce', 'Dan']);
+        expect(r.warnings.join(' ')).toContain('"Gennemsnit" og "Antal Elever"');
+        for (const label of ['Gennemsnit Klassen', 'Total Point:', 'Gns. Karakter (4)']) {
+            expect(readClassText(list + label + '\t\t33\n', 'auto', 40).data, label).toHaveLength(4);
+        }
+        for (const name of ['Antal Eleonora', 'Sum Elevsen']) {
+            expect(readClassText(list + name + '\t\t7\n', 'auto', 40).data.map(d => d.Navn), name).toContain(name);
+        }
+    });
+
+    it('en sumlinje ØVERST, over eller under kolonnenavnene, bliver ikke en elev (568.)', () => {
+        const body = 'Anna\tK\t10\nBo\tM\t7\nCe\tK\t12\nDan\tM\t4\n';
+        for (const text of [
+            'Gennemsnit\t\t8,25\nNavn\tKøn\tKarakter\n' + body,
+            'Navn\tKøn\tKarakter\nGennemsnit\t\t8,25\n' + body,
+            'Gennemsnit\t\t8,25\n' + body,
+        ]) {
+            const r = readClassText(text, 'auto', 40);
+            expect(r.data.map(d => d.Navn), text).toEqual(['Anna', 'Bo', 'Ce', 'Dan']);
+            expect(r.warnings.join(' '), text).toContain('Linjen "Gennemsnit" øverst er sprunget over');
+        }
+        const both = readClassText('I alt:\t\t33\nNavn\tKøn\tKarakter\nAntal elever\t4\t\n' + body + 'Snit\t\t8,25\n', 'auto', 40);
+        expect(both.headers).toEqual(['Navn', 'Køn', 'Karakter']);
+        expect(both.data).toHaveLength(4);
+        expect(both.warnings.join(' ')).toContain('Linjerne "I alt:" og "Antal elever" øverst');
+        // Et navn øverst med kun tal ved siden af er stadig en elev.
+        expect(readClassText('Navn\tKøn\tKarakter\nSum Jensen\t\t7\n' + body, 'auto', 40).data.map(d => d.Navn)).toContain('Sum Jensen');
+        // Uden kolonnenavne gælder det samme, men mindst én elev bliver.
+        expect(readClassText('Total\t7\nBo\t4\n', 'auto', 40).data.map(d => d.Navn)).toEqual(['Bo']);
+        expect(readClassText('Total\t7\n', 'auto', 40).data.map(d => d.Navn)).toEqual(['Total']);
+    });
+
+    it('en titel over en sumlinje over kolonnenavnene springes over (569.)', () => {
+        const body = 'Anna\tK\t10\nBo\tM\t7\nCe\tK\t12\n';
+        const r = readClassText('2x Samfundsfag\nGennemsnit\t\t9,67\nNavn\tKøn\tKarakter\n' + body, 'auto', 40);
+        expect(r.headers).toEqual(['Navn', 'Køn', 'Karakter']);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce']);
+        expect(r.warnings.join(' ')).toContain('Første linje ("2x Samfundsfag") er sprunget over');
+        expect(r.warnings.join(' ')).toContain('Linjen "Gennemsnit" øverst er sprunget over');
+        // To sumlinjer mellem titlen og kolonnenavnene.
+        const two = readClassText('2x\nI alt\t\t29\nAntal elever\t3\t\nNavn\tKøn\tKarakter\n' + body, 'auto', 40);
+        expect(two.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce']);
+        // To sumlinjer over kolonnenavnene uden titel.
+        expect(readClassText('I alt\t\t29\nAntal elever\t3\t\nNavn\tKøn\tKarakter\n' + body, 'auto', 40).data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce']);
+        // Uden et rigtigt kolonnenavn under sumlinjen er første linje ingen titel.
+        const noHeader = readClassText('Dorte\nGennemsnit\t9\nAnna\t10\nBo\t7\n', 'auto', 40);
+        expect(noHeader.data.map(d => d.Navn)).toContain('Dorte');
+    });
+
     it('lader altid mindst én elev blive', () => {
         const r = readClassText('Navn\tKarakter\nSum\t7\n', 'auto', 40);
         expect(r.data.map(d => d.Navn)).toEqual(['Sum']);
@@ -798,5 +873,74 @@ describe('Fornavn og Efternavn i hver sin kolonne (462. gennemsyn)', () => {
         expect(pickDisplayColumn(['Fornavn', 'Efternavn', 'Navn'], [])).toBe('Navn');
         expect(sameNameNote([{ Fornavn: 'Emil', Efternavn: 'A' }, { Fornavn: 'Emil', Efternavn: 'B' }], 'Fornavn'))
             .toMatch(/^2 elever hedder Emil\. Skriv/);
+    });
+});
+
+// 542. gennemsyn: SheetJS skriver arket med komma og citerer ikke et ";" eller
+// en tabulator i en celle. Gættet på skilletegnet lod dem vinde, og arket blev
+// delt i flere kolonner. Fil-vejen siger nu selv "sep=,".
+describe('Excel-ark med semikolon eller tabulator i cellerne', () => {
+    const viaFile = (aoa) => {
+        const book = utils.book_new();
+        utils.book_append_sheet(book, utils.aoa_to_sheet(aoa), 'A');
+        const wb = readWorkbook(writeWorkbook(book, { type: 'array', bookType: 'xlsx' }), XLSX_READ_OPTIONS);
+        return readClassText(sheetToImport(wb.Sheets.A, utils, 40).csv, 'auto', 40);
+    };
+
+    it('én kolonne med semikolon bliver én kolonne', () => {
+        const r = viaFile([['Navn'], ['Anna; 1g'], ['Bo; 1g'], ['Ce; 2g']]);
+        expect(r.headers).toEqual(['Navn']);
+        expect(r.data.map(d => d.Navn)).toEqual(['Anna; 1g', 'Bo; 1g', 'Ce; 2g']);
+    });
+
+    it('én kolonne uden kolonnenavn med semikolon bliver én kolonne', () => {
+        const r = viaFile([['Holm; Anna'], ['Bo; Ane'], ['Cy; Lis']]);
+        expect(r.headers).toEqual(['Navn']);
+        expect(r.data.map(d => d.Navn)).toEqual(['Holm; Anna', 'Bo; Ane', 'Cy; Lis']);
+    });
+
+    it('én kolonne med tabulator bliver én kolonne', () => {
+        const r = viaFile([['Navn'], ['Anna\tA'], ['Bo\tB'], ['Ce\tC']]);
+        expect(r.headers).toEqual(['Navn']);
+        expect(r.data[0].Navn).toBe('Anna\tA');
+    });
+
+    it('to kolonner med semikolon på hver linje, også kolonnenavnene', () => {
+        const r = viaFile([['Navn; fornavn', 'Hold'], ['Anna; A', '1g'], ['Bo; B', '1g'], ['Ce; C', '2g']]);
+        expect(r.headers).toEqual(['Navn; fornavn', 'Hold']);
+        expect(r.data.map(d => d.Hold)).toEqual(['1g', '1g', '2g']);
+    });
+});
+
+describe('readClassText: hele listen på én linje (544. gennemsyn)', () => {
+    const oneLine = (r) => r.warnings.filter(w => w.startsWith('Listen er læst som 1 elev'));
+
+    it('navne med komma imellem på én linje giver en advarsel', () => {
+        const r = readClassText('Anna Holm, Bo Jensen, Carl Berg, Dea Lund', 'auto', 500);
+        expect(r.data).toHaveLength(1);
+        expect(oneLine(r)).toEqual(['Listen er læst som 1 elev med 4 kolonner, for hver linje er en elev. ' +
+            'Står eleverne på én linje med komma imellem, så sæt hver elev på sin egen linje.']);
+    });
+
+    it('en række kopieret vandret fra Excel (tabulator) giver også advarslen', () => {
+        expect(oneLine(readClassText('Anna Holm\tBo Jensen\tCarl Berg', 'auto', 500))).toHaveLength(1);
+    });
+
+    it('tomme celler tæller ikke: to navne og tomme celler giver ingen advarsel', () => {
+        expect(oneLine(readClassText('Anna Holm\t\t\tBo Jensen', 'auto', 500))).toEqual([]);
+    });
+
+    it('"Hansen, Anne" alene giver ingen advarsel', () => {
+        expect(oneLine(readClassText('Hansen, Anne', 'auto', 500))).toEqual([]);
+    });
+
+    it('to linjer giver ingen advarsel (en CSV uden kolonnenavne)', () => {
+        expect(oneLine(readClassText('Anna Holm, Pige, A\nBo Jensen, Dreng, B', 'auto', 500))).toEqual([]);
+    });
+
+    it('kolonnenavne og én elev giver ingen advarsel', () => {
+        const r = readClassText('Navn, Køn, Niveau\nAnna Holm, Pige, A', 'auto', 500);
+        expect(r.usedHeaders).toBe(true);
+        expect(oneLine(r)).toEqual([]);
     });
 });

@@ -30,3 +30,19 @@ test('en sumlinje nederst bliver ikke en elev, og udsnittet viser den sidste ele
     await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.currentClass?.data?.map((r: any) => r.Navn) ?? null))
         .toEqual(['Anna', 'Bo', 'Clara', 'David', 'Emma', 'Frank', 'Gitte', 'Hans']);
 });
+
+// 568. gennemsyn: en sumlinje ØVERST, over kolonnenavnene. Før blev den en
+// elev, og "Navn" blev også en elev, så klassen fik kolonnerne Info 1, Info 2.
+test('en sumlinje over kolonnenavnene bliver ikke en elev', async ({ page }) => {
+    await gotoAppReady(page);
+    await page.getByRole('button', { name: 'Indsæt klasseliste fra Excel / Sheets' }).click();
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await page.getByPlaceholder('F.eks. 1.g Dansk').fill('3.b');
+    const top = 'Gennemsnit\t\t8,25\n' + LIST.replace('\n\t\t\nGennemsnit\t\t8,25\n', '\n');
+    await page.locator('textarea:visible').first().fill(top);
+
+    const box = page.locator('.paste-preview');
+    await expect(box.locator('.paste-preview__summary')).toContainText('8 elever');
+    await expect(box).toContainText('Linjen "Gennemsnit" øverst er sprunget over');
+    await expect(box.locator('thead')).toContainText('Karakter');
+});

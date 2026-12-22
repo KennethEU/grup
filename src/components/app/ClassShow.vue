@@ -61,8 +61,10 @@ const groups = computed(() => {
             key: g.name || i,
             no: String(fromName ? Number(fromName[1]) : i + 1).padStart(2, '0'),
             // To grupper kan have samme emne. Navnet står altid med, så de
-            // kan skilles ad.
-            title: topic ? `${label} · ${topic}` : label,
+            // kan skilles ad. Et hårdt mellemrum foran prikken: ellers kunne
+            // linjen brydes før den, så der stod "Gruppe 2" og "· Migration" på
+            // linjen under (lærertur 558. gennemsyn, 120 elever i 1440×900).
+            title: topic ? `${label}\u00a0· ${topic}` : label,
             names: present(g).map(m => {
                 const text = nameOf(m);
                 const origin = twice.has(sameNameKey(text)) ? origins.get(memberIdStr(m)) : null;

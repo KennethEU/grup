@@ -1,7 +1,12 @@
 // deferWrite i classLock.js (479. gennemsyn): har fanen lige hængt, venter en
 // skrivning på browserens låseoversigt. Den skrives, hvis låsen stadig er
 // fanens, og droppes, hvis en anden fane har taget den.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+
+// Emnelisten fyldes 250 ms efter en ændring (storage.js). Er siden væk
+// inden, melder vitest en fejl uden for testene. Det skete på en presset
+// maskine 22/12 2026.
+afterAll(() => new Promise(resolve => setTimeout(resolve, 300)));
 
 // En lille udgave af navigator.locks: request giver låsen med det samme og
 // holder den, til callback'ens løfte er afgjort; query viser de holdte låse.

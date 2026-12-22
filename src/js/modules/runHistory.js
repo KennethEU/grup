@@ -698,7 +698,7 @@ export function restoreRun(index, alsoSettings = false) {
     // stamrunde i engineRun.js).
     state.matrixSourceFingerprint = state.matrixGroupsStale ? null
         : (fresh.matrixSourceFingerprint
-            || matrixOrigins(state.storedStandardGroups, state.storedMatrixGroups));
+            || matrixOrigins(state.storedStandardGroups, state.storedMatrixGroups, state.currentClass?.matrixSettings?.matrixRepresentationType));
 
     // ── Noterne og mærkerne fra kørslens egen dannelse ──
     // Kørslen får det tilbage, den selv sagde. Om det vises, afgør

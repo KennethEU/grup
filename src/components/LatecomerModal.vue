@@ -3,18 +3,18 @@ import { ref, computed, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
-import { pushUndo } from '../js/modules/state.js';
+import { pushUndo, discardLastUndo } from '../js/modules/state.js';
 import * as storage from '../js/modules/storage.js';
 import { autoSave } from '../js/modules/classActions.js';
 import { namesText } from '../js/modules/recipe.js';
 // Selve placerings-logikken (aftaler > Opdel > emne > "Adskil altid" >
 // stamgrupper > undgåelser og Adskil > størrelse > de bløde regler) bor i
 // placement.js, hvor den er dækket af unit-tests. Se placement.test.js.
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules, improveClusterPlacements, rememberedHomeGroup } from '../js/modules/placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, aloneInClusterRules, improveClusterPlacements, rememberedHomeGroup, returningFirst } from '../js/modules/placement.js';
 import { mergeTogether } from '../js/modules/together.js';
 import { ROW_ID, memberIdStr, memberDisplayName, buildStudentIndex } from '../js/modules/students.js';
 import { sameNameDetailById, messageName } from '../js/modules/lookups.js';
-import { groupDisplayName } from '../js/modules/groups.js';
+import { groupDisplayName, LATECOMER_PLACED, LATECOMER_BROKEN } from '../js/modules/groups.js';
 import { matrixSourceById, extendMatrixOrigins } from '../js/modules/matrix.js';
 
 const emit = defineEmits(['close']);
@@ -198,7 +198,10 @@ function separationConflictNames(student, group) {
 }
 
 function confirmAdd() {
-    const chosen = chosenIds.value;
+    // De, der har en gruppe at komme tilbage til, før de helt nye. Ellers kan
+    // en ny elev tage pladsen i den gruppe, en fraværende hører til i.
+    const chosen = returningFirst(chosenIds.value,
+        [...(state.storedStandardGroups || []), ...(state.storedMatrixGroups || [])]);
     if (!chosen.length) return;
 
     const groups = isMatrixMode.value ? state.storedMatrixGroups : state.storedStandardGroups;
@@ -271,12 +274,45 @@ function confirmAdd() {
             const target = findBestGroup(student, homes,
                 { ...homeCtx, homeGroup: remembered, pending: toHome.length - index - 1 });
             if (!target) return;
+            // Undgåelser, Adskil og Opdel, der må brydes, målt FØR eleven
+            // sættes ind, ligesom i stamgruppe-vejen nedenfor. Advarslerne
+            // siges først efter matrixplaceringen (homeWarnings), for kan
+            // eleven ikke komme i en matrixgruppe, tages hun ud igen.
+            const conflictIds = separationConflictIds(student, target, homeCtx);
+            const brokenRules = brokenSeparateRules(student, target, homeCtx);
+            const brokenSplit = brokenSplitRule(student, target, homeCtx);
+            const byAgreement = !!brokenSplit && partnersInGroup(student, target, homeCtx).length > 0;
             target.members.push(String(studentId));
             const line = `${messageLabel(student)} → stamgruppe ${groupDisplayName(target.name)}`;
             // Linjen kommer først i kvitteringen til sidst (results.unshift): her
             // ville den flytte numrene på de linjer, reparationsrunden retter.
-            homePlaced.set(idStr, { group: target, line });
+            homePlaced.set(idStr, { group: target, line, student, conflictIds, brokenRules, brokenSplit, byAgreement, remembered });
         });
+        // Reparationsrunden for Klyng, som i stamgruppe-vejen nedenfor (553.
+        // gennemsyn): eleverne er sat én ad gangen, og rækkefølgen kan have
+        // sat en ny elev alene med sin Klyng-værdi. Kun helt nye elever uden
+        // advarsler, og ingen, som en anden elevs advarsel nævner. Det sker
+        // før matrixplaceringen, så "én fra hver stamgruppe" ser den endelige
+        // stamgruppe.
+        const named = new Set();
+        homePlaced.forEach(({ conflictIds, brokenRules, brokenSplit }) => {
+            conflictIds.forEach(id => named.add(String(id).trim()));
+            brokenRules.forEach(({ ids }) => ids.forEach(id => named.add(String(id).trim())));
+            if (brokenSplit) brokenSplit.ids.forEach(id => named.add(String(id).trim()));
+        });
+        const freeHome = [];
+        homePlaced.forEach((p, idStr) => {
+            if (p.remembered || p.conflictIds.length || p.brokenRules.length || p.brokenSplit || named.has(idStr)) return;
+            freeHome.push({ student: p.student, group: p.group, idStr });
+        });
+        if (freeHome.length && improveClusterPlacements(freeHome, homes, homeCtx)) {
+            freeHome.forEach(m => {
+                const p = homePlaced.get(m.idStr);
+                if (p.group === m.group) return;
+                p.group = m.group;
+                p.line = `${messageLabel(m.student)} → stamgruppe ${groupDisplayName(m.group.name)}`;
+            });
+        }
     }
     // Fik eleven også en stamgruppe ovenfor, står der to linjer i
     // kvitteringen. Så siger den anden linje "matrixgruppe", ellers står der
@@ -370,6 +406,11 @@ function confirmAdd() {
             const conflictNames = separationConflictNames(student, target);
             const brokenRules = brokenSeparateRules(student, target, ctx);
             const brokenSplit = brokenSplitRule(student, target, ctx);
+            // Er det emnerne, der har afgjort det? Spørg placeringen igen uden
+            // emner: finder den en gruppe uden konflikten, var der en plads.
+            const withoutTopics = conflictNames.length && ctx.classTopics.length
+                ? findBestGroup(student, groups, { ...ctx, classTopics: [] }) : null;
+            const topicsForcedConflict = !!withoutTopics && !separationConflictNames(student, withoutTopics).length;
             if (home && target === home && homeIndex >= 0 && homeIndex <= target.members.length) {
                 target.members.splice(homeIndex, 0, String(studentId));
             } else {
@@ -401,7 +442,9 @@ function confirmAdd() {
                 warnings.push(
                     `${messageLabel(student)} er sat sammen med ${namesText(conflictNames)} i ` +
                     `${groupDisplayName(target.name)}, selvom de helst skal undgå hinanden. ` +
-                    `Der var ingen bedre plads. Byt manuelt, hvis det er et problem.`
+                    `${topicsForcedConflict
+                        ? 'Der var en plads uden konflikten, men emnerne vejer tungere, så de bliver lige store.'
+                        : 'Der var ingen bedre plads.'} Byt manuelt, hvis det er et problem.`
                 );
             }
             // Opdel, der må brydes: eleven sidder nu med nogen fra et andet
@@ -625,6 +668,53 @@ function confirmAdd() {
             });
         });
     }
+    // Stamgruppen, eleven fik fra matrixen (391.), med de samme advarsler som
+    // stamgruppe-vejen: en undgåelse, Adskil eller Opdel, der må brydes, en
+    // "Skal sammen"-partner i en anden stamgruppe og Klyng. Før kom eleven i
+    // stamgruppen uden et ord, også ved siden af en, hun helst skal undgå
+    // (552. gennemsyn; samme slags hul som 258.). Kun de elever, der stadig
+    // står i stamgruppen (unplaceHome kan have taget dem ud igen).
+    if (homePlaced.size) {
+        const ctx = placementCtx(false);
+        const seatedHome = new Set();
+        homes.forEach(g => g.members.forEach(m => seatedHome.add(memberIdStr(m))));
+        const inView = ' i Stamgrupperne';
+        homePlaced.forEach(({ group, student, conflictIds, brokenRules, brokenSplit, byAgreement }) => {
+            const where = `stamgruppe ${groupDisplayName(group.name)}`;
+            const tail = `Byt manuelt${inView}, hvis det er et problem.`;
+            if (conflictIds.length) {
+                const names = conflictIds.map(id => messageName(id));
+                warnings.push(`${messageLabel(student)} er sat sammen med ${namesText(names)} i ${where}, `
+                    + `selvom de helst skal undgå hinanden. Der var ingen bedre plads. ${tail}`);
+            }
+            if (brokenSplit) {
+                const names = brokenSplit.ids.map(id => messageName(id));
+                warnings.push(`${messageLabel(student)} er sat sammen med ${namesText(names)} i ${where}, `
+                    + `selvom "Opdel" på "${brokenSplit.column}" skal holde dem i hver sin gruppe. `
+                    + (byAgreement
+                        ? `En "Skal sammen"-aftale vejer tungere og har trukket eleven derhen. `
+                        : `Der var ingen bedre plads. `)
+                    + tail);
+            }
+            brokenRules.forEach(({ column, strict, ids }) => {
+                const names = ids.map(id => messageName(id));
+                warnings.push(`${messageLabel(student)} er sat sammen med ${namesText(names)} i ${where}, `
+                    + `selvom "${strict ? 'Adskil altid' : 'Adskil'}" på "${column}" skal holde dem `
+                    + `fra hinanden. Der var ingen bedre plads. ${tail}`);
+            });
+            const missingPartners = partnersOutside(student, group, ctx)
+                .filter(id => seatedHome.has(id))
+                .map(id => messageName(id));
+            if (missingPartners.length) {
+                warnings.push(`${messageLabel(student)} skulle sammen med ${namesText(missingPartners)}, `
+                    + `men er sat i ${where}. De sidder i en anden (eller låst) stamgruppe. `
+                    + `Flyt manuelt${inView}, eller dan stamgrupper igen.`);
+            }
+            aloneInClusterRules(student, group, ctx).forEach(({ column, value }) => {
+                warnings.push(clusterWarning(student, where, column, value, inView));
+            });
+        });
+    }
     if (matrixPlacedPairs.length) {
         const ctx = placementCtx(true, groups);
         matrixPlacedPairs.forEach(({ student, target }) => {
@@ -688,13 +778,18 @@ function confirmAdd() {
             // Den grønne kvittering venter på klassens gem. Afvises klassen
             // (fuldt lager), har gemmet vist den røde besked, og
             // retryFailedSave() gemmer, når læreren gør plads (524. gennemsyn).
-            const text = `Tilføjet:\n${results.join('\n')}`;
+            const text = `${LATECOMER_PLACED}${results.join('\n')}`;
             Promise.resolve(classSaved).then(res => {
                 if (!(res && res.error)) window.notifySuccess?.(text);
             });
         }
     }
-    if (warnings.length > 0) window.notifyInfo?.(`Noget kunne ikke overholdes:\n${warnings.join('\n')}`);
+    // Kom ingen af de fraværende med (alle grupper låst, eleven ikke fundet),
+    // står fluebenene som før (stillAway), og fortryd-billedet fra toppen
+    // dækker ingen ændring. Det smides væk igen, ellers fortryder det næste
+    // Ctrl+Z ingenting, og gentag-stakken er tømt uden grund (554. gennemsyn).
+    if (willChangeAttendance && ![...markedPresent.values()].some(s => !s._excluded)) discardLastUndo();
+    if (warnings.length > 0) window.notifyInfo?.(`${LATECOMER_BROKEN}${warnings.join('\n')}`);
     if (notes.length > 0) window.notifyInfo?.(notes.join('\n'));
     // "Kunne ikke placere X" er en fejl, ikke en oplysning: eleven står
     // stadig uden gruppe. Den skal ikke stå i samme grå toast som kvitteringen

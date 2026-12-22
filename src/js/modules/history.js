@@ -2,6 +2,7 @@ import { state } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
 import { groupTopic, isTopicPlaceholder } from './groupTopic.js';
+import { nfc } from './cells.js';
 import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex, teacherColumns } from './students.js';
 import { joinNames } from './nameList.js';
 import { messageName } from './lookups.js';
@@ -113,7 +114,9 @@ function makeSessionResolver(groups, currentStudents) {
         // sig dér, er stadig to forskellige elever.
         const possibleName = s[state.displayColumn] || s.Navn || s.name || s.navn;
         if (!possibleName) return;
-        const key = String(possibleName).trim();
+        // nfc() på begge sider: cellerne renses for usynlige tegn, når klassen
+        // åbnes, men sessionen har navnet, som det var (577. gennemsyn).
+        const key = nfc(possibleName).trim();
         if (!byName.has(key)) byName.set(key, []);
         byName.get(key).push(s);
     });
@@ -128,7 +131,7 @@ function makeSessionResolver(groups, currentStudents) {
         const saved = savedMemberOf(raw);
         const direct = byId.get(String(saved.id));
         if (direct) return { saved, student: direct };
-        const candidates = saved.name ? byName.get(String(saved.name).trim()) : null;
+        const candidates = saved.name ? byName.get(nfc(saved.name).trim()) : null;
         const student = (candidates || []).find(s => !taken.has(s)) || null;
         if (student) taken.add(student);
         return { saved, student };
@@ -172,6 +175,11 @@ export function saveCurrentSession(baseName, includeMatrix) {
     const snapshotGroups = (groups, prefix) => groups.map(g => ({
         name: g.name,
         members: mapMembers(g.members),
+        // Elever, papirkurven har taget ud. Gruppen husker dem, så de kommer
+        // tilbage til deres egen gruppe, og så én fraværende ikke giver en
+        // matrixgruppe mindre (forslag 255 og 391). Uden dem glemte en hentet
+        // session det (gennemgang 22/12 2026).
+        ...(Array.isArray(g.absentIds) && g.absentIds.length ? { absentIds: mapMembers(g.absentIds) } : {}),
         locked: !!g.locked,
         // Samme læsning som udskriften og eksporten (groupTopic.js): trimmet,
         // og pladsholderen 'MATRIX' er intet emne. Ellers kunne en session
@@ -428,13 +436,22 @@ export function restoreSession(sessionId) {
     // `set` er allerede renset af usableSavedGroups() ovenfor.
     const restoreSet = (set) => {
         const resolve = makeSessionResolver(set, currentStudents);
-        return set.map(g => ({
+        const groups = set.map(g => ({
             name: g.name,
             members: mapRestoredMembers(resolve, membersOf(g)),
             // Kun et rigtigt `true` låser, så teksten "false" ikke låser.
             locked: g.locked === true,
             topic: g.topic
         }));
+        // Bagefter, så de, der sidder i en gruppe, får deres navn først. En
+        // fraværende, der ikke står i klassen længere, er der intet at huske om.
+        set.forEach((g, i) => {
+            const absent = (Array.isArray(g.absentIds) ? g.absentIds : [])
+                .map(raw => resolve(raw).student).filter(Boolean)
+                .map(s => String(s[activeIdCol] || s.id).trim());
+            if (absent.length) groups[i].absentIds = absent;
+        });
+        return groups;
     };
     const restoredStandardGroups = restoreSet(standardSet.groups);
 
@@ -492,7 +509,7 @@ export function restoreSession(sessionId) {
         // Sessionens matrix hører til sessionens EGNE stamgrupper, som lige er
         // skrevet ind ovenfor, så aftrykket tages af dem. Uden det ville
         // hintet enten tie for evigt eller fyre med det samme.
-        state.matrixSourceFingerprint = matrixOrigins(state.storedStandardGroups, state.storedMatrixGroups);
+        state.matrixSourceFingerprint = matrixOrigins(state.storedStandardGroups, state.storedMatrixGroups, state.currentClass?.matrixSettings?.matrixRepresentationType);
     } else {
         state.storedMatrixGroups = null; // sessionen havde kun stamgrupper
         // Ingen matrixgrupper, så ingen matrix-emner. Afvises skrivningen, er

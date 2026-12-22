@@ -100,7 +100,7 @@ export function judge(input, answer, options = {}) {
   };
   if (blanks.early) grade.blanks = { value: blanks.early.value, best: blanks.early.best, distance: blanks.early.value - blanks.early.best };
   if (blanks.late) grade.blanksLate = { value: blanks.late.value, best: blanks.late.best, distance: blanks.late.value - blanks.late.best };
-  grade.precedence = precedence(task, grade.failures, results, avoid, matrixSources, baselines, prefer, blanks);
+  grade.precedence = precedence(task, grade.failures, results, avoid, matrixSources, baselines, prefer, blanks, ctx.groupPools);
   grade.tiebreak = poolTiebreak(task, groups, layout);
   return grade;
 }

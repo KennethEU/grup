@@ -31,6 +31,19 @@ async function fillStorage(page, room: number) {
     }, room);
 }
 
+/**
+ * Skift gruppestørrelsen, og vent, til klassen ER gemt (cirka et sekund efter).
+ * Fyldes lageret før det, kommer gemmet bagefter, og så siger appen også
+ * "lagerpladsen er 99 % fuld". Det er rigtigt, men så står der to røde
+ * beskeder. Det skete på en presset maskine (22/12 2026).
+ */
+async function setSizeAndSave(page, size: number) {
+    const classes = () => page.evaluate(() => localStorage.getItem('grupdk_classes'));
+    const before = await classes();
+    await setGroupSize(page, size);
+    await expect.poll(classes, { timeout: 15000 }).not.toBe(before);
+}
+
 test('nye grupper, der ikke kan gemmes: beskeden siger det, og genindlæsningen viser de forrige', async ({ page }) => {
     await createClassAndGoToGroups(page, 'Fuldt lager');
     await generateGroups(page);
@@ -42,8 +55,7 @@ test('nye grupper, der ikke kan gemmes: beskeden siger det, og genindlæsningen 
 
     // Flere grupper næste gang: gruppenøglen vokser. Skiftet gemmes i
     // klassen, før lageret fyldes.
-    await setGroupSize(page, 2);
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    await setSizeAndSave(page, 2);
 
     // Kun 20 tegn tilbage.
     await fillStorage(page, 20);
@@ -81,8 +93,7 @@ test('Dan grupper med emner og fuldt lager: én besked om grupperne og emnerne',
     const selects = page.locator('.group-card:not(.group-list-leave-active) select.topic-select');
     await expect(selects).toHaveCount(3);
     expect(await selects.first().inputValue()).not.toBe('');
-    await setGroupSize(page, 2);
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    await setSizeAndSave(page, 2);
 
     await fillStorage(page, 20);
 
@@ -331,8 +342,7 @@ test('Dan grupper med fuldt lager, så slet en anden klasse: grupperne gemmes nu
         JSON.parse(localStorage.getItem(k) || '{"standard":[]}').standard.length, groupsKey);
     expect(await storedCount()).toBe(3);
 
-    await setGroupSize(page, 2);
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    await setSizeAndSave(page, 2);
     await fillStorage(page, 20);
 
     const dialog = page.locator('dialog.recipe-dialog[open]');

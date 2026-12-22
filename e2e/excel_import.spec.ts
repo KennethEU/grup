@@ -272,6 +272,41 @@ test('Excel med en flettet celle: værdien står hos hver elev, fletningen dækk
     await expect(rows.nth(3)).toContainText('2b');
 });
 
+// 564. gennemsyn: et karakterark, som en lærer har det. Forside først, en
+// flettet titel, en tom linje, og under listen "Gennemsnit" og "Antal elever"
+// med formler. Før blev de to sidste linjer to elever uden et ord, for
+// "Antal elever" er ikke HELE et sum-ord, og så stoppede løkken dér.
+test('Et karakterark med titel, Gennemsnit og Antal elever nederst: kun eleverne bliver til elever', async ({ page }) => {
+    const ws = XLSX.utils.aoa_to_sheet([
+        ['Karakterark 2.x Samfundsfag'],
+        [],
+        ['Navn', 'Køn', 'Karakter'],
+        ['Anna Holm', 'K', 7],
+        ['Bo Lind', 'M', 10],
+        ['Carla Berg', 'K', 4],
+        ['Dan Krog', 'M', 12],
+        [],
+        ['Gennemsnit', null, { t: 'n', f: 'AVERAGE(C4:C7)', v: 8.25 }],
+        ['Antal elever', { t: 'n', f: 'COUNTA(A4:A7)', v: 4 }],
+    ]);
+    ws['!merges'] = [XLSX.utils.decode_range('A1:C1')];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Vejledning']]), 'Forside');
+    XLSX.utils.book_append_sheet(wb, ws, '2x');
+    await importFile(page, 'karakterer.xlsx', XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' }),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    await expect(page.getByText('Hvilket ark indeholder klassen?')).toBeVisible({ timeout: 30000 });
+    await page.getByRole('radio', { name: '2x' }).check();
+    await page.getByRole('button', { name: 'Importér dette ark' }).click();
+
+    await expect(page.getByText('("Gennemsnit" og "Antal elever")', { exact: false })).toBeVisible({ timeout: 30000 });
+    const rows = page.locator('tbody tr');
+    await expect(rows).toHaveCount(4);
+    await expect(rows.last()).toContainText('Dan Krog');
+    await expect(page.locator('th').filter({ hasText: 'Karakter' })).toBeVisible();
+});
+
 // 530. gennemsyn: en formel, der ikke kunne regnes ud (LOPSLAG uden
 // resultat, MIDDEL over tomme celler), kom ind som teksten "#N/A" eller
 // "#DIV/0!", som en dansk lærer ikke kender fra Excel. Nu bliver cellen tom,

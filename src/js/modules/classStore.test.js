@@ -558,3 +558,24 @@ describe('createClass: et navn, der findes, får et tal bag (341. gennemsyn)', (
         expect(again.warning).toContain('tomme kolonner blev sprunget over');
     });
 });
+
+describe('renameClass: et navn, en anden klasse har, afvises (571. gennemsyn)', () => {
+    // Omdøb gav to ens "3.a" i klassemenuen, som createClass undgik i 341.
+    beforeEach(() => localStorage.clear());
+    const names = () => classStore.getClasses().map(c => c.name);
+
+    it('"3.b" kan ikke omdøbes til "3.a" eller " 3.A ", og intet ændres', () => {
+        classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        const b = classStore.createClass('3.b', 'Navn\nOle\n', true);
+        const res = classStore.renameClass(b.filename, ' 3.A ');
+        expect(res.error).toBe('En anden klasse hedder allerede "3.a". Vælg et andet navn.');
+        expect(names()).toEqual(['3.a', '3.b']);
+    });
+
+    it('klassen selv tæller ikke: "3a" kan blive til "3A"', () => {
+        const a = classStore.createClass('3a', 'Navn\nAnna\n', true);
+        classStore.createClass('3b', 'Navn\nOle\n', true);
+        expect(classStore.renameClass(a.filename, '3A')).toEqual({ success: true, name: '3A' });
+        expect(names()).toEqual(['3A', '3b']);
+    });
+});

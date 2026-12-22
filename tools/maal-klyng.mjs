@@ -38,6 +38,9 @@
 // En strammere grænse i motoren er ikke bygget: den ændrer, hvornår
 // søgningen stopper, så sæt 1 og 2 skal måles igen, og en grænse, der er
 // for høj, ville sige "kunne ikke undgås" om noget, der kunne undgås.
+// Bygget 21/12 for grupper på 4 (561. gennemsyn, clusterMinAlone): sæt 1 og
+// 2 er uændrede, og grupper på 4 har ikke længere "nok det bedste". Hullet
+// ved grupper på 3 med elever uden værdi (24 elever ovenfor) er der stadig.
 import { readFileSync } from 'node:fs';
 const R = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const { run } = await import(R + '/motor/engine/engine.js');
@@ -113,7 +116,7 @@ export function exactAlone(counts, blanks, sizes, limitMs = 20000) {
 // Motorens grænse for én pulje uden andre regler (som clusterBound).
 function engineBound(counts, blanks, sizes) {
   const singles = counts.filter((c) => c === 1).length;
-  return Math.max(singles, clusterMinAlone(counts, sizes), clusterOddGroups(counts, sizes, blanks));
+  return Math.max(singles, clusterMinAlone(counts, sizes, blanks), clusterOddGroups(counts, sizes, blanks));
 }
 
 // Selvtest: alle delinger af små hold mod exactAlone, og exactAlone ≥ grænsen.

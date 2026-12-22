@@ -11,14 +11,14 @@
  * afprøves direkte i unit-tests. Se restoreGroups.test.js.
  */
 
-import { state, pushUndo } from './state.js';
+import { state, pushUndo, discardLastUndo } from './state.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
 import { autoSave } from './classActions.js';
 import { pushRun, markClean } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
 import { ROW_ID, ensureRowIds, isInternalField, memberDisplayName, buildStudentIndex } from './students.js';
-import { sameNameDetailTexts } from './cells.js';
+import { nfc, sameNameDetailTexts } from './cells.js';
 import { groupDisplayName } from './groups.js';
 import { unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling, topicKey } from './topics.js';
@@ -34,16 +34,16 @@ import { stripMarkBeforeTab, stripBulletSpace } from './csv.js';
 /**
  * Den form to navne sammenlignes i.
  *
- * NFC først: æ kan komme både som ét tegn og som a+kombinerende tegn, alt
- * efter hvor teksten har været forbi. Indre mellemrum foldes, så "Anna  Quist"
- * og "Anna Quist" er samme person.
+ * nfc() først: å kan komme både som ét tegn og som a+kombinerende tegn, alt
+ * efter hvor teksten har været forbi, og usynlige tegn følger med fra
+ * websider. Indre mellemrum foldes, så "Anna  Quist" og "Anna Quist" er samme
+ * person.
  *
  * Accenter foldes ikke væk. Rørstrøm og Rorstrom er ikke det samme navn, og
  * en fold ville gøre to forskellige elever til én uden at spørge.
  */
 export function normalizeName(raw) {
-    return String(raw ?? '')
-        .normalize('NFC')
+    return nfc(raw)
         .replace(/\s+/g, ' ')
         .trim()
         .toLocaleLowerCase('da-DK');
@@ -218,7 +218,8 @@ export const MAX_PASTE_LINE_CHARS = 200;
  *   skippedMatrix: teksten fortsatte med udskriftens matrixgrupper, som ikke er læst
  */
 export function parseGroupsText(text) {
-    const lines = String(text ?? '').split(/\r?\n/);
+    // nfc(): et usynligt tegn foran "Gruppe 1" skjulte ellers overskriften.
+    const lines = nfc(text).split(/\r?\n/);
     const groups = [];
     const orphans = [];
     let current = null;
@@ -1131,7 +1132,8 @@ function fillNewShortNames(naming, data, newCount) {
  * ikke tilfældig:
  *
  *   1. `pushUndo()` før elevlisten røres. Fravær og nye elever skal kunne
- *      tages tilbage med Ctrl+Z i ét greb.
+ *      tages tilbage med Ctrl+Z i ét greb. Rører planen ikke elevlisten,
+ *      smides billedet væk igen (`dataChanged`).
  *   2. `pushRun()` før den første overskrivning. Ellers er dagens fordeling
  *      væk uden en vej tilbage, og det er netop den, man fortryder.
  *
@@ -1233,6 +1235,12 @@ export function applyPlan(plan) {
     // 4. Fraværet. Ét felt, to indgange. Her sættes begge veje på én gang,
     // og det er derfor forhåndsvisningen nævner eleverne ved navn først.
     let absentCount = 0;
+    // Ændrede planen noget i elevlisten (nye elever eller fravær)? Fortryd
+    // (Ctrl+Z) tager kun elevlisten tilbage, ikke grupperne; dem tager
+    // kørselsmenuen (pushRun ovenfor). Står elevlisten uændret, smides
+    // billedet fra pushUndo væk nedenfor. Ellers fortrød næste Ctrl+Z
+    // ingenting, og Gentag var tømt (559. gennemsyn, som 557.).
+    let dataChanged = newRows.length > 0;
     if (plan.markAbsent) {
         const placed = new Set();
         groups.forEach(g => g.members.forEach(id => placed.add(id)));
@@ -1251,9 +1259,11 @@ export function applyPlan(plan) {
             if (!id) return;
             const shouldBeAbsent = !placed.has(id) || listedAbsent.has(id);
             if (shouldBeAbsent && !r._excluded) absentCount++;
+            if (!!r._excluded !== shouldBeAbsent) dataChanged = true;
             r._excluded = shouldBeAbsent;
         });
     }
+    if (!dataChanged) discardLastUndo();
 
     // 5. Matrixen er dannet ud fra andre stamgrupper og må ikke blive stående
     // og lyve. Stale-flaget holder den ude af udskrift, Excel og "Vis for

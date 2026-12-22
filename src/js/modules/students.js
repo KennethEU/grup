@@ -558,6 +558,14 @@ const NAME_HEADERS = FULL_NAME_HEADERS;
 // En celle, der kun er et løbenummer: "1", "12." eller "3)".
 const RUNNING_NUMBER = /^\d{1,4}[.)]?$/;
 
+/** Er cellerne løbenumre, der tæller op med én ad gangen (1, 2, 3 …)? */
+export function isNumberColumn(cells) {
+    const list = cells.map(c => String(c ?? '').trim());
+    if (!list.length || !list.every(v => RUNNING_NUMBER.test(v))) return false;
+    const numbers = list.map(v => parseInt(v, 10));
+    return numbers.every((n, i) => i === 0 || n === numbers[i - 1] + 1);
+}
+
 /**
  * Hvilken kolonne skal gruppekortene vise, når en klasse oprettes? (Kritisk
  * gennemgang 2.20.) Før var det altid den første, så "Nr. | Navn" gav kort

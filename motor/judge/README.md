@@ -89,9 +89,12 @@ Sammenligner to motorer, som spec. 15.2 siger. For hvert input holdes A's
   5. hver Adskil og Klyng i opskriftens rækkefølge,
   6. (kun når der er nogen) elever uden værdi under Balancér og Ensartede, i
      par (`measureBlanks`, 474. gennemsyn, 17/12 2026),
-  7. målene, trinvist vægtet,
-  8. Saml, trinvist vægtet,
-  9. (kun når der er nogen) elever uden værdi under Klyng og Saml med tal, i
+  7. hvert mål (Fordel, Balancér, Ensartede) i opskriftens rækkefølge: antal
+     puljer, hvor det ikke er opfyldt (`unmetPools`, 545., 21/12 2026). En
+     Fordel, der er så lige, som puljen tillader, tæller som opfyldt,
+  8. målene, trinvist vægtet,
+  9. Saml, trinvist vægtet,
+  10. (kun når der er nogen) elever uden værdi under Klyng og Saml med tal, i
      par. Saml på tekst er ikke med.
 
   Målene gøres om til samme skala ved at dele med en tilfældig delings tal

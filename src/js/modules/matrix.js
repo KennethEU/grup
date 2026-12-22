@@ -7,9 +7,10 @@ import { groupDisplayName } from './groups.js';
  * Hvilken stamgruppe kom hver elev i matrixen fra? Det er det, matrixen er
  * dannet ud fra, gemt som tekst (JSON af [id, oprindelse]-par, sorteret).
  *
- * Oprindelsen er stamgruppens navn OG emne: med strategien "Emner" er emnet
- * kilden, med "Grupper" navnet. Kun elever, der står i en MATRIXgruppe, er
- * med. Det er dem, matrixen kan passe eller ikke passe til.
+ * Oprindelsen er stamgruppens navn OG emne: med "Én fra hvert emne" er emnet
+ * kilden, med "Én fra hver gruppe" kun navnet. Valget (`repType`) gemmes med,
+ * for læreren kan ændre det i opskriften bagefter. Kun elever, der står i en
+ * MATRIXgruppe, er med. Det er dem, matrixen kan passe eller ikke passe til.
  *
  * Ikke hele stamgruppernes medlemslister: så ville tre ting, der ikke gør
  * matrixen skæv, give advarslen "Stamgrupperne er ændret" og en knap, der
@@ -19,14 +20,16 @@ import { groupDisplayName } from './groups.js';
  *   - en elev trukket op eller ned i sit eget stamkort
  *   - en tilbagevendende elev sat tilbage i sin egen stamgruppe
  *
- * @returns {string} aldrig tom ('[]' uden elever), så `null` stadig kan
- *                   betyde "ved ikke, hvor matrixen kom fra"
+ * @param {string} [repType] 'group' eller 'topic' (matrixRepresentationType)
+ * @returns {string} aldrig tom, så `null` stadig kan betyde "ved ikke, hvor
+ *                   matrixen kom fra"
  */
-export function matrixOrigins(standardGroups, matrixGroups) {
+export function matrixOrigins(standardGroups, matrixGroups, repType = 'topic') {
     const origin = new Map();
     for (const g of standardGroups || []) {
         if (!g) continue;
-        const where = `${g.name}:${g.topic || ''}`;
+        // topicKey: "eu" rettet til "EU" er samme emne, også for motoren.
+        const where = originText(g.name, repType === 'group' ? '' : topicKey(g.topic || ''));
         for (const m of g.members || []) {
             const id = memberIdStr(m);
             // Første stamgruppe vinder, som i homeGroupOriginById.
@@ -40,15 +43,46 @@ export function matrixOrigins(standardGroups, matrixGroups) {
             if (id) ids.add(id);
         }
     }
-    return JSON.stringify([...ids].sort().map(id => [id, origin.get(id) ?? '']));
+    return JSON.stringify({ rep: repType, from: [...ids].sort().map(id => [id, origin.get(id) ?? '']) });
+}
+
+// Stamgruppen og emnet i én tekst, og tilbage igen.
+const originText = (name, topic) => JSON.stringify([String(name ?? ''), topic]);
+const originParts = (where) => (where ? JSON.parse(where) : ['', '']);
+
+/** Læs et aftryk. null, hvis det ikke kan læses. */
+function readOrigins(snapshot) {
+    try {
+        const { rep, from } = JSON.parse(snapshot);
+        return { rep, from: new Map(from) };
+    } catch {
+        return null;
+    }
+}
+
+/** Kilde (emnet, eller stamgruppens navn uden emne) → de stamgrupper, der har den. */
+function sourceOwners(from) {
+    const owners = new Map();
+    for (const where of from.values()) {
+        if (!where) continue;
+        const [name, topic] = originParts(where);
+        const source = topic || topicKey(name);
+        if (!owners.has(source)) owners.set(source, new Set());
+        owners.get(source).add(name);
+    }
+    return owners;
 }
 
 /**
  * Er matrixen skæv i forhold til stamgrupperne nu?
  *
  * Kun elever, der står i matrixen NU og stod der, da den blev dannet, tæller:
- * har én af dem en anden stamgruppe (eller stamgruppen et andet emne), er
- * matrixen skæv. En elev, der er taget ud af matrixen (fraværende), som er
+ * har én af dem en anden stamgruppe, er matrixen skæv. Et nyt emne på en
+ * stamgruppe gør den kun skæv, når det flytter en kilde: to grupper får samme
+ * emne, bytter emne, eller to med samme emne får hver sit. Får en stamgruppe
+ * et emne, ingen andre har, er der stadig én fra hver. Før kom advarslen med
+ * knappen "Dan matrixen igen", så snart læreren skrev et emne på et stamkort,
+ * og knappen kastede rettelserne væk (gennemgang 22/12 2026). En elev, der er taget ud af matrixen (fraværende), som er
  * kommet ind bagefter (efternøler i matrix-visningen, som placement.js
  * allerede holder fra sin stamgruppes kilde), eller som ikke står i nogen
  * stamgruppe nu (meldt væk med papirkurven og sat tilbage i matrixen), tæller
@@ -61,20 +95,31 @@ export function matrixOrigins(standardGroups, matrixGroups) {
  */
 export function matrixOriginDrift(snapshot, standardGroups, matrixGroups) {
     if (!snapshot) return null;
-    let then;
-    try {
-        then = new Map(JSON.parse(snapshot));
-    } catch {
-        // Et aftryk, vi ikke kan læse, ved vi intet om, så vi tier.
-        return null;
-    }
-    const now = JSON.parse(matrixOrigins(standardGroups, matrixGroups));
+    const saved = readOrigins(snapshot);
+    // Et aftryk, vi ikke kan læse, ved vi intet om, så vi tier.
+    if (!saved) return null;
+    const then = saved.from;
+    const current = readOrigins(matrixOrigins(standardGroups, matrixGroups, saved.rep)).from;
+    const now = [...current];
+    const ownersThen = sourceOwners(then);
+    const ownersNow = sourceOwners(current);
+    // Samme stamgruppe med et nyt emne: har kun den kilden, både før og nu?
+    const onlyRenamed = (before, after) => {
+        const [nameBefore, topicBefore] = originParts(before);
+        const [name, topic] = originParts(after);
+        if (name !== nameBefore) return false;
+        const source = topic || topicKey(name);
+        const others = [...(ownersThen.get(source) || [])].filter(n => n !== name);
+        return ownersNow.get(source).size === 1 && !others.length
+            && ownersThen.get(topicBefore || topicKey(name)).size === 1;
+    };
     // `where === ''`: eleven står ikke i nogen stamgruppe nu, typisk meldt
     // væk med papirkurven (ude af begge sæt) og sat tilbage som efternøler i
     // matrix-visningen. Så har eleven ingen stamgruppe at være skæv i forhold
     // til; samme tanke som "en fraværende tæller ikke".
-    const drifted = now.filter(([id, where]) => where !== '' && then.has(id) && then.get(id) !== where);
-    return drifted.length ? drifted.map(([id, where]) => `${id}=${where}`).join('|') : null;
+    const drifted = now.filter(([id, where]) => where !== '' && then.has(id) && then.get(id) !== where
+        && !(then.get(id) !== '' && onlyRenamed(then.get(id), where)));
+    return drifted.length ? drifted.map(([id, where]) => `${id}=${originParts(where).join(':')}`).join('|') : null;
 }
 
 /**
@@ -229,20 +274,17 @@ export function unlockedMatrixText(names, { later = false } = {}) {
  */
 export function extendMatrixOrigins(snapshot, standardGroups, matrixGroups, ids, { onlyWithoutHome = false } = {}) {
     if (!snapshot || !ids || !ids.length) return snapshot;
-    let then;
-    try {
-        then = new Map(JSON.parse(snapshot));
-    } catch {
-        return snapshot;
-    }
-    const now = new Map(JSON.parse(matrixOrigins(standardGroups, matrixGroups)));
+    const saved = readOrigins(snapshot);
+    if (!saved) return snapshot;
+    const then = saved.from;
+    const now = readOrigins(matrixOrigins(standardGroups, matrixGroups, saved.rep)).from;
     for (const raw of ids) {
         const id = String(raw ?? '').trim();
         if (!id || !now.has(id)) continue;
         if (onlyWithoutHome && then.get(id) !== '') continue;
         then.set(id, now.get(id));
     }
-    return JSON.stringify([...then.keys()].sort().map(id => [id, then.get(id)]));
+    return JSON.stringify({ rep: saved.rep, from: [...then.keys()].sort().map(id => [id, then.get(id)]) });
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computed } from 'vue';
-import { state, pushUndo, undo, redo, discardLastUndo, clearUndoHistory, canUndo, canRedo, pruneSelection, undoShortcut, undoAddColumn, undoRenameColumn, undoDropColumn } from './state.js';
+import { state, pushUndo, undo, redo, discardLastUndo, discardLastUndoIfUnchanged, clearUndoHistory, canUndo, canRedo, pruneSelection, undoShortcut, undoAddColumn, undoRenameColumn, undoDropColumn } from './state.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Undo / Redo State Management
@@ -372,6 +372,54 @@ describe('discardLastUndo giver gentag-stakken tilbage (339. gennemsyn)', () => 
         pushUndo();
         discardLastUndo();
         expect(canRedo()).toBe(false);
+    });
+});
+
+describe('discardLastUndoIfUnchanged: intet tomt trin (557. gennemsyn)', () => {
+    // Kort navn, Gem som kolonne og Kategorisér tager billedet, før de ved,
+    // om noget ændres. Endte handlingen uden ændring, smides billedet væk.
+    beforeEach(() => {
+        clearUndoHistory();
+        state.currentClass = { data: [{ Navn: 'Anna', Kort: 'Anna' }], columns: ['Navn', 'Kort'] };
+    });
+
+    it('en overskrivning med det samme lægger intet trin og bevarer Gentag', () => {
+        pushUndo();
+        state.currentClass.data[0].Kort = 'A';
+        undo();
+        expect(canRedo()).toBe(true);
+        pushUndo();
+        state.currentClass.data[0].Kort = 'Anna';   // samme værdi
+        expect(discardLastUndoIfUnchanged()).toBe(true);
+        expect(canUndo()).toBe(false);
+        expect(canRedo()).toBe(true);
+    });
+
+    it('en celle, der bliver tom, er en ændring', () => {
+        pushUndo();
+        state.currentClass.data[0].Kort = '';
+        expect(discardLastUndoIfUnchanged()).toBe(false);
+        expect(canUndo()).toBe(true);
+        undo();
+        expect(state.currentClass.data[0].Kort).toBe('Anna');
+    });
+
+    it('kolonnernes rækkefølge er en ændring', () => {
+        pushUndo();
+        state.currentClass.data = [{ Kort: 'Anna', Navn: 'Anna' }];
+        expect(discardLastUndoIfUnchanged()).toBe(false);
+        expect(canUndo()).toBe(true);
+    });
+
+    it('rører ikke et ældre billede', () => {
+        pushUndo();
+        state.currentClass.data[0].Kort = 'A';
+        undo();               // _lastPush er glemt
+        pushUndo();
+        state.currentClass.data[0].Kort = 'B';
+        state.currentClass.data[0].Kort = 'Anna';
+        undo();
+        expect(discardLastUndoIfUnchanged()).toBe(false);
     });
 });
 

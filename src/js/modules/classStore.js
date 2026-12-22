@@ -56,6 +56,10 @@ export const STORAGE_FULL_GENERAL = 'Browserens lagerplads er fuld, så det sene
     + '- Slet gamle sessioner i Historik-fanen\n'
     + '- Slet klasser, du ikke bruger længere\n'
     + '- Eksportér en backup først, hvis du vil beholde dem';
+/** Svaret, når en anden klasse allerede hedder det nye navn (renameClass). */
+export function nameTakenMessage(name) {
+    return `En anden klasse hedder allerede "${name}". Vælg et andet navn.`;
+}
 export const STORAGE_FULL_RENAME = 'Browserens lagerplads er fuld, så det nye navn kunne ikke gemmes. ' + FREE_SPACE_HINT;
 
 /** Beskeden, når noget forsøger at skrive en klasse, en anden fane har. */
@@ -918,6 +922,17 @@ class ClassStore {
         // Teksten ses af læreren ("Fejl ved omdøbning: …"), fx når klassen er
         // slettet i en anden fane. Derfor dansk.
         if (idx === -1) return { error: CLASS_GONE };
+
+        // Et navn, en ANDEN klasse har (sameNameKey: store og små bogstaver og
+        // mellemrum tæller ikke), afvises. Ellers står der to ens "3.a" i
+        // klassemenuen, Eksportér og Historik, og læreren kan slette den
+        // forkerte. Ny klasse og import giver selv et tal bag (_freeClassName),
+        // men her har læreren skrevet navnet med vilje, så det skal ikke ændres
+        // i stilhed (571. gennemsyn). Klassen selv tæller ikke: "3a" må gerne
+        // blive til "3A".
+        const key = sameNameKey(newName);
+        const other = classes.find(c => c.filename !== filename && sameNameKey(c?.name ?? '') === key);
+        if (other) return { error: nameTakenMessage(other.name) };
 
         // Omdøbet skriver kun navnet, ikke indholdet. Det skriver altså ikke
         // en anden fanes rettelse væk, og der er intet at advare om her. Men

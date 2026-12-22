@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ruleSentence, ruleIsIncomplete, sizeSentence, namesText, recipeSummary, ruleTypeLabel, findTwinRule, ruleValueExists, expectedNewGroups, typingOutsideRecipe, perGroupEstimate, ruleShortName, isLargeMatrix } from './recipe.js';
+import { skippedRuleTypes, skippedRuleText } from './recipe.js';
 import { RULE_TYPES, RULE_OPTIONS } from './ruleTypes.js';
 
 const plain = (parts) => parts.map(p => p.text).join('');
@@ -509,5 +510,25 @@ describe('isLargeMatrix (361.)', () => {
         expect(isLargeMatrix('size', { numGroups: 2, avgSize: 30 })).toBe(false);
         expect(isLargeMatrix('full_strict', { numGroups: 0, avgSize: 30 })).toBe(false);
         expect(isLargeMatrix('full_strict', null)).toBe(false);
+    });
+});
+
+describe('regler uden kolonne er sprunget over (543.)', () => {
+    const fordel = { type: RULE_TYPES.DISTRIBUTE, column: '', value: '' };
+    it('én linje pr. regeltype, kun dem uden kolonne', () => {
+        expect(skippedRuleTypes([
+            { type: RULE_TYPES.DISTRIBUTE, column: 'Køn' }, fordel, { ...fordel },
+            { type: RULE_TYPES.BALANCE, column: '  ' }, { type: RULE_TYPES.CLUSTER, attribute: 'Sprog' },
+        ])).toEqual([RULE_TYPES.DISTRIBUTE, RULE_TYPES.BALANCE]);
+        expect(skippedRuleTypes(undefined)).toEqual([]);
+    });
+    it('Opdel i matrixen har sin egen besked', () => {
+        const rules = [{ type: RULE_TYPES.AGGREGATE, column: '' }, fordel];
+        expect(skippedRuleTypes(rules, true)).toEqual([RULE_TYPES.DISTRIBUTE]);
+        expect(skippedRuleTypes(rules, false)).toEqual([RULE_TYPES.AGGREGATE, RULE_TYPES.DISTRIBUTE]);
+    });
+    it('teksten siger, hvad læreren kan gøre', () => {
+        expect(skippedRuleText(RULE_TYPES.DISTRIBUTE))
+            .toBe('Fordel mangler en kolonne og er sprunget over. Vælg en kolonne, eller fjern reglen.');
     });
 });

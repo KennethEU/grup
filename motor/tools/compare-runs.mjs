@@ -33,7 +33,7 @@ for (const file of readdirSync(inputDir).filter((f) => f.endsWith('.json') && !f
   if (reasons.length || !layout.total) continue;
   const groupPool = layout.groups.map((g) => g.pool);
   const baselines = computeBaselines(task, layout, groupPool);
-  const goalsAt = levelPlan(task).findIndex((level) => level.kind === 'goals');
+  const goalsAt = levelPlan(task).findIndex((level) => level.kind === 'goalMet' || level.kind === 'goals');
   const stem = file.replace(/\.json$/, '');
   const measure = (dir, name) => {
     const answer = JSON.parse(readFileSync(join(dir, name), 'utf8'));

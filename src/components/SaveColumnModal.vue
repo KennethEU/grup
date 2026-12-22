@@ -5,7 +5,7 @@ import { UI_NAMES } from '../js/modules/page.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { saveAndConfirm } from '../js/modules/classActions.js';
 import { groupTopic } from '../js/modules/groupTopic.js';
-import { pushUndo, undoAddColumn } from '../js/modules/state.js';
+import { pushUndo, discardLastUndoIfUnchanged, undoAddColumn } from '../js/modules/state.js';
 import { validateColumnName, freeColumnName } from '../js/modules/columnActions.js';
 import { groupDisplayName } from '../js/modules/groups.js';
 import { staleMatrixBlocked } from '../js/modules/groupActions.js';
@@ -148,6 +148,9 @@ function save() {
         }
     });
     if (addedColumn) undoAddColumn(name, state.currentClass.data);
+    // Skrev overskrivningen præcis det, der stod, er der intet at fortryde,
+    // og billedet fra pushUndo smides væk igen (557. gennemsyn).
+    else discardLastUndoIfUnchanged();
 
     saveAndConfirm(`Kolonne '${name}' gemt!`);
     emit('close');

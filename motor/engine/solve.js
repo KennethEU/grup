@@ -21,7 +21,7 @@
 // ud fra, hvem der blev færdig først. Virker workers ikke (og altid i Node),
 // køres forsøgene efter hinanden.
 
-import { Attempt } from './search.js';
+import { Attempt, stagedAttempt } from './search.js';
 import { attemptSeed } from './random.js';
 import { computeBaselines, evaluate, compareVectors, atBestPossible, levelPlan, shownMet } from './rules.js';
 import { computeBounds } from './bounds.js';
@@ -219,6 +219,7 @@ export async function solve(task, layout, blocks, options) {
       };
       const result = await attempt.run({
         ...params,
+        staged: stagedAttempt(i),
         tick,
         isBest: (a) => atBestPossible(task, evaluateGroups(a.state.groupsAsLists()), bounds),
       });

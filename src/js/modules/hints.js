@@ -1110,13 +1110,13 @@ const togetherRuleCostHint = computed(() => {
     });
     const poolKey = poolKeyFor(activeRules.value);
     // Koster blokken noget for Fordel? Motoren måler Fordel som afstanden
-    // fra den retfærdige andel ⌊f⌋…⌈f⌉ af hver værdi, f = (antal i puljen) ·
-    // (gruppens størrelse) / (puljens størrelse) (fairDeviation i
+    // fra den retfærdige andel ⌊f⌋…⌈f⌉ af hver værdi, f = (antal i puljen) /
+    // (puljens antal grupper) (fairDeviation i
     // motor/engine/rules.js). Et par piger i grupper på 4 i en klasse med
     // halvt piger koster altså intet. Før sagde hintet "mindst to deler samme
     // værdi … kan begrænse fordelingen" om ethvert par med samme værdi
     // (504. gennemsyn). Nu kun, når blokken har flere af én værdi end den
-    // største gruppes retfærdige andel i blokkens pulje, eller fylder så
+    // retfærdige andel i blokkens pulje, eller fylder så
     // meget, at en anden værdi ikke kan få sin mindste andel. Kendes
     // størrelsen ikke, advares som før.
     const fordelCosts = (ids, attr, valueOf) => {
@@ -1141,8 +1141,8 @@ const togetherRuleCostHint = computed(() => {
         }
         let needed = empty;
         for (const [v, c] of inPool) {
-            const low = Math.floor(c * biggest / total);
-            const high = Math.ceil(c * biggest / total);
+            const low = Math.floor(c / sizes.length);
+            const high = Math.ceil(c / sizes.length);
             const here = inBlock.get(v) || 0;
             if (here > high) return true;
             needed += Math.max(here, low);

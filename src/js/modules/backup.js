@@ -389,6 +389,9 @@ export async function restoreBackup(entries, opts = {}) {
     const shown = Array.isArray(opts.shownCollisions) ? new Set(opts.shownCollisions) : null;
     // Klasser, der blev gendannet som kopi, fordi de ikke stod på listen.
     const keptBoth = [];
+    // Klasser, hvis navn en anden klasse allerede havde, og som derfor fik
+    // et tal bag: { from, to }. Kvitteringen siger det.
+    const renamedTaken = [];
     // Filnavne, denne gendannelse selv har skrevet. Står samme filnavn to
     // gange i backuppen (fx to klasser med samme navn fra før 69c7449, eller
     // "3a" og "3A", der renses til det samme), er det andet sammenstød med
@@ -468,6 +471,21 @@ export async function restoreBackup(entries, opts = {}) {
                     if (displayName) displayName = `${displayName} (gendannet)`;
                 } else {
                     overwriting = true;
+                }
+            }
+
+            // Et navn, en ANDEN klasse har, får et tal bag, som ved import
+            // (_freeClassName). Ellers stod der to ens "3.a" i klassemenuen:
+            // en backup fra en anden computer, hvor "3.a" har et andet
+            // filnavn, eller samme backup gendannet to gange med "Behold
+            // begge" (to "3.a (gendannet)"). Klassen, der skrives oven i,
+            // tæller ikke (571. gennemsyn).
+            if (displayName) {
+                const others = classStore.getClasses().filter(c => c.filename !== target);
+                const free = classStore._freeClassName(displayName, others);
+                if (free !== displayName) {
+                    renamedTaken.push({ from: displayName, to: free });
+                    displayName = free;
                 }
             }
 
@@ -635,7 +653,7 @@ export async function restoreBackup(entries, opts = {}) {
                 release?.();
             }
         }
-        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, lostSessions, lostStudents, keptBoth, repeatedInFile };
+        return { success: failed.length === 0, written, writtenFilenames, skipped, failed, partial, prunedSessions, emptied, lostSessions, lostStudents, keptBoth, repeatedInFile, renamedTaken };
     } catch (e) {
         return { error: e.message };
     }

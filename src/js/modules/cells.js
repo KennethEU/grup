@@ -10,9 +10,21 @@ import { isInternalField, teacherColumns, ROW_ID, buildStudentIndex } from './st
  * computeren er "Århus" og "Århus" to forskellige ord. Den anden form kommer
  * typisk med tekst, der er kopieret ud af en PDF på en Mac. NFC vælger den
  * første form, den et dansk tastatur selv skriver.
+ *
+ * Tegn, læreren ikke kan se, fjernes også: nulbredde-mellemrum, bløde
+ * bindestreger og BOM. Et hårdt mellemrum bliver til et almindeligt. De
+ * følger med, når en liste kopieres fra en webside eller et dokument, og
+ * "Dreng" med et usynligt tegn bagefter blev en værdi for sig i hver regel.
+ *
+ * Det står HER og ikke kun i importen, så listen, cellerne og navneopslagene
+ * er enige. Rensede kun importen, kendte "Erstat elevlisten" og Gendan ikke
+ * eleverne i en klasse, der var lavet før: alle blev fjernet og kom ind igen
+ * som nye, uden grupper og aftaler (577. gennemsyn).
  */
 export function nfc(text) {
-    return String(text ?? '').normalize('NFC');
+    return String(text ?? '').normalize('NFC')
+        .replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '')
+        .replace(/[\u00A0\u202F]/g, ' ');
 }
 
 // Elementer, der står på deres egen linje eller i deres egen celle. Mellem dem
@@ -61,9 +73,9 @@ export function cellTextOf(element) {
 }
 
 /**
- * Gem alle tekst-celler i klassen i NFC-form (se `nfc()`), til klasser, hvor
- * "å" står som a + ring. Kun lærerens egne celler røres. Interne felter
- * (`_rowId`, `_excluded`) og
+ * Gem alle tekst-celler i klassen i den form, `nfc()` giver, til klasser, hvor
+ * "å" står som a + ring, eller hvor en celle har usynlige tegn. Kun lærerens
+ * egne celler røres. Interne felter (`_rowId`, `_excluded`) og
  * kolonnenavnene står, som de står: et kolonnenavn bruges også af regler,
  * skjulte kolonner og rækkefølger, og de peger alle på det samme navn.
  *
@@ -77,7 +89,7 @@ export function normalizeCellText(data) {
         for (const key of Object.keys(row)) {
             const v = row[key];
             if (typeof v !== 'string' || isInternalField(key)) continue;
-            const fixed = v.normalize('NFC');
+            const fixed = nfc(v);
             if (fixed !== v) { row[key] = fixed; changed++; }
         }
     }
@@ -230,6 +242,10 @@ export function cellNumber(raw) {
  */
 const EXCEL_GENERAL_MAX_CHARS = 11;
 export function cellForExcel(raw) {
+    // Et objekt kan kun komme fra en backup, der ikke er lavet af appen.
+    // Excel-biblioteket ville tage det for en færdig celle, også med en
+    // formel i. Kun teksten i den skrives (gennemgang 22/12 2026).
+    if (raw && typeof raw === 'object') return ['string', 'number', 'boolean'].includes(typeof raw.v) ? String(raw.v) : '';
     if (typeof raw !== 'string') return raw;
     const value = cellNumber(raw);
     if (value === null) return raw;

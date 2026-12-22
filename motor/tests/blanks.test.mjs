@@ -62,14 +62,14 @@ for (const [name, rules, column] of [
 
 test('trinnene: Balancér før målene, Klyng efter Saml, Saml på tekst ingen', () => {
   const kinds = (rules, column) => levelPlan(buildTask(input(rules, column, 1))).map((l) => l.kind);
-  assert.deepEqual(kinds([{ type: 'balance', column: 'Karakter' }], 'Karakter'), ['avoid', 'blanks', 'goals', 'collect']);
+  assert.deepEqual(kinds([{ type: 'balance', column: 'Karakter' }], 'Karakter'), ['avoid', 'blanks', 'goalMet', 'goals', 'collect']);
   assert.deepEqual(kinds([{ type: 'cluster', column: 'Sprog' }], 'Sprog'), ['avoid', 'heavy', 'goals', 'collect', 'blanksLate']);
   // Saml på tekst: en elev uden værdi må ikke tage pladsen fra en værdi (403.).
   assert.deepEqual(kinds([{ type: 'group_sort', column: 'Sprog' }], 'Sprog'), ['avoid', 'goals', 'collect']);
   // Klyng og Saml på tekst på samme kolonne: Saml vinder.
   assert.deepEqual(kinds([{ type: 'cluster', column: 'Sprog' }, { type: 'group_sort', column: 'Sprog' }], 'Sprog'), ['avoid', 'heavy', 'goals', 'collect']);
   // Ingen tomme celler: rækken er som før.
-  assert.deepEqual(kinds([{ type: 'balance', column: 'Karakter' }], 'Navn'), ['avoid', 'goals', 'collect']);
+  assert.deepEqual(kinds([{ type: 'balance', column: 'Karakter' }], 'Navn'), ['avoid', 'goalMet', 'goals', 'collect']);
 });
 
 test('to regler med de samme elever uden værdi tæller én gang', () => {

@@ -3,7 +3,7 @@
 
 import { ref, computed, watch } from 'vue';
 import { state } from './state.js';
-import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
+import { checkForNewBuild, honestAboutSaving, NEW_BUILD_MESSAGE } from './newBuild.js';
 import { unreadableMessage, APP_OWNED_CODES } from './engineAnswer.js';
 import { currentEngineInput, defaultWorker } from './engineInput.js';
 import { outsideScalePlain } from './columnOrders.js';
@@ -60,7 +60,7 @@ function onCheckWorkerFailed() {
         checkWorkerGone = true;
         clearTimeout(checkRetryTimer);
         checkRetryTimer = null;
-        window.notifyError?.(NEW_BUILD_MESSAGE);
+        window.notifyError?.(honestAboutSaving(NEW_BUILD_MESSAGE));
     });
 }
 

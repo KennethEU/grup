@@ -393,3 +393,38 @@ test('Tags er slået fra, når arket lukkes igen med Escape', async ({ page }) =
     await expect(tags).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('.hide-tags')).toHaveCount(1);
 });
+
+// Lærertur 558. gennemsyn (120 elever i 1440×900): titlen "Gruppe 2 · Migration"
+// blev brudt før prikken, så der stod "· Migration" alene på linjen under.
+// Prikken skal altid stå på samme linje som gruppens navn. Kolonnerne gøres
+// smalle i flere bredder, så titlen brydes forskellige steder.
+test('Titlen brydes aldrig foran prikken mellem gruppe og emne', async ({ page }) => {
+    await groupsAndShow(page, 'Prik Vis');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.show')).toHaveCount(0);
+    const field = page.locator('.group-card').first().locator('.group-topic-input');
+    await field.fill('Migration');
+    await field.blur();
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    const title = page.locator('.show__group-title').first();
+    await expect(title).toContainText('Migration');
+    const broken = await title.evaluate(h2 => {
+        const span = h2.querySelectorAll('span')[1];
+        const node = span.firstChild as Text;
+        const dot = node.data.indexOf('·');
+        const top = (i: number) => {
+            const r = document.createRange();
+            r.setStart(node, i); r.setEnd(node, i + 1);
+            return r.getBoundingClientRect().top;
+        };
+        const out: number[] = [];
+        const grid = document.querySelector('.show__grid') as HTMLElement;
+        for (let w = 90; w <= 260; w += 4) {
+            grid.style.gridTemplateColumns = `repeat(3, ${w}px)`;
+            // Prikken på en anden linje end tegnet før mellemrummet (navnets sidste ciffer)
+            if (Math.abs(top(dot) - top(dot - 2)) > 2) out.push(w);
+        }
+        return out;
+    });
+    expect(broken, 'kolonnebredder, hvor prikken står på en ny linje').toEqual([]);
+});

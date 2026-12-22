@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
-import { pushUndo, undoAddColumn, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
+import { pushUndo, discardLastUndoIfUnchanged, undoAddColumn, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
 import { teacherColumns } from '../../js/modules/students.js';
 import { fillShortNames, pickShortNameInput, shortNameInputFrom, SHORT_NAME_COLUMN } from '../../js/modules/shortNames.js';
 import { validateColumnName } from '../../js/modules/columnActions.js';
@@ -135,6 +135,10 @@ function confirmShortNames({ first, last, overwrite = false }) {
     }
     const filled = fillShortNames(cls.data, input.source, target, { overwrite });
     if (!exists) undoAddColumn(target, cls.data);
+    // Havde alle allerede et kort navn, er intet ændret, og billedet fra
+    // pushUndo smides væk igen (557.). Ikke på filled === 0: en celle, der
+    // bliver tom, tælles ikke i filled, men er en ændring.
+    else discardLastUndoIfUnchanged();
     reactiveState.displayColumn = target;
     if (!exists) {
         saveAndConfirm(`Kolonnen "${target}" er lavet ud fra "${input.label}", og gruppekortene viser den nu. `

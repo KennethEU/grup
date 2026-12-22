@@ -142,8 +142,8 @@ test('papirkurv-elev på matrixdagen: tilbage i sin egen stamgruppe, ikke den mi
     expect(await page.evaluate((n) => {
         const s = (window as any).appDebug.state;
         const rid = String(s.currentClass.data.find((r: any) => r.Navn === n)._rowId);
-        return JSON.parse(s.matrixSourceFingerprint).find(([id]: [string]) => id === rid)?.[1] ?? null;
-    }, name)).toMatch(/^Gruppe 1:|^Group 1:/);
+        return JSON.parse(s.matrixSourceFingerprint).from.find(([id]: [string]) => id === rid)?.[1] ?? null;
+    }, name)).toMatch(/^\["(Gruppe|Group) 1",/);
     await expect.poll(() => page.evaluate((n) => {
         const s = (window as any).appDebug.state;
         const id = (m: any) => String(typeof m === 'object' ? m.id : m);
@@ -178,4 +178,32 @@ test('syg ved stamgrupperne, mødt på matrixdagen: beskeden nævner stamgruppen
         const inSet = (gs: any[]) => gs.filter(g => g.members.map(id).includes(rid)).length;
         return [inSet(s.storedStandardGroups), inSet(s.storedMatrixGroups)];
     })).toEqual([1, 1]);
+});
+
+// 552.: stamgruppen, vinduet finder fra matrixen (391.), får de samme
+// advarsler som stamgruppe-vejen. Elev 1 skal helst undgå én i hver
+// stamgruppe, så en undgåelse må brydes. Før kom eleven i stamgruppen uden et
+// ord; kun matrixgruppen blev tjekket.
+test('efternøler fra matrixen: en brudt undgåelse i stamgruppen siges højt', async ({ page }) => {
+    await createClass(page, 'Matrix undgå', CSV);
+    await page.getByRole('checkbox', { name: 'Elev 1 er til stede', exact: true }).uncheck();
+    await goToGroups(page);
+    await setGroupSize(page, 4);
+    await generateGroups(page);
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await expect(matrixCards(page)).toHaveCount(4, { timeout: 90000 });
+    await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const id = (m: any) => String(typeof m === 'object' ? m.id : m);
+        const rid = String(s.currentClass.data.find((r: any) => r.Navn === 'Elev 1')._rowId);
+        s.currentClass.separations = s.storedStandardGroups.map((g: any) =>
+            ({ ids: [rid, id(g.members[0])], timestamp: 1 }));
+    });
+    await page.getByRole('button', { name: 'Tilføj efternøler' }).click();
+    await page.getByRole('checkbox', { name: 'Elev 1 fraværende', exact: true }).check();
+    await page.locator('.btn-confirm').click();
+    await expect(page.locator('.toast').filter({ hasText: 'Tilføjet' })).toContainText('Elev 1 → stamgruppe Gruppe');
+    await expect(page.locator('.toast').filter({ hasText: /i stamgruppe Gruppe \d+, selvom de helst skal undgå hinanden/ }))
+        .toContainText('Byt manuelt i Stamgrupperne');
 });

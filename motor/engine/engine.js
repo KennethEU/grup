@@ -77,7 +77,7 @@ export async function run(input, hooks = {}) {
       // en advarsel før kørslen sendes ikke, når samme regel og pulje (for
       // Undgå hinanden: samme aftale) har et resultat (spørgsmål 47).
       ...preRunMessages(task, layout, feasibility.blocks, true, feasibility.separatePairs).filter(
-        (m) => m.code !== 'rule-not-met' && !results.some((r) => coversWarning(r, m)),
+        (m) => m.code !== 'rule-not-met' && !results.some((r) => coversWarning(r, m)) && !(m.code === 'prefer-unavoidable' && wishKept(m, groups, task.ids)),
       ),
       ...results,
     ]);
@@ -109,6 +109,16 @@ export async function run(input, hooks = {}) {
       detail: String(error && error.stack ? error.stack : error),
     };
   }
+}
+
+// "kan ikke komme i gruppe med" må aldrig stå, når de står sammen: overlappende
+// Undgå hinanden-aftaler kan give plads til et ønske, som ikke kunne ses før
+// kørslen (gennemgang 22/12 2026). Eleverne står som i aftalen, hovedpersonen
+// først.
+function wishKept(note, groups, ids) {
+  const [main, ...partners] = note.students;
+  const group = groups.find((members) => members.some((s) => ids[s] === main));
+  return Boolean(group) && group.some((s) => partners.includes(ids[s]));
 }
 
 // Siger resultatet efter kørslen det samme som advarslen før kørslen?

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules, improveClusterPlacements, rememberedHomeGroup } from './placement.js';
+import { separationConflictIds, partnersOutside, partnersInGroup, findBestGroup, placementRules, brokenSeparateRules, brokenSplitRule, preferWishesFor, aloneInClusterRules, improveClusterPlacements, rememberedHomeGroup, returningFirst } from './placement.js';
 import { matrixSourceById } from './matrix.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1019,6 +1019,20 @@ describe('findBestGroup — en tilbagevendende elevs egen gruppe (128. gennemsyn
         const pick = findBestGroup(student('Anna'), groups,
             baseCtx({ allStudents: rows(), random: () => 0.99 }));
         expect(pick.name).toBe('G3');
+    });
+});
+
+describe('returningFirst: de, der har en gruppe, sættes ind før de nye (574.)', () => {
+    it('både den, der står i gruppen, og den, gruppen husker, kommer først, ellers samme rækkefølge', () => {
+        const groups = [
+            { name: 'G1', members: ['a', 'Bo'] },
+            { name: 'G2', members: ['b'], absentIds: ['Anna'] },
+        ];
+        expect(returningFirst(['Ny 1', 'Anna', 'Ny 2', 'Bo'], groups)).toEqual(['Anna', 'Bo', 'Ny 1', 'Ny 2']);
+    });
+    it('tåler tal som id, tomme grupper og ingen grupper', () => {
+        expect(returningFirst([1, 2], [{ members: ['2'] }, null, {}])).toEqual([2, 1]);
+        expect(returningFirst(['x', 'y'], null)).toEqual(['x', 'y']);
     });
 });
 

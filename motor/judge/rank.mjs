@@ -2,7 +2,8 @@
 //
 // Rækkefølgen: faste krav → hver Adskil altid (opskriftens rækkefølge) →
 // Undgå hinanden → (matrix) "højst én fra hver kilde" → hver Adskil og Klyng
-// (opskriftens rækkefølge) → målene (trinvist vægtet) → Saml (trinvist vægtet).
+// (opskriftens rækkefølge) → hvert mål opfyldt eller ej (opskriftens
+// rækkefølge, 545.) → målene (trinvist vægtet) → Saml (trinvist vægtet).
 // To gruppedelinger sammenlignes tal for tal fra toppen.
 
 import { makeRandom, shuffled } from './random.mjs';
@@ -85,11 +86,28 @@ export function normalizedGoal(rule, measure, baseline) {
   return scaled(measure.value, baseline.value);
 }
 
+// I hvor mange puljer er målet ikke opfyldt? Målt pulje for pulje: Balancér og
+// Ensartede, når mindst én gruppe er rød. Fordel, når mindst én gruppe ikke
+// består dagens test, og puljen heller ikke er så lige som muligt (tallet 0),
+// for så viser appen den som opfyldt.
+export function unmetPools(rule, measure, groupPools) {
+  let count = 0;
+  for (const key of new Set(groupPools)) {
+    const groups = measure.groups.filter((_, i) => groupPools[i] === key);
+    const evenAsPossible = groups.reduce((sum, g) => sum + g.value, 0) === 0;
+    if (groups.every((g) => g.met !== false)) continue;
+    if (rule.type === 'distribute' && evenAsPossible) continue;
+    count++;
+  }
+  return count;
+}
+
 // Bygger rangordens-rækken. results: målingerne pr. regel (samme rækkefølge
 // som task.rules), avoid og matrix: målingerne for aftalerne og kilderne.
 // blanks: { early, late } fra rules.mjs measureBlanks, eller null, når der
 // ingen elever uden værdi er at sprede (så er rækken som før).
-export function precedence(task, failures, results, avoid, matrixSources, baselines, prefer = null, blanks = null) {
+// groupPools: puljen for hver gruppe (makeContext i rules.mjs).
+export function precedence(task, failures, results, avoid, matrixSources, baselines, prefer, blanks, groupPools) {
   const steps = [];
   steps.push({ step: 0, label: 'Faste krav (antal fejl)', value: failures.length });
   for (const r of task.rules) {
@@ -113,6 +131,13 @@ export function precedence(task, failures, results, avoid, matrixSources, baseli
   // Elever uden værdi spredes (474., rules.mjs measureBlanks): Balancér og
   // Ensartede før målene, Klyng og Saml efter Saml. Kun når der er nogen.
   if (blanks && blanks.early) steps.push({ step: 4.5, label: 'Elever uden værdi spredes (Balancér, Ensartede)', value: blanks.early.value });
+  // Først om hvert mål er opfyldt, den øverste regel først (545., Kenneths ja
+  // 21/12 2026), og derefter den vægtede sum.
+  for (const r of task.rules) {
+    if (GOAL_TYPES.has(r.type)) {
+      steps.push({ step: 4.8, label: `${r.name} på "${r.column}" opfyldt (regel ${r.index})`, rule: r.index, value: unmetPools(r, results[r.index], groupPools) });
+    }
+  }
   steps.push(weightedStep(5, 'Mål (vægtet)', task.rules.filter((r) => GOAL_TYPES.has(r.type)), results, baselines));
   steps.push(weightedStep(6, 'Saml (vægtet)', task.rules.filter((r) => r.type === 'group_sort'), results, baselines));
   if (blanks && blanks.late) steps.push({ step: 6.5, label: 'Elever uden værdi spredes (Klyng, Saml)', value: blanks.late.value });

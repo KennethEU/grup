@@ -292,3 +292,13 @@ export function poolCountsFor(freeRows, rules) {
     }
     return counts;
 }
+
+/**
+ * Efternøler-vinduets beskeder begynder med disse ord og nævner grupperne
+ * ved navn ("Liva Dam bliver i Gruppe 4"). Dannes grupperne om, passer
+ * navnene ikke længere, så engineRun.js fjerner beskederne, når de nye
+ * grupper lander. Uden det kunne kvitteringen stå videre ved siden af de
+ * nye grupper; en ny besked (fx "Session … gemt") forlænger den endda.
+ */
+export const LATECOMER_PLACED = 'Tilføjet:\n';
+export const LATECOMER_BROKEN = 'Noget kunne ikke overholdes:\n';

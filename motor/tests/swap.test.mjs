@@ -31,6 +31,9 @@ function attemptFor(input, seed = 1) {
   return attempt;
 }
 
+// Hvor mange prøvede bytter gjorde et mål opfyldt eller brudt (545.)?
+let goalChanges = 0;
+
 // Sammenligner de to veje for ét bytte: ændringen pr. trin, og hver regels
 // tal for hver af de to grupper.
 function checkSwap(attempt, s, t, label) {
@@ -40,6 +43,7 @@ function checkSwap(attempt, s, t, label) {
   const quick = Float64Array.from(state.trySwap(s, t));
   const slow = Float64Array.from(state.tryMoves([s, h, t, g]));
   quick.forEach((d, l) => {
+    if (d !== 0 && state.model.levels[l].kind === 'goalMet') goalChanges++;
     const same = state.integerLevel[l] ? d === slow[l] : close(d, slow[l]);
     assert.ok(same, `${label}: trin ${l} (${state.model.levels[l].kind}) giver ${d} uden at flytte, men ${slow[l]} ved at flytte`);
   });
@@ -99,6 +103,9 @@ for (const SET of ['testdata/saet-1', 'testdata/saet-2']) {
     }
     assert.ok(inputs > 250, `kun ${inputs} input`);
     assert.ok(swaps > 15000, `kun ${swaps} bytninger`);
+    // Trinnet "er målet opfyldt" har også været ændret, begge veje prøvet.
+    assert.ok(goalChanges > 100, `kun ${goalChanges} bytter ændrede, om et mål er opfyldt`);
+    goalChanges = 0;
     // Alle regeltyper har været prøvet.
     for (const type of ['strict_separate', 'separate', 'cluster', 'distribute', 'balance', 'minimizediff', 'group_sort']) assert.ok(kinds.has(type), `${type} mangler`);
   });

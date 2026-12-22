@@ -16,7 +16,7 @@ export function placementJudge(task, layout, baselines, groups) {
   groups.forEach((members, g) => {
     for (const s of members) state.raw(s, g);
   });
-  state.recompute();
+  state.watchGoals();
   return {
     levels: model.levels,
     // Ændringen pr. trin i rangordenen, hvis elev s kommer i gruppe g.

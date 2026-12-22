@@ -434,6 +434,26 @@ export function rememberedHomeGroup(groups, idStr) {
 }
 
 /**
+ * Rækkefølgen, de valgte efternølere sættes ind i (574. gennemsyn): først dem,
+ * der har en gruppe at komme tilbage til (de står i den, eller den husker dem,
+ * se rememberedHomeGroup), derefter de helt nye. Eleverne placeres én ad
+ * gangen, og en ny elev går til den mindste gruppe. Kom hun først, tog hun
+ * pladsen efter en fraværende, som så kom tilbage oveni eller blev flyttet.
+ * Ellers er rækkefølgen uændret.
+ *
+ * @param {Array} ids     de valgte elevers id'er
+ * @param {Array} groups  de grupper, eleverne kan høre til i
+ */
+export function returningFirst(ids, groups) {
+    const own = new Set();
+    for (const g of groups || []) {
+        for (const m of [...(g?.members || []), ...(Array.isArray(g?.absentIds) ? g.absentIds : [])]) own.add(memberIdStr(m));
+    }
+    const hasOwn = id => own.has(memberIdStr(id));
+    return [...ids.filter(hasOwn), ...ids.filter(id => !hasOwn(id))];
+}
+
+/**
  * Find den bedste ulåste gruppe til `student`.
  *
  * @param {object} student     - elevens række i klassens data
@@ -528,8 +548,11 @@ function makeScorer(student, groups, ctx) {
             sums[idx] += countPresent(g, byId);
             counts[idx] += 1;
         });
-        topicTotals = sums.map((n, i) => (counts[i] ? n / counts[i] : 0));
-        maxTopicTotal = Math.max(...topicTotals);
+        // Har ingen gruppe et af klassens emner, er der intet at fordele efter.
+        if (counts.some(Boolean)) {
+            topicTotals = sums.map((n, i) => (counts[i] ? n / counts[i] : 0));
+            maxTopicTotal = Math.max(...topicTotals);
+        }
     }
 
     // Reglerne sorteres ÉN gang i stedet for pr. gruppe. En regel på en kolonne
@@ -660,9 +683,11 @@ function makeScorer(student, groups, ctx) {
         // den gruppe, der ikke i forvejen har en elev fra samme stamgruppe.
         if (topicTotals) {
             const idx = findTopicIndex(classTopics, g.topic);
-            if (idx !== -1) {
-                score[L_TOPIC] = maxTopicTotal - topicTotals[idx];
-            }
+            // En gruppe uden emne (typisk lige tilføjet) er sit eget emne og
+            // tæller sine egne elever. Før fik den 0 point, som det mest
+            // fyldte emne, og kunne stå tom, mens de andre voksede
+            // (gennemgang 22/12 2026).
+            score[L_TOPIC] = maxTopicTotal - (idx !== -1 ? topicTotals[idx] : present);
         } else if (sourceById && studentSource !== null) {
             // Matrixens hele pointe: én fra hver stamgruppe. Motoren har det
             // som sit eget trin ("kilderne") ud fra matrix-delen af input, som

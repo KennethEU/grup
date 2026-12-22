@@ -897,6 +897,52 @@ describe('applyPlan', () => {
         expect(setupNotices.last.matrix.map(n => n.text)).toEqual(['Resultat matrix']);
     });
 
+    // 559. gennemsyn: Ctrl+Z tager kun elevlisten tilbage. Ændrer
+    // gendannelsen ikke elevlisten, må den ikke lægge et tomt fortryd-trin.
+    describe('fortryd-billedet', () => {
+        const allFive = 'Gruppe 1\nAnna Quist Fassov\nGustav Føgh\n\nGruppe 2\n'
+            + 'Melad Sayed\nSadaq Liban Abdi Hagi-Ali\nPernille Løvendorf Rørstrøm';
+
+        it('lægger intet trin, når alle er med, og ingen skifter fravær', () => {
+            restore(allFive);
+            expect(state._undoStack.length).toBe(0);
+        });
+
+        it('lægger intet trin uden fravær-fluebenet og uden nye elever', () => {
+            restore('Gruppe 1\nAnna Quist Fassov', { markAbsent: false });
+            expect(state._undoStack.length).toBe(0);
+        });
+
+        it('beholder Gentag, når intet blev ændret', () => {
+            setClass();
+            state._redoStack.length = 0;
+            state._redoStack.push([{ _rowId: 'r1', Navn: 'Gammel' }]);
+            const { groups } = parseGroupsText(allFive);
+            const r = resolveTextGroups(groups, state.currentClass.data, 'Navn');
+            const plan = buildPlan({ groups: r.groups, data: state.currentClass.data,
+                displayColumn: 'Navn', markAbsent: true, existingGroups: [] });
+            applyPlan(plan);
+            expect(state._redoStack.length).toBe(1);
+            state._redoStack.length = 0;
+        });
+
+        it('lægger ét trin, når en elev bliver fraværende', () => {
+            restore('Gruppe 1\nAnna Quist Fassov');
+            expect(state._undoStack.length).toBe(1);
+        });
+
+        it('lægger ét trin, når en fraværende elev kommer tilbage', () => {
+            const cls = CLASS_CSV.map(r => ({ ...r, _excluded: r._rowId === 'r3' }));
+            restore(allFive, { cls });
+            expect(state._undoStack.length).toBe(1);
+        });
+
+        it('lægger ét trin, når der kommer en ny elev', () => {
+            restore(allFive + '\nBertil Nordmand');
+            expect(state._undoStack.length).toBe(1);
+        });
+    });
+
     it('skriver grupperne med interne navne og _rowId-medlemmer', () => {
         restore('Gruppe 1\nAnna Quist Fassov\nGustav Føgh\n\nGruppe 6\nMelad Sayed');
         expect(state.storedStandardGroups).toEqual([

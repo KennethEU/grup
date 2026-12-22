@@ -256,6 +256,30 @@ test('fravær i mange stamgrupper: én kort sætning (318)', async () => {
   assert.equal(m.values.length, 3);
 });
 
+// Lærertur 22/12 2026 (574.): 17 elever med ét emne og 16 med de andre, og to
+// af de 17 var væk. Noten sagde "nogle matrixgrupper får to fra samme emne",
+// og linjen under sagde, at to grupper ingen fik fra emnet. Nu regnes der på
+// dem, der er til stede, og svaret fra motoren holdes op mod teksten.
+test('matrix "Fuld": "to fra samme" står kun, når dagens elever giver to', async () => {
+  const cases = [
+    [[5, 4, 4], [], true],       // alle til stede: den femte er til overs
+    [[5, 4, 4], [0], false],     // den overskydende er væk: ingen får to
+    [[5, 5, 4], [0], true],      // en anden stor stamgruppe har stadig en til overs
+    [[5, 5, 4], [0, 1], false],
+  ];
+  for (const [sizes, absentAt, expected] of cases) {
+    const input = bigMatrix(sizes, { mode: 'full' }, absentAt);
+    const answer = await run(input, {});
+    const m = answer.messages.find((x) => x.code === 'matrix-limited-by');
+    const home = new Map(input.matrix.homeGroups.flatMap((g) => g.members.map((id) => [id, g.id])));
+    const doubled = answer.groups.some((g) => new Set(g.members.map((id) => home.get(id))).size < g.members.length);
+    assert.equal(doubled, expected, `${sizes} uden ${absentAt}`);
+    assert.equal(/får to fra samme stamgruppe/.test(m.text), expected, m.text);
+    assert.match(m.text, /så der bliver 4 matrixgrupper\./);
+    if (!expected) assert.ok(m.text.endsWith('matrixgrupper.'), m.text);
+  }
+});
+
 // En efternøler uden stamgruppe: noten står både i prøvekørslen (check),
 // før eleven er placeret, og efter dannelsen. Den må derfor ikke sige "er
 // placeret" (lærertur 13/12 2026 kl. 23: stod ved siden af beskeden om, at
@@ -314,20 +338,6 @@ test('Fordel: "så lige, som klassen tillader", når det retfærdige antal selv 
     assert.equal(note.evenAsPossible, true, `frø ${seed}`);
     assert.equal(answer.rules[0].met, true, `frø ${seed}`);
   }
-});
-
-test('fairForcedMisses: tæller kun grupper, hvor det retfærdige antal er over dagens grænse', async () => {
-  const { fairForcedMisses } = await import('../engine/bounds.js');
-  // 9 A af 15 i grupper på 5: mindst 3 A (⌊9·5/15⌋), grænsen er 2.
-  assert.equal(fairForcedMisses([9, 5, 1], 15, [5, 5, 5]), 3);
-  // 8 A af 15: mindst 2 A (⌊8·5/15⌋), og 2 er tilladt.
-  assert.equal(fairForcedMisses([8, 6, 1], 15, [5, 5, 5]), 0);
-  // Blandede størrelser: 6 A af 10 i en gruppe på 6 og en på 4 (to værdier).
-  // Gruppen på 6 skal have mindst 3 A (grænse 3), gruppen på 4 mindst 2 (grænse 2).
-  assert.equal(fairForcedMisses([6, 4], 10, [6, 4]), 0);
-  // 66 "M" af 120 i fem grupper på 24: mindst 13, grænsen er 12 (250).
-  assert.equal(fairForcedMisses([66, 54], 120, [24, 24, 24, 24, 24]), 5);
-  assert.equal(fairForcedMisses([], 10, [5, 5]), 0);
 });
 
 // 237. gennemsyn: Opdel med en værdi, kun én elev har (fx "Andet" i en
@@ -424,6 +434,57 @@ test('Klyng: flere alene siger "med deres værdi"', async () => {
   const note = result.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
   assert.ok(note, JSON.stringify(result.messages));
   assert.match(note.text, /^Klyng på "Sprog": 2 elever står alene med deres værdi \(/);
+});
+
+// 563. gennemsyn: den svære testklasse har 3 Spansk, hvoraf to skal undgå
+// hinanden, så én står altid alene. Noten sagde "nok det bedste, denne
+// klasse tillader"; nu siger den, at aftalen er grunden. Med 4 Spansk kan de
+// stå 2 + 2, og så nævnes aftalen ikke.
+function clusterApartInput(values, avoid, seed = 1, target = 4) {
+  return {
+    contractVersion: 3,
+    view: 'home',
+    students: values.map((v, i) => ({ _rowId: `e${i}`, Sprog: v })),
+    rules: [{ type: 'cluster', column: 'Sprog' }],
+    columnOrders: {},
+    agreements: { together: [], avoid },
+    lockedGroups: [],
+    size: { mode: 'perGroup', target, adjust: 'plus' },
+    topics: [],
+    matrix: null,
+    budget: { maxSeconds: 2, maxAttempts: 5 },
+    seed,
+  };
+}
+
+test('Klyng: én alene på grund af Undgå hinanden siger, at aftalen er grunden', async () => {
+  // Grupper på 5: gruppernes størrelser giver ingen grænse (bounds.js).
+  const values = ['S', 'S', 'S', 'T', 'T', 'T', 'T', 'T', 'T', 'F', 'F', 'F', 'F', 'F', 'F'];
+  for (let seed = 1; seed <= 5; seed++) {
+    const result = await run(clusterApartInput(values, [['e1', 'e2']], seed, 5));
+    const note = result.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+    assert.ok(note, JSON.stringify(result.messages));
+    assert.match(note.text, /^Klyng på "Sprog": 1 elev står alene med sin værdi \(\{gruppe:\d\}\)\. Det kunne ikke undgås\. Det kommer af et par med samme værdi, der skal undgå hinanden \(\{elever\}\)\.$/);
+    assert.equal(note.unavoidable, true);
+    assert.deepEqual([...note.students].sort(), ['e1', 'e2']);
+  }
+});
+
+test('Klyng: 4 med samme værdi og ét par, der skal undgå hinanden, er opfyldt uden ord om aftalen', async () => {
+  const values = ['S', 'S', 'S', 'S', 'T', 'T', 'T', 'T', 'F', 'F', 'F', 'F'];
+  const result = await run(clusterApartInput(values, [['e1', 'e2']]));
+  assert.equal(result.rules[0].met, true);
+  assert.ok(!result.messages.some((m) => /undgå hinanden/.test(m.text) && m.rule === 0), JSON.stringify(result.messages));
+});
+
+// Ensartede tal for Klyng uden aftaler: et ulige antal i grupper på 2 er
+// grupperne, ikke en aftale, så noten nævner ingen aftale.
+test('Klyng: en undgåelse mellem to med hver sin værdi nævnes ikke', async () => {
+  const values = ['S', 'T', 'T', 'T', 'T', 'T', 'T', 'T', 'F', 'F', 'F', 'F'];
+  const result = await run(clusterApartInput(values, [['e0', 'e1']]));
+  const note = result.messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.ok(note, JSON.stringify(result.messages));
+  assert.ok(!/undgå hinanden/.test(note.text), note.text);
 });
 
 // 500. gennemsyn: Saml og Ensartede på en rangeret kolonne. Et Skal sammen-par
@@ -698,6 +759,31 @@ test('Saml på tekst: et par Lav og Middel, der skal sammen, nævnes i noten', a
   assert.match(notes[0].text, /Det kommer af et par, der skal være sammen, men har hver sin værdi \(\{elever\}\)\.$/);
 });
 
+// 548. gennemsyn: et Skal sammen-par med hver sin værdi er grunden, og Saml
+// alene ender samme sted. Så nævner noten ikke Fordel, heller ikke som "Saml
+// viger for …".
+test('Saml på tekst med et mål: et par, der skal sammen, gør ikke målet til grunden', () => {
+  const levels = ['Lav', 'Lav', 'Lav', 'Lav', 'Middel', '', '', ''];
+  const input = textInput([['e0', 'e4']], levels);
+  input.students.forEach((s, i) => { s.Køn = i % 2 ? 'Dreng' : 'Pige'; });
+  input.rules.push({ type: 'distribute', column: 'Køn' });
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  const groups = [['e0', 'e4', 'e1', 'e5'], ['e2', 'e3', 'e6', 'e7']].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  for (const likelyBest of [true, false]) {
+    const note = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest })
+      .find((m) => m.code === 'rule-not-met' && m.rule === 0);
+    assert.ok(note);
+    assert.match(note.text, /Det kommer af et par, der skal være sammen, men har hver sin værdi/);
+    assert.doesNotMatch(note.text, /Fordel/);
+  }
+});
+
 test('Saml på tekst: står én blandet gruppe uden blokken, nævnes blokken ikke', async () => {
   // Lav, Lav og Middel skal sammen i grupper på 4. De to andre Lav skal også
   // sammen og kan ikke stå på den sidste plads, så de blandes i en anden
@@ -723,4 +809,168 @@ test('Saml på tekst: tre elever med to værdier siger "elever"', async () => {
 test('Saml på tekst: uden parret er reglen opfyldt', async () => {
   const answer = await run(textInput([], TWELVE), {});
   assert.equal(answer.messages.filter((m) => m.code === 'rule-not-met' && m.rule === 0).length, 0);
+});
+
+// "Nok det bedste" med andre mål i samme trin (545. gennemsyn). Målene vejes
+// sammen (spec. 7.2), så Balancér øverst kan give efter for Fordel nedenunder.
+// Så er "det bedste, denne klasse tillader" forkert: noten nævner de andre mål.
+// De tunge regler i trinnet over (her Klyng) nævnes først (566. gennemsyn).
+test('"nok det bedste" nævner de andre mål i samme trin', () => {
+  const marks = [12, 12, 0, 0, 7, 7, 4, 10];
+  const students = marks.map((m, i) => ({ _rowId: `e${i}`, Karakter: String(m), Niveau: i % 2 ? 'Høj' : 'Lav', Sprog: i < 4 ? 'Tysk' : 'Fransk' }));
+  const input = {
+    contractVersion: 2, view: 'home', students,
+    rules: [{ type: 'balance', column: 'Karakter' }, { type: 'distribute', column: 'Niveau' }, { type: 'cluster', column: 'Sprog' }],
+    columnOrders: {}, agreements: { together: [], avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null,
+  };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  // Gruppe 1: 12, 12, 0, 7 (snit 7,75); gruppe 2: 0, 7, 4, 10 (snit 5,25).
+  // Snittet er 6,5, og 5 % af spændet (12) er 0,6: begge ligger uden for.
+  // Klyng på Sprog er brudt (e4 står alene med Fransk, e3 med Tysk); testen
+  // siger intet om dens egen note, kun at Balancérs note nævner den først.
+  const groups = [['e0', 'e1', 'e2', 'e4'], ['e3', 'e5', 'e6', 'e7']].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  const notes = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: true })
+    .filter((m) => m.code === 'rule-not-met');
+  const balance = notes.find((m) => m.rule === 0);
+  assert.ok(balance);
+  assert.equal(balance.likelyBest, true);
+  assert.match(balance.text, /Mange forsøg endte samme sted\. Det er nok det bedste, når Klyng på "Sprog" og Fordel på "Niveau" også skal med\.$/);
+  assert.doesNotMatch(balance.text, /denne klasse tillader/);
+  // Uden likelyBest er teksten uændret.
+  const plain = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+    .find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.match(plain.text, /Prøv at danne igen\.$/);
+});
+
+// Saml viger altid for målene (trinnet under dem). Med Saml Snit øverst og
+// Balancér Karakter under sagde noten "denne klasse tillader", selv om Saml
+// alene var opfyldt (547. gennemsyn). Nu nævner den Balancér.
+test('"nok det bedste" for Saml nævner målene over den', () => {
+  const snit = ['2,0', '2,1', '6,0', '6,1', '10,0', '10,1', '4,0', '8,0'];
+  const marks = [12, 12, 0, 0, 7, 7, 4, 10];
+  const students = marks.map((m, i) => ({ _rowId: `e${i}`, Snit: snit[i], Karakter: String(m) }));
+  const input = {
+    contractVersion: 2, view: 'home', students,
+    rules: [{ type: 'group_sort', column: 'Snit' }, { type: 'balance', column: 'Karakter' }],
+    columnOrders: {}, agreements: { together: [], avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null,
+  };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const baselines = computeBaselines(task, layout, groupPool);
+  const at = (id) => task.ids.indexOf(id);
+  // Begge grupper blander Snit fra 2 til 10, så Saml er brudt.
+  const groups = [['e0', 'e2', 'e4', 'e7'], ['e1', 'e3', 'e5', 'e6']].map((g) => g.map(at));
+  const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+  const collect = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: true })
+    .find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.ok(collect);
+  assert.match(collect.text, /Det er nok det bedste, når Balancér på "Karakter" også skal med\.$/);
+  assert.doesNotMatch(collect.text, /denne klasse tillader/);
+  // Uden likelyBest: "Prøv at danne igen" hjælper ikke, for Saml viger for
+  // Balancér hver gang. Noten siger hvorfor.
+  const plain = postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: false })
+    .find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.match(plain.text, /Saml viger for Balancér på "Karakter"\.$/);
+  assert.doesNotMatch(plain.text, /Prøv at danne igen/);
+});
+
+// Klyng står i trinnet over målene (levelPlan). Med 28 elever i grupper på 3,
+// Klyng Sprog, Fordel Køn og Balancér Fagligt niveau sagde Balancérs note
+// "når Fordel på "Køn" også skal med", men Balancér holdt både alene og med
+// Fordel: Klyng var grunden (566. gennemsyn). Nu nævner noten Klyng. Klyngs
+// egen note og et mål helt alene har den gamle tekst.
+test('"nok det bedste" for et mål nævner en tung regel over det', () => {
+  const marks = [12, 12, 0, 0, 7, 7, 4, 10];
+  const sprog = ['Tysk', 'Fransk', 'Spansk', 'Tysk', 'Fransk', 'Spansk', 'Tysk', 'Fransk'];
+  const notesFor = (rules) => {
+    const students = marks.map((m, i) => ({ _rowId: `e${i}`, Karakter: String(m), Sprog: sprog[i] }));
+    const input = {
+      contractVersion: 2, view: 'home', students, rules,
+      columnOrders: {}, agreements: { together: [], avoid: [] }, lockedGroups: [],
+      size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null,
+    };
+    const task = buildTask(input);
+    const layout = computeLayout(task);
+    const { blocks } = checkFeasibility(task, layout);
+    const groupPool = layout.groups.map((g) => g.pool);
+    const baselines = computeBaselines(task, layout, groupPool);
+    const at = (id) => task.ids.indexOf(id);
+    const groups = [['e0', 'e1', 'e2', 'e4'], ['e3', 'e5', 'e6', 'e7']].map((g) => g.map(at));
+    const evaluation = evaluate(task, groups, groupPool, blocks, baselines);
+    return postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest: true })
+      .filter((m) => m.code === 'rule-not-met' && m.likelyBest);
+  };
+  // Klyng nederst i opskriften: den står stadig i trinnet over Balancér.
+  const both = notesFor([{ type: 'balance', column: 'Karakter' }, { type: 'cluster', column: 'Sprog' }]);
+  const balance = both.find((m) => m.rule === 0);
+  const cluster = both.find((m) => m.rule === 1);
+  assert.ok(balance && cluster);
+  assert.match(balance.text, /Mange forsøg endte samme sted\. Det er nok det bedste, når Klyng på "Sprog" også skal med\.$/);
+  assert.match(cluster.text, /så det er nok det bedste, denne klasse tillader\.$/);
+  // Adskil og Adskil altid står i samme trin og får deres egne navne.
+  const separate = notesFor([{ type: 'balance', column: 'Karakter' }, { type: 'separate', column: 'Sprog', values: ['Tysk'] }])
+    .find((m) => m.rule === 0);
+  assert.match(separate.text, /når Adskil på "Sprog" også skal med\.$/);
+  // Balancér alene: den gamle tekst.
+  const alone = notesFor([{ type: 'balance', column: 'Karakter' }]);
+  assert.equal(alone.length, 1);
+  assert.match(alone[0].text, /så det er nok det bedste, denne klasse tillader\.$/);
+});
+
+// ── Gennemgang 22/12 2026 ────────────────────────────────────────────────────
+
+test('Opdel med "Antal grupper": en pulje på én elev siges også', () => {
+  const values = [...Array(15).fill('Pige'), ...Array(12).fill('Dreng'), 'Andet'];
+  const input = (size, list = values) => ({
+    contractVersion: 3, view: 'home', students: list.map((v, i) => ({ _rowId: `r${i}`, Køn: v })), rules: [{ type: 'aggregate', column: 'Køn' }],
+    columnOrders: {}, agreements: { together: [], avoid: [] }, lockedGroups: [], size, topics: [], budget: { maxSeconds: 1, maxAttempts: 2 }, seed: 1,
+  });
+  const notes = (i) => check(i).messages.filter((m) => m.code === 'small-pool' || m.code === 'split-empty-cells').map((m) => m.text);
+  const alone = 'Opdel: "Andet" har kun 1 elev, som derfor står alene i en gruppe ({elever}).';
+  assert.deepEqual(notes(input({ mode: 'perGroup', target: 4, adjust: 'plus' })), [alone]);
+  assert.deepEqual(notes(input({ mode: 'count', count: 7 })), [alone]);
+  // Den ene er en tom celle: beskeden om tomme celler siger det selv.
+  const blank = values.map((v) => (v === 'Andet' ? '' : v));
+  assert.deepEqual(notes(input({ mode: 'count', count: 7 }, blank)), ['Opdel på "Køn": 1 elev har ikke udfyldt "Køn" og står derfor alene i en gruppe ({elever}).']);
+  // To elever i puljen med "Antal grupper": ingen besked (som før).
+  assert.deepEqual(notes(input({ mode: 'count', count: 7 }, [...values, 'Andet'])), []);
+});
+
+test('to Adskil med hver sin værdi trækker ikke hver sin vej', async () => {
+  const input = {
+    contractVersion: 3, view: 'home', students: Array.from({ length: 28 }, (_, i) => ({ _rowId: `r${i}`, Rolle: i < 7 ? 'Leder' : i < 14 ? 'Kasserer' : '' })),
+    rules: [{ type: 'separate', column: 'Rolle', values: ['Leder'] }, { type: 'separate', column: 'Rolle', values: ['Kasserer'] }],
+    columnOrders: {}, agreements: { together: [], avoid: [] }, lockedGroups: [], size: { mode: 'count', count: 7 }, topics: [], budget: { maxSeconds: 1, maxAttempts: 3 }, seed: 1,
+  };
+  assert.deepEqual(check(input).messages, []);
+  const answer = await run(input);
+  assert.deepEqual(answer.messages, []);
+  assert.deepEqual(answer.rules.map((r) => r.met), [true, true]);
+  // Den samme værdi to gange siges stadig.
+  const twice = { ...input, rules: [input.rules[0], { ...input.rules[0] }] };
+  assert.deepEqual(check(twice).messages.map((m) => m.code), ['duplicate-rule']);
+});
+
+test('matrix "Fuld" med en låst gruppe: tallet siger, at de låste ikke er med', () => {
+  const homeGroups = [3, 4, 4].map((n, i) => ({ id: `Gruppe ${i + 1}`, members: Array.from({ length: n }, (_, k) => `g${i}e${k}`), topic: null }));
+  const lockedIds = ['g0e0', 'g1e0', 'g2e0'];
+  const students = homeGroups.flatMap((g) => g.members).filter((id) => !lockedIds.includes(id)).map((id) => ({ _rowId: id }));
+  const input = {
+    contractVersion: 3, view: 'matrix', students, rules: [], columnOrders: {}, agreements: { together: [], avoid: [] },
+    lockedGroups: [{ id: 'L1', number: 1, name: 'Gruppe 1', members: lockedIds, topic: null }], size: { mode: 'full' }, topics: [],
+    matrix: { source: 'homeGroup', homeGroups }, budget: { maxSeconds: 1, maxAttempts: 2 }, seed: 1,
+  };
+  const [m] = check(input).messages.filter((x) => x.code === 'matrix-limited-by');
+  assert.equal(m.text, 'Hver matrixgruppe får én elev fra hver stamgruppe. Stamgruppen "Gruppe 1" har kun 2 elever uden for de låste grupper, så der bliver 2 nye matrixgrupper. '
+    + 'Eleverne til overs fra de større stamgrupper fordeles, så nogle matrixgrupper får to fra samme stamgruppe.');
 });

@@ -17,7 +17,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeBounds, clusterMinAlone, clusterOddGroups, collectMinDistinct } from '../engine/bounds.js';
+import { computeBounds, clusterMinAlone, clusterOddGroups, collectMinDistinct, clusterApartMinAlone } from '../engine/bounds.js';
 import { buildTask } from '../engine/task.js';
 import { computeLayout } from '../engine/sizes.js';
 import { makeContext, measureRule } from '../engine/rules.js';
@@ -184,7 +184,8 @@ test('Klyng: grænsen med gruppernes størrelser er aldrig over det bedst mulige
     const textId = Array.from({ length: n }, () => (random() < 0.15 ? -1 : randomInt(random, letters)));
     const counts = new Map();
     for (const v of textId) if (v >= 0) counts.set(v, (counts.get(v) || 0) + 1);
-    const bound = clusterMinAlone([...counts.values()], sizes);
+    const withoutValue = textId.filter((v) => v < 0).length;
+    const bound = clusterMinAlone([...counts.values()], sizes, withoutValue);
     let best = Infinity;
     for (const groupOf of assignments(n, sizes)) {
       const cells = new Map();
@@ -242,13 +243,74 @@ test('Klyng: grænsen fra grupperne med et ulige antal pladser er aldrig over de
       if (best <= bound) break;
     }
     assert.ok(bound <= best, `størrelser ${sizes}, værdier ${textId}: grænse ${bound}, bedst ${best}`);
-    const before = Math.max(clusterMinAlone([...counts.values()], sizes), [...counts.values()].filter((c) => c === 1).length);
+    const before = Math.max(clusterMinAlone([...counts.values()], sizes, withoutValue), [...counts.values()].filter((c) => c === 1).length);
     if (bound === best && bound > before) tight++;
     checked++;
   }
   assert.ok(checked > 600, `kun ${checked} prøvet`);
   // Den nye grænse skal nå det bedste og være strammere end de gamle et godt stykke af gangene.
   assert.ok(tight > 20, `kun ${tight} gange strammere og nået`);
+});
+
+// Klyng (561. gennemsyn): grupper på 4. En klynge på 3 i en gruppe på 4
+// efterlader en plads til en elev alene eller uden værdi. Grænsen er aldrig
+// over det bedst mulige, med grupper på 2, 3 og 4 (flest på 4), enlige
+// værdier og elever uden værdi, og den skal nå det bedste og være strammere
+// end de gamle (kun enlige værdier, når en gruppe er på 4) et godt stykke af
+// gangene.
+test('Klyng: grænsen med grupper på 4 er aldrig over det bedst mulige (alle delinger)', () => {
+  const random = makeRandom(5611);
+  let checked = 0;
+  let tight = 0;
+  for (let trial = 0; trial < 1500; trial++) {
+    const k = 2 + randomInt(random, 2);
+    const sizes = Array.from({ length: k }, () => (random() < 0.6 ? 4 : 2 + randomInt(random, 2)));
+    if (!sizes.includes(4)) continue;
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 11) continue;
+    const letters = 1 + randomInt(random, 4);
+    const textId = Array.from({ length: n }, () => (random() < 0.12 ? -1 : randomInt(random, letters)));
+    const counts = new Map();
+    let withoutValue = 0;
+    for (const v of textId) {
+      if (v < 0) withoutValue++;
+      else counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    const values = [...counts.values()];
+    const bound = clusterMinAlone(values, sizes, withoutValue);
+    let best = Infinity;
+    for (const groupOf of assignments(n, sizes)) {
+      const cells = new Map();
+      for (let s = 0; s < n; s++) {
+        if (textId[s] < 0) continue;
+        const key = groupOf[s] * 16 + textId[s];
+        cells.set(key, (cells.get(key) || 0) + 1);
+      }
+      let alone = 0;
+      for (const c of cells.values()) if (c === 1) alone++;
+      if (alone < best) best = alone;
+      if (best <= bound) break;
+    }
+    assert.ok(bound <= best, `størrelser ${sizes}, værdier ${textId}: grænse ${bound}, bedst ${best}`);
+    const before = Math.max(values.filter((c) => c === 1).length, clusterOddGroups(values, sizes, withoutValue));
+    if (bound === best && bound > before) tight++;
+    checked++;
+  }
+  assert.ok(checked > 600, `kun ${checked} prøvet`);
+  assert.ok(tight > 20, `kun ${tight} gange strammere og nået`);
+});
+
+// Testklassen fra 560. gennemsyn: 120 elever i 30 grupper på 4, Tysk 71,
+// Spansk 15 og Fransk 34. To værdier med et ulige antal giver mindst 1 alene
+// (Spansk 3 + Tysk 1 i én gruppe); med en elev uden værdi i stedet for en
+// Fransk (Fransk 33) er der tre ulige værdier og stadig 1, og med to uden
+// værdi kan den sidste plads fyldes af dem.
+test('Klyng: 30 grupper på 4 med 71 Tysk og 15 Spansk giver mindst 1 alene', () => {
+  const fours = new Array(30).fill(4);
+  assert.equal(clusterMinAlone([71, 15, 34], fours, 0), 1);
+  assert.equal(clusterMinAlone([71, 15, 33], fours, 1), 1);
+  assert.equal(clusterMinAlone([71, 15, 32], fours, 2), 0);
+  assert.equal(clusterMinAlone([71, 15, 34], [...fours.slice(1), 5, 3], 0), 0);
 });
 
 // Eksemplet fra kommentaren i bounds.js: 8 grupper på 3, værdierne 8, 4, 5, 6 og 1.
@@ -381,4 +443,53 @@ test('Saml: grænsen i reglens eget tal er aldrig over nogen deling (motorens m�
     checked++;
   }
   assert.ok(checked > 1000 && positive > 15, `${checked} tjekket, ${positive} med det bedste over 0`);
+});
+
+// Klyng med Undgå hinanden (563. gennemsyn): én værdis elever, nogle par skal
+// i hver sin gruppe. Grænsen er aldrig over det bedst mulige, når aftalerne
+// holdes (de andre pladser fyldes af elever uden værdi), og den når det
+// bedste et godt stykke af gangene, hvor aftalerne gør tallet større.
+test('Klyng: grænsen med Undgå hinanden er aldrig over det bedst mulige (alle delinger)', () => {
+  const random = makeRandom(5631);
+  let checked = 0;
+  let raised = 0;
+  for (let trial = 0; trial < 1500; trial++) {
+    const k = 2 + randomInt(random, 3);
+    const sizes = Array.from({ length: k }, () => 1 + randomInt(random, 4));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 10) continue;
+    const count = 1 + randomInt(random, Math.min(n, 7));
+    const apart = [];
+    for (let a = 0; a < count; a++) {
+      for (let b = a + 1; b < count; b++) if (random() < 0.3) apart.push([a, b]);
+    }
+    const biggest = Math.max(...sizes);
+    const bound = clusterApartMinAlone(count, apart, biggest);
+    let best = Infinity;
+    for (const groupOf of assignments(n, sizes)) {
+      // Elev 0 … count-1 har værdien; resten har ingen.
+      if (apart.some(([a, b]) => groupOf[a] === groupOf[b])) continue;
+      const inGroup = new Map();
+      for (let s = 0; s < count; s++) inGroup.set(groupOf[s], (inGroup.get(groupOf[s]) || 0) + 1);
+      let alone = 0;
+      for (const c of inGroup.values()) if (c === 1) alone++;
+      if (alone < best) best = alone;
+      if (best <= bound) break;
+    }
+    if (best === Infinity) continue; // aftalerne kan ikke holdes
+    assert.ok(bound <= best, `størrelser ${sizes}, ${count} elever, par ${JSON.stringify(apart)}: grænse ${bound}, bedst ${best}`);
+    if (bound > (count === 1 ? 1 : 0) && bound === best) raised++;
+    checked++;
+  }
+  assert.ok(checked > 600, `kun ${checked} prøvet`);
+  assert.ok(raised > 50, `kun ${raised} gange over grænsen uden aftaler og nået`);
+});
+
+test('Klyng: 3 med samme værdi, hvoraf to skal undgå hinanden, giver 1 alene; 4 giver 0', () => {
+  assert.equal(clusterApartMinAlone(3, [[1, 2]], 4), 1);
+  assert.equal(clusterApartMinAlone(4, [[1, 2]], 4), 0);
+  assert.equal(clusterApartMinAlone(2, [[0, 1]], 4), 2);
+  // Grupper på 2: tre, der alle må være sammen, giver stadig 1 alene.
+  assert.equal(clusterApartMinAlone(3, [], 2), 1);
+  assert.equal(clusterApartMinAlone(20, [[0, 1]], 4), null);
 });

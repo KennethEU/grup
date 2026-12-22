@@ -21,6 +21,16 @@ import { groupTopic } from './groupTopic.js';
 import { sameNameDetails } from './cells.js';
 import { shownRows } from './columnOrders.js';
 
+/**
+ * Er kolonnens indhold skjult lige nu? Læreren har valgt "Skjul" på den, og
+ * "Vis skjult" er slået fra. Elevlisten viser prikker, og gruppekortene viser
+ * hverken mærkater eller snit fra den.
+ */
+export function isColumnMasked(col) {
+    const hidden = state.currentClass?.hiddenColumns;
+    return Array.isArray(hidden) && hidden.includes(col) && !state.showHiddenContent;
+}
+
 /** _rowId → elevrække for den klasse, der er åben. */
 export const studentById = computed(() => buildStudentIndex(state.currentClass?.data));
 

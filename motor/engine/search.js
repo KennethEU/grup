@@ -17,6 +17,13 @@ import { State } from './state.js';
 import { buildModules } from './modules.js';
 import { packBlocks } from './feasibility.js';
 
+// Så mange ryst får hvert trin i stagedStart, før det går videre.
+const STAGE_SHAKES = 30;
+
+// Forsøg nr. 2, 4, 6 … begynder med målene oppefra. Afhænger kun af nummeret,
+// så svaret er det samme på én og på flere kerner.
+export const stagedAttempt = (index) => index % 2 === 1;
+
 export class Attempt {
   constructor(task, layout, blocks, baselines, seed, options = {}) {
     this.task = task;
@@ -53,7 +60,8 @@ export class Attempt {
   build() {
     if (this.matrixFull) this.buildMatrixFull();
     else this.buildGreedy();
-    this.state.recompute();
+    // Fra nu af tæller det, om målene er opfyldt (se state.js).
+    this.state.watchGoals();
   }
 
   // Matrix "Fuld": kilde for kilde, gruppe for gruppe rundt (spec. 9.2), i
@@ -418,6 +426,31 @@ export class Attempt {
     return active;
   }
 
+  // Målene oppefra, ét ad gangen: først den øverste regel alene, så de to
+  // øverste, og så videre. Med alle regler på én gang endte søgningen af og til
+  // et sted, hvor den øverste regel var rød, selv om den kunne opfyldes: vejen
+  // derhen gik gennem delinger, der var værre for de andre (gennemgang 22/12
+  // 2026: Ensartede over Balancér, rød i 6 af 6 dannelser). Højst en fjerdedel
+  // af forsøgets arbejde bruges her.
+  stagedStart(everyone) {
+    const { state } = this;
+    const limit = this.evaluationLimit;
+    this.evaluationLimit = state.evaluations + Math.floor((limit - state.evaluations) / 4);
+    for (let count = 1; count < state.gates.length; count++) {
+      const top = state.gates[count - 1].level;
+      state.watchGoals(count);
+      this.localSearch(everyone);
+      for (let k = 0; k < STAGE_SHAKES && state.totals[top] > 0.5 && !this.budgetSpent(); k++) {
+        const length = this.log.length;
+        const before = Float64Array.from(state.totals);
+        this.localSearch(this.shake(3));
+        if (state.compare(state.totals, before) > 0) this.revertTo(length);
+      }
+    }
+    this.evaluationLimit = limit;
+    state.watchGoals();
+  }
+
   budgetSpent() {
     return this.state.evaluations >= this.evaluationLimit;
   }
@@ -426,10 +459,14 @@ export class Attempt {
   // så mange afprøvede bytninger (et loft, der ikke afhænger af tiden).
   // tick() kaldes mellem ryst-runderne (fremgang og Stop) og giver true, når
   // læreren har trykket Stop.
-  async run({ shakes, evaluationLimit, stale, isBest, tick }) {
+  // staged: begynd med målene oppefra (stagedStart). Hvert andet forsøg gør
+  // det, så de to veje til en god deling begge bliver prøvet (stagedAttempt).
+  async run({ shakes, evaluationLimit, stale, isBest, tick, staged = false }) {
     this.evaluationLimit = evaluationLimit;
     this.build();
-    this.localSearch(Array.from({ length: this.task.n }, (_, i) => i));
+    const everyone = Array.from({ length: this.task.n }, (_, i) => i);
+    if (staged && this.state.gates.length > 1) this.stagedStart(everyone);
+    this.localSearch(everyone);
     let best = Float64Array.from(this.state.totals);
     let bestLength = this.log.length;
     let sinceBetter = 0;

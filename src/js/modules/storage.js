@@ -374,7 +374,10 @@ export function groupsHaveUnknownMembers(saved, rows) {
         const groups = Array.isArray(saved[key]) ? saved[key] : [];
         for (const g of groups) {
             const members = Array.isArray(g && g.members) ? g.members : [];
-            if (members.some(id => !known.has(id))) return true;
+            // En udmeldt elev bliver stående på kortet som et objekt med
+            // isGhost (forslag W1). Hun er ikke ukendt. Før afviste "Hent de
+            // nye grupper" altid en klasse med en udmeldt elev.
+            if (members.some(m => !(m && m.isGhost) && !known.has(m && typeof m === 'object' ? m.id : m))) return true;
         }
     }
     return false;

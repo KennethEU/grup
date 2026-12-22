@@ -25,20 +25,35 @@ async function setup(page: Page) {
 }
 
 test('Saml på tekst: noten nævner parret, og advarslen før står ikke ved siden af', async ({ page }) => {
+    // Står advarslen og noten nogensinde i stakken på samme tid? En
+    // MutationObserver tæller det ved hver ændring af siden, også i det
+    // øjeblik prøvekørslens note afløser advarslen.
+    await page.addInitScript(() => {
+        (window as any).bothShown = 0;
+        new MutationObserver(() => {
+            const texts = [...document.querySelectorAll('.gh-hint')].map(e => e.textContent || '');
+            if (texts.some(t => t.includes('de har forskellige værdier'))
+                && texts.some(t => t.includes('Det kommer af et par, der skal være sammen'))) (window as any).bothShown++;
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     await setup(page);
     await openRecipe(page);
     // Før dannelsen: advarslen om aftalen, eller prøvekørslens note, der
     // nævner parret. Aldrig begge.
     const warning = page.locator('.gh-hint').filter({ hasText: 'de har forskellige værdier' });
     const note = page.locator('.gh-hint').filter({ hasText: 'Det kommer af et par, der skal være sammen' });
-    await expect(warning.or(note).first()).toBeVisible();
-    expect((await warning.count()) + (await note.count())).toBe(1);
+    // Tælles i ÉN måling. To count() efter hinanden kunne tælle advarslen, før
+    // prøvekørslens note nåede frem, og noten bagefter, så summen blev 2, selv
+    // om de aldrig stod samtidig (flaky i Firefox under parallel kørsel, 556.
+    // gennemsyn). "Aldrig begge" bevises af bothShown herunder.
+    await expect(warning.or(note)).toHaveCount(1);
     await generateGroups(page);
     await expect(note).toHaveCount(1);
     if (process.env.SHOT) { await openRecipe(page); await page.waitForTimeout(1500); await page.screenshot({ path: process.env.SHOT }); }
     await expect(note).toContainText('Saml på "Niveau" er ikke helt opfyldt');
     await expect(note).toContainText('men har hver sin værdi (Anna, Emil)');
     await expect(warning).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).bothShown)).toBe(0);
 });
 
 // Noten om Saml må kun tie advarslen om Saml. Har opskriften også Ensartede

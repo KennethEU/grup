@@ -1,19 +1,20 @@
 import { createApp } from 'vue';
 import App from '../../components/App.vue';
 import { undo, redo, state, undoShortcut } from './state.js';
-import { autoSave, flushPendingWrites } from './classActions.js';
+import { autoSave, flushPendingWrites, hasRejectedSave } from './classActions.js';
 import { rememberStorageAtHide, checkStorageAfterRestore } from './storage.js';
 import { writeNow } from './classLock.js';
 import { initGlobalTooltip } from './tooltip.js';
 import { isModalOpen } from '../../composables/useModalFocus.js';
 import { classStore } from './classStore.js';
-import { watchForNewBuild } from './newBuild.js';
+import { watchForNewBuild, setUnsavedCheck } from './newBuild.js';
 import { preparePage } from './page.js';
 
 initGlobalTooltip();
 
 // En ny udgave lagt op, mens fanen stod åben: se newBuild.js.
 watchForNewBuild();
+setUnsavedCheck(hasRejectedSave);
 
 // Til fejlfinding i browserens konsol.
 window.appDebug = { classStore, state, undo, redo };

@@ -103,3 +103,24 @@ test('En rangeret kolonne med tal i cellerne får intet snit', async ({ page }) 
     await expect(line).toHaveText(/^\s*Snit\s*Karakter 7,8\s*$/);
     await expect(line).not.toContainText('Niveau');
 });
+
+// Gennemgang 22/12 2026: karakterkolonnen er skjult i elevlisten (prikker),
+// men med Tags slået til stod hver elevs karakter på gruppekortet.
+test('En skjult kolonne står ikke på gruppekortene, før læreren trykker Vis skjult', async ({ page }) => {
+    await createClass(page, 'Skjult på kort E2E', CSV);
+    await page.locator('th').filter({ hasText: 'Snit' }).first().click({ button: 'right' });
+    await expect(page.getByRole('button', { name: /Vis skjult/ })).toBeVisible();
+    await goToGroups(page);
+    await addBalance(page, 'Snit');
+    await addRecipeRule(page, { type: 'Fordel', column: 'Køn' });
+    await generateGroups(page);
+    await page.getByRole('button', { name: 'Tags' }).click();
+    const cards = page.locator('.group-card:not(.group-list-leave-active)');
+    // Køn er ikke skjult, så dens mærkater står der.
+    await expect(cards.first()).toContainText('K');
+    await expect(cards.filter({ hasText: /7,5|2,5|5,0/ })).toHaveCount(0);
+
+    await page.evaluate(() => { (window as any).appDebug.state.showHiddenContent = true; });
+    await expect(cards.filter({ hasText: /7,5|2,5/ })).toHaveCount(2);
+    await expect(cards.first().locator('.group-average')).toContainText('5,0');
+});

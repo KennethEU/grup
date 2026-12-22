@@ -36,7 +36,7 @@ const progressText = computed(() => {
     if (Number.isFinite(p.seconds)) parts.push(`${Math.round(p.seconds)} sek.`);
     return parts.join(' · ');
 });
-import { checkForNewBuild, isChunkLoadError, PART_UNAVAILABLE_MESSAGE } from '../js/modules/newBuild.js';
+import { checkForNewBuild, honestAboutSaving, isChunkLoadError, PART_UNAVAILABLE_MESSAGE } from '../js/modules/newBuild.js';
 
 // Fejlfanger: fejl, som ingen komponent fanger, vises i fejlbanneret.
 const appError = ref(null);
@@ -48,7 +48,7 @@ onErrorCaptured((err, instance, info) => {
     // er det forbindelsen.
     if (isChunkLoadError(err)) {
         (checkForNewBuild() || Promise.resolve(false)).then((isNew) => {
-            if (!isNew) appError.value = PART_UNAVAILABLE_MESSAGE;
+            if (!isNew) appError.value = honestAboutSaving(PART_UNAVAILABLE_MESSAGE);
         });
         return false;
     }

@@ -64,6 +64,25 @@ test('En elev, der kommer tilbage og stadig sidder i en gruppe, flyttes og duble
     await expect(page.locator('.group-members-list li').filter({ hasText: 'David' })).toHaveCount(1);
 });
 
+// 549. gennemsyn: kvitteringen nævner gruppen ("David bliver i Gruppe 2").
+// Dannes grupperne om, står David et andet sted, og en ny besked (fx
+// "Session … gemt") forlængede den gamle. Nu fjernes den, når de nye grupper lander.
+test('Efternølerens kvittering forsvinder, når grupperne dannes om', async ({ page }) => {
+    await createClass(page, 'Kvittering Test');
+    await goToGroups(page);
+    await generateGroups(page);
+    await setAbsent(page, 'David');
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await addLatecomer(page, 'David');
+    const receipt = page.locator('.notification-container').getByText(/David bliver i Gruppe \d+/);
+    await expect(receipt).toBeVisible({ timeout: 10000 });
+
+    await page.locator('.recipe-bar .recipe__go').click();
+    await expect.poll(() => page.evaluate(() => (window as any).appDebug.state.isGenerating),
+        { timeout: 90000 }).toBe(false);
+    await expect(receipt).toHaveCount(0);
+});
+
 test('Klassens emner runder gruppeantallet og står på kortene — hintet passer med resultatet', async ({ page }) => {
     await createClass(page, 'Emne Test');
     await goToGroups(page);

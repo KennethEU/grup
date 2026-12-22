@@ -55,8 +55,8 @@ import RuleMark from './app/RuleMark.vue';
                 Gruppeopskriften viser reglerne i de trin, de vejer i. Inden for et trin er
                 rækkefølgen en prioritering, og <strong>den øverste vejer mest</strong>: to regler
                 i "Vejer tungt", der ikke kan holdes samtidig, afgøres altid til fordel for den
-                øverste, og målene trækker alle, men den øverste mest, den næste lidt mindre, og så
-                videre. Har du fx to <em>Fordel</em>-regler, på køn og på niveau, så træk den
+                øverste, og målene opfyldes oppefra: den øverste først, så den næste, og så videre.
+                De mål, der ikke kan opfyldes, kommer så tæt på, som de kan. Har du fx to <em>Fordel</em>-regler, på køn og på niveau, så træk den
                 vigtigste op med pilene eller med musen. En regel kan ikke flyttes til et andet
                 trin: står der en <em>Klyng</em> under en <em>Fordel</em> i din liste, vejer Klyng
                 alligevel tungest.
@@ -100,7 +100,7 @@ import RuleMark from './app/RuleMark.vue';
             <p class="muted-text muted-text--tight">
                 Du kan godt have flere af <strong>Balancér</strong>, <strong>Ensartede</strong> og
                 <strong>Saml</strong> på én gang, fx balancere både karakter og fravær. Balancér og
-                Ensartede er mål og regnes med sammen med Fordel, den øverste mest; Saml kommer
+                Ensartede er mål ligesom Fordel, og den øverste går forud; Saml kommer
                 altid sidst. Kan de ikke alle gå op, giver den nederste efter først. Så træk den
                 vigtigste op. En talregel på en <em>tekst</em>kolonne kan ikke regne: giv kolonnen
                 en rækkefølge først (se afsnittet om rangering nedenfor).

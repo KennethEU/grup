@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch, onMounted } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { saveAndConfirm } from '../js/modules/classActions.js';
-import { pushUndo, undoAddColumn } from '../js/modules/state.js';
+import { pushUndo, discardLastUndoIfUnchanged, undoAddColumn } from '../js/modules/state.js';
 import { teacherColumns } from '../js/modules/students.js';
 import { canonicalSpellings, ownCell, valueKey } from '../js/modules/cells.js';
 import { validateColumnName } from '../js/modules/columnActions.js';
@@ -190,6 +190,9 @@ const apply = () => {
     });
 
     if (addedColumn) undoAddColumn(colName, state.currentClass.data);
+    // Skrev overskrivningen præcis det, der stod, er der intet at fortryde,
+    // og billedet fra pushUndo smides væk igen (557. gennemsyn).
+    else discardLastUndoIfUnchanged();
 
     // Kategoriernes rækkefølge huskes til Ranger (428. gennemsyn). Skriver
     // læreren Lav, Middel, Høj som regel 1, 2 og 3, foreslår Ranger netop den

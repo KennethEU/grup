@@ -26,6 +26,22 @@ const RELOAD_HINT = 'Tjek forbindelsen, og genindlæs siden (F5, på Mac Cmd+R).
 export const PART_UNAVAILABLE_MESSAGE = `En del af programmet kunne ikke hentes. ${RELOAD_HINT}`;
 export const EXCEL_UNAVAILABLE_MESSAGE = `Excel-delen af programmet kunne ikke hentes. ${RELOAD_HINT}`;
 
+// "Dine klasser er gemt" passer ikke, når browserens lager er fuldt, og det
+// seneste gem blev afvist. Så ville beskeden få læreren til at genindlæse og
+// miste det (gennemgang 22/12 2026). main.js giver opslaget (hasRejectedSave i
+// classActions.js), så denne lille fil ikke skal hente resten af programmet.
+const SAVED = 'Dine klasser er gemt.';
+const NOT_SAVED = 'Men vent: lageret er fuldt, og dit seneste arbejde er ikke gemt. Hent en backup, eller slet gamle sessioner i Historik først.';
+let isUnsaved = () => false;
+export function setUnsavedCheck(fn) {
+    isUnsaved = fn;
+}
+
+/** Beskeden, som den skal stå lige nu: passer "Dine klasser er gemt"? */
+export function honestAboutSaving(message) {
+    return isUnsaved() ? message.replace(SAVED, NOT_SAVED) : message;
+}
+
 /** Hovedfilen, som en side peger på: `./assets/index-XXXX.js` i drift. */
 function entryScript(doc) {
     const el = doc.querySelector('script[type="module"][src]');
@@ -92,8 +108,9 @@ export function isChunkLoadError(err) {
 export async function reportPartUnavailable(err, message) {
     const check = isChunkLoadError(err) ? checkForNewBuild() : null;
     if (check && await check) return null;
-    window.notifyError?.(message);
-    return message;
+    const text = honestAboutSaving(message);
+    window.notifyError?.(text);
+    return text;
 }
 
 /**
@@ -108,7 +125,7 @@ export function watchForNewBuild() {
         const check = checkForNewBuild();
         if (!check) return;
         check.then((isNew) => {
-            if (isNew) window.notifyError?.(NEW_BUILD_MESSAGE);
+            if (isNew) window.notifyError?.(honestAboutSaving(NEW_BUILD_MESSAGE));
         });
     });
 }

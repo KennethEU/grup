@@ -586,3 +586,30 @@ test('Skal sammen pakkes samlet: kun blokkene i hovedpersonens pulje tæller', a
   assert.ok(groupWith(answer, 'X').includes('B'));
   assert.equal(judge(input, answer).prefer.best, 0);
 });
+
+// Gennemgang 22/12 2026: fem elever skal undgå hinanden i fire grupper. To af
+// dem ender altså sammen, og så kan det lige så godt være de to, der ønsker
+// det. Motoren sagde "kan ikke komme i gruppe med", også når de stod sammen,
+// og stoppede efter ønsket var brudt i 19 af 40 dannelser.
+test('Gerne oven på en Undgå hinanden, der ikke kan holdes: ønsket er muligt og bliver holdt', async () => {
+  const ids = Array.from({ length: 24 }, (_, i) => `e${i}`);
+  const input = (seed, avoid) => ({
+    contractVersion: 3, view: 'home', students: ids.map((id) => ({ _rowId: id })), rules: [], columnOrders: {},
+    agreements: { together: [], avoid, prefer: [['e0', 'e1']] }, lockedGroups: [], size: { mode: 'count', count: 4 },
+    topics: [], budget: { maxSeconds: 10, maxAttempts: 20, minAttempts: 3 }, seed,
+  });
+  const five = [ids.slice(0, 5)];
+  assert.deepEqual(check(input(1, five)).messages.map((m) => m.code), ['avoid-unavoidable']);
+  for (let seed = 1; seed <= 20; seed++) {
+    const answer = await run(input(seed, five));
+    const group = answer.groups.find((g) => g.members.includes('e0')).members;
+    assert.ok(group.includes('e1'), `frø ${seed}: ønsket er ikke holdt`);
+    assert.ok(!answer.messages.some((m) => m.code === 'prefer-unavoidable'), `frø ${seed}`);
+    assert.equal(judge(input(seed, five), answer).prefer.best, 0);
+  }
+  // Kan Undgå hinanden holdes (fire elever), vinder den som før.
+  const four = [ids.slice(0, 4)];
+  assert.deepEqual(check(input(1, four)).messages.map((m) => m.code), ['prefer-unavoidable']);
+  const kept = await run(input(1, four));
+  assert.ok(!kept.groups.find((g) => g.members.includes('e0')).members.includes('e1'));
+});

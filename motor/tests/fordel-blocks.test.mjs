@@ -8,13 +8,13 @@ import assert from 'node:assert/strict';
 
 import { fordelBlockMinDeviation, fordelCostlyBlocks } from '../engine/bounds.js';
 import { fairDeviation } from '../engine/rules.js';
+import { splitEven } from '../engine/sizes.js';
 import { makeRandom, randomInt } from '../engine/random.js';
 
 // Det sande minimum: alle måder at lægge eleverne i grupperne, hvor hver
 // blok står samlet. value[s] er elevens værdi (-1 = uden værdi).
 function bruteForce(value, V, sizes, blocks) {
   const n = value.length;
-  const N = n;
   const counts = new Array(V).fill(0);
   for (const v of value) if (v >= 0) counts[v]++;
   const blockOf = new Array(n).fill(-1);
@@ -26,7 +26,7 @@ function bruteForce(value, V, sizes, blocks) {
   const place = (s) => {
     if (s === n) {
       let total = 0;
-      for (let g = 0; g < sizes.length; g++) for (let v = 0; v < V; v++) total += fairDeviation(here[g][v], counts[v], sizes[g], N);
+      for (let g = 0; g < sizes.length; g++) for (let v = 0; v < V; v++) total += fairDeviation(here[g][v], counts[v], sizes.length);
       if (total < best) best = total;
       return;
     }
@@ -65,10 +65,10 @@ test('Fordel med blokke: tallet er det sande minimum (små klasser, alle delinge
   let checked = 0;
   let positive = 0;
   for (let trial = 0; trial < 700; trial++) {
+    // Størrelser som motorens: højst én elev forskel (splitEven i sizes.js).
     const k = 2 + randomInt(random, 3);
-    const sizes = Array.from({ length: k }, () => 2 + randomInt(random, 3));
-    const n = sizes.reduce((a, b) => a + b, 0);
-    if (n > 11) continue;
+    const n = 2 * k + randomInt(random, 12 - 2 * k);
+    const sizes = splitEven(n, k);
     const V = 2 + randomInt(random, 2);
     const value = Array.from({ length: n }, () => (random() < 0.12 ? -1 : randomInt(random, V)));
     // Én til tre blokke på 2 til 4 elever, uden fælles elever.
@@ -102,8 +102,8 @@ test('Fordel med blokke: uden blokke er tallet 0', () => {
   const random = makeRandom(5092);
   for (let trial = 0; trial < 200; trial++) {
     const k = 2 + randomInt(random, 6);
-    const sizes = Array.from({ length: k }, () => 2 + randomInt(random, 5));
-    const n = sizes.reduce((a, b) => a + b, 0);
+    const n = 2 * k + randomInt(random, 5 * k);
+    const sizes = splitEven(n, k);
     const V = 2 + randomInt(random, 4);
     const counts = new Array(V).fill(0);
     let blanks = 0;
@@ -132,10 +132,10 @@ test('Fordel med blokke: kun de dyre blokke giver aldrig et for højt tal', () =
   let checked = 0;
   let positive = 0;
   for (let trial = 0; trial < 700; trial++) {
+    // Størrelser som motorens: højst én elev forskel (splitEven i sizes.js).
     const k = 2 + randomInt(random, 3);
-    const sizes = Array.from({ length: k }, () => 2 + randomInt(random, 3));
-    const n = sizes.reduce((a, b) => a + b, 0);
-    if (n > 11) continue;
+    const n = 2 * k + randomInt(random, 12 - 2 * k);
+    const sizes = splitEven(n, k);
     const V = 2 + randomInt(random, 2);
     const value = Array.from({ length: n }, () => (random() < 0.12 ? -1 : randomInt(random, V)));
     const order = [...Array(n).keys()].sort(() => random() - 0.5);

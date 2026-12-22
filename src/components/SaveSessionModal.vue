@@ -119,13 +119,18 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <!-- role=radiogroup + aria-labelledby: man hører spørgsmålet, når
                man lander på den første valgmulighed. En løs <label> uden en
                kontrol at pege på springes over. -->
-          <p id="gs-type" class="field-heading">Hvilket hold grupper vil du gemme?</p>
+          <!-- Etiketterne siger, hvad der faktisk gemmes (572. gennemsyn):
+               "matrix" gemmer stamgrupperne med (saveCurrentSession), og
+               Historik kalder det "Stamgrupper + matrixgrupper". Før stod der
+               "Stamgrupper (Runde 1)" og "Matrixgrupper (Runde 2)", så en
+               lærer kunne tro, at hun skulle gemme to gange for at få begge. -->
+          <p id="gs-type" class="field-heading">Hvad vil du gemme?</p>
 
           <div class="radio-group" role="radiogroup" aria-labelledby="gs-type">
               <label class="radio-option">
                   <input type="radio" name="sessionstype" v-model="sessionType" value="standard">
                   <span class="radio-label">
-                      <strong>Stamgrupper</strong> (Runde 1)
+                      Kun <strong>stamgrupperne</strong>
                   </span>
               </label>
 
@@ -139,7 +144,7 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
                     :aria-describedby="matrixAvailable ? null : 'gs-matrix-note'"
                   >
                   <span class="radio-label">
-                      <strong>Matrixgrupper</strong> (Runde 2)
+                      <strong>Stamgrupperne og matrixgrupperne</strong>
                       <span v-if="matrixStale" id="gs-matrix-note" class="radio-note">
                           Matrixen er dannet ud fra dine forrige stamgrupper. Gå til {{ UI_NAMES.matrix }}, og tryk {{ UI_NAMES.generateMatrix }}.
                       </span>

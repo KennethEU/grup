@@ -12,7 +12,7 @@ import { computeLayout } from './sizes.js';
 import { checkFeasibility } from './feasibility.js';
 import { computeBaselines, evaluate, atBestPossible } from './rules.js';
 import { computeBounds } from './bounds.js';
-import { Attempt } from './search.js';
+import { Attempt, stagedAttempt } from './search.js';
 import { attemptSeed } from './random.js';
 
 let setup = null;
@@ -41,6 +41,7 @@ self.onmessage = async (event) => {
       let last = now();
       const result = await attempt.run({
         ...params,
+        staged: stagedAttempt(msg.index),
         tick: async () => {
           if (now() - last >= PROGRESS_MS) {
             last = now();

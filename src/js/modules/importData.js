@@ -1,5 +1,5 @@
 import { parseCSV, stripListMarkers } from './csv.js';
-import { stripEmptyColumns } from './students.js';
+import { stripEmptyColumns, pickDisplayColumn, isNumberColumn } from './students.js';
 import { nfc, cellNumber, sameNameShown, sameNameKey } from './cells.js';
 import { readLectio, extractLectioNames } from './lectio.js';
 import { HEADER_WORDS, nameParts } from './headerWords.js';
@@ -24,8 +24,13 @@ export function normalizeImportHeaders(headers) {
 
 // Har cellen indhold? Samme regel overalt i importen: en formateret tom
 // celle (t:'z'), en celle med kun mellemrum og en manglende celle er tomme.
+// En formel tæller kun som indhold, når filen ikke har gemt dens resultat.
+// Er resultatet tom tekst (=HVIS(A2="";"";"A") trukket ned under listen), er
+// cellen tom for læreren. Før blev et ark med sådan en formel i 1.000 rækker
+// afvist som for stort (gennemgang 22/12 2026).
 function hasContent(cell) {
-    return Boolean(cell) && cell.t !== 'z' && (String(cell.v ?? '').trim() !== '' || Boolean(cell.f));
+    return Boolean(cell) && cell.t !== 'z'
+        && (String(cell.v ?? '').trim() !== '' || (Boolean(cell.f) && cell.v === undefined));
 }
 
 export function sheetDataCells(sheet) {
@@ -390,7 +395,14 @@ export function sheetToImport(sheet, utils, maxStudents) {
         else if (cell?.t === 'e') { cells[key] = { t: 's', v: '', w: '' }; errorCells++; }
         else cells[key] = cell?.t !== 'n' ? cell : { ...cell, w: cellText(cell) };
     }
-    return { csv: utils.sheet_to_csv(cells, { blankrows: false }), mergedFilled: merged.filled, errorCells };
+    // "sep=," øverst: teksten er skrevet med komma, og det siges til
+    // parseCSV (csv.js), som så ikke gætter. SheetJS citerer kun celler med
+    // komma, anførselstegn eller linjeskift. Et semikolon eller en tabulator i
+    // en celle står uciteret, og gættet (detectDelimiter) lod dem vinde: et ark
+    // med én kolonne ("Anna; 1g") eller med et ";" på hver linje blev delt i
+    // to kolonner uden et ord (542. gennemsyn). Linjen forsvinder i parseCSV.
+    const csv = utils.sheet_to_csv(cells, { blankrows: false });
+    return { csv: 'sep=,\n' + csv, mergedFilled: merged.filled, errorCells };
 }
 
 /** Beskeden til læreren om fejlceller, der er sat ind som tomme, eller null. */
@@ -532,6 +544,21 @@ function sameNamesText(same, advice) {
 }
 
 /**
+ * Er første kolonne løbenumre og anden kolonne navne, i en liste uden
+ * kolonnenavne? Numrene skal tælle op med én ad gangen, og næsten alle værdier
+ * i anden kolonne skal være tekst og forskellige. Så rammes en anonym liste
+ * ("1  Pige", "2  Dreng") ikke: dér er numrene elevernes navne.
+ */
+function numberedNames(rows) {
+    if (rows.length < 3) return false;
+    if (!isNumberColumn(rows.map(r => r[0]))) return false;
+    const names = rows.map(r => String(r[1] ?? '').trim()).filter(Boolean);
+    const words = names.filter(n => /\p{L}{2}/u.test(n));
+    return names.length * 10 >= rows.length * 8 && words.length === names.length
+        && new Set(names.map(n => n.toLowerCase())).size * 10 >= names.length * 8;
+}
+
+/**
  * Læs en indsat tekst eller en CSV-fil som en klasse: kolonnenavne, rækker og
  * advarsler, uden at gemme noget. createClass() (classStore.js) gemmer det,
  * denne funktion giver, og importens udsnit ("Sådan bliver klassen" i
@@ -552,6 +579,7 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // NFC før alt andet: "å" skrevet som a + ring (typisk kopieret ud af
     // en PDF) gemmes som det ene tegn, et dansk tastatur skriver. Ellers
     // bliver "Århus" og "Århus" to værdier i hver regel og hver liste.
+    // nfc() fjerner også usynlige tegn.
     const rawParsed = parseCSV(nfc(csvContent));
     if (rawParsed.length === 0) return { error: 'Tom fil' };
 
@@ -587,14 +615,37 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     }
 
     let titleLine = null;
+    // Sumlinjer ØVERST ("Gennemsnit  8,25" over eller lige under
+    // kolonnenavnene). Før blev de elever uden et ord, og stod en over
+    // kolonnenavnene, blev "Navn" også en elev (568. gennemsyn). Se
+    // summaryRowLabel; samme krav som nederst.
+    const topSummaryLabels = [];
     // Første linje er kolonnenavne ud fra et gæt (tal under tekst, værdier
     // der går igen) og ikke et kendt kolonnenavn: så kan det være en elev,
     // der er blevet til kolonnenavne. Det siges i en advarsel nedenfor.
     let guessedHeaders = false;
     if (hasHeaders === 'auto') {
-        if (isTitleLine(rows)) {
+        // Over kolonnenavnene springes sumlinjer kun over, når linjen under
+        // dem har et rigtigt kolonnenavn (hasKnownHeader), som ved en titel.
+        // Flere sumlinjer i træk ("I alt" over "Antal elever") tæller sammen.
+        const skipTopSummaries = () => {
+            let count = 0;
+            while (count < rows.length && summaryRowLabel(rows[count]) !== null) count++;
+            if (count === 0 || rows.length - count < 2 || !hasKnownHeader(rows[count], rows.slice(count + 1))) return;
+            for (let i = 0; i < count; i++) topSummaryLabels.push(summaryRowLabel(rows[i]));
+            rows = rows.slice(count);
+        };
+        skipTopSummaries();
+        // En titel kan også stå over sumlinjerne ("2x Samfundsfag" over
+        // "Gennemsnit  8,25" over kolonnenavnene). Så ses titlen med
+        // kolonnenavnene lige under, som isTitleLine kræver. Før blev både
+        // titlen, sumlinjen og "Navn" elever uden et ord (569. gennemsyn).
+        let belowTitle = 1;
+        while (belowTitle < rows.length && summaryRowLabel(rows[belowTitle]) !== null) belowTitle++;
+        if (isTitleLine([rows[0], ...rows.slice(belowTitle)])) {
             titleLine = String(rows[0].find(c => String(c ?? '').trim() !== '') ?? '').trim();
             rows = rows.slice(1);
+            skipTopSummaries();
         }
         const reason = headerRowReason(rows);
         guessedHeaders = reason === 'guessed';
@@ -602,7 +653,7 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     }
     // parsed følger rows (tomme kolonner fjernet, ikke rækker). De målinger,
     // der bruger parsed nedenfor, skal starte samme sted.
-    const skip = titleLine === null ? 0 : 1;
+    const skip = topSummaryLabels.length + (titleLine === null ? 0 : 1);
 
     // Find den bredeste række, så kolonner ikke tabes tavst, når en
     // senere række har flere celler end den første.
@@ -621,14 +672,26 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         dataRows = dataRows.filter((r, i) => !repeatedHeaderRow(rows[0], titleLine, r, dataRows[i + 1]));
         repeatedRows = before - dataRows.length;
     } else {
-        headers = ['Navn'];
-        for (let i = 1; i < maxCols; i++) headers.push(`Info ${i}`);
+        // En nummereret liste ("1", "Asta Prøve", "Pige"): numrene hedder Nr,
+        // og navnene hedder Navn. Før fik numrene navnet "Navn", og
+        // gruppekortene viste 1, 2, 3 (gennemgang 22/12 2026).
+        headers = numberedNames(rows) ? ['Nr', 'Navn'] : ['Navn'];
+        const named = headers.length;
+        for (let i = named; i < maxCols; i++) headers.push(`Info ${i - named + 1}`);
         dataRows = rows;
     }
 
     // En sumlinje nederst ("Gennemsnit" eller "I alt" med kun tal ved siden
     // af), som et Excel-ark tit har under listen. Før blev den en elev, og
     // udsnittet viste den ikke ("… og 1 elev mere"). Se summaryRowLabel.
+    // Lige under kolonnenavnene (eller øverst i en liste uden) gælder det
+    // samme som nederst (568. gennemsyn).
+    while (dataRows.length > 1) {
+        const label = summaryRowLabel(dataRows[0]);
+        if (label === null) break;
+        topSummaryLabels.push(label);
+        dataRows = dataRows.slice(1);
+    }
     const summaryLabels = [];
     while (dataRows.length > 1) {
         const label = summaryRowLabel(dataRows[dataRows.length - 1]);
@@ -677,7 +740,13 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // kolonner siges højt, ellers tror læreren, at der mangler noget.
     if (titleLine !== null) {
         warnings.push(`Første linje ("${titleLine}") er sprunget over: den ligner en titel over ` +
-            `listen, og linjen under den har kolonnenavnene.`);
+            `listen, og kolonnenavnene står under den.`);
+    }
+    if (topSummaryLabels.length > 0) {
+        const shown = topSummaryLabels.map(l => `"${l}"`).join(' og ');
+        warnings.push(topSummaryLabels.length === 1
+            ? `Linjen ${shown} øverst er sprunget over: den ligner en sumlinje over listen, ikke en elev.`
+            : `Linjerne ${shown} øverst er sprunget over: de ligner sumlinjer over listen, ikke elever.`);
     }
     if (summaryLabels.length > 0) {
         const shown = summaryLabels.map(l => `"${l}"`).join(' og ');
@@ -733,7 +802,9 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // _rowId, så gruppedannelsen kører uanset. Men
     // eleven ville stå uden navn på gruppekortet, så det er værd at
     // nævne. Dubletter nævnes IKKE: to elever må gerne hedde det samme.
-    const displayCol = headers[0];
+    // Kolonnen er den, gruppekortene viser (Navn), ikke altid den første: med
+    // "Nr. | Navn" var de tomme navne ellers uden advarsel.
+    const displayCol = pickDisplayColumn(headers, data) ?? headers[0];
     let blankNames = 0;
     for (const row of data) {
         if (String(row[displayCol] ?? '').trim() === '') blankNames++;
@@ -742,6 +813,21 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         warnings.push(blankNames === 1
             ? `Bemærk: 1 række har ingen værdi i "${displayCol}" og vil stå uden navn i grupperne.`
             : `Bemærk: ${blankNames} rækker har ingen værdi i "${displayCol}" og vil stå uden navn i grupperne.`);
+    }
+
+    // Hele listen står på én linje: "Anna Holm, Bo Jensen, Carl Berg" fra en
+    // mail, eller en række kopieret vandret i Excel. Hver linje er en elev,
+    // så det blev ÉN elev med en kolonne pr. navn, og udsnittet viste kun
+    // "1 elev" uden at sige hvorfor (544. gennemsyn). Kun en advarsel: en
+    // klasse med én elev kan ikke deles i grupper, så den skader aldrig.
+    // Mindst tre udfyldte celler, så "Hansen, Anne" alene ikke rammes, og
+    // kun uden kolonnenavne (med "Navn, Køn" øverst er det en rigtig elev).
+    if (!hasHeaders && data.length === 1) {
+        const filledCells = dataRows[0].filter(c => String(c ?? '').trim() !== '').length;
+        if (filledCells >= 3) {
+            warnings.push(`Listen er læst som 1 elev med ${filledCells} kolonner, for hver linje er en elev. ` +
+                'Står eleverne på én linje med komma imellem, så sæt hver elev på sin egen linje.');
+        }
     }
 
     // Uens rækker: nogle rækker har FLERE celler end overskriften.
@@ -849,18 +935,59 @@ const SUMMARY_WORDS = new Set([
     'antal', 'middel', 'middelværdi', 'median', 'average', 'mean',
 ]);
 
+// Ord efter sum-ordet, som aldrig er et navn, heller ikke med stort bogstav:
+// "Antal Elever", "Gennemsnit Klassen", "Total Point". Små bogstaver.
+const SUMMARY_FOLLOW_WORDS = new Set([
+    'elever', 'elev', 'klassen', 'klasse', 'karakter', 'karakterer', 'point', 'fravær', 'students',
+]);
+
+/**
+ * Starter teksten med et sum-ord? Enten er HELE cellen ordet ("I alt:"), eller
+ * ordet står forrest og efterfølges af et ord med lille begyndelsesbogstav,
+ * et tal eller en parentes: "Antal elever", "Gennemsnit for klassen",
+ * "I alt (28)". Et stort bogstav efter ordet er et navn ("Sum Jensen"), og
+ * så er det en elev. Før talte kun det hele ord, så "Antal elever" nederst
+ * blev en elev, og løkken i readClassText stoppede dér, så "Gennemsnit"
+ * lige over også blev en elev (564. gennemsyn).
+ *
+ * Alle slags mellemrum tæller som ét almindeligt mellemrum: en celle kopieret
+ * fra en webside har tit et hårdt mellemrum ("Antal\u00a0elever"). Et kolon
+ * lige efter ordet tæller også ("Gennemsnit: 2.x") (565. gennemsyn).
+ * Et kendt ord med stort bogstav tæller også ("Antal Elever", se
+ * SUMMARY_FOLLOW_WORDS); før blev det en elev uden et ord (567. gennemsyn).
+ */
+function startsWithSummaryWord(text) {
+    const cell = text.replace(/\s+/g, ' ').trim().replace(/:$/, '').trim();
+    const lower = cell.toLowerCase();
+    if (SUMMARY_WORDS.has(lower)) return true;
+    for (const word of SUMMARY_WORDS) {
+        const prefix = [word + ' ', word + ': '].find(p => lower.startsWith(p));
+        if (!prefix) continue;
+        const rest = cell.slice(prefix.length).trim();
+        // Første tegn efter ordet: et stort bogstav betyder et navn.
+        if (rest && rest[0] === rest[0].toLowerCase()) return true;
+        // Undtagen et kendt ord, som intet navn er ("Antal Elever"): Excel
+        // giver tit hvert ord stort bogstav (567. gennemsyn).
+        const next = rest.toLowerCase().split(/[\s:(]/)[0].replace(/[.:]$/, '');
+        if (SUMMARY_FOLLOW_WORDS.has(next)) return true;
+    }
+    return false;
+}
+
 /**
  * Er rækken en sumlinje under listen? Svaret er ordet forrest ("Gennemsnit"),
  * eller null. Alle tre krav skal holde, så en elev aldrig forsvinder:
  *
- *   1. den første udfyldte celle er HELE et sum-ord (SUMMARY_WORDS), evt.
- *      med kolon efter ("I alt:");
+ *   1. den første udfyldte celle er et sum-ord (SUMMARY_WORDS), evt.
+ *      med kolon efter ("I alt:") eller med små ord efter ("Antal elever",
+ *      se startsWithSummaryWord);
  *   2. mindst én anden celle er udfyldt;
  *   3. alle de andre udfyldte celler er tal (cellNumber, så "6,5" er et tal).
  *
  * "Total  M  7" har et køn og er en elev. Et navn alene er altid en elev.
- * readClassText kalder den kun på de nederste rækker og lader altid mindst
- * én elev blive.
+ * readClassText kalder den på de nederste og de øverste rækker (over og
+ * lige under kolonnenavnene, 568. gennemsyn) og lader altid mindst én elev
+ * blive.
  *
  * @param {string[]} row
  * @returns {string|null}
@@ -868,8 +995,7 @@ const SUMMARY_WORDS = new Set([
 function summaryRowLabel(row) {
     const filled = (row || []).map(c => String(c ?? '').trim()).filter(Boolean);
     if (filled.length < 2) return null;
-    const word = filled[0].replace(/:$/, '').trim().toLowerCase();
-    if (!SUMMARY_WORDS.has(word)) return null;
+    if (!startsWithSummaryWord(filled[0])) return null;
     if (!filled.slice(1).every(c => cellNumber(c) !== null)) return null;
     return filled[0];
 }

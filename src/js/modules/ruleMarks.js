@@ -141,6 +141,9 @@ export function ruleMarks(input, answer, sources, severityOf, judged = null) {
         // (evenAsPossible, 250. gennemsyn), er ikke et brud i den pulje.
         const own = messages.filter(m => m.code === 'rule-not-met' && m.rule === line.rule && m.evenAsPossible !== true);
         rules[at] = markFor(input.rules[line.rule], line.met, own, pools, severityOf, answer.status);
+        // Motoren får ikke de låste grupper at se. Står to "Leder" sammen i en
+        // låst gruppe, var Adskil altså bare "Opfyldt" (gennemgang 22/12).
+        if (line.met === true && (input.lockedGroups || []).length) rules[at].label = 'Opfyldt i de nye grupper';
     }
     // Aftalerne: Skal sammen brydes aldrig i et svar med grupper (så er det
     // "impossible"). Undgå hinanden giver én rule-not-met pr. brudt aftale og

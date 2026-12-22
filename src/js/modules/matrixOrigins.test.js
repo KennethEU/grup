@@ -30,7 +30,7 @@ describe('matrixOriginDrift', () => {
         const s = stam();
         s[0].members = ['r2', 'r3'];
         s[1].members.push('r1');
-        expect(matrixOriginDrift(snap, s, matrix())).toBe('r1=Group 2:EU');
+        expect(matrixOriginDrift(snap, s, matrix())).toBe('r1=Group 2:eu');
     });
 
     it('to stamgrupper, der bytter emne → skævhed (emnet er kilden)', () => {
@@ -99,14 +99,15 @@ describe('matrixOriginDrift', () => {
     });
 
     it('aftrykket er aldrig tomt — null betyder stadig "ved ikke"', () => {
-        expect(matrixOrigins([], [])).toBe('[]');
+        expect(matrixOrigins([], [])).toBeTruthy();
+        expect(matrixOriginDrift(matrixOrigins([], []), stam(), matrix())).toBeNull();
     });
 
     it('medlemmer som objekter ({ id }) læses som id', () => {
         const s = stam();
         s[0].members = [{ id: 'r1' }, 'r2', 'r3'];
         const snap = matrixOrigins(s, matrix());
-        expect(JSON.parse(snap)).toContainEqual(['r1', 'Group 1:Klima']);
+        expect(snap).toBe(matrixOrigins(stam(), matrix()));
     });
 });
 

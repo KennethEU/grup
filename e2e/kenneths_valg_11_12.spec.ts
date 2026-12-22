@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClass, goToGroups, generateGroups, addTopics, openRecipe, openSaveSession } from './helpers';
+import { createClass, goToGroups, generateGroups, addTopics, openRecipe, openSaveSession, goToMatrix } from './helpers';
 
 // Tre forslag, Kenneth sagde ja til 11/12 2026.
 
@@ -443,4 +443,55 @@ test('341: Erstat elevlisten med "Hansen, Bo" og en Nr-kolonne forrest', async (
     await expect(page.locator('.toast.success').filter({ hasText: 'er erstattet' })).toBeVisible();
     const rows = await page.evaluate(() => (window as any).appDebug.state.currentClass.data.map((r: any) => [r.Nr, r.Navn]));
     expect(rows).toEqual([['1', 'Hansen, Bo'], ['2', 'Jensen, Ida'], ['', 'Møller, Sif']]);
+});
+
+// (553. gennemsyn) Samme runde for stamgruppen, vinduet finder fra matrixen
+// (391.). Anna (Fransk) kan sidde med Emma eller Hans, og lodtrækningen
+// sender hende til Gruppe 1. Så er Gruppe 1 fuld, og Bob (Spansk) må i
+// Gruppe 2 uden Clara. Før stod Bob alene med Spansk i stamgruppen og fik
+// Klyng-advarslen; nu bytter runden dem, før matrixgruppen findes.
+test('553: reparationsrunden bytter også stamgruppen fra matrixen', async ({ page }) => {
+    await createClass(page, 'Klyng bytte fra matrix');
+    await goToGroups(page);
+    await generateGroups(page);
+    await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const cls = st.currentClass;
+        const id = (n: string) => cls.data.find((s: any) => s.Navn === n)._rowId;
+        const sprog: Record<string, string> = { Anna: 'Fransk', Bob: 'Spansk', Clara: 'Spansk', Emma: 'Fransk', Hans: 'Fransk' };
+        cls.data.forEach((s: any) => { s.Sprog = sprog[s.Navn] || 'Tysk'; });
+        ['Anna', 'Bob', 'Ida', 'Jens', 'Karen', 'Lars'].forEach(n => { cls.data.find((s: any) => s.Navn === n)._excluded = true; });
+        cls.rules = [{ type: 'cluster', column: 'Sprog' }];
+        cls.matrixRules = [];
+        cls.settings = { ...(cls.settings || {}), groupTarget: 3, groupMod: '-' };
+        st.groupMode = 'size';
+        const [g1, g2] = st.storedStandardGroups;
+        g1.members = ['Clara', 'David', 'Emma'].map(id);
+        g2.members = ['Frank', 'Gitte', 'Hans'].map(id);
+        st.storedStandardGroups = [g1, g2];
+        const copy = (g: any, names: string[]) => ({ ...JSON.parse(JSON.stringify(g)), locked: false, members: names.map(id) });
+        st.storedMatrixGroups = [copy(g1, ['Clara', 'Frank', 'Gitte']), copy(g2, ['David', 'Emma', 'Hans'])];
+        st.matrixGroupsStale = false;
+        // Lodtrækningen ved lige score vælger altid den første gruppe.
+        Math.random = () => 0;
+    });
+    await goToMatrix(page);
+    for (const close of await page.locator('.toast .toast-close').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await page.locator('.action-pill[title="Tilføj efternøler"]').click();
+    for (const name of ['Anna', 'Bob']) {
+        await page.locator('.student-item').filter({ hasText: name }).locator('input[type="checkbox"]').check();
+    }
+    await page.locator('.btn-confirm').click();
+
+    const toast = page.locator('.toast').filter({ hasText: 'Tilføjet' });
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText('Anna → stamgruppe Gruppe 2');
+    await expect(toast).toContainText('Bob → stamgruppe Gruppe 1');
+    await expect(page.locator('.notification-container')).not.toContainText('i stamgruppe');
+    const home = await page.evaluate(() => {
+        const st = (window as any).appDebug.state;
+        const name = (m: any) => st.currentClass.data.find((s: any) => s._rowId === String(m?.id ?? m))?.Navn;
+        return st.storedStandardGroups.map((g: any) => g.members.map(name).sort());
+    });
+    expect(home).toEqual([['Bob', 'Clara', 'David', 'Emma'], ['Anna', 'Frank', 'Gitte', 'Hans']]);
 });

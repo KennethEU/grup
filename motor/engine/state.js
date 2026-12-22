@@ -18,6 +18,7 @@ export class State {
     this.n = task.n;
     this.G = model.G;
     this.modules = model.modules;
+    this.weights = this.modules.map((m) => m.weight);
     this.levelCount = model.levels.length;
     // De tunge trin er hele tal; målene og Saml er kommatal.
     this.integerLevel = model.levels.map((l) => l.kind !== 'goals' && l.kind !== 'collect');
@@ -32,6 +33,19 @@ export class State {
     this.dirty = [];
     this.isDirty = new Uint8Array(this.G);
     this.settlers = this.modules.filter((m) => m.settle);
+    // Er målene opfyldt? (goalUnmet i rules.js, 545.) Pr. mål og pulje tælles
+    // de røde grupper, og for Fordel også dem uden for det retfærdige antal.
+    // Under opbygningen tæller det ikke med (watching = false): en halvfuld
+    // gruppe er næsten altid rød. watchGoals() slår det til.
+    this.gates = model.gates || [];
+    this.watching = false;
+    this.watchCount = this.gates.length;
+    this.groupPool = model.groupPool || new Int32Array(this.G);
+    this.P = 1 + this.groupPool.reduce((a, b) => Math.max(a, b), 0);
+    this.redGroups = this.gates.map(() => new Int32Array(this.P));
+    this.unevenGroups = this.gates.map(() => new Int32Array(this.P));
+    this.nextG = new Float64Array(this.modules.length); // brugt af trySwap
+    this.nextH = new Float64Array(this.modules.length);
     this.undo = [];
     this.evaluations = 0; // arbejdstæller (bruges som budget i stedet for tid)
     this.lastRule = null;
@@ -70,6 +84,57 @@ export class State {
     }
   }
 
+  // Grupperne er bygget: herfra tæller det, om målene er opfyldt.
+  // count: kun de øverste count mål. De andre er slået helt fra, også i den
+  // vægtede sum (stagedStart i search.js).
+  watchGoals(count = this.gates.length) {
+    this.watching = true;
+    this.watchCount = count;
+    const off = new Set(this.gates.slice(count).map((gate) => gate.rule));
+    const goals = this.model.levels.findIndex((l) => l.kind === 'goals');
+    this.modules.forEach((m, i) => {
+      if (m.level === goals) m.weight = off.has(m.rule) ? 0 : this.weights[i];
+    });
+    this.recompute();
+  }
+
+  // Lægger ændringen i mål k's trin til delta, når puljen p får red flere røde
+  // og uneven flere skæve grupper (kan være negative).
+  addGoalChange(k, p, red, uneven, delta) {
+    if ((red === 0 && uneven === 0) || k >= this.watchCount) return;
+    const gate = this.gates[k];
+    const isFordel = gate.uneven >= 0;
+    const r = this.redGroups[k][p];
+    const u = this.unevenGroups[k][p];
+    const before = r > 0 && (!isFordel || u > 0) ? 1 : 0;
+    const after = r + red > 0 && (!isFordel || u + uneven > 0) ? 1 : 0;
+    delta[gate.level] += after - before;
+  }
+
+  // Det samme for alle de rørte grupper, efter at eleverne ER flyttet.
+  // commit: tællerne opdateres også.
+  goalsAfterMoves(delta, commit) {
+    if (!this.watching) return;
+    const mods = this.modules;
+    this.gates.forEach((gate, k) => {
+      const redBefore = this.contrib[gate.bad];
+      for (let p = 0; p < this.P; p++) {
+        let red = 0;
+        let uneven = 0;
+        for (const g of this.dirty) {
+          if (this.groupPool[g] !== p) continue;
+          red += (mods[gate.bad].value(g) > gate.limit ? 1 : 0) - (redBefore[g] > gate.limit ? 1 : 0);
+          if (gate.uneven >= 0) uneven += (mods[gate.uneven].value(g) > 0.5 ? 1 : 0) - (this.contrib[gate.uneven][g] > 0.5 ? 1 : 0);
+        }
+        this.addGoalChange(k, p, red, uneven, delta);
+        if (commit) {
+          this.redGroups[k][p] += red;
+          this.unevenGroups[k][p] += uneven;
+        }
+      }
+    });
+  }
+
   // Ændringen pr. trin, hvis moves blev gjort. Svaret ligger i this.delta
   // (overskrives ved næste kald).
   tryMoves(moves) {
@@ -89,6 +154,7 @@ export class State {
         if (d !== 0) delta[mods[m].level] += mods[m].weight * d;
       }
     }
+    this.goalsAfterMoves(delta, false);
     for (let i = undo.length - 2; i >= 0; i -= 2) this.raw(undo[i], undo[i + 1]);
     for (const g of this.dirty) {
       this.isDirty[g] = 0;
@@ -110,8 +176,23 @@ export class State {
     const contrib = this.contrib;
     for (let m = 0; m < mods.length; m++) {
       const mod = mods[m];
-      const d = mod.after(g, s, t) - contrib[m][g] + (mod.after(h, t, s) - contrib[m][h]);
+      const vg = mod.after(g, s, t);
+      const vh = mod.after(h, t, s);
+      this.nextG[m] = vg;
+      this.nextH[m] = vh;
+      const d = vg - contrib[m][g] + (vh - contrib[m][h]);
       if (d !== 0) delta[mod.level] += mod.weight * d;
+    }
+    if (this.watching) {
+      const p = this.groupPool[g];
+      for (let k = 0; k < this.gates.length; k++) {
+        const { bad, limit, uneven } = this.gates[k];
+        const red = (this.nextG[bad] > limit ? 1 : 0) + (this.nextH[bad] > limit ? 1 : 0)
+          - (contrib[bad][g] > limit ? 1 : 0) - (contrib[bad][h] > limit ? 1 : 0);
+        const skew = uneven < 0 ? 0 : (this.nextG[uneven] > 0.5 ? 1 : 0) + (this.nextH[uneven] > 0.5 ? 1 : 0)
+          - (contrib[uneven][g] > 0.5 ? 1 : 0) - (contrib[uneven][h] > 0.5 ? 1 : 0);
+        this.addGoalChange(k, p, red, skew, delta);
+      }
     }
     return delta;
   }
@@ -140,6 +221,7 @@ export class State {
     const mods = this.modules;
     let decisive = -1;
     const perModule = new Float64Array(mods.length);
+    this.goalsAfterMoves(delta, true);
     for (const g of this.dirty) {
       for (let m = 0; m < mods.length; m++) {
         const v = mods[m].value(g);
@@ -166,6 +248,8 @@ export class State {
         if (bestM === -1 || perModule[m] < perModule[bestM]) bestM = m;
       }
       if (bestM >= 0) this.lastRule = mods[bestM].rule;
+      const gate = this.gates.find((x) => x.level === decisive);
+      if (gate) this.lastRule = gate.rule;
     }
     return delta;
   }
@@ -219,6 +303,16 @@ export class State {
       this.isDirty[g] = 0;
     }
     this.dirty.length = 0;
+    this.gates.forEach((gate, k) => {
+      const red = this.redGroups[k].fill(0);
+      const uneven = this.unevenGroups[k].fill(0);
+      for (let g = 0; g < this.G; g++) {
+        if (this.contrib[gate.bad][g] > gate.limit) red[this.groupPool[g]]++;
+        if (gate.uneven >= 0 && this.contrib[gate.uneven][g] > 0.5) uneven[this.groupPool[g]]++;
+      }
+      if (!this.watching || k >= this.watchCount) return;
+      for (let p = 0; p < this.P; p++) if (red[p] > 0 && (gate.uneven < 0 || uneven[p] > 0)) this.totals[gate.level]++;
+    });
   }
 
   groupsAsLists() {

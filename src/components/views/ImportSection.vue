@@ -12,11 +12,11 @@ import { MAX_ROWS_PER_CLASS, getStoragePressureWarning, withoutPressureCheck, RE
 import { isClassReadOnly } from '../../js/modules/classLock.js';
 import { STORAGE_WARNED_KEY } from '../../js/modules/storageKeys.js';
 import { storageWrite } from '../../js/modules/safeStorage.js';
-import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, reportPartUnavailable } from '../../js/modules/newBuild.js';
+import { EXCEL_UNAVAILABLE_MESSAGE, NEW_BUILD_MESSAGE, honestAboutSaving, reportPartUnavailable } from '../../js/modules/newBuild.js';
 import { FolderUp, ClipboardPaste, FileText, FileUp } from 'lucide-vue-next';
 import { planReplaceList, applyReplacePlan, replaceCellsNote, wholeLinesCsv, rowName } from '../../js/modules/replaceList.js';
 import { ensureRowIds, pickDisplayColumn } from '../../js/modules/students.js';
-import { pushUndo, pruneSelection } from '../../js/modules/state.js';
+import { pushUndo, discardLastUndoIfUnchanged, pruneSelection } from '../../js/modules/state.js';
 import { autoSave, flushPendingEdits, ghostRemovedStudents } from '../../js/modules/classActions.js';
 
 // Når en klasse er skrevet, sendes `classCreated` på document med den
@@ -42,6 +42,9 @@ const uploadFiles = ref([]);
 const errorMessage = ref('');
 const isLoading = ref(false);
 const createFileInput = ref(null);
+// Navnefeltet under "Indsæt tekst". Mangler navnet, får feltet fokus, for med
+// en lang liste står det oven for skærmen, og beskeden står nederst.
+const pasteNameInput = ref(null);
 const rawData = ref('');
 // Om første linje er overskrifter, afgør importen selv (looksLikeHeaderRow i
 // importData.js), og udsnittet under feltet viser, hvad den har valgt. Et
@@ -319,6 +322,12 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
         msg += ` ${repeated.map(nameOf).join(', ')} stod flere gange i backup-filen.`
             + ' Hver udgave er gendannet for sig, de næste med "(gendannet)" bag navnet.';
     }
+    // En anden klasse havde allerede navnet, så den gendannede fik et tal
+    // bag (571. gennemsyn). Ellers ser læreren to ens navne i menuen.
+    const renamedTaken = Array.isArray(res.renamedTaken) ? res.renamedTaken : [];
+    for (const r of renamedTaken) {
+        msg += ` Der findes allerede en klasse, der hedder "${r.from}", så den gendannede hedder "${r.to}".`;
+    }
     if (invalid.length > 0) msg += ` ${invalid.length} ugyldige indgange ignoreret.`;
 
     // Backuppen kan indeholde flere gemte sessioner, end appen selv beholder
@@ -428,7 +437,7 @@ async function writeBackupEntries(entries, collisionMode, sourceName, invalid = 
         // klikkes væk, som advarslen ved opstart. Den kræver en handling.
         if (window.notifyError) window.notifyError(msg);
     } else if (partial.length > 0 || res.prunedSessions > 0 || emptied.length > 0 || keptBoth.length > 0
-        || repeated.length > 0 || lostSessions.length > 0 || lostStudents.length > 0) {
+        || repeated.length > 0 || renamedTaken.length > 0 || lostSessions.length > 0 || lostStudents.length > 0) {
         // Grøn kvittering ville skjule, at noget mangler, også når det
         // manglende er de sessioner, lofterne lugede væk. notifyInfo bliver
         // stående længe nok til at blive læst.
@@ -492,7 +501,7 @@ async function importExcelOrCsv(excelFiles, options) {
     try {
         XLSX = await import('../../vendor/xlsx.mjs');
     } catch (e) {
-        errorMessage.value = (await reportPartUnavailable(e, EXCEL_UNAVAILABLE_MESSAGE)) || NEW_BUILD_MESSAGE;
+        errorMessage.value = (await reportPartUnavailable(e, EXCEL_UNAVAILABLE_MESSAGE)) || honestAboutSaving(NEW_BUILD_MESSAGE);
         return created;
     }
 
@@ -772,6 +781,7 @@ async function handleReplace() {
     // klik undervejs ville ellers lægge endnu et trin på fortryd-stakken.
     isLoading.value = true;
     let saved = true;
+    let nothingChanged = false;
     try {
         // En celle, læreren er ved at rette i elevlisten, gemmes først, så den
         // ikke skrives oven i den nye liste bagefter.
@@ -780,6 +790,9 @@ async function handleReplace() {
         const data = applyReplacePlan(plan, cls.columns || []);
         ensureRowIds(data);
         cls.data = data;
+        // Var listen den samme som klassens (samme elever, celler og
+        // rækkefølge), er intet ændret, og billedet smides væk igen (557.).
+        nothingChanged = discardLastUndoIfUnchanged();
         pruneSelection();
         // De udmeldte står videre i grupperne med navn og spøgelses-mærke,
         // ikke som "(uden navn)" (forslag W1).
@@ -807,7 +820,7 @@ async function handleReplace() {
     if (saved) {
         window.notifySuccess?.(`Elevlisten i ${name} er erstattet: ${plural(plan.kept.length, 'elev bliver', 'elever bliver')}, `
             + `${plan.added.length} ${plan.added.length === 1 ? 'ny' : 'nye'} og ${plan.removed.length} fjernet. `
-            + 'Fortryd med Ctrl+Z i elevlisten.');
+            + (nothingChanged ? 'Listen var den samme, så intet er ændret.' : 'Fortryd med Ctrl+Z i elevlisten.'));
     }
     rawData.value = '';
     pasteTarget.value = 'new';
@@ -821,6 +834,9 @@ const handlePasteSubmit = async () => {
     if (isLoading.value) return;
     if (!uploadClassName.value.trim() && activeImportMode.value === 'paste') {
          errorMessage.value = 'Angiv venligst et navn til klassen.';
+         // Havde feltet allerede fokus, ruller focus() ikke; det gør scrollIntoView.
+         pasteNameInput.value?.focus();
+         pasteNameInput.value?.scrollIntoView({ block: 'center' });
          return;
     }
     if (!rawData.value.trim()) {
@@ -1027,7 +1043,7 @@ async function downloadTemplate() {
 
           <div v-if="pasteTarget === 'new'" class="form-group">
             <label for="import-class-name-paste">Klassens navn</label>
-            <input id="import-class-name-paste" v-model="uploadClassName" :disabled="isLoading" type="text" placeholder="F.eks. 1.g Dansk" autofocus class="input-full">
+            <input id="import-class-name-paste" ref="pasteNameInput" v-model="uploadClassName" :disabled="isLoading" type="text" placeholder="F.eks. 1.g Dansk" autofocus class="input-full">
           </div>
 
           <div class="form-group">

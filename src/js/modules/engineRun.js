@@ -15,22 +15,24 @@
 
 import { ref, computed, markRaw, reactive } from 'vue';
 import { state } from './state.js';
+import { classStore } from './classStore.js';
 import * as storage from './storage.js';
 import { saveTopicsOrSettle } from './topicSettle.js';
 import * as replay from './replay.js';
 import { pushRun, markClean, provideLastRunState } from './runHistory.js';
 import { beginRun, announce, commitRun, setupNotices } from './setupNotices.js';
 import { ruleMarks } from './ruleMarks.js';
-import { checkForNewBuild, NEW_BUILD_MESSAGE } from './newBuild.js';
+import { checkForNewBuild, honestAboutSaving, NEW_BUILD_MESSAGE } from './newBuild.js';
 import { ROW_ID, memberIdStr, migrateRefsToRowIds, orderIdsByRow } from './students.js';
 import { messageName } from './lookups.js';
 import { namesText } from './nameList.js';
 import { notificationState, notificationActions } from './notificationState.js';
-import { groupDisplayName, groupSetFingerprint, groupCountText } from './groups.js';
+import { groupDisplayName, groupSetFingerprint, groupCountText, LATECOMER_PLACED, LATECOMER_BROKEN } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
 import { groupNumberOf, ruleSources, judgedAgreements, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
 import { outsideScalePlain } from './columnOrders.js';
+import { skippedRuleTypes, skippedRuleText } from './recipe.js';
 
 /** Så længe må motoren tie (ingen fremgang, intet svar), før den regnes for gået i stå. */
 export const SILENCE_LIMIT_MS = 20000;
@@ -179,7 +181,20 @@ export function lastRunApplies(isMatrix) {
  */
 export function shownLastNotes(isMatrix) {
     const list = setupNotices.last[isMatrix ? 'matrix' : 'standard'] || [];
-    return list.length && lastRunApplies(isMatrix) ? list : [];
+    if (!list.length || !lastRunApplies(isMatrix)) return [];
+    // En regel uden kolonne er ikke med i input, så fjerner læreren den, er
+    // kørslen stadig den samme. Noten om den skal væk alligevel (543.).
+    const skipped = new Set(rulesWithoutColumn(isMatrix).map(skippedKey));
+    return list.filter(n => !(n.keys || []).some(k => k.startsWith(SKIPPED_KEY) && !skipped.has(k)));
+}
+
+// Noten "Fordel mangler en kolonne og er sprunget over" (landAnswer): nøglen
+// siger, hvilken regeltype den handler om.
+const SKIPPED_KEY = 'skipped:';
+const skippedKey = (type) => SKIPPED_KEY + type;
+function rulesWithoutColumn(isMatrix) {
+    const cls = state.currentClass;
+    return skippedRuleTypes(isMatrix ? cls?.matrixRules : cls?.rules, isMatrix);
 }
 
 /**
@@ -569,7 +584,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
         buildCheck.then((isNew) => {
             if (!isNew) return;
             dropIdleEngineWorker();
-            if (result.kind === 'answer') window.notifyError?.(NEW_BUILD_MESSAGE);
+            if (result.kind === 'answer') window.notifyError?.(honestAboutSaving(NEW_BUILD_MESSAGE));
         });
     }
 
@@ -583,7 +598,10 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     if ((state.currentClass && state.currentClass.filename) !== originFilename) {
         state.isGenerating = false;
         state.activeJobId = null;
-        if (result.kind === 'answer') {
+        // Er klassen slettet (fx i en anden fane), har læreren ikke skiftet
+        // noget, og sletningen er allerede sagt (warnClassDeletedElsewhere).
+        const stillThere = classStore.getClasses().some(c => c.filename === originFilename);
+        if (result.kind === 'answer' && stillThere) {
             window.notifyInfo?.('Du skiftede klasse, mens grupperne blev dannet. Resultatet er kasseret, '
                 + 'så det ikke lander i en anden klasse.');
         }
@@ -629,10 +647,10 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
         // den slukke den nye kørsels overlay. Kun beskeden om en ny udgave er
         // stadig sand.
         if (state.activeJobId !== myId) {
-            if (isNewBuild) window.notifyError?.(NEW_BUILD_MESSAGE);
+            if (isNewBuild) window.notifyError?.(honestAboutSaving(NEW_BUILD_MESSAGE));
             return 'done';
         }
-        if (isNewBuild) return nothingLanded(NEW_BUILD_MESSAGE, { error: true });
+        if (isNewBuild) return nothingLanded(honestAboutSaving(NEW_BUILD_MESSAGE), { error: true });
         // Tråd-filen kunne ikke hentes, og der er ingen ny udgave: det er
         // forbindelsen. Næste tryk henter filen igen (i alle tre
         // browsere, e2e dan_efter_udfald), så "prøv igen" er rigtigt her.
@@ -678,8 +696,15 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether: options.skipTogether || [] });
     // Nu ER grupperne dannet. En besked fra forrige tryk om, at de ikke blev
     // det, står ellers i 8 sek. ved siden af de nye grupper (340. gennemsyn).
+    // Det samme for efternøler-vinduets kvittering og advarsel: de nævner
+    // de gamle grupper ved navn ("Liva Dam bliver i Gruppe 4"), og eleven
+    // står nu et andet sted (549. gennemsyn).
     for (const n of [...notificationState.notifications]) {
-        if (n.message === NOT_FORMED_SEE_WARNING) notificationActions.remove(n.id);
+        if (n.message === NOT_FORMED_SEE_WARNING
+            || (n.type === 'success' && n.message.startsWith(LATECOMER_PLACED))
+            || (n.type === 'info' && n.message.startsWith(LATECOMER_BROKEN))) {
+            notificationActions.remove(n.id);
+        }
     }
     // "Dan grupper uden aftalen": siges først nu, hvor grupperne faktisk er dannet.
     const skipped = options.skipTogether || [];
@@ -776,6 +801,12 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
         const type = severityOf(m, answer.status);
         notes.push([fillMessageText(m, fill), type, noteKeys(m), isResultNote(m),
             type !== 'error' && ruleAnchorFor(m, sources) !== undefined]);
+    }
+
+    // Regler uden kolonne fik motoren aldrig. Sig det, ellers tror læreren, at
+    // reglen blev brugt (543.).
+    for (const type of rulesWithoutColumn(isMatrix)) {
+        notes.push([skippedRuleText(type), 'info', [skippedKey(type)], false, false]);
     }
 
     // En afspilning, der ikke kan læses, må ikke koste læreren grupperne:
@@ -887,7 +918,8 @@ function landAnswer(answer, input, { isMatrix, lockedGroups, skipTogether = [] }
     // Nye stamgrupper gør matrixgrupperne forældede; nye matrixgrupper husker,
     // hvilke stamgrupper de blev dannet ud fra.
     state.matrixGroupsStale = !isMatrix;
-    state.matrixSourceFingerprint = isMatrix ? matrixOrigins(state.storedStandardGroups, finalGroups) : null;
+    state.matrixSourceFingerprint = isMatrix ? matrixOrigins(state.storedStandardGroups, finalGroups,
+        input?.matrix?.source === 'homeGroup' ? 'group' : 'topic') : null;
     // Nye stamgrupper: en låst matrixgruppe passer ikke længere og ophæves
     // (Kenneth 7/12 2026). Beskeden kommer efter gemmet nedenfor.
     const unlockedNote = isMatrix ? null

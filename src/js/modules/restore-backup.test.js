@@ -718,3 +718,33 @@ describe('restoreBackup — sessioner, lofterne tog, tælles på tværs af klass
         expect(res.prunedSessions).toBe(3);
     });
 });
+
+describe('restoreBackup: et navn, en anden klasse har, får et tal bag (571. gennemsyn)', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        window.notifyError = () => {};
+    });
+    const names = () => classStore.getClasses().map(c => c.name);
+
+    it('en backup fra en anden computer med "3.a" under et andet filnavn giver "3.a (2)" og siger det', async () => {
+        classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        const res = await restoreBackup(BACKUP('anden_computer.csv', '3.a'), { collisionMode: 'rename' });
+        expect(names()).toEqual(['3.a', '3.a (2)']);
+        expect(res.renamedTaken).toEqual([{ from: '3.a', to: '3.a (2)' }]);
+    });
+
+    it('samme backup to gange med "Behold begge" giver ikke to ens "(gendannet)"', async () => {
+        const c = classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        await restoreBackup(BACKUP(c.filename, '3.a'), { collisionMode: 'rename' });
+        await restoreBackup(BACKUP(c.filename, '3.a'), { collisionMode: 'rename' });
+        expect(names()).toEqual(['3.a', '3.a (gendannet)', '3.a (gendannet) (2)']);
+    });
+
+    it('"Overskriv mine" beholder navnet: klassen, der skrives oven i, tæller ikke', async () => {
+        const c = classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        const res = await restoreBackup(BACKUP(c.filename, '3.A'), { collisionMode: 'overwrite' });
+        expect(names()).toEqual(['3.A']);
+        expect(res.renamedTaken).toEqual([]);
+    });
+});

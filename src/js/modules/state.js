@@ -335,6 +335,37 @@ export function discardLastUndo() {
 }
 
 /**
+ * Smid det seneste fortryd-billede væk, hvis handlingen endte uden ændring.
+ *
+ * Nogle handlinger tager billedet, før de ved, om noget ændres: Kort navn,
+ * når alle allerede har et, og "Gem som kolonne" eller Kategorisér, der
+ * skriver en kolonne over med præcis det, der stod. Uden dette fortrød
+ * næste Ctrl+Z ingenting, og Gentag var tømt uden grund (557. gennemsyn,
+ * samme fejl som efternøleren i 554.).
+ *
+ * Billedet sammenlignes med klassens data som JSON. Nøglernes rækkefølge
+ * tæller med: den er kolonnernes rækkefølge, så en flytning er en ændring.
+ * Kun det billede, det seneste pushUndo lagde, smides væk. Et trin med en
+ * hook (papirkurven) må ikke komme her: hooken ændrer mere end elevrækkerne.
+ *
+ * @returns {boolean} true, hvis billedet blev smidt væk
+ */
+export function discardLastUndoIfUnchanged() {
+    const top = state._undoStack[state._undoStack.length - 1];
+    if (!_lastPush || !top || _lastPush.snapshot !== top || !state.currentClass) return false;
+    if (_stepHooks.has(top)) return false;
+    let same = false;
+    try {
+        same = JSON.stringify(top) === JSON.stringify(toRaw(state.currentClass.data));
+    } catch {
+        return false;
+    }
+    if (!same) return false;
+    discardLastUndo();
+    return true;
+}
+
+/**
  * Gentag det senest fortrudte.
  * @returns {boolean} true, hvis der blev gentaget
  */

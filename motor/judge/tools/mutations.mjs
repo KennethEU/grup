@@ -18,7 +18,7 @@ export const MUTATIONS = [
   { file: 'judge/rules.mjs', what: 'Undgå: én pr. gruppe i stedet for par', from: 'perGroup[g].value += pairs(count);', to: 'perGroup[g].value += count > 1 ? 1 : 0;' },
   { file: 'judge/rules.mjs', what: 'Matrix-kilder: "for mange" i stedet for par', from: 'for (const count of counts.values()) value += pairs(count);', to: 'for (const count of counts.values()) value += Math.max(0, count - 1);' },
   { file: 'judge/rules.mjs', what: 'Klyng: tæller par i stedet for enlige', from: '    for (const count of counts.values()) if (count === 1) alone++;', to: '    for (const count of counts.values()) if (count === 2) alone++;' },
-  { file: 'judge/rules.mjs', what: 'Fordel: kun ⌊f⌋ er retfærdigt (ikke ⌈f⌉)', from: 'const high = product % info.size === 0 ? low : low + 1;', to: 'const high = low;' },
+  { file: 'judge/rules.mjs', what: 'Fordel: kun ⌊f⌋ er retfærdigt (ikke ⌈f⌉)', from: 'n - Math.ceil(c / k)', to: 'n - Math.floor(c / k)' },
   { file: 'judge/rules.mjs', what: 'Fordel: tomme celler tæller ikke i puljens størrelse', from: 'poolInfo.set(pool.key, { size: pool.ids.length, counts });', to: 'poolInfo.set(pool.key, { size: [...counts.values()].reduce((a, b) => a + b, 0), counts });' },
   { file: 'judge/rules.mjs', what: 'Fordel i dag: antal værdier tæller også tomme celler (svar6 39)', from: 'const valueCount = info.counts.size;', to: 'const valueCount = info.counts.size + 1;' },
   { file: 'judge/rules.mjs', what: 'Fordel: det nye "retfærdige antal" meldes altid opfyldt', from: 'fair: { met: value === 0 },', to: 'fair: { met: true },' },
@@ -68,6 +68,8 @@ export const MUTATIONS = [
   // Rangordenen
   { file: 'judge/rank.mjs', what: 'Faste krav står ikke først (tæller 0)', from: "value: failures.length });", to: 'value: 0 });' },
   { file: 'judge/rank.mjs', what: 'Klyng er ikke med blandt de tunge', from: "if (r.type === 'separate' || r.type === 'cluster') {", to: "if (r.type === 'separate') {" },
+  { file: 'judge/rank.mjs', what: 'Målene har intet trin for opfyldt eller ej (545.)', from: 'value: unmetPools(r, results[r.index], groupPools) });', to: 'value: 0 });' },
+  { file: 'judge/rank.mjs', what: 'En Fordel så lige som muligt tæller som ikke opfyldt', from: "if (rule.type === 'distribute' && evenAsPossible) continue;", to: '' },
   { file: 'judge/rank.mjs', what: 'Ingen trinvise vægte (alle vejer 1)', from: 'const weight = n - i;', to: 'const weight = 1;' },
   { file: 'judge/rank.mjs', what: 'Målene gøres ikke om til samme skala', from: 'return baseline > 0 ? value / baseline : 0;', to: 'return value;' },
   { file: 'judge/rank.mjs', what: 'Sammenligningen vender forkert', from: 'return x < y ? -1 : 1;', to: 'return x < y ? 1 : -1;' },

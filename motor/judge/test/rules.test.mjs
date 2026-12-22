@@ -58,7 +58,7 @@ test('Klyng: elever, der står alene med deres værdi; tomme celler tæller ikke
   assert.deepEqual(grade.rules[0].groupsMet, [false, false]);
 });
 
-test('Fordel: 13 piger og 13 drenge i 6 grupper — kun afvigelse ud over ⌊f⌋…⌈f⌉ tæller', () => {
+test('Fordel: 13 piger og 13 drenge i 6 grupper — 2 eller 3 i hver er retfærdigt, uanset gruppens størrelse', () => {
   const sizes = [5, 5, 4, 4, 4, 4];
   const girls = [3, 3, 2, 2, 2, 1];
   const groups = [];
@@ -75,8 +75,9 @@ test('Fordel: 13 piger og 13 drenge i 6 grupper — kun afvigelse ud over ⌊f�
   });
   const input = makeInput({ students, rules: [{ type: 'distribute', column: 'Køn' }] });
   const grade = judge(input, makeAnswer(groups), fast);
-  // Gruppe med 1 pige og 3 drenge: f = 2 for begge → 1 for lidt + 1 for meget.
-  assert.equal(grade.rules[0].value, 2);
+  // Gruppe med 1 pige og 3 drenge: 13 i 6 grupper er 2 eller 3 i hver, så der
+  // mangler en pige, mens 3 drenge er i orden.
+  assert.equal(grade.rules[0].value, 1);
   assert.deepEqual(grade.rules[0].groupsMet, [true, true, true, true, true, false]);
 });
 

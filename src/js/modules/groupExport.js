@@ -40,7 +40,10 @@ export function buildGroupTable(isMatrix, includeSource = false) {
     // fraværs-tjek hele den reaktive elevliste. Se openOverview().
     const data = state.currentClass?.data;
     const byId = buildStudentIndex(data);
-    const nameOf = (m) => memberDisplayName(m, data, state.displayColumn, byId);
+    // Én elev er én linje. En Excel-celle kan have et linjeskift i navnet
+    // (Alt+Enter), og så blev eleven til to linjer i Kopiér og til to ukendte
+    // elever i Gendan (gennemgang 22/12 2026).
+    const nameOf = (m) => memberDisplayName(m, data, state.displayColumn, byId).replace(/\s+/g, ' ');
 
     // Opslaget "hvilken stamgruppe kom eleven fra" sker på identitet (_rowId),
     // ikke på navnet. To elever må gerne hedde det samme.

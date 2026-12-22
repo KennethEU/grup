@@ -13,6 +13,7 @@ import { nextTick } from 'vue';
 import { tryEngine, abortEngine, engineTogetherStop, dropIdleEngineWorker } from './engineRun.js';
 import { engineCheck } from './engineCheck.js';
 import { cancelGeneration } from './generation.js';
+import { classStore } from './classStore.js';
 import { state } from './state.js';
 import { clearRuns } from './runHistory.js';
 
@@ -160,6 +161,40 @@ describe('Stop, mens appen spørger om en ny udgave', () => {
         expect(await first).toBe('done');
         expect(window.notifyError).toHaveBeenCalledWith(expect.stringMatching(/opdateret, mens siden stod åben/));
         expect(state.isGenerating).toBe(false);
+    });
+});
+
+// Gennemgang 22/12 2026: blev klassen slettet i en anden fane midt i en kørsel,
+// stod der både, at klassen var slettet, og "Du skiftede klasse". Læreren havde
+// ikke skiftet noget.
+describe('klassen er en anden, når svaret kommer', () => {
+    const land = async (stillThere) => {
+        stubWorkers();
+        window.notifyInfo = vi.fn();
+        window.notifyError = vi.fn();
+        vi.spyOn(classStore, 'getClasses').mockReturnValue(stillThere ? [{ filename: 'foer' }, { filename: 'efter' }] : [{ filename: 'efter' }]);
+        state.currentClass = makeClass('foer');
+        state.groupMode = 'size';
+        state.storedStandardGroups = [];
+        const run = tryEngine(false);
+        state.currentClass = makeClass('efter');
+        runWorkers()[0].onmessage({ data: { type: 'answer', answer: {
+            contractVersion: 3, status: 'ok', groups: [{ members: ['r1', 'r2'] }, { members: ['r3', 'r4'] }],
+            messages: [], rules: [{ rule: 0, met: true }], playback: null,
+        } } });
+        expect(await run).toBe('done');
+        expect(state.storedStandardGroups).toEqual([]);
+        expect(state.isGenerating).toBe(false);
+    };
+
+    it('læreren skiftede klasse: det siges, og grupperne lander ikke', async () => {
+        await land(true);
+        expect(window.notifyInfo).toHaveBeenCalledWith(expect.stringMatching(/Du skiftede klasse/));
+    });
+
+    it('klassen er slettet: ingen besked om et klasseskift', async () => {
+        await land(false);
+        expect(window.notifyInfo).not.toHaveBeenCalled();
     });
 });
 

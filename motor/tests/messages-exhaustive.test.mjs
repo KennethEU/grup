@@ -4,7 +4,8 @@
 //   - efter kørslen: "Det kunne ikke undgås" (unavoidable) for Adskil, Adskil
 //     altid, Klyng og Undgå hinanden. Siger beskeden det, må INGEN deling i
 //     opdelingens størrelser (med Skal sammen-blokkene samlet) give et lavere
-//     tal for reglen i puljen.
+//     tal for reglen i puljen. Siger Klyng, at en Undgå hinanden-aftale er
+//     grunden, gælder det de delinger, hvor aftalen holdes.
 //   - før kørslen (check): "Mindst to ender i samme gruppe", "Det giver mindst
 //     N par" og "kan ikke klynges". Ingen deling må give færre.
 //   - Gerne med én af: "kan ikke komme i gruppe med" (før) og "Det kunne ikke
@@ -149,6 +150,19 @@ test('"Det kunne ikke undgås", "mindst N par" og "kan ikke" holder for alle del
             : claimed(m.text, /mindst (\d+) par/);
           assert.ok(min >= least, `${m.text} (forsøg ${trial}, bedst ${min})`);
           count(`${rule.type} før`);
+        } else if (m.code === 'rule-not-met' && m.unavoidable && /skal undgå hinanden/.test(m.text)) {
+          // Klyng med Undgå hinanden (563. gennemsyn): beskeden siger, at
+          // aftalen er grunden, så den bedste deling er en, hvor ingen med
+          // samme værdi, der skal undgå hinanden, står sammen. Aftalen vejer
+          // tungere end reglerne, og beskeden står kun, når den er holdt.
+          const sameValueApart = (g) => task.avoid.every((list) => g.every((members) => {
+            const inside = members.filter((s) => list.includes(s) && rule.textId[s] >= 0);
+            return new Set(inside.map((s) => rule.textId[s])).size === inside.length;
+          }));
+          assert.ok(sameValueApart(groups), `${m.text} (forsøg ${trial}): aftalen er brudt`);
+          const held = Math.min(...all.filter(sameValueApart).map((g) => ruleValue(g, rule, p)));
+          assert.equal(ruleValue(groups, rule, p), held, `${m.text} (forsøg ${trial})`);
+          count('cluster efter, aftale');
         } else if (m.code === 'rule-not-met' && m.unavoidable) {
           assert.equal(ruleValue(groups, rule, p), min, `${m.text} (forsøg ${trial})`);
           count(`${rule.type} efter`);
@@ -168,7 +182,7 @@ test('"Det kunne ikke undgås", "mindst N par" og "kan ikke" holder for alle del
     }
   }
   // Prøven skal faktisk nå alle slags påstande.
-  for (const key of ['gerne', 'undgå før', 'undgå efter', 'separate før', 'separate efter', 'strict_separate før', 'cluster før', 'cluster efter']) {
+  for (const key of ['gerne', 'undgå før', 'undgå efter', 'separate før', 'separate efter', 'strict_separate før', 'cluster før', 'cluster efter', 'cluster efter, aftale']) {
     assert.ok(seen[key] > 0, `ingen "${key}" i prøven: ${JSON.stringify(seen)}`);
   }
 });

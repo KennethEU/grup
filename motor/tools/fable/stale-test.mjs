@@ -35,7 +35,7 @@ for (const file of readdirSync(inputDir).filter((f) => f.endsWith('.json') && !f
   if (reasons.length || !layout.total) continue;
   const groupPool = layout.groups.map((g) => g.pool);
   const baselines = computeBaselines(task, layout, groupPool);
-  const goalsAt = levelPlan(task).findIndex((l) => l.kind === 'goals');
+  const goalsAt = levelPlan(task).findIndex((l) => l.kind === 'goalMet' || l.kind === 'goals');
   const params = attemptParams(task, input.budget || {});
   const bestOf20 = async (stale, main) => {
     let best = null;

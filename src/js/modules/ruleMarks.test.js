@@ -62,6 +62,13 @@ describe('ruleMarks — Opdel: pr. pulje', () => {
         expect(poolCount(input())).toBe(0);
     });
 
+    it('med en låst gruppe gælder "Opfyldt" kun de nye grupper (gennemgang 22/12)', () => {
+        const answer = { status: 'ok', rules: [{ rule: 0, met: true }], messages: [], groups: [{ members: ['c', 'd'] }] };
+        const withLock = { rules: [{ type: 'separate', column: 'Rolle', values: ['Leder'] }], students: [{ _rowId: 'c' }, { _rowId: 'd' }], lockedGroups: [{ id: 'Group 1', number: 1, members: ['a', 'b'] }] };
+        expect(ruleMarks(withLock, answer, [0], severityOf).rules[0]).toEqual({ state: 'met', label: 'Opfyldt i de nye grupper' });
+        expect(ruleMarks({ ...withLock, lockedGroups: [] }, answer, [0], severityOf).rules[0]).toEqual({ state: 'met', label: 'Opfyldt' });
+    });
+
     it('"Opfyldt i 2 af 3 puljer" — med "det bedst mulige", når puljen ikke kunne mere', () => {
         const answer = {
             status: 'ok',
