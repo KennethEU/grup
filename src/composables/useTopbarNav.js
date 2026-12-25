@@ -7,9 +7,14 @@ import { NAV_VIEW_KEY, CLASS_TAB_KEY } from '../js/modules/storageKeys.js';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
 import { modalActions } from '../js/modules/modalState.js';
+import { commitActiveField } from '../js/modules/classActions.js';
 import { storageWrite } from '../js/modules/safeStorage.js';
 
-export function useTopbarNav() {
+/**
+ * @param {{ closeWindows?: Function }} [options]  luk topbjælkens egne vinduer
+ *   (AppTopbar.vue), når Tilbage/Frem skifter visning. closeAll() kender dem ikke.
+ */
+export function useTopbarNav({ closeWindows } = {}) {
     const navigateTo = (view) => {
         state.navView = view;
         pushNavState();
@@ -82,8 +87,12 @@ export function useTopbarNav() {
             // En visning, appen ikke kender (et skridt fra en ældre udgave),
             // efterlader læreren, hvor hun står, som en ukendt fane nedenfor.
             const asked = NAV_VIEWS.includes(e.state.navView) ? e.state.navView : state.navView;
-            const wantsClass = asked === 'class';
-            const navView = wantsClass && !state.currentClass ? 'dashboard' : asked;
+            // Omvendt er Oversigt siden uden klasse. Er skridtet lagt, før
+            // klassen blev oprettet, vises klassen, som efter F5 (selectClass i
+            // useClasses.js). Før stod der "Ingen klasse valgt", mens pillen
+            // viste klassen, og ingen fane var markeret (602. gennemsyn).
+            const isClassStep = asked === 'class' || asked === 'dashboard';
+            const navView = isClassStep ? (state.currentClass ? 'class' : 'dashboard') : asked;
             // Fanen kommer fra browserens historik og kan være skrevet af en
             // ældre udgave af appen. Kender vi den ikke, bliver læreren på
             // den fane, der står (samme liste som genindlæsningen bruger).
@@ -93,7 +102,12 @@ export function useTopbarNav() {
             // med history.back(), når det lukkes, og den popstate lander på samme
             // fane. Dér må et vindue, der står åbent, ikke forsvinde.
             if (navView !== state.navView || classTab !== state.classViewTab) {
+                // Alt+←, ⌘[ og et swipe tager ikke fokus fra den celle, læreren
+                // skriver i. Skriv den ind i klassen, før fanen fjerner den
+                // (602. gennemsyn, tabt i Firefox og Safari).
+                commitActiveField();
                 modalActions.closeAll();
+                closeWindows?.();
             }
             state.navView = navView;
             state.classViewTab = classTab;

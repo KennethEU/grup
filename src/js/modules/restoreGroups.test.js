@@ -421,6 +421,15 @@ describe('Gendan: en ny elevs navn i klassens navnekolonner', () => {
         expect(data.find(r => r.Navn === 'Emil Hansen')['Kort navn']).toBe('Emil H.');
     });
 
+    it('det nye korte navn kan skilles fra en elev, der kun har et kort navn (625.)', () => {
+        const cols = ['Navn', 'Kort navn'];
+        const data = run([
+            { _rowId: 'k1', Navn: '', 'Kort navn': 'Emil' },
+            { _rowId: 'k2', Navn: 'Ida Krog', 'Kort navn': 'Ida' },
+        ], cols, 'Kort navn', 'Gruppe 1\nIda\nEmil\nEmil Berg');
+        expect(strip(data, cols)[0]).toEqual({ Navn: 'Emil Berg', 'Kort navn': 'Emil B.' });
+    });
+
     it('deler på Fornavn og Efternavn, når de korte navne er lavet af dem', () => {
         const cols = ['Fornavn', 'Efternavn', 'Kort navn'];
         const data = run([
@@ -1462,5 +1471,171 @@ describe('Gendan en liste, læreren selv har skrevet (472.)', () => {
         const d = [student('s', 'Sara El-Amin')];
         const r = resolveTextGroups(parseGroupsText('Gruppe 1\nSara El-Amin').groups, d, 'Navn');
         expect(r.groups[0].items[0]).toMatchObject({ status: 'bound', rowId: 's' });
+    });
+});
+
+// 647. gennemsyn (25/12 2026): et tal foran navnet er kun et listenummer, når
+// klassen ikke selv har det i navnet.
+describe('Gendan: tal og listetegn foran navnene (647.)', () => {
+    const classOf = (...names) => names.map((n, i) => student('s' + i, n));
+    const std = classOf('Anna Holm', 'Bo Berg', 'Carl Lund', 'Ida Bjerre');
+    const resolve = (text, data = std, topics = []) =>
+        resolveTextGroups(parseGroupsText(text).groups, data, 'Navn', topics).groups;
+    const flat = (groups) => groups.flatMap(g => g.items.map(it => [it.raw, it.status, it.rowId]));
+
+    it('læser "1.Anna", "1 Anna", "(1) Anna" og "1<tab>Anna" som eleven, ikke som en ny', () => {
+        expect(flat(resolve('Gruppe 1\n1.Anna Holm\n2 Bo Berg\nGruppe 2\n(1) Carl Lund\n2\tIda Bjerre'))).toEqual([
+            ['Anna Holm', 'bound', 's0'], ['Bo Berg', 'bound', 's1'],
+            ['Carl Lund', 'bound', 's2'], ['Ida Bjerre', 'bound', 's3']]);
+        expect(flat(resolve('Gruppe 1: 1.Anna Holm, 2.Bo Berg\nGruppe 2\n1.Carl Lund, 2.Ida Bjerre')).map(x => x[2]))
+            .toEqual(['s0', 's1', 's2', 's3']);
+    });
+
+    it('appens egen kopi af en klasse med tal eller punkttegn i navnene kan gendannes', async () => {
+        const { buildGroupTable } = await import('./groupExport.js');
+        // Samme tekst som buildGroupsClipboardText (groupActions.js).
+        const copyText = () => buildGroupTable(false).map(g => [g.heading, ...g.members].join('\n')).join('\n\n');
+        for (const names of [['1. elev', '2. elev', '3. elev'], ['1. Anna Holm', '2. Bo Berg', '3. Ida'],
+            ['• Anna Holm', '- Bo Berg', '• Ida'], ['1', '2', '3']]) {
+            const data = setClass(classOf(...names));
+            data[1]._excluded = true;
+            state.storedStandardGroups = [
+                { name: 'Group 1', members: ['s0', 's1'] }, { name: 'Group 2', members: ['s2'] }];
+            const groups = resolve(copyText(), data);
+            expect(flat(groups)).toEqual(names.map((n, i) => [n, 'bound', 's' + i]));
+            expect(groups[0].items.map(it => it.absent)).toEqual([false, true]);
+        }
+    });
+
+    it('findes eleven både med og uden tallet, gælder linjen, som den står', () => {
+        const both = classOf('Anna Holm', '1. Anna Holm');
+        expect(flat(resolve('Gruppe 1\n1. Anna Holm\nGruppe 2\nAnna Holm', both)).map(x => x[2])).toEqual(['s1', 's0']);
+    });
+
+    it('et ukendt navn mister sit listenummer, men "4. elev" gør ikke', () => {
+        expect(flat(resolve('Gruppe 1\n1. Anna Holm\n2.Per Nyberg')).map(x => x[0])).toEqual(['Anna Holm', 'Per Nyberg']);
+        expect(flat(resolve('Gruppe 1\n1. elev\n2. elev\n3. elev\n4. elev', classOf('1. elev', '2. elev', '3. elev'))).map(x => x[0]))
+            .toEqual(['1. elev', '2. elev', '3. elev', '4. elev']);
+        expect(flat(resolve('Gruppe 1\n• Per Nyberg')).map(x => x[0])).toEqual(['Per Nyberg']);
+    });
+
+    it('"1. Hansen, Bo" er stadig én elev, også midt på en linje', () => {
+        const data = classOf('Hansen, Bo', 'Bo Berg', 'Holm, Anna');
+        expect(flat(resolve('Gruppe 1\n1. Hansen, Bo\n2.Holm, Anna\n3. Bo Berg', data)).map(x => x[2])).toEqual(['s0', 's2', 's1']);
+        expect(flat(resolve('Gruppe 1: 1. Hansen, Bo; 2.Holm, Anna', data)).map(x => x[2])).toEqual(['s0', 's2']);
+        expect(flat(resolve('Gruppe 1: 1.Hansen, Bo', data)).map(x => x[2])).toEqual(['s0']);
+    });
+
+    it('et komma eller semikolon sidst på linjen er ikke en del af navnet', () => {
+        expect(flat(resolve('Gruppe 1\nAnna Holm,\n1. Bo Berg;\n2.Carl Lund, (fraværende)'))).toEqual([
+            ['Anna Holm', 'bound', 's0'], ['Bo Berg', 'bound', 's1'], ['Carl Lund', 'bound', 's2']]);
+        expect(resolve('Gruppe 1\nCarl Lund, (fraværende)')[0].items[0].absent).toBe(true);
+        expect(flat(resolve('Gruppe 1\nEmil,', classOf('Emil Hansen', 'Emil Berg')))[0].slice(0, 2)).toEqual(['Emil', 'ambiguous']);
+    });
+
+    it('et ukendt "A." eller "o" forsvinder ikke i stilhed', () => {
+        expect(flat(resolve('Gruppe 1\nAnna Holm\nA.\no')).map(x => x[0])).toEqual(['Anna Holm', 'A.', 'o']);
+    });
+
+    it('et tomt listepunkt fra Word er ikke en elev', () => {
+        expect(flat(resolve('Gruppe 1\n1.\tAnna Holm\n2.\t\n•\nGruppe 2\n1.\tBo Berg')).map(x => x[0])).toEqual(['Anna Holm', 'Bo Berg']);
+    });
+
+    it('emnet "2. verdenskrig" på sin egen linje (udskriften) er et emne', () => {
+        const [g] = resolve('Gruppe 1\n2. verdenskrig\nAnna Holm', std, ['2. verdenskrig']);
+        expect(g.topic).toBe('2. verdenskrig');
+        expect(flat([g])).toEqual([['Anna Holm', 'bound', 's0']]);
+    });
+
+    it('"Gruppe 2 Klima" er en overskrift, ikke en ny elev i gruppen før', () => {
+        const groups = resolve('Gruppe 1\nAnna Holm\nGruppe 2 Klima\nBo Berg\nGruppe 3. EU (2 elever)\nCarl Lund\nGruppe 4 1 elev\nIda Bjerre');
+        expect(groups.map(g => [g.number, g.topic, g.items.map(it => it.rowId)])).toEqual([
+            [1, null, ['s0']], [2, 'Klima', ['s1']], [3, 'EU', ['s2']], [4, null, ['s3']]]);
+        const inline = resolve('Gruppe 1 Anna Holm, Bo Berg\nGruppe 2.\nIda Bjerre');
+        expect(inline.map(g => [g.topic, g.items.map(it => it.rowId)])).toEqual([[null, ['s0', 's1']], [null, ['s3']]]);
+        // En sætning er ikke en overskrift.
+        expect(parseGroupsText('Gruppe 1 og 2 mødes i dag\nGruppe 1\nAnna Holm').orphans).toEqual(['Gruppe 1 og 2 mødes i dag']);
+    });
+
+    it('en overskrift med et listetegn foran er stadig en overskrift', () => {
+        expect(resolve('1.\tGruppe 1\na.\tAnna Holm\n2.\tGruppe 2\na.\tBo Berg').map(g => [g.number, g.items.map(it => it.rowId)]))
+            .toEqual([[1, ['s0']], [2, ['s1']]]);
+        expect(resolve('• Gruppe 1 - Klima\n• Anna Holm\n1. Gruppe 2\n• Bo Berg').map(g => [g.number, g.topic]))
+            .toEqual([[1, 'Klima'], [2, null]]);
+    });
+});
+
+// 649. gennemsyn (25/12 2026): navnet efter overskriften blev til gruppens
+// emne, når resten af gruppen stod nedenunder, og eleven faldt ud af gruppen.
+describe('Gendan: navne på overskriftens linje og resten nedenunder (649.)', () => {
+    const data = ['Anna Holm', 'Bo Berg', 'Carl Lund', 'Ida Bjerre', 'Hansen, Emil'].map((n, i) => student('s' + i, n));
+    const read = (text, topics = []) => resolveTextGroups(parseGroupsText(text).groups, data, 'Navn', topics)
+        .groups.map(g => [g.topic, g.items.map(it => it.rowId ?? it.raw)]);
+
+    it('eleven kommer med i gruppen, også med komma, listenummer og fravær', () => {
+        expect(read('Gruppe 1: Anna Holm\nBo Berg\nGruppe 2 Carl Lund, Hansen, Emil\nIda Bjerre'))
+            .toEqual([[null, ['s0', 's1']], [null, ['s2', 's4', 's3']]]);
+        expect(read('Gruppe 1: 1. Anna Holm\n2. Bo Berg')).toEqual([[null, ['s0', 's1']]]);
+        expect(read('Gruppe 1: Anna, Bo\nCarl')).toEqual([[null, ['s0', 's1', 's2']]]);
+        expect(read('Gruppe 1 - Klima: Anna Holm\nBo Berg')).toEqual([['Klima', ['s0', 's1']]]);
+        const [g] = resolveTextGroups(parseGroupsText('Gruppe 1: Anna Holm (fraværende)\nBo Berg').groups, data, 'Navn').groups;
+        expect(g.items.map(it => [it.rowId, it.absent])).toEqual([['s0', true], ['s1', false]]);
+    });
+
+    it('et emne er stadig et emne', () => {
+        // Kun en del af et navn, et navn blandt andre ord, og klassens eget emne.
+        expect(read('Gruppe 1: Berg\nAnna Holm')).toEqual([['Berg', ['s0']]]);
+        expect(read('Gruppe 1: Anna Holm, energi\nBo Berg')).toEqual([['Anna Holm, energi', ['s1']]]);
+        expect(read('Gruppe 1 - Anna Holm\nBo Berg', ['Anna Holm'])).toEqual([['Anna Holm', ['s1']]]);
+        expect(read('Gruppe 1 - Anna Holm\nGruppe 2\nBo Berg', ['Anna Holm'])).toEqual([['Anna Holm', []], [null, ['s1']]]);
+    });
+
+    it('står eleven også på en linje i listen, er navnet gruppens navn', () => {
+        expect(read('Gruppe 1 - Anna Holm\nAnna Holm\nBo Berg')).toEqual([['Anna Holm', ['s0', 's1']]]);
+        expect(read('Gruppe 1 - Anna Holm\nBo Berg\nGruppe 2\nAnna Holm')).toEqual([['Anna Holm', ['s1']], [null, ['s0']]]);
+    });
+
+    it('et komma sidst på linjen er ikke en del af en ny elevs navn', () => {
+        expect(read('Gruppe 1\nPer Nyberg,\n2. Mia Friis;')).toEqual([[null, ['Per Nyberg', 'Mia Friis']]]);
+    });
+});
+
+// 591. gennemsyn (22/12 2026).
+describe('Gendan: overskriftens emne', () => {
+    const topicsOf = (text) => parseGroupsText(text).groups.map(g => g.topic);
+
+    it('et antal bag gruppens navn er ikke et emne', () => {
+        expect(topicsOf('Gruppe 1 (4 elever)\nAnna\nGruppe 2: 1 elev\nBo\nGruppe 3 (4)\nIda\nGruppe 4 - Klima (3 elever)\nEva'))
+            .toEqual([null, null, null, 'Klima']);
+    });
+
+    it('klassens eget emne beholder sit antal (653.)', () => {
+        const topics = ['Klasser (30 elever)', '30 elever'];
+        const { groups } = parseGroupsText('Gruppe 1 - Klasser (30 elever)\nAnna Quist Fassov\n'
+            + 'Gruppe 2 - 30 elever\nGustav Føgh\nGruppe 3 - Klima (4 elever)\nMelad Sayed\nGruppe 4 (4 elever)\nNy Elev');
+        const read = (known) => resolveTextGroups(groups, CLASS_CSV, 'Navn', known).groups
+            .map(g => [g.topic, g.explicitTopic]);
+        expect(read(topics)).toEqual([['Klasser (30 elever)', true], ['30 elever', true], ['Klima', true], [null, false]]);
+        // Kender klassen dem ikke, er tallet et antal.
+        expect(read([])).toEqual([['Klasser', true], [null, false], ['Klima', true], [null, false]]);
+    });
+
+    it('et emne med et tal er stadig et emne', () => {
+        expect(topicsOf('Gruppe 1 - 1984\nAnna\nGruppe 2 (1984)\nBo\nGruppe 3 - Klasser med 30 elever\nIda\nGruppe 4 (Klima)\nEva'))
+            .toEqual(['1984', '1984', 'Klasser med 30 elever', 'Klima']);
+    });
+
+    it('siger fra ved grupper i kolonner eller rækker i stedet for at gøre cellerne til emner', () => {
+        [
+            'Gruppe 1 - Klima\tGruppe 2 - EU\nAnna\tIda\nBo\tEva',
+            'Gruppe 1\tGruppe 2\nAnna\tIda',
+            'Gruppe 1 - Klima\tAnna\tBo\nGruppe 2 - EU\tIda\tEva',
+        ].forEach(text => {
+            const res = parseGroupsText(text);
+            expect(res.groups).toEqual([]);
+            expect(res.error).toContain('som i et regneark');
+        });
+        // Et enkelt emne efter en tabulator er stadig en overskrift.
+        expect(topicsOf('Gruppe 1:\tKlima\nAnna')).toEqual(['Klima']);
     });
 });

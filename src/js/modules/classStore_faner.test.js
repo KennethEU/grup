@@ -8,7 +8,7 @@
 // (_repairLostWrites, som storage-hændelsen kalder).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { classStore, OWN_WRITE_MS } from './classStore.js';
-import { CLASSES_KEY } from './storageKeys.js';
+import { CLASSES_KEY, RECENT_DELETES_KEY } from './storageKeys.js';
 
 const ClassStore = classStore.constructor;
 const csv = 'Navn,Bemærkning\nElev 1,a\nElev 2,b\n';
@@ -158,5 +158,30 @@ describe('en klasse, en anden fane sletter med vilje', () => {
         b.deleteClass(name);
         a._repairLostWrites();
         expect(byName('Alpha')).toBeUndefined();
+    });
+
+    // 632. gennemsyn (frø 114 i tools/tur-to-faner.spec.ts): begge faner
+    // slettede hver sin klasse på samme tid, og B's liste over sletninger
+    // skrev A's mærke væk. B havde selv rettet i klassen og skrev den ind
+    // igen, A fjernede den, og sådan frem og tilbage.
+    it('to sletninger på samme tid: begge klasser bliver væk', () => {
+        const a = new ClassStore();
+        const b = new ClassStore();
+        const alpha = b.createClass('Alpha', csv).filename;
+        tick();
+        const beta = b.createClass('Beta', csv).filename;
+        tick();
+        const marks = localStorage.getItem(RECENT_DELETES_KEY);
+        a._invalidateClassesCache();
+        a.deleteClass(alpha);
+        tick();
+        // B læste mærkerne, før A's sletning nåede frem
+        if (marks === null) localStorage.removeItem(RECENT_DELETES_KEY);
+        else localStorage.setItem(RECENT_DELETES_KEY, marks);
+        b._invalidateClassesCache();
+        b.deleteClass(beta);
+        for (let i = 0; i < 3; i++) { tick(); b._repairLostWrites(); tick(); a._repairLostWrites(); }
+        b._repairLostWrites();
+        expect(list()).toEqual([]);
     });
 });

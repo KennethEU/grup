@@ -78,13 +78,15 @@ export function similarityLimit(span) {
   return Math.max(1, 0.1 * (span / 2) * (span / 2));
 }
 
-// Er en gruppe "ensartet nok" (Ensartede og Saml med tal)? På en rangeret
-// kolonne: ingen er mere end ét trin fra hinanden (Lav og Middel ja, Lav og
-// Høj nej). Med tal: variansen er under grænsen ovenfor. Før gjaldt grænsen
-// også rangeringer, men med tre trin er den størst mulige varians netop 1,
-// så enhver gruppe var "ensartet nok" (426. gennemsyn, Kenneths ja 17/12 2026).
+// Er en gruppe "ensartet nok" (Ensartede og Saml med tal)? Med trin (rule.stepped
+// i task.js: en rangeret kolonne, eller hele tal med højst 4 fra laveste til
+// højeste): ingen er mere end ét trin fra hinanden (Lav og Middel ja, Lav og
+// Høj nej; 1 og 2 ja, 1 og 3 nej). Ellers er variansen under grænsen ovenfor.
+// Før gjaldt den også rangeringer, men med tre trin er den størst mulige varians
+// netop 1, så enhver gruppe var "ensartet nok" (426. gennemsyn, Kenneths ja
+// 17/12 2026). Det samme gjaldt tallene 1, 2 og 3 (584., Kenneths ja 22/12).
 export function similarEnough(rule, values, v) {
-  if (rule.ranked) {
+  if (rule.stepped) {
     let min = Infinity;
     let max = -Infinity;
     for (const x of values) {
@@ -562,14 +564,18 @@ export function measureGroupSort(ctx, rule) {
       const k = distinctTexts(rule, members);
       return { met: k === 0 ? null : k === 1, value: Math.max(0, k - 1) };
     });
+    // Værdier for meget i de blandede grupper (0 = alle grupper er rene).
+    const mixing = perGroup.reduce((sum, g) => sum + g.value, 0);
     return {
       value,
       best: 0,
-      // Opfyldt, når tallet er 0, ELLER når hver gruppe kun har én værdi
-      // (519., Kenneth 20/12). Tallet regner alle grupper som den største,
-      // så grupper på 3 med et par på 4 gav "ikke helt opfyldt", selv om
-      // ingen gruppe var blandet.
-      met: value === 0 || perGroup.every((g) => g.met !== false),
+      // Opfyldt, når hver gruppe kun har én værdi (519., Kenneth 20/12, og
+      // 588., Kenneth 22/12). Tallet afgør det ikke: det kan være 0, selv om
+      // en gruppe er blandet (antallene gik ikke op), og 1, selv om ingen er
+      // (det regner alle grupper som den største). Så gav to ens kort hver
+      // sit mærke.
+      met: mixing === 0,
+      mixing,
       groups: perGroup,
       parts: { variance: 0, valueCount: value },
       today: todayShare(perGroup),
@@ -752,6 +758,19 @@ export function measureBlanks(ctx, blocks = [], early = true) {
   return { value, best };
 }
 
+// Saml på tekst med tomme celler (588., 22/12 2026). To delinger kan have
+// samme tal, selv om kun den ene er ren: med 2 A, 2 B og 4 uden værdi i to
+// grupper på 4 tæller både "A A B B" + fire uden værdi og "A A" + "B B" to
+// forskellige. Læreren vil have den rene, så gruppernes blanding (mixing) er
+// med i det sidste trin i rangordenen, som Fordels test: kun mellem ellers
+// lige gode delinger. Uden tomme celler er blandingen givet af tallet, og så
+// er reglen ikke med.
+export function mayHideMixing(task, rule) {
+  if (rule.type !== 'group_sort' || rule.mode !== 'text') return false;
+  for (let s = 0; s < task.n; s++) if (rule.textId[s] < 0) return true;
+  return false;
+}
+
 // Trinenes rækkefølge for en opgave: [{ kind, rule? }]. Bruges både af den
 // præcise måling og af søgningens tællere, så de altid står ens.
 export function levelPlan(task) {
@@ -779,8 +798,9 @@ export function levelPlan(task) {
   levels.push({ kind: 'goals', rule: null });
   levels.push({ kind: 'collect', rule: null });
   if (blanks.some((l) => !l.early)) levels.push({ kind: 'blanksLate', rule: null });
-  // Fordels dagens test: kun til at vælge mellem ellers lige gode delinger.
-  if (task.rules.some((rule) => rule.type === 'distribute')) levels.push({ kind: 'today', rule: null });
+  // Fordels dagens test og Samls blanding ved tomme celler (mayHideMixing):
+  // kun til at vælge mellem ellers lige gode delinger.
+  if (task.rules.some((rule) => rule.type === 'distribute' || mayHideMixing(task, rule))) levels.push({ kind: 'today', rule: null });
   return levels;
 }
 
@@ -877,7 +897,8 @@ export function normalizedGoal(rule, measure, baseline) {
 
 // Hele bedømmelsen af en gruppedeling: målingerne pr. regel, Undgå, kilderne
 // og rangordens-rækken (vector), som to delinger sammenlignes på.
-// options.tieBreak: false giver rækken uden Fordels sidste trin (som dommerens).
+// options.tieBreak: false giver rækken uden det sidste trin ('today': Fordels
+// test og Samls blanding), som dommerens.
 export function evaluate(task, groups, groupPool, blocks, baselines, options = {}) {
   const tieBreak = options.tieBreak !== false;
   const ctx = makeContext(task, groups, groupPool);
@@ -901,7 +922,10 @@ export function evaluate(task, groups, groupPool, blocks, baselines, options = {
     else if (level.kind === 'today') {
       if (!tieBreak) continue;
       let misses = 0;
-      for (const rule of task.rules) if (rule.type === 'distribute') misses += results[rule.index].misses;
+      for (const rule of task.rules) {
+        if (rule.type === 'distribute') misses += results[rule.index].misses;
+        else if (mayHideMixing(task, rule)) misses += results[rule.index].mixing;
+      }
       vector.push(misses);
     } else {
       let sum = 0;
@@ -961,6 +985,8 @@ export function atBestPossible(task, evaluation, bounds = null) {
       });
       if (misses.some((count, p) => count > bound.minMisses[p])) return false;
     }
+    // Saml på tekst med tomme celler: samme tal, men måske en renere deling.
+    if (bound && bound.mixing !== undefined && r.mixing > bound.mixing) return false;
     if (bound && bound.value !== undefined) {
       if (!atBound(r.value, bound.value)) return false;
     } else if (r.best === null || r.best === undefined) {

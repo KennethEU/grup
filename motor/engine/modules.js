@@ -30,7 +30,7 @@
 // elev i én bestemt gruppe" uden at måle alt forfra (spec. 13): læg eleven
 // ind, læs value(g), tag eleven ud igen.
 
-import { balanceLimit, varianceLimit, pairs, fairDeviation, poolMeans, poolValueCounts, levelPlan, goalWeights, GOAL_TYPES, blankLists } from './rules.js';
+import { balanceLimit, varianceLimit, pairs, fairDeviation, poolMeans, poolValueCounts, levelPlan, goalWeights, GOAL_TYPES, blankLists, mayHideMixing } from './rules.js';
 
 export function buildModules(task, layout, baselines) {
   const G = layout.total;
@@ -95,7 +95,7 @@ export function buildModules(task, layout, baselines) {
         const w = scale(weights.get(rule.index), baselines.get(rule.index)?.value);
         const spread = push(varianceModule(rule, G, goalsLevel, w));
         const gate = { rule: rule.index, level: metLevelOfRule.get(rule.index), bad: spread, limit: varianceLimit(rule), uneven: -1 };
-        if (rule.ranked) {
+        if (rule.stepped) {
           gate.bad = push(rangeModule(rule, G, goalsLevel));
           gate.limit = 0.5;
         }
@@ -108,6 +108,7 @@ export function buildModules(task, layout, baselines) {
         if (rule.mode === 'text') {
           const w = scale(weight, base?.valueCount);
           if (w > 0) modules.push(collectTextModule(rule, G, collectLevel, w));
+          if (mayHideMixing(task, rule)) modules.push(mixingModule(rule, G, todayLevel));
         } else {
           const wv = scale(weight, base?.variance);
           const wc = scale(weight, base?.valueCount);
@@ -661,11 +662,14 @@ function varianceModule(rule, G, level, weight) {
   };
 }
 
-// Ensartede på en rangeret kolonne: 1, når to elever i gruppen er mere end ét
-// trin fra hinanden (similarEnough i rules.js), ellers 0. Vægten er 0: tallet
-// bruges kun til at se, om reglen er opfyldt.
+// Ensartede med trin (rangeret, eller små hele tal): 1, når to elever i gruppen
+// er mere end ét trin fra hinanden (similarEnough i rules.js), ellers 0. Vægten
+// er 0: tallet bruges kun til at se, om reglen er opfyldt. Der tælles fra det
+// laveste trin, så tallene også kan være 0, minus eller store (2024, 2025).
 function rangeModule(rule, G, level) {
-  const num = rule.num;
+  let low = Infinity;
+  for (const x of rule.num) if (x < low) low = x;
+  const num = rule.num.map((x) => x - low);
   let R = 1;
   for (const x of num) if (x > R) R = x;
   const count = new Int32Array((R + 1) * G);
@@ -730,6 +734,18 @@ function collectTextModule(rule, G, level, weight) {
       if (u >= 0 && count[u * G + g] === 0) d++;
       return d;
     },
+  };
+}
+
+// Saml på tekst med tomme celler: værdier for meget i gruppen (det sidste
+// trin, mayHideMixing i rules.js). Samme tæller som herover, men en gruppe
+// uden værdier tæller 0 og ikke "én mindre end en ren".
+function mixingModule(rule, G, level) {
+  const inner = collectTextModule(rule, G, level, 1);
+  return {
+    ...inner,
+    value: (g) => Math.max(0, inner.value(g) - 1),
+    after: (g, out, inn) => Math.max(0, inner.after(g, out, inn) - 1),
   };
 }
 

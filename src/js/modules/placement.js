@@ -13,21 +13,29 @@
 //    motoren aldrig flytter en elev over på det andet hold for at jævne
 //    emnerne ud (emner gives først bagefter, assignTopics i
 //    motor/engine/topics.js).
-// 3. Emne med færrest elever pr. gruppe, så emnefordelingen går op.
-// 4. "Adskil altid": vejer tungest af REGLERNE, som i motoren, hvor den er
+// 3. "Adskil altid": vejer tungest af REGLERNE, som i motoren, hvor den er
 //    det første trin i rangordenen (`levelPlan` i motor/engine/rules.js), før
 //    undgåelserne og før matrixens stamgrupper. Opskriften lover: "brydes
 //    kun, hvis intet andet er muligt".
-// 5. Matrix: én pr. stamgruppe. I matrix-visningen findes der ingen emner og
+// 4. Matrix: én pr. stamgruppe. I matrix-visningen findes der ingen emner og
 //    ingen Opdel (se placementRules). Dér holder dette trin styr på "én pr.
 //    kilde", som motoren har som sit eget trin (kilderne).
-// 6. Undgåelser OG almindelige Adskil-regler: brydes KUN, når et højere
+// 5. Undgåelser OG almindelige Adskil-regler: brydes KUN, når et højere
 //    hensyn tvinger det. Læreren får så en advarsel i stedet for en
-//    blokering (håndteres i LatecomerModal).
-// 7. Elevens egen gruppe: en fraværende, der stadig stod i sin gruppe
+//    blokering (håndteres i LatecomerModal). De står over emnet siden
+//    22/12 2026 (576., Kenneths ja). Før kunne emnerne sætte eleven sammen
+//    med en, eleven skulle undgå, selv om en gruppe med et andet emne var
+//    fri for konflikten.
+// 6. Elevens egen gruppe: en fraværende, der stadig stod i sin gruppe
 //    (`homeGroup`), bliver dér, medmindre et af niveauerne ovenfor siger
-//    andet. Gruppestørrelsen og de bløde regler kan ikke flytte eleven, for
-//    grupperne på tavlen skal holde.
+//    andet. Emnet, gruppestørrelsen og de bløde regler kan ikke flytte
+//    eleven, for grupperne på tavlen skal holde. Over emnet siden 22/12 2026
+//    (574., Kenneths ja): før kunne en elev komme tilbage til et nyt emne,
+//    fordi andre stadig var væk.
+//    Samme niveau holder en NY elev ude af en gruppe, hvor alle er væk i dag
+//    (621., Kenneths ja 25/12 2026). Den er mindst, så før sad eleven alene i
+//    den. Venter der flere nye i samme tryk, må de godt sidde der sammen.
+// 7. Emne med færrest elever pr. gruppe, så emnefordelingen går op.
 // 7½. Gerne med én af: helst en gruppe, hvor aftalen bliver opfyldt (eleven
 //    er hovedperson og en makker sidder der, eller eleven er makker til en
 //    hovedperson, der ellers ingen makker har i gruppen). Blød som i motoren,
@@ -47,6 +55,11 @@
 //    En Klyng, der ender brudt, siges højt bagefter (aloneInClusterRules).
 // Står flere grupper helt lige: lodtrækning.
 //
+// Venter en partner (Skal sammen) i samme tryk, vælger den første elev for
+// dem begge: partnerens Opdel, Adskil, undgåelser, Gerne med én af, Klyng og
+// bløde regler tælles med (`waiting`, se waitingPartners nedenfor). Ellers
+// blev partneren trukket hen til en, partneren skal undgå (578. gennemsyn).
+//
 // Niveauerne er en liste, ikke ét tal med vægte. Med vægte ville fire brud
 // på et lavere niveau kunne veje som ét på niveauet over (placement.test.js).
 //
@@ -54,9 +67,9 @@
 // at systemet "finder den bedste gruppe", og en efternøler må ikke bryde en
 // Opdel, en Adskil eller en aftale, uden at noget siger fra.
 //
-// GENNEMGÅENDE: alt, der måles på kolonner og pladser (niveau 2-6, 8 og 9),
+// GENNEMGÅENDE: alt, der måles på kolonner og pladser (niveau 2-5 og 7-9),
 // tæller kun de elever, der FAKTISK sidder i gruppen. Se isPresentMember()
-// nedenfor. Elev↔elev-aftalerne (niveau 1, undgåelserne i niveau 6 og Gerne
+// nedenfor. Elev↔elev-aftalerne (niveau 1, undgåelserne i niveau 5 og Gerne
 // med én af i niveau 7½) tæller
 // bevidst også de fraværende: de er beslutninger om gruppens sammensætning,
 // og stamgrupperne lever videre efter timen.
@@ -72,11 +85,11 @@ import { applyColumnOrders } from './columnOrders.js';
 // tælles negativt.
 const L_TOGETHER  = 0;
 const L_AGGREGATE = 1;
-const L_TOPIC     = 2;
-const L_STRICT    = 3;   // "Adskil altid"
-const L_SOURCE    = 4;   // matrix: én pr. stamgruppe
-const L_AVOID     = 5;   // undgåelser og almindelig "Adskil"
-const L_HOME      = 6;   // elevens egen gruppe (en fraværende, der kommer tilbage)
+const L_STRICT    = 2;   // "Adskil altid"
+const L_SOURCE    = 3;   // matrix: én pr. stamgruppe
+const L_AVOID     = 4;   // undgåelser og almindelig "Adskil" (over emnet, 576.)
+const L_HOME      = 5;   // elevens egen gruppe (over emnet, 574.); minus: alene, hvor alle er væk (621.)
+const L_TOPIC     = 6;   // emnet med færrest elever pr. gruppe
 const L_PREFER    = 7;   // Gerne med én af
 const L_CLUSTER   = 8;   // Klyng: en anden med samme værdi (forslag 338)
 const L_SIZE      = 9;
@@ -139,6 +152,28 @@ const isPresentMember = (mIdStr, byId) => {
     if (!row) return byId.size === 0;
     return !row._excluded;
 };
+
+/**
+ * Hører der nogen til i gruppen, men er de alle væk i dag? Fraværende og
+ * udmeldte på kortet tæller, og også dem, gruppen husker fra papirkurven
+ * (`absentIds`). En helt tom gruppe, læreren lige har lavet, er ikke med: den
+ * skal fyldes. `exceptId` er eleven selv, som ikke tæller.
+ */
+function everyoneAway(group, byId, exceptId = '') {
+    const others = (group.members || []).map(memberIdStr).filter(id => id !== exceptId);
+    if (others.some(id => isPresentMember(id, byId))) return false;
+    if (others.length) return true;
+    return (Array.isArray(group.absentIds) ? group.absentIds : [])
+        .map(memberIdStr).some(id => id !== exceptId && byId.get(id)?._excluded);
+}
+
+/**
+ * Sidder eleven alene i dag, fordi de andre i gruppen er væk? Til noten i
+ * "Tilføj efternøler", når der ikke var en bedre plads (621.).
+ */
+export function aloneToday(student, group, { idCol, allStudents = [] }) {
+    return everyoneAway(group, buildIndex(allStudents, idCol), String(student[idCol] ?? '').trim());
+}
 
 /** Antal medlemmer der faktisk sidder i gruppen. */
 function countPresent(group, byId) {
@@ -251,6 +286,10 @@ export function brokenSeparateRules(student, group, { idCol, rules = [], allStud
  *
  * `rules` skal være dem, placeringen bruger (`placementRules`), så en gammel
  * Opdel i matrix, som motoren aldrig får, heller ikke advarer.
+ *
+ * `mixed: true` følger med, når gruppen var blandet i forvejen, og eleven
+ * hører til de fleste i den. Så koster pladsen intet i scoringen (niveau 2),
+ * og der kan godt have været en ren gruppe, der bare var større (579.).
  */
 export function brokenSplitRule(student, group, { idCol, rules = [], allStudents = [] }) {
     const split = (rules || []).find(r => (r?.type || r?.name) === RULE_TYPES.AGGREGATE);
@@ -261,15 +300,20 @@ export function brokenSplitRule(student, group, { idCol, rules = [], allStudents
     const byId = buildIndex(allStudents, idCol);
     const studId = String(student[idCol] ?? '').trim();
     const ids = [];
+    const counts = new Map();
     for (const m of (group.members || [])) {
         const mIdStr = memberIdStr(m);
         if (mIdStr === studId || !isPresentMember(mIdStr, byId)) continue;
         const mate = byId.get(mIdStr);
         if (!mate) continue;
         const mv = normValue(mate[col]);
-        if (mv !== null && mv !== studVal) ids.push(mIdStr);
+        if (mv === null) continue;
+        counts.set(mv, (counts.get(mv) || 0) + 1);
+        if (mv !== studVal) ids.push(mIdStr);
     }
-    return ids.length ? { column: col, ids } : null;
+    if (!ids.length) return null;
+    const mixed = counts.get(studVal) === Math.max(...counts.values());
+    return { column: col, ids, ...(mixed ? { mixed } : {}) };
 }
 
 /**
@@ -420,7 +464,7 @@ function rankForPlacement(student, rules, allStudents, columnOrders) {
  * Den ulåste stamgruppe, der husker en elev lagt i papirkurven (`absentIds`,
  * se rememberAbsent i useDragDrop.js), eller null. En elev har kun én
  * stamgruppe, så den første gruppe, der husker hende, er hendes. Bruges som
- * `homeGroup` (niveau 7), når eleven kommer igen.
+ * `homeGroup` (niveau 6), når eleven kommer igen.
  *
  * @param {Array}  groups  stamgrupperne
  * @param {string} idStr   elevens id (trimmet streng)
@@ -454,6 +498,99 @@ export function returningFirst(ids, groups) {
 }
 
 /**
+ * Rækkefølgen, vinduet sætter de valgte elever ind i (578. gennemsyn):
+ *
+ * 1. Dem, der har en gruppe at komme tilbage til (returningFirst).
+ * 2. Nye elever med en "Skal sammen"-partner, der er valgt eller allerede
+ *    sidder i en gruppe. En aftale samles, så partnerne følger hinanden: kom
+ *    en fri elev imellem dem, tog den frie måske pladsen ved siden af den
+ *    første, og den anden kom oveni.
+ * 3. De frie nye elever, som kan stå hvor som helst.
+ *
+ * Uden aftaler er det præcis returningFirst.
+ *
+ * @param {Array} ids                 de valgte elevers id'er
+ * @param {Array} groups              de grupper, eleverne kan høre til i
+ * @param {Array} togetherComponents  aftalerne med overlap samlet (mergeTogether)
+ */
+export function placementOrder(ids, groups, togetherComponents = []) {
+    const ordered = returningFirst(ids, groups);
+    if (!togetherComponents.length) return ordered;
+    const seated = new Set();
+    const own = new Set();
+    for (const g of groups || []) {
+        for (const m of g?.members || []) { seated.add(memberIdStr(m)); own.add(memberIdStr(m)); }
+        for (const m of (Array.isArray(g?.absentIds) ? g.absentIds : [])) own.add(memberIdStr(m));
+    }
+    const chosen = new Set(ordered.map(memberIdStr));
+    const componentOf = id => togetherComponents.find(c => c.some(x => String(x).trim() === id));
+    const returning = [];
+    const bound = new Map();   // aftale → dens nye elever, i den valgte rækkefølge
+    const free = [];
+    for (const id of ordered) {
+        const idStr = memberIdStr(id);
+        if (own.has(idStr)) { returning.push(id); continue; }
+        const component = componentOf(idStr);
+        const partner = component?.some(x => {
+            const other = String(x).trim();
+            return other !== idStr && (chosen.has(other) || seated.has(other));
+        });
+        if (!partner) { free.push(id); continue; }
+        if (!bound.has(component)) bound.set(component, []);
+        bound.get(component).push(id);
+    }
+    return [...returning, ...[...bound.values()].flat(), ...free];
+}
+
+/**
+ * De "Skal sammen"-partnere, der er valgt i samme tryk og endnu ikke står i
+ * nogen gruppe. De bliver trukket hen til eleven bagefter (niveau 1), så
+ * elevens gruppe er også deres.
+ *
+ * Kun for en elev uden egen gruppe (`homeGroup`): en tilbagevendende skal
+ * ikke flyttes væk fra sin gruppe på tavlen, fordi en ny partner kommer.
+ *
+ * @returns {Array<object>} partnernes elevrækker
+ */
+function waitingPartners(student, groups, { idCol, waiting = [], homeGroup = null, togetherComponents = [], allStudents = [] }) {
+    if (homeGroup || !waiting.length || !togetherComponents.length) return [];
+    const queue = new Set(waiting.map(id => String(id).trim()));
+    const partners = partnersOutside(student, { members: [] }, { idCol, togetherComponents })
+        .filter(id => queue.has(id) && !groups.some(g => (g.members || []).some(m => memberIdStr(m) === id)));
+    if (!partners.length) return [];
+    const byId = buildIndex(allStudents, idCol);
+    return partners.map(id => byId.get(id)).filter(Boolean);
+}
+
+/**
+ * Hvad afgjorde, at eleven måtte sættes i en gruppe med en konflikt (en
+ * undgåelse eller en Adskil)? Svarer
+ *
+ * - 'agreement': en "Skal sammen"-aftale trak eleven derhen.
+ * - null: der var ingen bedre plads.
+ *
+ * Emnerne kan ikke være grunden: de står under undgåelserne og Adskil (576.).
+ *
+ * Kald den, FØR eleven sættes ind i gruppen. Beskeden i vinduet sagde før
+ * altid "ingen bedre plads" ved Adskil og ved en aftale, også når der var en.
+ *
+ * @param {(group: object) => boolean} hasConflict  har gruppen den konflikt?
+ */
+export function conflictReason(student, groups, ctx, hasConflict) {
+    // ALLE de lige gode grupper skal være fri for konflikten, ikke kun den,
+    // lodtrækningen rammer: en undgåelse og en Adskil vejer det samme, så to
+    // grupper med hver sin konflikt kan stå lige (579. gennemsyn).
+    const openWith = extra => {
+        const best = bestGroups(student, groups, { ...ctx, ...extra });
+        return best.length > 0 && !best.some(hasConflict);
+    };
+    const seatedPartner = groups.some(g => partnersInGroup(student, g, ctx).length > 0);
+    if ((seatedPartner || waitingPartners(student, groups, ctx).length)
+        && openWith({ classTopics: [], togetherComponents: [] })) return 'agreement';
+    return null;
+}
+
+/**
  * Find den bedste ulåste gruppe til `student`.
  *
  * @param {object} student     - elevens række i klassens data
@@ -473,34 +610,66 @@ export function returningFirst(ids, groups) {
  *                               rankForPlacement() ovenfor.
  *                               `homeGroup`: gruppen, en tilbagevendende
  *                               elev stod i (samme objekt som i `groups`);
- *                               den vinder over gruppestørrelsen og de bløde regler (niveau 7).
+ *                               den vinder over emnet, gruppestørrelsen og de bløde regler (niveau 6).
  *                               `maxGroupSize`: det største antal elever,
  *                               opskriften tillader i en gruppe (fx 5 ved
  *                               "4 elever, én elev ekstra"). Se clusterRoom().
  *                               `pending`: hvor mange valgte elever, der
  *                               venter efter denne og ikke står i en gruppe
  *                               (valgfri). Se clusterRoomCheck().
+ *                               `waiting`: id'erne på de valgte elever, der
+ *                               sættes ind efter denne (valgfri). Er en af
+ *                               dem elevens partner, vælges der for begge.
+ *                               Se waitingPartners().
  * @returns den valgte gruppe, eller null når ingen gruppe er ulåst
  */
 export function findBestGroup(student, groups, ctx) {
-    const scorer = makeScorer(student, groups, ctx);
-    if (!scorer) return null;
+    const best = bestGroups(student, groups, ctx);
     const random = ctx.random || Math.random;
-
-    // ALLE grupper med den højeste score. Der trækkes lod mellem dem til sidst.
-    let bestGroups = [];
-    let bestScore = null;
-    scorer.unlocked.forEach(g => {
-        const score = scorer.score(g);
-        const cmp = bestScore ? compareLevels(score, bestScore) : 1;
-        if (cmp > 0) { bestScore = score; bestGroups = [g]; }
-        else if (cmp === 0) bestGroups.push(g);
-    });
 
     // Står flere grupper 100 % lige, trækkes der lod, så en efternøler ikke
     // altid går til Gruppe 1. Kun helt ens scorer tæller: er én gruppe bare
     // en smule bedre, vinder den stadig.
-    return bestGroups[Math.floor(random() * bestGroups.length)] ?? null;
+    return best[Math.floor(random() * best.length)] ?? null;
+}
+
+/** ALLE ulåste grupper med den højeste score (tom liste, hvis ingen er ulåst). */
+function bestGroups(student, groups, ctx) {
+    const scorer = makeUnitScorer(student, groups, ctx);
+    let best = [];
+    let bestScore = null;
+    (scorer?.unlocked || []).forEach(g => {
+        const score = scorer.score(g);
+        const cmp = bestScore ? compareLevels(score, bestScore) : 1;
+        if (cmp > 0) { bestScore = score; best = [g]; }
+        else if (cmp === 0) best.push(g);
+    });
+    return best;
+}
+
+// Det, der lægges sammen for eleven og de ventende partnere. Emnet og
+// størrelsen er de samme for dem alle, og Skal sammen er deres fælles aftale.
+const UNIT_LEVELS = [L_AGGREGATE, L_STRICT, L_AVOID, L_PREFER, L_CLUSTER, L_RULES];
+
+/**
+ * Som makeScorer, men eleven og de ventende partnere scores som en enhed:
+ * hvert niveau i UNIT_LEVELS er summen for dem alle. Uden ventende partnere
+ * er det præcis makeScorer.
+ */
+function makeUnitScorer(student, groups, ctx) {
+    const partners = groups?.length ? waitingPartners(student, groups, ctx) : [];
+    if (!partners.length) return makeScorer(student, groups, ctx);
+    const unitCtx = { ...ctx, unitExtra: partners.length };
+    const scorers = [student, ...partners].map(s => makeScorer(s, groups, unitCtx));
+    if (!scorers[0]) return null;
+    return {
+        unlocked: scorers[0].unlocked,
+        score: g => {
+            const [own, ...rest] = scorers.map(s => s.score(g));
+            for (const level of UNIT_LEVELS) for (const r of rest) own[level] += r[level];
+            return own;
+        },
+    };
 }
 
 /**
@@ -560,7 +729,7 @@ function makeScorer(student, groups, ctx) {
     // hjemme, og ryger fra her. Det gælder alle tre bunker.
     const tieRules = [];      // niveau 9: svag retning (fordel/klyng/saml)
     const numericRules = [];  // niveau 9: Balancér og Ensartede
-    const hardRules = [];     // niveau 2, 4 og 6: Opdel og Adskil
+    const hardRules = [];     // niveau 2, 3 og 5: Opdel og Adskil
 
     // Hvem Balancér skal ligne: de elever, der er HER i dag (plus eleven selv,
     // som kan stå som fraværende, mens eleven sættes tilbage), og under Opdel
@@ -652,8 +821,11 @@ function makeScorer(student, groups, ctx) {
         if (studVal !== null) clusterCols.push({ col, studVal });
     }
     const hasRoom = clusterCols.length
-        ? clusterRoomCheck(unlocked, byId, ctx.maxGroupSize, ctx.pending)
+        ? clusterRoomCheck(unlocked, byId, ctx.maxGroupSize, ctx.pending, ctx.unitExtra)
         : () => false;
+
+    // Kommer der ingen andre nye med, som eleven kan sidde sammen med?
+    const mayEndAlone = !(ctx.pending > 0) && !(ctx.unitExtra > 0);
 
     // Elevens Gerne med én af-aftaler, hentet én gang. ids[0] er
     // hovedpersonen, resten er makkerne (som i engineInput.js).
@@ -666,9 +838,15 @@ function makeScorer(student, groups, ctx) {
         ? (sourceById.get(String(student[idCol]).trim()) ?? null)
         : null;
 
+    // Hvor mange i gruppen kommer fra elevens egen stamgruppe? (matrix)
+    const sameSourceIn = g => g.members.map(memberIdStr)
+        .filter(id => isPresentMember(id, byId) && sourceById.get(id) === studentSource).length;
+
     const score = g => {
         const score = new Array(LEVELS).fill(0);
         const present = countPresent(g, byId);
+        // Ville eleven sidde alene her, fordi de andre er væk? (621.)
+        const lonely = mayEndAlone && g !== ctx.homeGroup && everyoneAway(g, byId, studId);
 
         // Niveau 1: Skal sammen. Hver partner, der allerede sidder her, trækker
         // eleven hen til gruppen. Kan aftalen ikke opfyldes (partneren sidder
@@ -679,7 +857,7 @@ function makeScorer(student, groups, ctx) {
             score[L_TOGETHER] = allPartners.filter(id => here.has(id)).length;
         }
 
-        // Niveau 3 og 5: emnet med færrest elever eller, i matrix-visningen,
+        // Niveau 7 og 4: emnet med færrest elever eller, i matrix-visningen,
         // den gruppe, der ikke i forvejen har en elev fra samme stamgruppe.
         if (topicTotals) {
             const idx = findTopicIndex(classTopics, g.topic);
@@ -693,16 +871,13 @@ function makeScorer(student, groups, ctx) {
             // som sit eget trin ("kilderne") ud fra matrix-delen af input, som
             // ikke er en regel i lærerens liste, så her genskabes det ud fra
             // kilde-mærkerne, kalderen sender med (matrixSourceById).
-            let sameSource = 0;
-            for (const m of g.members) {
-                const mIdStr = memberIdStr(m);
-                if (!isPresentMember(mIdStr, byId)) continue;
-                if (sourceById.get(mIdStr) === studentSource) sameSource++;
-            }
-            score[L_SOURCE] = -sameSource;
+            const mixed = lonely ? unlocked.filter(o => !everyoneAway(o, byId, studId)) : [];
+            // Er alle i gruppen væk, er der ingen at blande med, og så er den
+            // ikke bedre end den bedste af de andre (621.).
+            score[L_SOURCE] = -(mixed.length ? Math.min(...mixed.map(sameSourceIn)) : sameSourceIn(g));
         }
 
-        // Niveau 2, 4 og 6: Opdel, "Adskil altid" og Adskil. Alle måles på
+        // Niveau 2, 3 og 5: Opdel, "Adskil altid" og Adskil. Alle måles på
         // dem, der sidder der.
         for (const r of hardRules) {
             const counts = new Map();
@@ -737,7 +912,7 @@ function makeScorer(student, groups, ctx) {
             }
         }
 
-        // Niveau 6: undgåelser. Blødt: et højere hensyn kan tvinge det, og så
+        // Niveau 5: undgåelser. Blødt: et højere hensyn kan tvinge det, og så
         // advarer LatecomerModal i stedet for at blokere.
         score[L_AVOID] -= separationConflictIds(student, g, { idCol, separations }).length;
 
@@ -779,10 +954,13 @@ function makeScorer(student, groups, ctx) {
         // 1 for fordel og 2 for klyng. Leddet er gennemsnittet (0-1), så
         // mange regler ikke vejer mere end få.
         //
-        // Nævneren er de medlemmer, der SIDDER DER og HAR svaret, ikke
-        // gruppestørrelsen: en gruppe på seks, hvor to celler er tomme, skal
-        // måles på de fire, der har et svar (motoren springer også tomme
-        // celler over, measureDistribute).
+        // For Klyng og Saml er nævneren de medlemmer, der SIDDER DER og HAR
+        // svaret: en gruppe på seks, hvor to celler er tomme, skal måles på de
+        // fire, der har et svar. Fordel tæller derimod ELEVER med værdien, som
+        // motoren (fairDeviation i motor/engine/rules.js). Grupperne er lige
+        // store her (niveau 8), så dér er nævneren gruppens størrelse. Før gik
+        // en dreng til gruppen med to drenge og fem svar frem for den med én
+        // dreng og to svar (579. gennemsyn).
         let ruleScore = 0;
         let ruleWeight = 0;
         for (const r of tieRules) {
@@ -802,7 +980,8 @@ function makeScorer(student, groups, ctx) {
             // ingen har svaret, siger noget om, hvor eleven hører hjemme. Den
             // tomme gruppe er i forvejen den mest attraktive via "mindste
             // gruppe" og skal ikke straffes her.
-            const ratio = valued > 0 ? sameCount / valued : 0;
+            const outOf = r.weight < 0 ? present : valued;
+            const ratio = outOf > 0 ? sameCount / outOf : 0;
             const weight = Math.abs(r.weight);
             ruleScore += ratio * r.weight;
             ruleWeight += weight;
@@ -836,10 +1015,15 @@ function makeScorer(student, groups, ctx) {
         }
         if (ruleWeight > 0) score[L_RULES] = ruleScore / ruleWeight;
 
-        // Niveau 7: elevens egen gruppe. En fraværende, der er meldt væk med
+        // Niveau 6: elevens egen gruppe. En fraværende, der er meldt væk med
         // fluebenet, bliver stående i sin gruppe; LatecomerModal tager eleven
         // ud lige før placeringen og giver gruppen med her som `homeGroup`.
+        // En ny elev, der er den eneste, der skal have plads, sættes ikke
+        // alene i en gruppe, hvor alle er væk (621.). Kommer der flere efter
+        // (`pending`), eller følger en partner med (`unitExtra`), kan de
+        // sidde der sammen; settlePlacements() samler op, hvis de ikke gør.
         if (ctx.homeGroup && g === ctx.homeGroup) score[L_HOME] = 1;
+        else if (lonely) score[L_HOME] = -1;
 
         return score;
     };
@@ -898,9 +1082,17 @@ export function clusterRoom(groups, byId, maxGroupSize) {
  * `hi - 1`. En gruppe på `hi - 1` har plads, så længe færre end `big`
  * grupper allerede står på `hi`. Ingen gruppe kommer over `hi`, og når alle
  * er placeret, er størrelserne lige så jævne som uden Klyng.
+ *
+ * `unitExtra` er antallet af ventende partnere, der følger med eleven
+ * (makeUnitScorer). Så skal der være plads til dem alle, eller også skal det
+ * være en af de mindste grupper.
  */
-export function clusterRoomCheck(groups, byId, maxGroupSize, pending) {
+export function clusterRoomCheck(groups, byId, maxGroupSize, pending, unitExtra = 0) {
     const room = clusterRoom(groups, byId, maxGroupSize);
+    if (unitExtra > 0) {
+        const smallest = Math.min(...(groups || []).map(g => countPresent(g, byId)));
+        return n => n + unitExtra < room || n === smallest;
+    }
     const sizes = (groups || []).map(g => countPresent(g, byId));
     const rest = Math.max(0, Math.floor(Number(pending)) || 0);
     const free = sizes.reduce((sum, n) => sum + Math.max(0, room - n), 0);
@@ -911,6 +1103,68 @@ export function clusterRoomCheck(groups, byId, maxGroupSize, pending) {
     const big = total - sizes.length * (hi - 1);
     const atTop = sizes.filter(n => n >= hi).length;
     return n => n < room || n < hi - 1 || (n === hi - 1 && atTop < big);
+}
+
+// Niveauerne over Klyng, emnet undtaget. En elev, som en reparationsrunde
+// flytter, må ikke stå dårligere på nogen af dem.
+const HIGHER = [L_TOGETHER, L_AGGREGATE, L_STRICT, L_SOURCE, L_AVOID, L_HOME, L_PREFER];
+
+// Tag medlemmet ud og husk både pladsen og selve medlemmet, så det kan
+// sættes tilbage uændret, hvis ændringen ikke hjælper.
+const take = (g, id) => {
+    const at = g.members.findIndex(m => memberIdStr(m) === id);
+    const item = at >= 0 ? g.members.splice(at, 1)[0] : id;
+    return { at, item };
+};
+const put = (g, { at, item }) => {
+    if (at >= 0 && at <= g.members.length) g.members.splice(at, 0, item);
+    else g.members.push(item);
+};
+
+/**
+ * Svarer en funktion `gruppe → antal, der står alene med deres Klyng-værdi`.
+ * Bruges af begge reparationsrunder nedenfor. Uden Klyng-regler altid 0.
+ */
+function makeAloneCounter(rules, allStudents, byId) {
+    // Klyng-kolonnerne og, pr. kolonne, hvor mange i klassen i dag, der har
+    // hver værdi. Regnet én gang: runden tæller "alene" mange gange, og med
+    // 100+ elever var det for langsomt at slå op pr. medlem.
+    const clusterCols = [...new Set(rules
+        .filter(r => (r?.type || r?.name) === RULE_TYPES.CLUSTER)
+        .map(r => r.column || r.attribute)
+        .filter(Boolean))];
+    const classCounts = clusterCols.map(col => {
+        const counts = new Map();
+        for (const row of allStudents) {
+            if (!row || row._excluded) continue;
+            const v = normValue(row[col]);
+            if (v !== null) counts.set(v, (counts.get(v) || 0) + 1);
+        }
+        return counts;
+    });
+    // Hvor mange (elev, Klyng-regel), der står alene i gruppen, talt blandt
+    // dem, der sidder der. Samme måling som aloneInClusterRules(): alene er
+    // den, der har en værdi, som ingen anden i gruppen har, men som mindst én
+    // anden i klassen har i dag.
+    return g => {
+        const rows = [];
+        for (const m of (g.members || [])) {
+            const mIdStr = memberIdStr(m);
+            if (!isPresentMember(mIdStr, byId)) continue;
+            const row = byId.get(mIdStr);
+            if (row) rows.push(row);
+        }
+        let n = 0;
+        clusterCols.forEach((col, c) => {
+            const here = new Map();
+            const vals = rows.map(row => normValue(row[col]));
+            vals.forEach(v => { if (v !== null) here.set(v, (here.get(v) || 0) + 1); });
+            vals.forEach(v => {
+                if (v !== null && here.get(v) === 1 && (classCounts[c].get(v) || 0) >= 2) n++;
+            });
+        });
+        return n;
+    };
 }
 
 /**
@@ -958,50 +1212,11 @@ export function improveClusterPlacements(moves, groups, ctx) {
     const classTopics = (ctx.classTopics || []).filter(t => t && String(t).trim());
     const topicOf = g => (classTopics.length ? findTopicIndex(classTopics, g.topic) : -1);
 
-    // Klyng-kolonnerne og, pr. kolonne, hvor mange i klassen i dag, der har
-    // hver værdi. Regnet én gang: runden tæller "alene" mange gange, og med
-    // 100+ elever var det for langsomt at slå op pr. medlem.
-    const clusterCols = [...new Set(rules
-        .filter(r => (r?.type || r?.name) === RULE_TYPES.CLUSTER)
-        .map(r => r.column || r.attribute)
-        .filter(Boolean))];
-    const classCounts = clusterCols.map(col => {
-        const counts = new Map();
-        for (const row of allStudents) {
-            if (!row || row._excluded) continue;
-            const v = normValue(row[col]);
-            if (v !== null) counts.set(v, (counts.get(v) || 0) + 1);
-        }
-        return counts;
-    });
-    // Hvor mange (elev, Klyng-regel), der står alene i gruppen, talt blandt
-    // dem, der sidder der. Samme måling som aloneInClusterRules(): alene er
-    // den, der har en værdi, som ingen anden i gruppen har, men som mindst én
-    // anden i klassen har i dag.
-    const aloneIn = g => {
-        const rows = [];
-        for (const m of (g.members || [])) {
-            const mIdStr = memberIdStr(m);
-            if (!isPresentMember(mIdStr, byId)) continue;
-            const row = byId.get(mIdStr);
-            if (row) rows.push(row);
-        }
-        let n = 0;
-        clusterCols.forEach((col, c) => {
-            const here = new Map();
-            const vals = rows.map(row => normValue(row[col]));
-            vals.forEach(v => { if (v !== null) here.set(v, (here.get(v) || 0) + 1); });
-            vals.forEach(v => {
-                if (v !== null && here.get(v) === 1 && (classCounts[c].get(v) || 0) >= 2) n++;
-            });
-        });
-        return n;
-    };
+    const aloneIn = makeAloneCounter(rules, allStudents, byId);
     // Niveauerne over Klyng, emnet undtaget (det ændrer en byt eller flyt
     // ikke). Eleven må ikke stå dårligere på nogen af dem. Elevens scorer
     // gemmes: niveauerne her læser gruppens medlemmer, når der spørges, og
     // forberedelsen (rangeringen af kolonner) er det dyre.
-    const HIGHER = [L_TOGETHER, L_AGGREGATE, L_STRICT, L_SOURCE, L_AVOID, L_HOME, L_PREFER];
     const scorers = new Map();
     const notWorse = (student, from, to) => {
         if (!scorers.has(student)) scorers.set(student, makeScorer(student, groups, scoreCtx));
@@ -1010,17 +1225,6 @@ export function improveClusterPlacements(moves, groups, ctx) {
         const before = scorer.score(from);
         const after = scorer.score(to);
         return HIGHER.every(l => after[l] >= before[l]);
-    };
-    // Tag medlemmet ud og husk både pladsen og selve medlemmet, så det kan
-    // sættes tilbage uændret, hvis ændringen ikke hjælper.
-    const take = (g, id) => {
-        const at = g.members.findIndex(m => memberIdStr(m) === id);
-        const item = at >= 0 ? g.members.splice(at, 1)[0] : id;
-        return { at, item };
-    };
-    const put = (g, { at, item }) => {
-        if (at >= 0 && at <= g.members.length) g.members.splice(at, 0, item);
-        else g.members.push(item);
     };
 
     // Én ændring ad gangen, den første, der hjælper. Hver ændring gør antallet
@@ -1087,6 +1291,179 @@ export function improveClusterPlacements(moves, groups, ctx) {
         changes++;
     }
     return changes;
+}
+
+/**
+ * Gør grupperne lige store igen, når flere efternølere er sat ind (619.
+ * gennemsyn i matrixen, 620. også i stamgrupperne).
+ *
+ * Eleverne placeres én ad gangen, og "én fra hver stamgruppe", Adskil og
+ * undgåelserne vejer over størrelsen. Kan Anna stå i Gruppe 1 og 2, og Bo kun i Gruppe 1, så får
+ * Gruppe 1 dem begge, hvis Anna kommer først og lodtrækningen giver hende
+ * Gruppe 1. Her flyttes nye elever, så ingen gruppe har to flere end en
+ * anden, når det kan undgås.
+ *
+ * Et flyt kan være en kæde: en ny elev går fra den store gruppe til en
+ * mellemgruppe, og en anden ny elev går derfra til den lille. Hver kæde gør
+ * den store gruppe én mindre og den lille én større. Den tages kun, når ingen
+ * flyttet elev står dårligere på et niveau over Klyng, og når ikke flere står
+ * alene med deres Klyng-værdi. Har klassen emner, må der heller ikke blive
+ * større forskel på, hvor mange elever emnerne har pr. gruppe. Opskriftens
+ * største gruppe behøver intet værn: den lille gruppe bliver altid mindst én
+ * mindre, end den store var.
+ *
+ * Kaldes gennem settlePlacements().
+ *
+ * @param {Array<{student: object, group: object}>} moves  som til
+ *        improveClusterPlacements()
+ * @param {Array} groups  alle grupper; låste røres ikke
+ * @param {object} ctx    samme som til findBestGroup
+ * @returns {number} antal kæder. `groups[].members` og `moves[].group` er rettet.
+ */
+export function evenOutSizes(moves, groups, ctx) {
+    const open = (groups || []).filter(g => g && !g.locked);
+    const list = (moves || []).filter(m => m?.student && open.includes(m.group));
+    if (!list.length || open.length < 2) return 0;
+    const { idCol } = ctx;
+    const allStudents = ctx.allStudents || [];
+    const byId = buildIndex(allStudents, idCol);
+    const scoreCtx = { ...ctx, homeGroup: null, pending: 0 };
+    const idOf = move => String(move.student[idCol] ?? '').trim();
+    const sizeOf = g => countPresent(g, byId);
+    const aloneIn = makeAloneCounter(ctx.rules || [], allStudents, byId);
+    const aloneSum = gs => gs.reduce((sum, g) => sum + aloneIn(g), 0);
+    const scorers = new Map(list.map(m => [m, makeScorer(m.student, groups, scoreCtx)]));
+
+    // Emnerne: forskellen på det emne, der har flest elever pr. gruppe, og det,
+    // der har færrest. Låste grupper tæller med, og en gruppe uden emne er sit
+    // eget emne, som i makeScorer. Scorerens eget tal (L_TOPIC) kan ikke bruges:
+    // det er regnet ud, før nogen blev flyttet.
+    const classTopics = (ctx.classTopics || []).filter(t => t && String(t).trim());
+    const topicSpread = () => {
+        if (!classTopics.length) return 0;
+        const byTopic = new Map();
+        groups.forEach(g => {
+            const idx = findTopicIndex(classTopics, g.topic);
+            const key = idx === -1 ? g : idx;
+            const t = byTopic.get(key) || { students: 0, groups: 0 };
+            t.students += sizeOf(g);
+            t.groups += 1;
+            byTopic.set(key, t);
+        });
+        const perGroup = [...byTopic.values()].map(t => t.students / t.groups);
+        return Math.max(...perGroup) - Math.min(...perGroup);
+    };
+
+    // Elevens score i gruppen, målt uden eleven selv.
+    const scoreIn = (move, g) => {
+        const id = idOf(move);
+        const seated = g.members.some(m => memberIdStr(m) === id);
+        const out = seated ? take(g, id) : null;
+        const score = scorers.get(move).score(g);
+        if (out) put(g, out);
+        return score;
+    };
+    const notWorse = (after, before) => HIGHER.every(l => after[l] >= before[l]);
+
+    // Prøv hele kæden, og rul den tilbage, hvis noget over størrelsen lider.
+    const tryChain = chain => {
+        const touched = [...new Set(chain.flatMap(({ from, to }) => [from, to]))];
+        const members = touched.map(g => g.members.slice());
+        const aloneBefore = aloneSum(touched);
+        const spreadBefore = topicSpread();
+        const before = chain.map(({ move, from }) => scoreIn(move, from));
+        chain.forEach(({ move, from, to }) => put(to, { at: -1, item: take(from, idOf(move)).item }));
+        // En lille margen, for 10/3 er ikke et helt præcist tal.
+        if (aloneSum(touched) <= aloneBefore
+            && topicSpread() <= spreadBefore + 1e-9
+            && chain.every(({ move, to }, i) => notWorse(scoreIn(move, to), before[i]))) {
+            chain.forEach(({ move, to }) => { move.group = to; });
+            return true;
+        }
+        touched.forEach((g, i) => { g.members = members[i]; });
+        return false;
+    };
+
+    // Den korteste kæde fra `start` til en gruppe med mindst to færre
+    // elever. Søger bredt ud: hvilke grupper kan nås med ét flyt, med to osv.
+    const shrink = start => {
+        const goal = sizeOf(start) - 2;
+        const cameBy = new Map([[start, null]]);
+        const queue = [start];
+        while (queue.length) {
+            const from = queue.shift();
+            for (const move of list) {
+                if (move.group !== from) continue;
+                const here = scoreIn(move, from);
+                for (const to of open) {
+                    if (cameBy.has(to) || !notWorse(scoreIn(move, to), here)) continue;
+                    cameBy.set(to, { move, from, to });
+                    queue.push(to);
+                    if (sizeOf(to) > goal) continue;
+                    const chain = [];
+                    for (let step = cameBy.get(to); step; step = cameBy.get(step.from)) chain.push(step);
+                    if (tryChain(chain)) return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    // Hver kæde gør to grupper mere ens, så løkken stopper. Loftet er en
+    // ekstra sikring.
+    let changes = 0;
+    while (changes < 50) {
+        const largestFirst = open.slice().sort((a, b) => sizeOf(b) - sizeOf(a));
+        if (!largestFirst.some(shrink)) break;
+        changes++;
+    }
+    return changes;
+}
+
+/**
+ * Er en ny elev endt alene i en gruppe, hvor alle andre er væk, findes en ny
+ * plads (621., Kenneths ja 25/12 2026). Den første af flere nye må gerne vælge
+ * sådan en gruppe, for de næste kan komme efter; her samles den op, hvor de
+ * ikke gjorde. To, der sidder alene hver for sig, kan ende sammen.
+ *
+ * @returns {number} antal flytninger. `groups[].members` og `moves[].group` er rettet.
+ */
+function seatLonely(moves, groups, ctx) {
+    const { idCol } = ctx;
+    const byId = buildIndex(ctx.allStudents || [], idCol);
+    let changes = 0;
+    for (const move of moves || []) {
+        if (!move?.student || !move.group || move.group.locked) continue;
+        const id = String(move.student[idCol] ?? '').trim();
+        if (!everyoneAway(move.group, byId, id)) continue;
+        const out = take(move.group, id);
+        const target = findBestGroup(move.student, groups, { ...ctx, homeGroup: null, pending: 0, waiting: [] });
+        if (!target || target === move.group) { put(move.group, out); continue; }
+        put(target, { at: -1, item: out.item });
+        move.group = target;
+        changes++;
+    }
+    return changes;
+}
+
+/**
+ * Runden, når alle de nye elever er sat ind: ingen alene, hvor alle er væk,
+ * derefter Klyng, størrelserne og Klyng igen.
+ * Bruges af "Tilføj efternøler" og "Opløs gruppen".
+ *
+ * Klyng vejer over størrelsen, så den kommer først: evenOutSizes() lader ikke
+ * flere stå alene, end der gjorde før den. Bagefter kan de nye størrelser have
+ * åbnet et byt mere, og Klyng-runden ændrer aldrig størrelserne.
+ *
+ * @returns {number} antal ændringer. `groups[].members` og `moves[].group` er rettet.
+ */
+export function settlePlacements(moves, groups, ctx) {
+    const seated = seatLonely(moves, groups, ctx);
+    const clustered = improveClusterPlacements(moves, groups, ctx);
+    const evened = evenOutSizes(moves, groups, ctx);
+    const again = evened ? improveClusterPlacements(moves, groups, ctx) : 0;
+    // Et flyt kan have taget den ene af to nye, der sad der sammen.
+    return seated + clustered + evened + again + seatLonely(moves, groups, ctx);
 }
 
 /**

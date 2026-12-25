@@ -36,6 +36,7 @@ let waitAbort = null;       // stopper en ventende anmodning
 let onRegained = null;      // kaldes, når en ventende fane får låsen
 let onLost = null;          // kaldes, når låsen tages fra fanen
 let flushBeforeRelease = null; // gemmer det, der venter, før fanen giver slip
+let hasUnsaved = null;      // blev noget afvist, fordi lageret er fuldt?
 let channel = null;
 // Hvert lockClass() og releaseClassLock() tæller én op. Et svar fra browseren
 // på en ældre anmodning er forældet og må hverken holde låsen eller gøre
@@ -332,12 +333,15 @@ function setReadOnly(filename) {
 /**
  * Hvad appen skal gøre, når låsen skifter hænder. Sættes én gang fra
  * useClasses.js: `regained` henter klassen igen fra lageret, `lost` dropper
- * det, der venter på at blive gemt, og `flush` gemmer det.
+ * det, der venter på at blive gemt, og `flush` gemmer det. `unsaved` svarer
+ * med et løfte: true, når noget i klassen stadig kun står i hukommelsen, fordi
+ * lageret er fuldt (se giveLockAway).
  */
-export function setClassLockHandlers({ regained, lost, flush } = {}) {
+export function setClassLockHandlers({ regained, lost, flush, unsaved } = {}) {
     onRegained = regained || null;
     onLost = lost || null;
     flushBeforeRelease = flush || null;
+    hasUnsaved = unsaved || null;
 }
 
 function stopWaiting() {
@@ -345,6 +349,17 @@ function stopWaiting() {
         waitAbort.abort();
         waitAbort = null;
     }
+}
+
+/**
+ * Er det afgjort, om fanen kan rette i klassen? Sandt, når fanen har låsen,
+ * eller når den er skrivebeskyttet. Falsk, når et svar blev forældet, fordi
+ * en anden klasse blev lukket imens (releaseClassLock): så er låsen sluppet
+ * igen, og der skal spørges forfra (loadSelectedClass i useClasses.js).
+ */
+export function classLockSettled(filename) {
+    return !hasLocks() || heldFile === filename
+        || (state.classReadOnly && state.classReadOnlyFile === filename);
 }
 
 /** Slip låsen og en ventende anmodning (klasseskift, klassen lukket). */
@@ -436,11 +451,19 @@ export function lockClass(filename) {
     // anmodning mere ville finde låsen hos fanen selv og gøre fanen
     // skrivebeskyttet i sin egen klasse, i kø bag sig selv (501. gennemsyn).
     if (pendingLock && pendingLock.filename === filename) return pendingLock.decision;
+    // Kunne fanen kun SE den klasse, der står på skærmen, må den heller ikke
+    // rette i den, mens browseren svarer på låsen til den nye. Fanen har en
+    // gammel udgave, og et klik i ventetiden skrev den oven i den anden fanes
+    // rettelser (630. gennemsyn). Svaret nedenfor sætter mærket for den nye.
+    const viewOnly = isClassReadOnly() ? state.classReadOnlyFile : null;
     releaseClassLock();
+    if (viewOnly) setReadOnly(viewOnly);
     listen();
     const request = ++lockRequest;
+    let answered = false;
     const decision = new Promise(resolveDecision => {
         navigator.locks.request(lockName(filename), { ifAvailable: true }, (lock) => {
+            answered = true;
             if (request !== lockRequest) {
                 // Et nyere klassevalg (eller en lukket klasse) kom imellem,
                 // før browseren svarede. Uden dette holdt fanen låsen til den
@@ -463,6 +486,8 @@ export function lockClass(filename) {
             return held;
         }).catch(err => {
             if (pendingLock?.decision === decision) pendingLock = null;
+            // Browseren kunne slet ikke svare: så er fanen fri, som uden låse.
+            if (!answered && request === lockRequest) setReadOnly(null);
             onHeldLockError(filename, err);
             resolveDecision(!state.classReadOnly);
         });
@@ -474,10 +499,14 @@ export function lockClass(filename) {
 /**
  * "Arbejd her i stedet": bed den anden fane om at gemme og give slip, og tag
  * låsen. Svarer den ikke inden for et sekund, tages låsen med magt.
+ *
+ * Svarer true, når fanen fik klassen, og 'unsaved', når den anden fane
+ * beholder den, fordi den har ændringer, der ikke kunne gemmes (giveLockAway).
  */
 export async function workHere() {
     const filename = state.currentClass?.filename;
     if (!filename || !hasLocks() || !isClassReadOnly(filename)) return false;
+    refusedFile = null;
     // Vælger læreren en anden klasse (eller lukker klassen), mens der
     // ventes, tæller lockClass/releaseClassLock op. Så må låsen ikke tages:
     // før tog fanen den forladte klasse fra den anden fane, holdt den, til
@@ -493,10 +522,11 @@ export async function workHere() {
         const t = setTimeout(() => resolve(false), POLITE_WAIT_MS);
         const check = setInterval(() => {
             if (heldFile === filename) { clearTimeout(t); clearInterval(check); resolve(true); }
+            else if (refusedFile === filename) { clearTimeout(t); clearInterval(check); resolve('unsaved'); }
         }, 50);
         setTimeout(() => clearInterval(check), POLITE_WAIT_MS + 10);
     });
-    if (got) return true;
+    if (got) return got;
     if (!stillWanted()) return false;
     stopWaiting();
     // Låsen holdes, så længe callback'ens løfte ikke er afgjort. Derfor
@@ -525,21 +555,38 @@ export async function workHere() {
  *
  * Ellers svarer den en funktion, der slipper låsen igen, når skrivningen er
  * færdig. Holder fanen selv låsen (klassen er åben her), er der intet at
- * tage: Web Locks kan ikke tages to gange af samme fane.
+ * tage: Web Locks kan ikke tages to gange af samme fane. Beder en anden fane om
+ * klassen imens ("Arbejd her i stedet"), får den først svar, når funktionen
+ * kaldes. Ellers var låsen givet væk, før klassens gemte sessioner var skrevet
+ * (de kommer til sidst), og Historik blev tom uden et ord (632. gennemsyn).
+ *
+ * Funktionen svarer med et løfte, der er afgjort, når browseren HAR sluppet
+ * låsen. Vent på det. Ellers fandt lockClass() låsen optaget, når fanen
+ * åbnede klassen lige efter, og fanen blev kort skrivebeskyttet i sin egen
+ * klasse med "er åben i en anden fane" (605. gennemsyn).
  *
  * @param {string} filename
- * @returns {Promise<(() => void) | null>}
+ * @returns {Promise<(() => (void|Promise<void>)) | null>}
  */
 export function claimClassForWrite(filename) {
     const noop = () => {};
     if (!filename || !hasLocks()) return Promise.resolve(noop);
-    if (heldFile === filename && releaseHeld) return Promise.resolve(noop);
+    if (heldFile === filename && releaseHeld) {
+        keptForWrite = { filename, asked: null };
+        return Promise.resolve(() => {
+            if (keptForWrite?.filename !== filename) return;
+            const { asked } = keptForWrite;
+            keptForWrite = null;
+            if (asked) giveLockAway(asked);
+        });
+    }
     return new Promise(resolveClaim => {
-        navigator.locks.request(lockName(filename), { ifAvailable: true }, (lock) => {
+        // `freed` er afgjort, når låsen er sluppet (sådan svarer request()).
+        const freed = navigator.locks.request(lockName(filename), { ifAvailable: true }, (lock) => {
             if (!lock) { resolveClaim(null); return undefined; }
             // Låsen holdes, til løftet her er afgjort, altså til kalderen
             // kalder den funktion, den får.
-            return new Promise(release => resolveClaim(release));
+            return new Promise(letGo => resolveClaim(() => { letGo(); return freed; }));
         }).catch(err => {
             console.error('[classLock] Låsen til gendannelsen fejlede:', err);
             resolveClaim(null);
@@ -547,32 +594,69 @@ export function claimClassForWrite(filename) {
     });
 }
 
+// Fanens egen klasse, mens en gendannelse skriver i den: { filename, asked }.
+// `asked` er beskeden fra en anden fane, der har bedt om klassen imens.
+let keptForWrite = null;
+
+// Klassen, en anden fane har svaret nej til at give fra sig (se workHere).
+let refusedFile = null;
+
 /** Lyt efter en anden fane, der beder om at få låsen. */
 function listen() {
     if (channel || typeof BroadcastChannel === 'undefined') return;
     channel = new BroadcastChannel(CHANNEL);
     channel.onmessage = (e) => {
         const msg = e.data || {};
+        if (msg.type === 'unsaved') { refusedFile = msg.filename || null; return; }
         if (msg.type !== 'release' || !msg.filename || msg.filename !== heldFile) return;
-        // En gammel besked kommer fra en fane, der allerede har taget låsen
-        // med magt. Det sker, når denne fane har hængt (en tung udregning, en
-        // fane i dvale): beskeden står i kø og kommer FØR besked om, at låsen
-        // er taget. Gemte fanen så, skrev den sin gamle udgave oven i det, den
-        // anden fane har rettet imens (475. gennemsyn). Så gemmes intet her;
-        // fanen får at vide, at låsen er væk, lige efter (onHeldLockError).
-        // Grænsen ligger under ventetiden, så et gem aldrig når at ske, efter
-        // den anden fane er begyndt at tage låsen.
-        if (typeof msg.sentAt === 'number' && Date.now() - msg.sentAt > STALE_RELEASE_MS) return;
-        // Gem det, der venter, og giv slip. Fanen bliver skrivebeskyttet og
-        // stiller sig i kø, så den får klassen igen, når den anden slipper.
-        try { writeNow(() => flushBeforeRelease?.()); } catch (err) { console.error('[classLock] Gem før slip fejlede:', err); }
-        const filename = heldFile;
-        const r = releaseHeld;
-        releaseHeld = null;
-        heldFile = null;
-        setReadOnly(filename);
-        onLost?.(filename);
-        r?.();
-        waitForLock(filename);
+        if (keptForWrite?.filename === msg.filename) { keptForWrite.asked = msg; return; }
+        giveLockAway(msg);
     };
+}
+
+/**
+ * Gem, og giv klassen til den fane, der bad om den (se listen).
+ *
+ * Er lageret fuldt, så noget kun står i hukommelsen her, beholder fanen
+ * klassen og siger det til den anden fane. Før blev låsen givet væk alligevel,
+ * og ændringen var tabt (636. gennemsyn).
+ */
+async function giveLockAway(msg) {
+    if (msg.filename !== heldFile) return;
+    // En gammel besked kommer fra en fane, der allerede har taget låsen
+    // med magt. Det sker, når denne fane har hængt (en tung udregning, en
+    // fane i dvale): beskeden står i kø og kommer FØR besked om, at låsen
+    // er taget. Gemte fanen så, skrev den sin gamle udgave oven i det, den
+    // anden fane har rettet imens (475. gennemsyn). Så gemmes intet her;
+    // fanen får at vide, at låsen er væk, lige efter (onHeldLockError).
+    // Grænsen ligger under ventetiden, så et gem aldrig når at ske, efter
+    // den anden fane er begyndt at tage låsen.
+    const tooOld = () => typeof msg.sentAt === 'number' && Date.now() - msg.sentAt > STALE_RELEASE_MS;
+    if (tooOld()) return;
+    // Gem det, der venter, og giv slip. Fanen bliver skrivebeskyttet og
+    // stiller sig i kø, så den får klassen igen, når den anden slipper.
+    const flush = () => {
+        try { writeNow(() => flushBeforeRelease?.()); } catch (err) { console.error('[classLock] Gem før slip fejlede:', err); }
+    };
+    flush();
+    if (hasUnsaved) {
+        let unsaved = false;
+        try { unsaved = await hasUnsaved(); } catch (err) { console.error('[classLock] Kunne ikke se, om alt er gemt:', err); }
+        // Imens kan fanen have sluppet klassen, eller en gendannelse er
+        // begyndt at skrive i den (claimClassForWrite).
+        if (msg.filename !== heldFile || !releaseHeld) return;
+        if (keptForWrite?.filename === msg.filename) { keptForWrite.asked = msg; return; }
+        if (unsaved) { channel?.postMessage({ type: 'unsaved', filename: msg.filename }); return; }
+        if (tooOld()) return;
+        // En ændring fra de få ms, der gik, skal med.
+        flush();
+    }
+    const filename = heldFile;
+    const r = releaseHeld;
+    releaseHeld = null;
+    heldFile = null;
+    setReadOnly(filename);
+    onLost?.(filename);
+    r?.();
+    waitForLock(filename);
 }

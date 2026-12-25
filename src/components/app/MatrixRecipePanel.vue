@@ -23,6 +23,7 @@ import { useGenerateShortcut, GENERATE_SHORTCUT } from '../../composables/useGen
 import RecipeToken from './RecipeToken.vue';
 import RecipeRules from './RecipeRules.vue';
 import RecipeLayout from './RecipeLayout.vue';
+import RecipeCount from './RecipeCount.vue';
 import HintsStack from '../HintsStack.vue';
 import './recipe.css';
 
@@ -243,6 +244,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
 <template>
     <RecipeLayout :warnings="recipeWarnings" kicker="Matrixopskrift" :summary="hasHomeGroups ? summary : ''" :auto-open="!hasGroups || (state.matrixGroupsStale && !state.isGenerating)">
         <template #actions>
+            <RecipeCount />
             <button type="button" class="recipe__textbtn" @click="emit('switchView', 'standard')">← Stamgrupperne</button>
             <!-- En forældet matrix hører til de forrige stamgrupper og må ikke på
                  smartboardet (udskriften og Del-menuen udelader den også); hintet

@@ -22,6 +22,7 @@ import { computeBaselines, evaluate, levelPlan, measurePrefer, makeContext, atBe
 import { Attempt } from '../engine/search.js';
 import { makeRandom, randomInt } from '../engine/random.js';
 import { run, check } from '../engine/engine.js';
+import { sortMessages } from '../engine/messages.js';
 import { judge } from '../judge/judge.mjs';
 
 const close = (a, b) => Math.abs(a - b) <= 1e-7 * Math.max(1, Math.abs(a), Math.abs(b));
@@ -317,6 +318,50 @@ test('Adskil altid står imod: aftalen brydes, resten holder', async () => {
   // Kunne i princippet lade sig gøre (samme pulje, plads til to); det er
   // reglen over den, der står imod. Derfor ikke "kunne ikke undgås".
   assert.equal(result.unavoidable, false);
+});
+
+// 616.: tre venner, der hver ønsker de to andre, er tre aftaler med de samme
+// elever. Før havde de samme nøgle, og kun den første blev nævnt.
+const THREE_WISHES = [['X', 'A', 'B'], ['A', 'X', 'B'], ['B', 'X', 'A']];
+const mains = (messages) => messages.map((m) => m.students[0]).sort();
+
+test('tre venner, der ønsker hinanden: hvert brudt ønske nævnes (run)', async () => {
+  const answer = await run(small({
+    students: ['X', 'A', 'B', 'c', 'd', 'e', 'f', 'g'].map((id, i) => ({ _rowId: id, Køn: i < 3 ? 'P' : 'D' })),
+    rules: [{ type: 'strict_separate', column: 'Køn', values: ['P'] }],
+    agreements: { avoid: [], together: [], prefer: THREE_WISHES },
+  }));
+  const broken = answer.messages.filter((m) => m.code === 'rule-not-met' && m.agreement === 'prefer');
+  assert.deepEqual(mains(broken), ['A', 'B', 'X']);
+});
+
+test('tre venner fra samme stamgruppe i matrixen: tre noter før og tre resultater efter', async () => {
+  const input = smallMatrix(THREE_WISHES);
+  input.matrix.homeGroups = [
+    { id: 'S1', members: ['X', 'A', 'B', 'c'], topic: null },
+    { id: 'S2', members: ['d', 'e', 'f', 'g'], topic: null },
+  ];
+  assert.deepEqual(mains(check(input).messages.filter((m) => m.code === 'prefer-unavoidable')), ['A', 'B', 'X']);
+  const answer = await run(input);
+  assert.deepEqual(mains(answer.messages.filter((m) => m.code === 'rule-not-met' && m.agreement === 'prefer')), ['A', 'B', 'X']);
+  assert.ok(!answer.messages.some((m) => m.code === 'prefer-unavoidable'), 'varslerne er afløst af resultaterne');
+});
+
+test('to elever, der ønsker hinanden, giver én besked: de to ønsker siger det samme', async () => {
+  const input = smallMatrix([['X', 'A'], ['A', 'X']]);
+  assert.equal(check(input).messages.filter((m) => m.code === 'prefer-unavoidable').length, 1);
+  assert.equal((await run(input)).messages.filter((m) => m.agreement === 'prefer').length, 1);
+});
+
+test('Undgå hinanden og Gerne med én af med de samme tre elever dækker ikke hinanden', () => {
+  const base = { code: 'rule-not-met', rule: null, pool: null, values: [], type: 'note' };
+  const list = [
+    { ...base, students: ['X', 'A', 'B'] },
+    { ...base, students: ['B', 'X', 'A'] },
+    { ...base, students: ['X', 'A', 'B'], agreement: 'prefer' },
+  ];
+  // De to ens undgåelser bliver til én, og ønsket står for sig.
+  assert.equal(sortMessages(list).length, 2);
 });
 
 test('tilfældighed: over mange dannelser står X både med A og med B', async () => {

@@ -193,3 +193,33 @@ test('"Fortryd" lægger ikke en undgåelse tilbage oven i en Skal sammen, der er
     await expect(page.locator('.toast').filter({ hasText: 'strider mod en aftale, der er lavet imens' })).toBeVisible();
     expect(await page.evaluate(() => (window as any).appDebug.state.currentClass.separations.length)).toBe(0);
 });
+
+// 626. gennemsyn: en undgåelse må gerne laves oven i en "Gerne med én af". Blev
+// "Gerne med én af" så fjernet ved en fejl, nægtede Fortryd at lægge den tilbage
+// og sagde, at den stred mod en aftale "lavet imens".
+test('"Fortryd" lægger Gerne med én af tilbage, når undgåelsen stod der i forvejen', async ({ page }) => {
+    await createClass(page, 'Fortryd ønske', CSV);
+    await select(page, ['Anna', 'Bo']);
+    await page.locator('#create-agreement-btn').click();
+    await page.locator('.agreement-menu').getByRole('menuitem', { name: /Gerne med én af/ }).click();
+    await page.locator('.modal-overlay').getByRole('radio').first().check();
+    await page.getByRole('button', { name: 'Lav aftalen' }).click();
+    await page.locator('.avoid-modal-close').click();
+    await makeAvoidance(page, ['Anna', 'Bo']);
+    const agreements = () => page.evaluate(() => {
+        const c = (window as any).appDebug.state.currentClass;
+        return JSON.stringify([c.preferGroups, c.separations]);
+    });
+    const before = await agreements();
+    expect(JSON.parse(before).map((l: any[]) => l.length)).toEqual([1, 1]);
+
+    await openAvoidTab(page);
+    const dialog = page.getByRole('dialog', { name: 'Aftaler', exact: true });
+    await dialog.getByRole('tab', { name: /Gerne med én af/ }).click();
+    await dialog.locator('.btn-remove').click();
+    await expect(dialog.locator('.avoid-row')).toHaveCount(0);
+    await page.locator('.toast').filter({ hasText: 'er fjernet.' })
+        .locator('.toast-action').filter({ hasText: 'Fortryd' }).click();
+    await expect(dialog.locator('.avoid-row')).toHaveCount(1);
+    expect(await agreements()).toBe(before);
+});

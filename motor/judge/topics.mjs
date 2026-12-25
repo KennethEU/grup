@@ -8,6 +8,9 @@
 // 413. (15/12 2026): har alle i en ny gruppe samme Opdel-værdi, og står den
 // værdi på emnelisten (uden hensyn til store/små bogstaver og mellemrum før og efter),
 // får gruppen det emne først og tæller med i emnets antal.
+//
+// 592. (25/12 2026): en låst gruppe uden et gyldigt emne følger samme regel.
+// Inputtet siger dens fælles Opdel-værdier (splitValues).
 
 import { normalizeText } from './values.mjs';
 
@@ -36,8 +39,11 @@ export function expectedTopics(task, groups) {
   const numbers = newGroupNumbers(task, groups.length);
   for (const locked of task.locked) {
     const size = locked.members.length;
-    if (locked.topic !== null && counts.has(locked.topic)) {
-      counts.set(locked.topic, counts.get(locked.topic) + size);
+    const keeps = locked.topic !== null && counts.has(locked.topic);
+    const own = keeps ? locked.topic : listedSplitValue(task, locked.splitValues);
+    if (own !== null) {
+      counts.set(own, counts.get(own) + size);
+      if (!keeps) lockedTopics[locked.id] = own;
     } else {
       items.push({ kind: 'locked', id: locked.id, size, number: locked.number ?? Infinity });
     }
@@ -63,6 +69,14 @@ export function expectedTopics(task, groups) {
     else lockedTopics[item.id] = chosen;
   }
   return { groupTopics, lockedTopics };
+}
+
+// Den første af en låst gruppes fælles Opdel-værdier, der er et emne på listen.
+function listedSplitValue(task, values) {
+  const hit = values.filter((v) => v !== null)
+    .map((v) => task.topics.find((t) => normalizeText(t) === v))
+    .find((t) => t !== undefined);
+  return hit ?? null;
 }
 
 // Alle i gruppen har samme værdi i en Opdel-kolonne, og den står på listen.

@@ -169,7 +169,7 @@ test('en låsning efter kørslen: den nye advarsel om Adskil skjules ikke af det
     });
     const warning = first.locator('.gh-hint--conflict').filter({ hasText: 'Adskil' });
     await expect(warning).toHaveCount(1);
-    await expect(warning).toContainText('6 elever skal adskilles, men der er kun 2 grupper');
+    await expect(warning).toContainText('6 elever uden for de låste grupper skal adskilles, men der er kun 2 nye grupper');
 });
 
 // Kenneths matrix-runde 2 (3/11): "Kilderne "Group 2", "Group 3", "Group 5"

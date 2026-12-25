@@ -10,6 +10,16 @@
 
 import { RULE_TYPES } from './ruleTypes.js';
 import { valueKey } from './cells.js';
+import { studentsKey } from '../../../motor/engine/message-key.js';
+
+/**
+ * Nøglen for én Gerne med én af: hovedpersonen (den første) og makkerne i
+ * vilkårlig orden. Samme nøgle som motorens besked om aftalen.
+ */
+export const preferKey = (ids) => studentsKey({ agreement: 'prefer', students: ids });
+
+/** Nøglen for én Undgå hinanden: eleverne i vilkårlig orden. */
+export const avoidKey = (ids) => studentsKey({ students: ids });
 
 /** Regler, motoren giver ét resultat pr. pulje med Opdel. */
 const PER_POOL_TYPES = new Set([RULE_TYPES.SEPARATE, RULE_TYPES.STRICT_SEPARATE, RULE_TYPES.CLUSTER, RULE_TYPES.DISTRIBUTE]);
@@ -82,6 +92,7 @@ function judgeOnGroups(input, answer, judged) {
 
     let lockedBreak = false;
     const brokenAvoid = [];
+    const brokenAvoidKeys = [];
     for (const ids of judged.avoid || []) {
         const seen = new Map();
         let clash = null;
@@ -93,6 +104,7 @@ function judgeOnGroups(input, answer, judged) {
         }
         if (clash === null) continue;
         brokenAvoid.push(ids.filter(id => at(id) === clash));
+        brokenAvoidKeys.push(avoidKey(ids));
         if (lockedIndexes.has(clash)) lockedBreak = true;
     }
     const brokenPrefer = [];
@@ -112,6 +124,7 @@ function judgeOnGroups(input, answer, judged) {
         total: (judged.avoid || []).length + (judged.prefer || []).length + (judged.together || []).length,
         brokenPrefer,
         brokenTogether,
+        brokenAvoidKeys,
         brokenAvoid: [...brokenAvoid, ...brokenTogether, ...brokenPrefer],
         lockedBreak,
     };
@@ -128,7 +141,7 @@ function judgeOnGroups(input, answer, judged) {
  * @param judged      klassens aftaler blandt de fremmødte (judgedAgreements i
  *                    engineInput.js). Med dem og svarets grupper måles
  *                    aftalerne på grupperne; uden dem ud fra beskederne
- * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenPrefer, brokenIds, mark } }}
+ * @returns {{ rules: Object<number, mark>, agreements: { total, broken, brokenPrefer, brokenTogether, brokenTogetherIds, brokenAvoidKeys, brokenPreferKeys, mark } }}
  */
 export function ruleMarks(input, answer, sources, severityOf, judged = null) {
     const pools = poolCount(input);
@@ -154,22 +167,25 @@ export function ruleMarks(input, answer, sources, severityOf, judged = null) {
     // hovedpersonen og makkerne som elever.
     const results = messages.filter(m => m.code === 'rule-not-met' && !Number.isInteger(m.rule) && (m.students || []).length);
     const measured = judged && Array.isArray(answer?.groups) ? judgeOnGroups(input, answer, judged) : null;
-    let total, brokenPrefer, brokenAvoid, lockedBreak = false, brokenTogether = [];
+    let total, brokenPrefer, brokenAvoid, lockedBreak = false, brokenTogether = [], brokenAvoidKeys;
     if (measured) {
         // Målt på grupperne, aftale for aftale (kritisk gennemgang 15/12, F8
         // og F13). Tre "Gerne med én af" med de samme tre elever er tre
         // aftaler med hver sin hovedperson, og en undgåelse i en låst gruppe
         // er brudt, selv om motoren aldrig fik den.
-        ({ total, brokenPrefer, brokenAvoid, lockedBreak, brokenTogether } = measured);
+        ({ total, brokenPrefer, brokenAvoid, lockedBreak, brokenTogether, brokenAvoidKeys } = measured);
     } else {
         // Uden grupper (eller uden klassens aftaler): som før, ud fra beskederne.
         const together = input?.agreements?.together || [];
         const avoid = input?.agreements?.avoid || [];
         const prefer = input?.agreements?.prefer || [];
         const keyOf = (ids) => [...ids].map(String).sort().join(',');
-        const brokenKeys = new Set(results.map(m => keyOf(m.students)));
-        brokenPrefer = prefer.filter(ids => brokenKeys.has(keyOf(ids)));
-        brokenAvoid = [...avoid.filter(ids => brokenKeys.has(keyOf(ids))), ...brokenPrefer];
+        const brokenKeys = new Set(results.filter(m => m.agreement !== 'prefer').map(m => keyOf(m.students)));
+        const brokenWishes = new Set(results.filter(m => m.agreement === 'prefer').map(m => studentsKey(m)));
+        brokenPrefer = prefer.filter(ids => brokenWishes.has(preferKey(ids)));
+        const brokenPairs = avoid.filter(ids => brokenKeys.has(keyOf(ids)));
+        brokenAvoidKeys = brokenPairs.map(avoidKey);
+        brokenAvoid = [...brokenPairs, ...brokenPrefer];
         total = together.length + avoid.length + prefer.length;
     }
     const broken = brokenAvoid.length;
@@ -190,7 +206,16 @@ export function ruleMarks(input, answer, sources, severityOf, judged = null) {
             // Uden grupper kan en Skal sammen ikke være brudt (så stoppede
             // motoren i stedet), og tallet er 0.
             brokenTogether: brokenTogether.length,
-            brokenIds: [...new Set(brokenAvoid.flat().map(String))],
+            // Eleverne i de brudte Skal sammen.
+            brokenTogetherIds: [...new Set(brokenTogether.flat().map(String))],
+            // De brudte Undgå hinanden, aftale for aftale (avoidKey). Med
+            // elevernes id'er blev "Anna × Carl" også markeret, når det var
+            // "Anna × Bo" og "Carl × Dan", der var brudt (622.).
+            brokenAvoidKeys,
+            // De brudte Gerne med én af, aftale for aftale (preferKey). Elevernes
+            // id'er alene er ikke nok: tre venner, der ønsker hinanden, har tre
+            // aftaler med de samme elever, og måske er kun den ene brudt (616.).
+            brokenPreferKeys: brokenPrefer.map(preferKey),
             mark: { state, label },
         },
     };

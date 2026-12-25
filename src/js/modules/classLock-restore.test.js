@@ -10,6 +10,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { classStore } from './classStore.js';
 import { restoreBackup } from './backup.js';
 import { claimClassForWrite } from './classLock.js';
+import { writeSessions } from './storage.js';
+import { state } from './state.js';
 
 function fakeLocks() {
     const held = new Set();
@@ -57,7 +59,9 @@ describe('gendannelse oven i en klasse, der er åben i en anden fane', () => {
         const filename = classStore.createClass('Hold X', 'Navn\nRettet i A\n', true).filename;
         locks.held.add('grupdk-class-' + filename); // den anden fane har klassen åben
 
-        const res = await restoreBackup(BACKUP(filename, 'Fra backup'), { collisionMode: 'overwrite' });
+        // Backuppen har et andet navn; beskeden skal nævne det, klassen har her (595.).
+        const backup = BACKUP(filename, 'Fra backup').map(c => ({ ...c, name: 'Gammelt navn' }));
+        const res = await restoreBackup(backup, { collisionMode: 'overwrite' });
 
         expect(res.written).toBe(0);
         expect(res.failed).toHaveLength(1);
@@ -73,8 +77,31 @@ describe('gendannelse oven i en klasse, der er åben i en anden fane', () => {
 
         expect(res.written).toBe(1);
         expect(classStore.getClass(filename).content.data[0].Navn).toBe('Fra backup');
-        // Låsen slippes, når løftet er afgjort: vent en runde.
-        await new Promise(r => setTimeout(r, 0));
+        // Sluppet, FØR gendannelsen svarer: fanen åbner klassen lige bagefter
+        // og ville ellers finde låsen optaget af sig selv (605. gennemsyn).
+        expect(locks.held.size).toBe(0);
+    });
+
+    // Sessionerne skrives efter alle klasserne (606. gennemsyn). Låsen holdes så
+    // længe, og gendannelsen svarer først, når browseren HAR sluppet den. Her
+    // tager det 20 ms, som i en rigtig browser, hvor det ikke sker med det samme.
+    it('låsen holdes, til sessionerne er skrevet, og er sluppet, før gendannelsen svarer', async () => {
+        const filename = classStore.createClass('Hold X', 'Navn\nGammel\n', true).filename;
+        let sessionsAtRelease = null;
+        locks.request = (name, opts, cb) => {
+            locks.held.add(name);
+            return Promise.resolve(cb({ name })).then(async () => {
+                sessionsAtRelease = JSON.parse(localStorage.getItem(`grupdk_history_${filename}`) || '[]').length;
+                await new Promise(r => setTimeout(r, 20));
+                locks.held.delete(name);
+            });
+        };
+        const backup = BACKUP(filename, 'Fra backup').map(c => ({ ...c,
+            history: [{ id: 's1', name: 'Uge 1', date: new Date().toISOString() }], sessions: { s1: { id: 's1', groups: [] } } }));
+
+        await restoreBackup(backup, { collisionMode: 'overwrite' });
+
+        expect(sessionsAtRelease).toBe(1);
         expect(locks.held.size).toBe(0);
     });
 
@@ -94,8 +121,23 @@ describe('gendannelse oven i en klasse, der er åben i en anden fane', () => {
         const release = await claimClassForWrite('b.csv');
         expect(typeof release).toBe('function');
         expect(locks.held.has('grupdk-class-b.csv')).toBe(true);
-        release();
-        await new Promise(r => setTimeout(r, 0));
+        // Løftet er afgjort, når låsen er sluppet.
+        await release();
         expect(locks.held.has('grupdk-class-b.csv')).toBe(false);
+    });
+});
+
+describe('en anden fane tager klassen med magt midt i en gendannelse (632.)', () => {
+    afterEach(() => { state.classReadOnly = false; state.classReadOnlyFile = null; localStorage.clear(); });
+
+    it('sessionerne, der ikke kan skrives, tælles som manglende og ikke som gendannet', () => {
+        const session = { id: 's1', name: 'Uge 50', date: new Date().toISOString() };
+        const cls = f => ({ filename: f, history: [session], sessions: { s1: { ...session, standard: [] } } });
+        state.classReadOnly = true;
+        state.classReadOnlyFile = 'taget.csv';
+        const [taken, own] = writeSessions([cls('taget.csv'), cls('fri.csv')]);
+        expect(taken).toMatchObject({ sessionsRestored: 0, sessionsMissing: 1, failed: ['historik'], storageFull: false });
+        expect(own).toMatchObject({ sessionsRestored: 1, sessionsMissing: 0, failed: [] });
+        expect(Object.keys(localStorage).filter(k => k.startsWith('grupdk_session_'))).toHaveLength(1);
     });
 });

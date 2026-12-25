@@ -27,3 +27,22 @@ export function namesText(names, conj = 'og') {
     if (list.length <= 1) return list[0] || '';
     return `${list.slice(0, -1).join(nameSeparator(list))} ${conj} ${list[list.length - 1]}`;
 }
+
+/**
+ * Navnene på en linje, der ikke må blive lang (menuen under "Lav aftale", 640.):
+ * op til `max` navne står alle; ellers de første og "og 5 andre". Der står aldrig
+ * "og 1 anden", for så var der plads til navnet.
+ */
+export function fewNamesText(names, max = 4) {
+    const list = names.filter(Boolean);
+    if (list.length <= max) return namesText(list);
+    return `${list.slice(0, max - 1).join(nameSeparator(list))} og ${list.length - max + 1} andre`;
+}
+
+/**
+ * Slut sætningen med et punktum, men kun ét. Et kort navn kan selv ende på
+ * punktum: "To elever hedder Emil H.", ikke "Emil H..".
+ */
+export function endSentence(text) {
+    return /\.$/.test(text) ? text : `${text}.`;
+}

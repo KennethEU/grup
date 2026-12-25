@@ -190,5 +190,60 @@ test('tre ønsker med de samme tre elever: opskriften tæller ét brud', async (
     await generateGroups(page);
     const dialog = await openRecipe(page);
     await expect(dialog.locator('.recipe__agreed')).toContainText('1 brudt');
-    await expect(dialog.getByRole('button', { name: 'Vis den brudte' })).toBeVisible();
+    const show = dialog.getByRole('button', { name: 'Vis den brudte' });
+    await expect(show).toBeVisible();
+
+    // Kun den brudte af de tre markeres, selv om alle tre har de samme elever
+    // (616.): den, der er sat sammen med Dorte.
+    const card = page.locator('.group-card:not(.group-list-leave-active)').filter({ hasText: 'Dorte' });
+    const alone = (await card.innerText()).match(/Anna|Bo|Carl/)![0];
+    await show.click();
+    const agreements = page.getByRole('dialog', { name: 'Aftaler', exact: true });
+    await expect(agreements.locator('.avoid-row')).toHaveCount(3);
+    await expect(agreements.locator('.avoid-row--highlight')).toHaveCount(1);
+    await expect(agreements.locator('.avoid-row--highlight .name--main')).toHaveText(alone);
+});
+
+// 616.: tre venner, som Adskil altid skiller. Alle tre ønsker er brudt, og hver
+// af dem nævnes. En fraværende makker må ikke skjule markeringen i Aftaler.
+test('tre brudte ønsker med de samme elever nævnes alle, også med en fraværende makker', async ({ page }) => {
+    test.setTimeout(120000);
+    await createClass(page, 'Tre brudte', CSV);
+    await page.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        const id = (n: string) => cls.data.find((r: any) => r.Navn === n)._rowId;
+        const [bo, carl, emil, gustav] = ['Bo', 'Carl', 'Emil', 'Gustav'].map(id);
+        cls.data.find((r: any) => r.Navn === 'Gustav')._excluded = true;
+        cls.preferGroups = [[bo, carl, emil, gustav], [carl, bo, emil], [emil, bo, carl]].map(ids => ({ ids }));
+        cls.rules = [{ type: 'strict_separate', column: 'Køn', values: ['M'] }];
+    });
+    await goToGroups(page);
+    await setGroupSize(page, 2);
+    await generateGroups(page);
+    const dialog = await openRecipe(page);
+    for (const text of ['Bo står ikke i gruppe med Carl eller Emil', 'Carl står ikke i gruppe med Bo eller Emil', 'Emil står ikke i gruppe med Bo eller Carl']) {
+        await expect(dialog.getByText(text)).toBeVisible();
+    }
+    await dialog.getByRole('button', { name: 'Vis de 3 brudte' }).click();
+    await expect(page.locator('.avoid-row--highlight')).toHaveCount(3);
+});
+
+// 640. (Kenneths ja 25/12 2026): i en lang liste står de to elever tit langt fra
+// hinanden. Navnene står øverst i menuen, i elevlistens rækkefølge.
+test('Lav aftale: menuen viser, hvem aftalen gælder', async ({ page }) => {
+    await createClass(page, 'Hvem', CSV + '\nAnna\tM');
+    await select(page, ['Hanne', 'Bo']);
+    const names = page.locator('.agreement-menu-names');
+    await page.locator('#create-agreement-btn').click();
+    await expect(names).toHaveText('Bo og Hanne');
+    await page.keyboard.press('Escape');
+    // To med samme navn kan skilles ad, og ved mange forkortes listen.
+    const annas = page.locator('#table-container tbody tr').filter({ hasText: 'Anna' });
+    for (const i of [0, 1]) await annas.nth(i).locator('.cell-checkbox input').first().check();
+    await page.locator('#create-agreement-btn').click();
+    await expect(names).toHaveText('Anna (K), Bo, Hanne og Anna (M)');
+    await page.keyboard.press('Escape');
+    await select(page, ['Carl', 'Dorte']);
+    await page.locator('#create-agreement-btn').click();
+    await expect(names).toHaveText('Anna (K), Bo, Carl og 3 andre');
 });

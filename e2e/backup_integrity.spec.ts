@@ -206,8 +206,9 @@ test('Backup af en klasse, der er slettet i en anden fane, siger det på dansk m
 
 // Samme fane, den vej læreren går: klassemenuen i topbjælken står også over
 // Import & backup. Sletter læreren en anden klasse end den åbne dér, kommer der
-// ingen storage-hændelse, så det er fejlvejen, der rydder listen.
-test('Backup efter sletning fra klassemenuen på samme side giver resten ved næste tryk', async ({ page }) => {
+// ingen storage-hændelse. Menuen siger det selv til listen (classListChanged,
+// 631. gennemsyn), så backuppen lykkes ved første tryk. Før fejlede det første.
+test('Backup efter sletning fra klassemenuen på samme side giver resten ved første tryk', async ({ page }) => {
     await createClass(page, 'Menu Væk');
     await createSecondClass(page, 'Menu Bliver');
     await page.locator('.nav-tab').filter({ hasText: 'Import & backup' }).click();
@@ -216,14 +217,13 @@ test('Backup efter sletning fra klassemenuen på samme side giver resten ved næ
     await expect(page.getByRole('button', { name: 'Fravælg alle' })).toBeVisible();
     await deleteViaClassMenu(page, 'Menu Væk');
     await expect(page.locator('.class-trigger')).toContainText('Menu Bliver');
-    await page.getByRole('button', { name: /Download backup/i }).click();
-    await expect(page.locator('.toast.error')).toContainText('Klassen "Menu Væk" kunne ikke læses');
-    await expect(page.locator('.toast.error')).toContainText('Den er taget ud af listen.');
     await expect(page.locator('.export-container .class-item')).toHaveCount(1);
+    await expect(page.locator('.list-header h3')).toHaveText('Vælg klasser (1)');
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: /Download backup/i }).click();
     const backup = JSON.parse(await streamText(await downloadPromise));
     expect(backup.map((c: any) => c.name)).toEqual(['Menu Bliver']);
+    await expect(page.locator('.toast.error')).toHaveCount(0);
 });
 
 // To faner: sletningen i den anden fane ses med det samme i listen og i

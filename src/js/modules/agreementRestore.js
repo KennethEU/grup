@@ -76,11 +76,25 @@ function idsKey(listKey, entry) {
 }
 
 /**
+ * Det, "Fortryd" skal huske om en aftale, der lige er taget ud af listen.
+ *
+ * En undgåelse må gerne laves oven i en "Gerne med én af" (undgåelsen vinder),
+ * så de to kan stå i klassen samtidig. Fjernes "Gerne med én af" så ved en
+ * fejl, er striden ikke lavet imens, og Fortryd skal give listen, som den var.
+ * Før blev aftalen væk, og beskeden gav en aftale "lavet imens" skylden
+ * (626. gennemsyn).
+ */
+export function removedAgreement(cls, listKey, index, entry) {
+    return { index, entry, clashed: conflicts(cls, listKey, entry) };
+}
+
+/**
  * @param {object} cls       den åbne klasse (`state.currentClass`)
  * @param {string} filename  klassen, aftalerne blev fjernet fra
  * @param {string} listKey   'togetherGroups', 'preferGroups' eller 'separations'
  * @param {Array<{index:number, entry:object}>} removed  de fjernede, med
- *        deres plads i listen FØR fjernelsen
+ *        deres plads i listen FØR fjernelsen. `clashed`: aftalen stred
+ *        allerede mod en anden, da den blev fjernet (se removedAgreement)
  * @returns {{status:'restored'|'already'|'conflict'|'other-class', count:number, conflicts:number}}
  */
 export function restoreRemovedAgreements(cls, filename, listKey, removed) {
@@ -93,10 +107,10 @@ export function restoreRemovedAgreements(cls, filename, listKey, removed) {
     const ordered = [...(removed || [])].sort((a, b) => a.index - b.index);
     let count = 0;
     let clashes = 0;
-    for (const { index, entry } of ordered) {
+    for (const { index, entry, clashed } of ordered) {
         const key = idsKey(listKey, entry);
         if (present.has(key)) continue;
-        if (conflicts(cls, listKey, entry)) { clashes++; continue; }
+        if (!clashed && conflicts(cls, listKey, entry)) { clashes++; continue; }
         present.add(key);
         // En kopi: beskeden holder på originalen, og et nyt klik på
         // "Fortryd" (fx efter en dublet-besked) må ikke dele objekt med listen.

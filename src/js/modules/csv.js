@@ -1,6 +1,6 @@
 // csv.js: læsning af indsat tekst og CSV, skilletegn og felter.
 
-import { HEADER_WORDS } from './headerWords.js';
+import { isHeaderWord } from './headerWords.js';
 
 /** Så mange linjer læses for at gætte skilletegnet. */
 const SAMPLE_LINES = 20;
@@ -106,7 +106,7 @@ export function isSurnameFirstList(text) {
         if (parts.length > 2) return false;
         if (parts.length === 1) continue; // fx "Navn" eller en titel ("2bx") alene
         if (/[0-9]/.test(line)) return false;
-        if (parts.some(p => HEADER_WORDS.has(p.trim().toLowerCase()))) return false;
+        if (parts.some(isHeaderWord)) return false;
         const [surname, first] = parts;
         if (!/^\s/.test(first) || surname.trim() === '' || first.trim() === '') return false;
         after.push(first.trim().toLowerCase());
@@ -312,6 +312,58 @@ export function stripBulletSpace(cell) {
     return String(cell ?? '').replace(BULLET_SPACE, '');
 }
 
+// Et listenummer med mellemrum foran et navn: "1. Anna Holm", "12) Bo Berg".
+// Kun til elevnavne. Emnelisten rører det ikke: "2. verdenskrig" er et emne.
+const NUMBER_SPACE = /^\s*(\d{1,3})[.)]\s+(?=.*\p{L})/u;
+
+// De andre måder, et listenummer kan stå på: "1.Anna Holm", "1 Anna Holm" (en
+// tabel fra en PDF) og "(1) Anna Holm". Navnet skal begynde med stort og have
+// mindst to bogstaver, så "1.g", "2a" og "3 B" ikke er listenumre. Må kun
+// bruges på en HEL liste (numbersAreMarks): alene kan tallet betyde noget.
+const NUMBER_TIGHT = /^\s*\(?(\d{1,3})(?:[.)]\s*|\s+)(?=\p{Lu}[\p{L}'’])/u;
+
+// Tallet og det, der følger efter, hvis navnet begynder med et listenummer.
+function numberMatch(name) {
+    const text = String(name ?? '');
+    return NUMBER_SPACE.exec(text) || NUMBER_TIGHT.exec(text);
+}
+
+/** Navnet uden listenummeret, uanset hvordan nummeret er skrevet. */
+export function stripListNumber(name) {
+    return String(name ?? '').slice(numberMatch(name)?.[0].length ?? 0);
+}
+
+/**
+ * Er tallene foran navnene listenumre og ikke en del af navnet? Ja, når det,
+ * der står tilbage, for det meste er forskelligt. Er alle "1. g", eller hedder
+ * eleverne "1. elev", "2. elev", er tallet selv det, der skiller dem ad.
+ */
+export function numbersAreMarks(names) {
+    const rest = (names || []).filter(n => numberMatch(n))
+        .map(n => stripListNumber(n).trim().toLowerCase());
+    return rest.length > 0 && new Set(rest).size * 2 > rest.length;
+}
+
+// Tæller numrene op ned gennem listen? De må springe (en slettet elev) og
+// starte forfra ved 1 (en ny klasse), men de fleste skal være én større.
+function countsUp(names) {
+    const numbers = names.map(n => Number(numberMatch(n)[1]));
+    let steps = 0;
+    for (let i = 1; i < numbers.length; i++) {
+        if (numbers[i] === numbers[i - 1] + 1) steps++;
+        else if (numbers[i] <= numbers[i - 1] && numbers[i] !== 1) return false;
+    }
+    return steps * 2 > numbers.length - 1;
+}
+
+/** Så mange linjer skal der til, før "1. Ane" læses som en nummereret liste. */
+const MIN_NUMBERED = 3;
+
+/** Er teksten kun et tomt listepunkt, "4." eller "•"? "4", "A." og "o" er ikke. */
+export function isEmptyListItem(text) {
+    return isBulletOnly(text) || /^\d{1,3}[.)]$/.test(String(text ?? ''));
+}
+
 /** Er teksten kun et punkttegn (fx en tom punktlinje)? */
 export function isBulletOnly(text) {
     return BULLET_ONLY.test(String(text ?? ''));
@@ -323,6 +375,17 @@ const NUMBER_HEADERS = new Set(['nr', 'nr.', 'nummer', 'no', 'no.', '#', 'løben
 /** Så mange linjer uden listetegn tåles øverst: en titel og kolonnenavne. */
 const MAX_UNMARKED = 2;
 
+/** Så mange tåles nederst: afslutningen på en mail ("Mvh", "Hanne"). */
+const MAX_UNMARKED_BELOW = 2;
+/** Linjer nederst tåles kun, når så mange linjer har et listetegn. */
+const MIN_MARKED_ABOVE = 3;
+
+// Et listepunkt uden noget i: Word sætter tit et tomt "29." under listen.
+const EMPTY_ITEM = new RegExp(`^(?:${LIST_MARK}|\\(?\\d{1,3}[.)]?)$`);
+
+// "Nr. Navn" i én celle over "1. Anna Holm": kun "Navn" er kolonnenavnet.
+const NUMBER_HEADER_WORD = /^(?:nr\.?|nummer|no\.?|#)\s+(?=\p{L})/iu;
+
 /**
  * Fjern listetegn fra en klasseliste, der er kopieret fra Word (2.4 i den
  * kritiske gennemgang 12/12 2026).
@@ -331,47 +394,71 @@ const MAX_UNMARKED = 2;
  * "•\tAne Bo". Tabulatoren laver to kolonner, så eleven hed "1." eller "•",
  * og det rigtige navn havnede i "Info 1". Nu fjernes tegnet, men kun når
  * samme slags tegn står på næsten alle linjer: alle undtagen højst to
- * øverst (en titel og kolonnenavne), og mindst to linjer i alt. En enkelt
- * elev, der hedder "o", rører vi ikke.
+ * øverst (en titel og kolonnenavne) og højst to nederst (afslutningen på en
+ * mail), og mindst to linjer i alt. En enkelt elev, der hedder "o", rører vi
+ * ikke. Linjerne nederst bliver stående: de kan være elever. Før slog et
+ * "Mvh Hanne" det hele fra, og eleverne hed "1.", "2." … (646. gennemsyn).
+ * Et tomt listepunkt ("29." uden navn) tages ud.
  *
  * Et punkttegn med mellemrum ("• Ane Bo") fjernes fra første celle efter
- * samme regel. Et tal med mellemrum ("1. Ane Bo") rører vi ikke.
+ * samme regel. Det samme gør et tal med mellemrum ("1. Ane Bo", fra en mail
+ * eller en PDF), når der er mindst tre, og de tæller op (645. gennemsyn), også
+ * skrevet "1.Ane Bo", "1 Ane Bo" eller "(1) Ane Bo" (NUMBER_TIGHT).
  *
  * En rigtig kolonne med numre overlever: står der "Nr" (eller "Nr.",
  * "Nummer") øverst i første kolonne, eller har linjen øverst lige så mange
  * celler som listen, så har kolonnen et navn og er ikke et listetegn.
  *
  * @param {string[][]} rows  rækkerne fra parseCSV
- * @returns {{ rows: string[][], stripped: number, mark: string }}
+ * @returns {{ rows: string[][], stripped: number, mark: string, below: string[], numbered?: boolean }}
  *   mark: det første fjernede tegn (til beskeden), '' når intet er fjernet
+ *   numbered: tallet stod i samme celle som navnet ("1. Ane Bo")
+ *   below: linjerne uden tegn under listen ("Mvh Hanne"), som bliver stående
  */
 export function stripListMarkers(rows) {
-    const none = { rows, stripped: 0, mark: '' };
+    const none = { rows, from: rows, stripped: 0, mark: '', below: [] };
     if (!Array.isArray(rows) || rows.length < 2) return none;
     const first = (r) => String(r?.[0] ?? '').trim();
 
-    // To slags: tegnet står alene i første celle (efter en tabulator), eller
-    // et punkttegn med mellemrum står forrest i første celle.
+    // Tre slags: tegnet står alene i første celle (efter en tabulator), eller
+    // et punkttegn eller et tal med mellemrum står forrest i første celle.
     const kinds = [
         { test: r => r.length >= 2 && MARK_CELL.test(first(r)), strip: r => r.slice(1) },
         { test: r => BULLET_SPACE.test(String(r?.[0] ?? '')) && stripBulletSpace(r[0]).trim() !== '',
             strip: r => [stripBulletSpace(r[0]).trim(), ...r.slice(1)] },
+        { test: r => numberMatch(first(r)) !== null, strip: r => [stripListNumber(first(r)).trim(), ...r.slice(1)],
+            isList: names => names.length >= MIN_NUMBERED && countsUp(names) && numbersAreMarks(names) },
     ];
+    // Kun første celle har noget i sig.
+    const isAlone = (r) => r.slice(1).every(c => String(c ?? '').trim() === '');
+    const items = rows.filter(r => !(EMPTY_ITEM.test(first(r)) && isAlone(r)));
     for (const kind of kinds) {
-        const marked = rows.map(r => kind.test(r));
+        const marked = items.map(r => kind.test(r));
         const count = marked.filter(Boolean).length;
         if (count < 2) continue;
-        // Linjerne uden tegn skal stå øverst og være højst to.
+        // Linjerne med tegn skal stå samlet, med højst to linjer over og to under.
         const firstMarked = marked.indexOf(true);
-        if (rows.length - count > MAX_UNMARKED || firstMarked !== rows.length - count) continue;
+        const below = items.length - firstMarked - count;
+        if (firstMarked > MAX_UNMARKED || marked.lastIndexOf(true) !== firstMarked + count - 1) continue;
+        if (below > 0 && (below > MAX_UNMARKED_BELOW || count < MIN_MARKED_ABOVE
+            || !items.slice(firstMarked + count).every(isAlone))) continue;
+        const markedNames = items.slice(firstMarked, firstMarked + count).map(first);
+        if (kind.isList && !kind.isList(markedNames)) continue;
         // En rigtig kolonne med numre har et navn øverst.
-        const top = rows.slice(0, firstMarked);
-        const width = rows[firstMarked].length;
+        const top = items.slice(0, firstMarked);
+        const width = items[firstMarked].length;
         if (top.some(r => NUMBER_HEADERS.has(first(r).toLowerCase()) || r.length >= width && kind === kinds[0])) continue;
+        const numbered = kind === kinds[2];
+        const plain = (r) => (numbered && NUMBER_HEADER_WORD.test(first(r))
+            ? [first(r).replace(NUMBER_HEADER_WORD, ''), ...r.slice(1)] : r);
         return {
-            rows: rows.map((r, i) => (marked[i] ? kind.strip(r) : r)),
+            rows: items.map((r, i) => (marked[i] ? kind.strip(r) : i < firstMarked ? plain(r) : r)),
+            from: items,   // de samme linjer, som de stod (de tomme punkter er væk)
             stripped: count,
-            mark: kind === kinds[0] ? first(rows[firstMarked]) : String(rows[firstMarked][0]).trim()[0],
+            mark: kind === kinds[0] ? markedNames[0]
+                : kind === kinds[1] ? markedNames[0][0] : numberMatch(markedNames[0])[0].trim(),
+            numbered,
+            below: items.slice(firstMarked + count).map(first),
         };
     }
     return none;

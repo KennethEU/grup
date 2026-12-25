@@ -665,4 +665,43 @@ describe('Skal sammen på en rangeret kolonne: advarslen bruger motorens trin', 
         expect(wideSeen).toBeGreaterThan(100);
         expect(narrowSeen).toBeGreaterThan(100);
     });
+    // 584.: hele tal med højst 4 fra laveste til højeste er også trin. Om de er
+    // det, afgøres på alle til stede, også de låste (586.).
+    it('det samme på små tal: advarslen står, netop når en blok er mere end 1 bred', () => {
+        const R = rng(SEED + 584);
+        const seen = { wide: 0, narrow: 0, plain: 0, lockDecides: 0 };
+        for (let k = 0; k < Math.min(N, 3000); k++) {
+            const sample = randomClass(R);
+            const { cls } = sample;
+            const scale = pick(R, [['1', '2', '3'], ['1', '2', '3', '4', '5'], ['0', '-1', '1'], ['1', '2', '3', '9'], ['1', '2', '2,5']]);
+            cls.data.forEach(row => { row.Niveau = R() < 0.1 ? '' : pick(R, scale); });
+            cls.columnOrders = {};
+            cls.rules = [{ type: pick(R, ['minimizediff', 'group_sort']), column: 'Niveau' }];
+            cls.topics = [];
+            const ids = cls.data.map(r => r._rowId);
+            cls.togetherGroups = Array.from({ length: 1 + Math.floor(R() * 3) }, () => ({
+                ids: [...new Set(Array.from({ length: 2 + Math.floor(R() * 2) }, () => pick(R, ids)))],
+            })).filter(g => g.ids.length > 1);
+            const { input, hints } = hintsWithCheck(sample);
+            if (!input) continue;
+            const rule = buildTask(input).rules[0];
+            if (!rule.hasNumbers) continue;
+            if (rule.stepped !== buildTask({ ...input, lockedCells: undefined }).rules[0].stepped) seen.lockDecides++;
+            const cost = hints.filter(h => h.id.startsWith('hint:together-cost:'));
+            if (!rule.stepped) {
+                seen.plain++;
+                if (cost.length) expect(cost[0].text).not.toMatch(/mere end 1 fra hinanden/);
+                continue;
+            }
+            const indexOf = new Map(input.students.map((s, i) => [s._rowId, i]));
+            const wide = ((input.agreements && input.agreements.together) || []).some(block => {
+                const values = block.filter(id => indexOf.has(id)).map(id => rule.num[indexOf.get(id)]).filter(v => !Number.isNaN(v));
+                return values.length > 1 && Math.max(...values) - Math.min(...values) > 1;
+            });
+            if (wide) seen.wide++; else seen.narrow++;
+            expect({ k, fires: cost.length === 1 }).toEqual({ k, fires: wide });
+            if (wide) expect(cost[0].text).toMatch(/mere end 1 fra hinanden/);
+        }
+        expect(seen.wide > 100 && seen.narrow > 100 && seen.plain > 100 && seen.lockDecides > 5, JSON.stringify(seen)).toBe(true);
+    }, 30000);
 });

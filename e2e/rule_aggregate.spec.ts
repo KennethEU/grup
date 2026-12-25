@@ -127,7 +127,7 @@ for (const [label, firstRule] of [['Ensartede', 'minimizediff'], ['Fordel', 'dis
         await page.getByRole('button', { name: 'Pause', exact: true }).click();
         // Første elev kontrollerer også det omdøbte groupIndex i statuslinjen.
         await page.locator('.replay-menu input[type="range"]').fill('1');
-        await expect(page.locator('.replay-menu')).toContainText(/Deler ud · elev 1 af 12 → gruppe \d+/);
+        await expect(page.locator('.replay-menu')).toContainText(/Deler ud · elev 1 af 12 → Gruppe \d+/);
         await page.getByRole('button', { name: 'Hop til slut', exact: true }).click();
         const result = await page.evaluate(() => {
             const state = (window as any).appDebug.state;

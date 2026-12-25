@@ -6,7 +6,7 @@ import { reactiveState } from '../js/modules/reactiveState.js';
 import { memberDisplayName } from '../js/modules/students.js';
 import { studentById } from '../js/modules/lookups.js';
 import {
-    startDrag, endDrag, dropOnGroup, getInsertIndex, draggingMemberId, draggingFromGroup,
+    startDrag, endDrag, dropOnGroup, getInsertIndex, draggingMemberId, draggingFromGroup, dragOverCard,
     swapTarget, setSwapTarget, clearSwapTarget, justSwappedIds, SWAP_DWELL_MS,
     resolveMemberId as resolveDragMemberId,
 } from './useDragDrop.js';
@@ -31,7 +31,10 @@ export const INCOMING_KEY = 'SWAP INCOMING';
  * bruges, når et byt vises). Den kaldes først under et træk.
  */
 export function useGroupDrag(props, { info }) {
-    const isDragOver = ref(false);
+    // Er musen over dette kort under et træk? Svaret står ét sted for alle kort
+    // (dragOverCard i useDragDrop.js), så højst ét kort kan svare ja.
+    const cardMark = Symbol('kort');
+    const isDragOver = computed(() => dragOverCard.value === cardMark);
 
     function onDragStart(e, member) {
         if (props.group.locked) {
@@ -249,7 +252,17 @@ export function useGroupDrag(props, { info }) {
         e.preventDefault();
         e.stopPropagation(); // vigtigt: hændelsen bliver her og bobler ikke videre
 
-        if (!isDragOver.value) isDragOver.value = true;
+        // Trækkes der noget andet end en elev (fx en fil), er der intet at vise.
+        if (!draggingMemberId.value) return;
+
+        if (!isDragOver.value) {
+            // Musen kommer hertil: glem pladsen og hvilet fra sidste gang.
+            dragOverIndex.value = -1;
+            resetDwell();
+            // Et byt på kortet, musen kom fra, gælder ikke længere.
+            if (swapTarget.value && !isSwapHere.value) clearSwapTarget();
+            dragOverCard.value = cardMark;
+        }
 
         // Pladsen regnes ud fra musens højde i forhold til rækkerne, højst
         // ca. 30 gange i sekundet, så pladsholderen ikke ryster.
@@ -273,7 +286,7 @@ export function useGroupDrag(props, { info }) {
         if (related && (current.contains(related) || current === related)) {
             return;
         }
-        isDragOver.value = false;
+        if (isDragOver.value) dragOverCard.value = null;
         dragOverIndex.value = -1;
         // Musen er ude af kortet: et byt her gælder ikke længere.
         if (isSwapHere.value) clearSwapTarget();
@@ -292,7 +305,7 @@ export function useGroupDrag(props, { info }) {
 
         // 2. Nulstil den lokale visning med det samme, så forhåndsvisningen
         // forsvinder, og UI'et ikke hakker.
-        isDragOver.value = false;
+        dragOverCard.value = null;
         dragOverIndex.value = -1;
 
         // 3. Udfør selve flytningen (et byt, hvis kortet viser et).

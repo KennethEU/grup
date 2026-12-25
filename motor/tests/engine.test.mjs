@@ -125,7 +125,7 @@ test('en Undgå-liste med samme elev to gange er ingen konflikt med Skal sammen 
 });
 
 test('beskederne har kontraktens felter, og en kode fra listen', () => {
-  const CODES = new Set(['together-too-big', 'together-cannot-pack', 'together-vs-avoid', 'together-vs-separate', 'together-across-lock', 'together-across-pool', 'separate-unavoidable', 'avoid-unavoidable', 'rule-not-met', 'cluster-unavoidable', 'opposing-rules', 'duplicate-rule', 'split-empty-cells', 'small-pool', 'fewer-groups-than-pools', 'non-numeric-cells', 'text-only-column', 'unranked-values', 'fewer-groups-than-asked', 'more-groups-than-asked', 'more-topics-than-groups', 'topic-rounding', 'matrix-limited-by', 'matrix-empty-source', 'not-in-home-group', 'matrix-sources-spread', 'together-separate-pair', 'matrix-absent']);
+  const CODES = new Set(['together-too-big', 'together-cannot-pack', 'together-vs-avoid', 'together-vs-separate', 'together-across-lock', 'together-across-pool', 'separate-unavoidable', 'avoid-unavoidable', 'rule-not-met', 'cluster-unavoidable', 'opposing-rules', 'duplicate-rule', 'split-empty-cells', 'small-pool', 'fewer-groups-than-pools', 'non-numeric-cells', 'few-numbers', 'text-only-column', 'unranked-values', 'fewer-groups-than-asked', 'more-groups-than-asked', 'more-topics-than-groups', 'topic-rounding', 'matrix-limited-by', 'matrix-empty-source', 'not-in-home-group', 'matrix-sources-spread', 'together-separate-pair', 'matrix-absent']);
   const seen = new Set();
   for (const file of files) {
     const result = check(load(file));

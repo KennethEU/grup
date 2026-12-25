@@ -1,6 +1,6 @@
 // Tilbage/Frem med et skridt, som en ældre udgave af appen har lagt i
 // browserens historik (230. kandidat, 186. gennemsyn).
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
@@ -87,10 +87,36 @@ describe('onPopState: visningen fra browserens historik (232)', () => {
     });
 
     it('en kendt visning skifter som før', () => {
-        for (const view of NAV_VIEWS) {
+        for (const view of NAV_VIEWS.filter(v => v !== 'dashboard')) {
             onPopState({ state: { navView: view } });
             expect(state.navView).toBe(view);
         }
+    });
+
+    // 602. gennemsyn: siden sagde "Ingen klasse valgt" med en klasse åben.
+    it('Oversigt er siden uden klasse: med en klasse åben vises klassen', () => {
+        state.navView = 'import';
+        onPopState({ state: { navView: 'dashboard', classTab: 'students' } });
+        expect([state.navView, state.classViewTab]).toEqual(['class', 'students']);
+        state.currentClass = null;
+        onPopState({ state: { navView: 'dashboard', classTab: 'students' } });
+        expect(state.navView).toBe('dashboard');
+    });
+});
+
+// 609. gennemsyn: Slet klasse, Omdøb, Ny klasse og Nyheder blev stående.
+describe('onPopState: topbjælkens egne vinduer', () => {
+    it('lukkes, når visningen skifter, men ikke ved et skridt til samme fane', () => {
+        state.currentClass = { filename: 'test.json', data: [] };
+        state.navView = 'class';
+        state.classViewTab = 'groups';
+        const closeWindows = vi.fn();
+        const { onPopState } = useTopbarNav({ closeWindows });
+        // "Vis for klassen" fjerner sit eget skridt og lander på samme fane.
+        onPopState({ state: { navView: 'class', classTab: 'groups' } });
+        expect(closeWindows).not.toHaveBeenCalled();
+        onPopState({ state: { navView: 'class', classTab: 'students' } });
+        expect(closeWindows).toHaveBeenCalledTimes(1);
     });
 });
 

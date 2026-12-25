@@ -7,6 +7,7 @@ import { saveAndConfirm } from '../js/modules/classActions.js';
 import { groupTopic } from '../js/modules/groupTopic.js';
 import { pushUndo, discardLastUndoIfUnchanged, undoAddColumn } from '../js/modules/state.js';
 import { validateColumnName, freeColumnName } from '../js/modules/columnActions.js';
+import { nfc } from '../js/modules/cells.js';
 import { groupDisplayName } from '../js/modules/groups.js';
 import { staleMatrixBlocked } from '../js/modules/groupActions.js';
 
@@ -21,7 +22,7 @@ const format = ref('name');
 // Advarslen står, mens navnet skrives, og knappen skifter tekst, så et klik
 // er et valg og ikke en overraskelse.
 const willOverwrite = computed(() => {
-    const n = colName.value.trim();
+    const n = nfc(colName.value).trim();   // som validateColumnName
     return !!n && !!state.currentClass
         && Array.isArray(state.currentClass.columns)
         && state.currentClass.columns.includes(n);
@@ -69,17 +70,17 @@ onMounted(() => {
 });
 
 function save() {
-    const name = colName.value.trim();
     if (!state.currentClass) return;
 
     // Tom liste med vilje: en kolonne, der allerede findes, er IKKE en fejl her
     // (det er en bevidst overskrivning, se willOverwrite), men et tomt navn
     // og et internt "_"-navn er.
-    const check = validateColumnName(name, []);
+    const check = validateColumnName(colName.value, []);
     if (!check.ok) {
         if (window.notifyInfo) window.notifyInfo(check.error);
         return;
     }
+    const name = check.name;
     // En forældet matrix gemmes ikke som kolonne, samme regel som de andre
     // udgange (staleMatrixBlocked i groupActions.js). Står her også, fordi
     // matrixen kan blive forældet, mens vinduet er åbent.

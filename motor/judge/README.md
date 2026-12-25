@@ -234,8 +234,13 @@ mere til, for undtagelsen ved "-1" og færre grupper end emner.
   - `met` og `today` er dagens test (andelen af opfyldte grupper).
   - `fair.met` er det nye "retfærdige antal" (afvigelse 0). Her tæller
     puljens størrelse *N* også elever med tom celle.
+- **Ensartet nok** (584. og 586., 22/12 2026): på en rangering og på hele tal med
+  højst 4 fra laveste til højeste er det højst ét trin mellem to i gruppen,
+  ellers grænsen for varians. Spændet regnes over de frie og de låste elever
+  (`lockedCells` i kontrakten).
 - **Saml** (svar6 38): grupper med tal måles på variansen, grupper uden tal på
   værditællingen. Det mindst mulige i værditællingen er Σ ⌈antal / største
-  gruppe⌉. `met` er sand, når værditællingen er 0, eller når hver gruppe kun
-  har én værdi (519., 20/12 2026), og for Saml med tal også variansen er
-  inden for grænsen.
+  gruppe⌉. For Saml på tekst er `met` sand, netop når hver gruppe kun har én
+  værdi (588., 22/12 2026). For Saml med tal skal variansen være inden for
+  grænsen, og grupperne uden tal have værditællingen 0 eller kun én værdi hver
+  (519., 20/12 2026).

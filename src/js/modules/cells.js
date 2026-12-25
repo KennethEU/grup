@@ -75,9 +75,9 @@ export function cellTextOf(element) {
 /**
  * Gem alle tekst-celler i klassen i den form, `nfc()` giver, til klasser, hvor
  * "å" står som a + ring, eller hvor en celle har usynlige tegn. Kun lærerens
- * egne celler røres. Interne felter (`_rowId`, `_excluded`) og
- * kolonnenavnene står, som de står: et kolonnenavn bruges også af regler,
- * skjulte kolonner og rækkefølger, og de peger alle på det samme navn.
+ * egne celler røres. Interne felter (`_rowId`, `_excluded`) står, som de står.
+ * Kolonnenavnene renses for sig (normalizeColumnNames i columnActions.js):
+ * regler, skjulte kolonner og rækkefølger peger på dem og skal følge med.
  *
  * Retter rækkerne på stedet og returnerer, hvor mange celler der blev ændret
  * (0 på en klasse, der allerede er i orden, så kalderen ved, om der skal gemmes).
@@ -353,6 +353,8 @@ export function sameNameKey(value) {
 
 /** Højst så mange celler i den tekst, der skiller to ens navne ad. */
 const MAX_DETAIL_CELLS = 3;
+/** En længere celle (fx en bemærkning) bruges ikke til at skille dem ad. */
+const MAX_DETAIL_LENGTH = 20;
 
 /**
  * Det, der skiller elever med samme navn ad, hvor læreren skal vælge eller
@@ -361,7 +363,9 @@ const MAX_DETAIL_CELLS = 3;
  * Elevens andre celler, som læreren kender fra elevlisten: "Dreng, 4, Lav",
  * højst tre, i elevlistens kolonnerækkefølge. Skjulte kolonner (højreklik på
  * en overskrift) tæller ikke med: læreren har skjult dem, fordi klassen kan se
- * skærmen. Er cellerne ens eller tomme for én af eleverne, står pladsen i
+ * skærmen. Er de tre celler ens, bruges de kolonner, hvor eleverne er
+ * forskellige: er to hold samlet i én klasse, står holdet tit længst til højre
+ * ("2a" og "2b", 607. gennemsyn). Er der ingen, står pladsen i
  * elevlisten i stedet: "nr. 3 i elevlisten", talt i den rækkefølge, læreren
  * ser listen (`opts.order`, sorteret som i elevlisten). Uden `opts.order`
  * tælles i klassens egen rækkefølge.
@@ -387,21 +391,27 @@ export function sameNameDetailTexts(rowIds, data, displayColumn, opts = {}) {
         if (id && !position.has(id)) position.set(id, i + 1);
     });
     const rowOf = opts.byId || buildStudentIndex(rows);
-    const cellsOf = (rowId) => {
-        const row = rowOf.get(rowId);
-        if (!row) return '';
-        const cols = Array.isArray(opts.columns) ? opts.columns : Object.keys(row);
-        return teacherColumns(cols)
-            .filter(c => c !== displayColumn && !hidden.has(c))
-            .map(c => String(row[c] ?? '').trim())
-            .filter(Boolean)
-            .slice(0, MAX_DETAIL_CELLS)
-            .join(', ');
-    };
-    const cells = rowIds.map(cellsOf);
+    const cell = (row, c) => String(row?.[c] ?? '').trim();
+    const columnsOf = (row) => teacherColumns(Array.isArray(opts.columns) ? opts.columns : Object.keys(row || {}))
+        .filter(c => c !== displayColumn && !hidden.has(c));
+    const twins = rowIds.map(id => rowOf.get(id));
     // Kun brugbart, hvis hver elev får sin egen tekst.
-    const cellsDiffer = cells.every(c => c) && new Set(cells).size === cells.length;
-    return rowIds.map((id, i) => cellsDiffer ? cells[i] : `nr. ${position.get(id) ?? '?'} i elevlisten`);
+    const allDiffer = (texts) => texts.every(t => t) && new Set(texts).size === texts.length;
+
+    const first = twins.map(row => columnsOf(row).map(c => cell(row, c)).filter(Boolean)
+        .slice(0, MAX_DETAIL_CELLS).join(', '));
+    if (allDiffer(first)) return first;
+
+    // De første celler er ens: prøv kolonnerne, hvor eleverne er forskellige.
+    // Alle skal have noget dér, ellers ville "7" kunne komme fra hver sin kolonne.
+    const apart = columnsOf(twins[0]).filter(c => {
+        const values = twins.map(row => cell(row, c));
+        return values.every(v => v && v.length <= MAX_DETAIL_LENGTH) && new Set(values).size > 1;
+    }).slice(0, MAX_DETAIL_CELLS);
+    const other = twins.map(row => apart.map(c => cell(row, c)).join(', '));
+    if (allDiffer(other)) return other;
+
+    return rowIds.map(id => `nr. ${position.get(id) ?? '?'} i elevlisten`);
 }
 
 /**

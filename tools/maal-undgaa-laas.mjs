@@ -16,8 +16,9 @@
 // kunne undgås: emnet vejer tungere end undgåelsen (niveau 3 og 6 i
 // placement.js). Med emnet under undgåelsen (prøvet i en kopi, hvor L_TOPIC
 // er flyttet ned under L_AVOID) er det 0 af 100, og forskellen
-// mellem emnerne vokser fra 0,21 til 0,40 elev pr. gruppe. Det er et valg til
-// Kenneth (se TODO.md, 576.). Med 4 af 6 grupper låst er der få pladser, og
+// mellem emnerne vokser fra 0,21 til 0,40 elev pr. gruppe. Kenneth sagde ja
+// 22/12, og nu ligger emnet under undgåelsen. Med 20 undgåelser og 2 låste gik
+// brud, der kunne undgås, fra 29 til 2. Med 4 af 6 grupper låst er der få pladser, og
 // dér kan rækkefølgen også koste en aftale (2 til 7 af 100 uden emner).
 // En elev, der kommer tilbage samtidig med de andre, flyttes aldrig.
 //

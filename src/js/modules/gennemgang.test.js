@@ -39,7 +39,11 @@ describe('nummereret liste uden kolonnenavne', () => {
 describe('advarslen om tomme navne ser på navnekolonnen', () => {
     it('siger til, når Nr er udfyldt og Navn er tom', () => {
         const rows = Array.from({ length: 10 }, (_, i) => `${i + 1}\t${NAMES[i] || ''}\t${NAMES[i] ? 'Pige' : ''}`);
-        expect(read('Nr.\tNavn\tKøn\n' + rows.join('\n')).warnings.join(' ')).toContain('4 rækker har ingen værdi i "Navn"');
+        // Kun et nummer er en tom plads i skemaet og ingen elev (650. gennemsyn,
+        // listEdges.test.js). Står der mere på linjen, er den en elev uden navn.
+        expect(read('Nr.\tNavn\tKøn\n' + rows.join('\n')).warnings.join(' ')).toContain('4 linjer uden navn er sprunget over');
+        const withSex = rows.map(r => r.replace(/\t$/, '\tDreng'));
+        expect(read('Nr.\tNavn\tKøn\n' + withSex.join('\n')).warnings.join(' ')).toContain('4 rækker har ingen værdi i "Navn"');
     });
     it('tier, når kun første kolonne er tom', () => {
         const rows = NAMES.map((n, i) => `${i ? '' : '2x'}\t${n}`);

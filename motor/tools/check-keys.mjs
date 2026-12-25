@@ -4,7 +4,8 @@
 //
 //   node tools/check-keys.mjs <input-mappe> <svar-mappe>
 //
-// Nøglen er code + rule + pool + values + eleverne (sorteret). Værktøjet
+// Nøglen er code + rule + pool + values + eleverne (sorteret;
+// Gerne med én af med hovedpersonen først, message-key.js). Værktøjet
 // tæller fire ting, der alle skal være 0:
 //   a) to beskeder med samme nøgle i ét svar (eller i ét check),
 //   b) Fordels rule-not-met med andre values i svaret end i check (samme
@@ -17,6 +18,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { check } from '../engine/engine.js';
+import { studentsKey } from '../engine/message-key.js';
 
 const [inputDir, answerDir] = process.argv.slice(2);
 if (!answerDir) {
@@ -26,7 +28,7 @@ if (!answerDir) {
 
 const WARNINGS = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-unavoidable']);
 const sorted = (list) => [...list].sort();
-const key = (m) => JSON.stringify([m.code, m.rule, m.pool, m.values, sorted(m.students)]);
+const key = (m) => JSON.stringify([m.code, m.rule, m.pool, m.values, studentsKey(m)]);
 const oldKey = (m) => JSON.stringify([m.code, m.rule, m.pool, m.values]);
 const count = { answers: 0, checks: 0, a: 0, aOld: 0, b: 0, bPairs: 0, c: 0, d: 0, avoidResults: 0, sameInBoth: 0 };
 const examples = { a: [], b: [], c: [], d: [] };
@@ -86,7 +88,7 @@ for (const file of readdirSync(inputDir).filter((f) => f.endsWith('.json') && !f
     const results = msgs.filter((m) => m.code === 'rule-not-met');
     for (const w of msgs.filter((m) => WARNINGS.has(m.code))) {
       const same = results.some(
-        (r) => r.rule === w.rule && r.pool === w.pool && (w.rule !== null || JSON.stringify(sorted(r.students)) === JSON.stringify(sorted(w.students))),
+        (r) => r.rule === w.rule && r.pool === w.pool && (w.rule !== null || studentsKey(r) === studentsKey(w)),
       );
       // Den gamle form: ét resultat pr. regel uden pulje dækker alle puljer.
       const ruleLevel = w.rule !== null && results.some((r) => r.rule === w.rule);

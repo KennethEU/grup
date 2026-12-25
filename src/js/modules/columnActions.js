@@ -7,6 +7,7 @@
 // der skal følge med. Glemmes visningskolonnen, står grupperne med "(uden navn)".
 
 import { teacherColumns } from './students.js';
+import { nfc } from './cells.js';
 
 /**
  * Navne programmet holder for sig selv. Ét ledende underscore er et internt
@@ -25,7 +26,9 @@ const RESERVED_PREFIX_RE = /^_/;
  * @returns {{ok: boolean, name?: string, error?: string}} `error` er lærervendt
  */
 export function validateColumnName(raw, columns, self = null) {
-    const name = String(raw ?? '').trim();
+    // nfc() som i importen: et usynligt tegn i et navn, der er sat ind, gav
+    // ellers to kolonner, der så ens ud på skærmen (581. gennemsyn).
+    const name = nfc(raw).trim();
 
     if (!name) {
         return { ok: false, error: 'Kolonnen skal have et navn.' };
@@ -223,6 +226,36 @@ export function renameColumn(cls, ui, oldName, rawName) {
     }
 
     return { ok: true, name, rulesMoved, orderMoved, displayMoved };
+}
+
+/**
+ * Rens kolonnenavnene i en klasse fra før importen gjorde det (nfc i
+ * cells.js), og tag alt det med, der peger på dem. Kaldes, når klassen åbnes.
+ *
+ * Stod kolonnen som "Køn" med et usynligt tegn, kendte "Erstat elevlisten"
+ * den ikke: listens "Køn" "findes ikke i klassen", og de nye elever fik tomme
+ * celler (581. gennemsyn).
+ *
+ * Findes det rensede navn i forvejen (også hvis det kun står på en
+ * elevrække), røres ingen af de to: så ville den ene kolonnes celler gå tabt.
+ *
+ * `ui` er null i renameColumn: skærmen kan stadig stå med den forrige klasses
+ * Vis-kolonne. Klassens egen (`id_column`) flyttes her.
+ *
+ * @returns {number} hvor mange navne, der blev rettet (0 = intet at gemme)
+ */
+export function normalizeColumnNames(cls) {
+    let changed = 0;
+    for (const old of teacherColumns(cls?.columns)) {
+        if (nfc(old) === old) continue;
+        const clean = nfc(old).trim();
+        if (Array.isArray(cls.data) && cls.data.some(row => row && Object.hasOwn(row, clean))) continue;
+        const res = renameColumn(cls, null, old, clean);
+        if (!res.ok) continue;
+        if (cls.id_column === old) cls.id_column = res.name;
+        changed++;
+    }
+    return changed;
 }
 
 /**

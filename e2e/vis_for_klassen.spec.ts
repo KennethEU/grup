@@ -216,6 +216,51 @@ test('matrix: stamgruppen står ved et navn, to elever har, og kun dér', async 
     expect(shown).toEqual(origins);
 });
 
+// Mærket er stamgruppens EMNE, når den har et. Et langt emne kunne ikke brydes:
+// "Emil Hansen" blev til to linjer, og emnet løb ind i nabokolonnen (648.).
+test('matrix: et langt emne ved et ens navn bliver i sin egen kolonne', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const names = ['Emil Hansen', 'Emil Hansen', 'Anne-Sofie Elisabeth Østergaard', ...Array.from({ length: 24 }, (_, i) => `Elev ${i + 1}`)];
+    await createClass(page, 'Lange emner', 'Navn\n' + names.join('\n'));
+    // To stamgrupper på 13 og 14 giver mindst 13 matrixgrupper, altså fem smalle kolonner
+    await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const ids = s.currentClass.data.map((r: any) => r._rowId);
+        s.storedStandardGroups = [
+            { name: 'Gruppe 1', members: ids.filter((_: any, i: number) => i % 2 === 0), topic: 'Global opvarmning og klimapolitik' },
+            { name: 'Gruppe 2', members: ids.filter((_: any, i: number) => i % 2 === 1), topic: 'Velfærdsstatens finansiering' },
+        ];
+    });
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await page.getByRole('button', { name: /Matrix-runde/ }).click();
+    await page.getByRole('button', { name: /Dan matrixgrupper/ }).last().click();
+    await expect(page.locator('#matrix-display .group-card').first()).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page.getByRole('button', { name: /Vis for klassen/ }).click();
+    await expect(page.locator('.show__origin')).toHaveCount(2);
+    await expect(page.locator('.show__origin').filter({ hasText: 'Global opvarmning og klimapolitik' })).toHaveCount(1);
+
+    const rows = await page.locator('.show__names li').evaluateAll(lis => lis.map(li => {
+        const range = document.createRange();
+        const text = li.firstChild!;
+        range.selectNodeContents(text);
+        const lefts = [...range.getClientRects()].filter(r => r.width > 2).map(r => r.left);
+        return {
+            name: text.textContent, lefts, overflow: li.scrollWidth - li.clientWidth,
+            hasOrigin: !!li.querySelector('.show__origin'),
+        };
+    }));
+    // Intet stikker ud over sin kolonne
+    expect(rows.filter(r => r.overflow > 1)).toEqual([]);
+    // "Emil Hansen" står på én linje
+    for (const r of rows.filter(r => r.hasOrigin)) expect(r.lefts).toHaveLength(1);
+    // Linje to af et langt navn er rykket ind, så det ikke ligner to elever
+    const long = rows.find(r => r.name!.startsWith('Anne-Sofie'))!;
+    expect(long.lefts.length).toBeGreaterThan(1);
+    expect(long.lefts[1]).toBeGreaterThan(long.lefts[0] + 5);
+});
+
 test('stamgrupperne: intet mærke ved ens navne (der er stamgruppen selve gruppen)', async ({ page }) => {
     test.setTimeout(120000);
     await createClass(page, 'Ens navne stam', 'Navn\nEmil Hansen\nEmil Hansen\nAnna\nBo\nCarl\nDitte');
@@ -428,3 +473,53 @@ test('Titlen brydes aldrig foran prikken mellem gruppe og emne', async ({ page }
     });
     expect(broken, 'kolonnebredder, hvor prikken står på en ny linje').toEqual([]);
 });
+
+// Få, store grupper (598. gennemsyn, 23/12 2026): navnene stod i én lang spalte
+// pr. gruppe. Tre grupper på 27 fik 13 px skrift på 1366×768 med det meste af
+// arket tomt, og to på 60 rullede. Nu står navnene i flere spalter i gruppen,
+// når skriften bliver mærkbart større. Små og mellemstore grupper er som før.
+for (const { groups, size, spalter, minFit } of [
+    { groups: 3, size: 27, spalter: 2, minFit: 0.7 },
+    { groups: 2, size: 60, spalter: 3, minFit: 0.6 },
+    { groups: 2, size: 14, spalter: 1, minFit: 0.9 },
+    { groups: 4, size: 7, spalter: 1, minFit: 1 },
+]) {
+    test(`${groups} grupper på ${size}: ${spalter} navnespalte(r), og alt i ét billede`, async ({ page }) => {
+        test.setTimeout(120000);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const names = Array.from({ length: groups * size }, (_, i) => `Elev ${i + 1}`);
+        await createClass(page, 'Store grupper', 'Navn\n' + names.join('\n'));
+        await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+        await page.getByRole('button', { name: /Dan grupper/ }).last().click();
+        await expect(page.locator('.group-card').first()).toBeVisible({ timeout: 60000 });
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        await page.evaluate(({ groups, size }) => {
+            const s = (window as any).appDebug.state;
+            const ids = s.currentClass.data.map((r: any) => String(r._rowId));
+            s.storedStandardGroups = Array.from({ length: groups }, (_, g) =>
+                ({ name: `Group ${g + 1}`, members: ids.slice(g * size, (g + 1) * size) }));
+        }, { groups, size });
+        await page.getByRole('button', { name: /Vis for klassen/ }).click();
+        await page.waitForFunction(() => document.querySelector('.show')?.getAttribute('style')?.includes('--fit'));
+        await expect(page.locator('.show__group')).toHaveCount(groups);
+        const shown = () => page.locator('.show').evaluate(el => {
+            const li = [...el.querySelector('.show__names')!.children];
+            return {
+                spalter: new Set(li.map(x => Math.round(x.getBoundingClientRect().left))).size,
+                fit: Number((el as HTMLElement).style.getPropertyValue('--fit')),
+                scrolls: el.scrollHeight > el.clientHeight + 1,
+                names: el.querySelectorAll('.show__names li').length,
+            };
+        });
+        await expect.poll(async () => (await shown()).spalter).toBe(spalter);
+        const now = await shown();
+        expect(now.fit).toBeGreaterThanOrEqual(minFit);
+        expect(now.scrolls).toBe(false);
+        expect(now.names).toBe(groups * size);
+        // Et smalt vindue og tilbage igen: arket regner forfra og lander samme sted.
+        await page.setViewportSize({ width: 700, height: 768 });
+        await page.waitForTimeout(100);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await expect.poll(shown).toEqual(now);
+    });
+}

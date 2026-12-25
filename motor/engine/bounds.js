@@ -21,7 +21,7 @@
 // men stadig gyldig. Skal sammen og låste grupper ses der bort fra af samme
 // grund.
 
-import { poolMeans, poolValueCounts, clusterPoolBest, fairDeviation } from './rules.js';
+import { poolMeans, poolValueCounts, clusterPoolBest, fairDeviation, variance } from './rules.js';
 
 const EPSILON = 1e-9;
 // Højst så mange regneskridt pr. regel; ellers ingen grænse (null).
@@ -41,9 +41,12 @@ const WORK_LIMIT = 30000000;
 //   Klyng: { value, pools }
 //     pools[p] – så mange elever i pulje p må MINDST stå alene med deres
 //                værdi (clusterMinAlone og clusterOddGroups), value er summen.
-//   Saml på tekst: { value, pools }
-//     value – det mindst mulige tal for reglen (samme mål som valueCount i
-//             rules.js), pools[p] er puljens del (collectBound).
+//   Saml på tekst: { value, pools, mixing }
+//     value  – det mindst mulige tal for reglen (samme mål som valueCount i
+//              rules.js), pools[p] er puljens del (collectBound),
+//     mixing – så mange værdier for meget må der MINDST være i de blandede
+//              grupper (samme mål som mixing i rules.js). 0: vi ved ikke, om
+//              en gruppe må blandes.
 export function computeBounds(task, layout) {
   const bounds = new Map();
   if (layout.wholeTask) return bounds;
@@ -215,6 +218,7 @@ export function collectBound(task, layout, rule) {
   // det mangedobbelte (402. gennemsyn). Hver pulje får en lige stor del af
   // det, der er tilbage, så en dyr pulje ikke tager det hele fra de andre.
   let left = COLLECT_WORK_LIMIT;
+  let mixing = 0;
   const todo = layout.pools.filter((pool) => pool.sizes.some((size) => size > 0) && counts[pool.index].size > 0);
   todo.forEach((pool, i) => {
     const sizes = pool.sizes.filter((size) => size > 0);
@@ -223,14 +227,35 @@ export function collectBound(task, layout, rule) {
     const share = budget.steps;
     const least = collectMinDistinct(values, sizes, budget);
     left -= share - Math.max(0, budget.steps);
-    // For meget arbejde: puljen får 0, som før (tallet er aldrig under 0).
-    if (least === null) return;
     const maxSize = Math.max(...sizes);
     let naive = 0;
     for (const c of values) naive += Math.ceil(c / maxSize);
-    pools[pool.index] = Math.max(0, least - naive);
+    // For meget arbejde: puljen får 0, som før (tallet er aldrig under 0).
+    if (least !== null) pools[pool.index] = Math.max(0, least - naive);
+    // Hvor meget må der mindst blandes (588.)? Uden tomme celler har alle
+    // grupper en værdi, så det er tallet minus én pr. gruppe. Med tomme celler
+    // kan en gruppe stå helt uden værdi, og så regnes det for sig, med sit
+    // eget budget. Bliver det for meget, bruges den simple grænse: hver værdi
+    // skal i mindst ⌈antal / største gruppe⌉ grupper, og er det flere pladser,
+    // end der er grupper, må resten stå i blandede grupper. Før var svaret 0,
+    // og så kunne motoren ikke se, at den var ved det bedste, når der var
+    // mange værdier (593. gennemsyn).
+    const simple = Math.max(0, naive - sizes.length);
+    const students = values.reduce((sum, c) => sum + c, 0);
+    if (students === sizes.reduce((sum, size) => sum + size, 0)) mixing += least === null ? simple : least - sizes.length;
+    else mixing += collectMinMixing(values, sizes, { steps: Math.floor(COLLECT_WORK_LIMIT / todo.length) }) ?? simple;
   });
-  return { value: pools.reduce((sum, v) => sum + v, 0), pools };
+  return { value: pools.reduce((sum, v) => sum + v, 0), pools, mixing };
+}
+
+// Én pulje: hvor mange værdier for meget må der mindst være i de blandede
+// grupper (Σ antal værdier − 1 over grupperne med en værdi)? 0 betyder, at en
+// ren deling kan lade sig gøre. Nettet er det samme som i collectMinDistinct:
+// et stykke med a værdier og b grupper har mindst a + b − 1 streger, og så er
+// der mindst (a + b − 1) − b = a − 1 værdier for meget i stykkets grupper.
+// Svarer null, hvis det kræver for mange regneskridt.
+export function collectMinMixing(valueCounts, sizes, budget = { steps: COLLECT_WORK_LIMIT }) {
+  return leastPieces(valueCounts, sizes, budget, (values) => values - 1);
 }
 
 // Én pulje: det mindst mulige antal forskellige værdier, lagt sammen over
@@ -255,6 +280,14 @@ export function collectBound(task, layout, rule) {
 // hver enkelt. Svarer null, hvis det kræver for mange regneskridt.
 // budget.steps (valgfri) er de skridt, der er tilbage; det tælles ned.
 export function collectMinDistinct(valueCounts, sizes, budget = { steps: COLLECT_WORK_LIMIT }) {
+  const extra = leastPieces(valueCounts, sizes, budget, (values, groups) => groups - 1);
+  return extra === null ? null : valueCounts.length + extra;
+}
+
+// Fælles for de to: den mindste sum af cost(antal værdier, antal grupper) over
+// stykkerne, når værdierne deles i stykker, der hver får sine egne grupper med
+// plads nok. Null: for meget arbejde, eller tallene passer ikke sammen.
+function leastPieces(valueCounts, sizes, budget, cost) {
   // Værdierne som slags: antal → hvor mange værdier har det antal.
   const valueKinds = countKinds(valueCounts);
   const groupKinds = countKinds(sizes);
@@ -287,11 +320,15 @@ export function collectMinDistinct(valueCounts, sizes, budget = { steps: COLLECT
   const valuePicks = [];
   forEachVector(vNeed, (pick) => {
     let sum = 0;
-    pick.forEach((k, i) => (sum += k * valueKinds[i][0]));
-    if (sum) valuePicks.push({ pick: pick.slice(), sum, code: encode(pick, vRadix) });
+    let count = 0;
+    pick.forEach((k, i) => {
+      sum += k * valueKinds[i][0];
+      count += k;
+    });
+    if (sum) valuePicks.push({ pick: pick.slice(), sum, count, code: encode(pick, vRadix) });
   });
 
-  // best(rest af værdierne, rest af grupperne) = mindste Σ (b − 1).
+  // best(rest af værdierne, rest af grupperne) = mindste sum af cost.
   // Arbejdet tælles i skridt (aldrig i tid), så grænsen er den samme på
   // enhver maskine. Bliver det for meget, gives der op (null).
   const memo = new Map();
@@ -325,10 +362,11 @@ export function collectMinDistinct(valueCounts, sizes, budget = { steps: COLLECT
         // Kun udvalg, hvor ingen gruppe kan undværes: en gruppe mere koster
         // én mere og tager plads fra de andre stykker.
         if (g.room - g.smallest >= v.sum) continue;
-        if (g.count - 1 >= result) continue;
+        const own = cost(v.count, g.count);
+        if (own >= result) continue;
         if (g.pick.some((k, i) => k > gLeft[i])) continue;
         const rest = best(vLeft.map((k, i) => k - v.pick[i]), gLeft.map((k, i) => k - g.pick[i]));
-        if (g.count - 1 + rest < result) result = g.count - 1 + rest;
+        if (own + rest < result) result = own + rest;
       }
     }
     memo.set(key, result);
@@ -340,8 +378,7 @@ export function collectMinDistinct(valueCounts, sizes, budget = { steps: COLLECT
   if (tooMuch) return null;
   // Ingen opdeling, der kan rummes: tallene passer ikke sammen (flere elever
   // med værdi end pladser). Så siger vi intet.
-  if (!Number.isFinite(extra)) return null;
-  return valueCounts.length + extra;
+  return Number.isFinite(extra) ? extra : null;
 }
 
 // Lofterne for Saml-grænsen pr. pulje. Før var loftet et groft overslag
@@ -534,6 +571,72 @@ function poolBound(numbers, missing, sizes, target, tolerance, scale) {
   const minBad = run((m, t) => (distance(m, t) > tolerance / scale + EPSILON ? 1 : 0));
   if (!Number.isFinite(value) || !Number.isFinite(minBad)) return null;
   return { value, minBad };
+}
+
+// Balancér: gør en Skal sammen-blok sin gruppe rød i enhver deling (582.
+// gennemsyn)? Fire elever med 12 i en gruppe på 4 har snittet 12, og ingen ny
+// dannelse kan ændre det. inside er blokkens tal og outside de andres i puljen
+// (NaN = elev uden tal), sizes er puljens gruppestørrelser, og target og limit
+// er puljens snit og grænsen (balanceLimit i rules.js).
+// For hver størrelse med plads til blokken regnes det laveste og det højeste
+// snit, gruppen kan få, når de tomme pladser fyldes med de laveste eller de
+// højeste af de andre (og med elever uden tal). Kan snittet ligge inden for
+// grænsen, er svaret nej, også når tallene imellem ikke går op. Et ja er
+// altså altid sandt, men et nej beviser ingenting.
+export function balanceBlockForced(inside, outside, sizes, target, limit) {
+  const isNumber = (v) => !Number.isNaN(v);
+  const own = inside.filter(isNumber);
+  const others = outside.filter(isNumber).sort((a, b) => a - b);
+  const blanks = outside.length - others.length;
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  let fits = false;
+  for (const size of new Set(sizes)) {
+    const room = size - inside.length;
+    if (room < 0) continue;
+    for (let empty = 0; empty <= Math.min(room, blanks); empty++) {
+      const fill = room - empty;
+      if (fill > others.length) continue;
+      fits = true;
+      const count = own.length + fill;
+      if (!count) return false; // en gruppe uden tal måles ikke
+      const low = (sum(own) + sum(others.slice(0, fill))) / count;
+      const high = (sum(own) + sum(others.slice(others.length - fill))) / count;
+      if (low <= target + limit && high >= target - limit) return false;
+    }
+  }
+  return fits;
+}
+
+// Ensartede og Saml på en talkolonne: gør en Skal sammen-blok sin gruppe rød i
+// enhver deling (584. gennemsyn)? To elever med 12 og 02 i en gruppe på 5 giver
+// en varians over grænsen, uanset hvem de andre er. inside, outside og sizes er
+// som i balanceBlockForced, og limit er varianceLimit i rules.js.
+// For hver størrelse med plads til blokken findes den mindste varians, gruppen
+// kan få. De bedste at fylde op med er dem, der ligger tættest på gruppens snit,
+// og de står altid ved siden af hinanden i den sorterede liste. Derfor er det
+// nok at prøve hvert sammenhængende stykke. For én blok alene er svaret eksakt;
+// andre blokke ses der bort fra, så et ja er altid sandt.
+export function spreadBlockForced(inside, outside, sizes, limit) {
+  const isNumber = (v) => !Number.isNaN(v);
+  const own = inside.filter(isNumber);
+  const others = outside.filter(isNumber).sort((a, b) => a - b);
+  const blanks = outside.length - others.length;
+  let fits = false;
+  for (const size of new Set(sizes)) {
+    const room = size - inside.length;
+    if (room < 0) continue;
+    for (let empty = 0; empty <= Math.min(room, blanks); empty++) {
+      const fill = room - empty;
+      if (fill > others.length) continue;
+      fits = true;
+      if (!own.length && !fill) return false; // en gruppe uden tal måles ikke
+      for (let start = 0; start + fill <= others.length; start++) {
+        if (variance([...own, ...others.slice(start, start + fill)]) <= limit) return false;
+        if (!fill) break; // intet at fylde op med: ét stykke er nok
+      }
+    }
+  }
+  return fits;
 }
 
 // ------------------------------------------- Fordel med Skal sammen-blokke

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, ref, nextTick } from 'vue';
 import { useModalFocus, topModalPanel, setFocusFallback, takeFocusFallback } from './useModalFocus.js';
 
@@ -176,5 +176,38 @@ describe('reserven til fokus', () => {
         setFocusFallback(fn);
         expect(takeFocusFallback()).toBe(fn);
         expect(takeFocusFallback()).toBe(null);
+    });
+});
+
+// Et klik udenfor lukker kun, når musen både blev trykket ned og sluppet på
+// baggrunden. Browseren sender klikket til baggrunden i alle fire tilfælde.
+describe('klik uden for vinduet', () => {
+    async function press(downOn, upOn) {
+        const onEscape = vi.fn();
+        const Win = defineComponent({
+            setup() {
+                const el = ref(null);
+                const { onBackdropClick } = useModalFocus(el, { onEscape });
+                return () => h('div', { ref: el, class: 'modal-overlay', onClick: onBackdropClick }, [h('input')]);
+            },
+        });
+        const host = document.createElement('div');
+        document.body.append(host);
+        const app = createApp(Win);
+        app.mount(host);
+        apps.push(app);
+        await nextTick();
+        const spots = { outside: host.querySelector('.modal-overlay'), inside: host.querySelector('input') };
+        spots[downOn].dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        spots[upOn].dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        spots.outside.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        return onEscape.mock.calls.length;
+    }
+
+    it('lukker kun, når trykket både starter og slutter udenfor', async () => {
+        expect(await press('outside', 'outside')).toBe(1);
+        expect(await press('inside', 'outside')).toBe(0);
+        expect(await press('outside', 'inside')).toBe(0);   // 637. gennemsyn
+        expect(await press('inside', 'inside')).toBe(0);
     });
 });

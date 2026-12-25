@@ -30,8 +30,34 @@ export function addClassTopic(text) {
     // håndredigeret backup) ville få sammenligningen til at kaste.
     if (topics.some(t => eqTopic(t, v))) return false;
     topics.push(v);
+    // Står emnet allerede på et kort som "EU", og skrives det her som "eu",
+    // får kortet listens stavemåde nu, og ikke først, når klassen åbnes igen
+    // (628. gennemsyn).
+    alignGroupTopics(topics);
     autoSave();
     return true;
+}
+
+/**
+ * En stamgruppe, hvis emne er samme emne som et i `topics` med en anden
+ * stavemåde, får listens. Emnekortet skrives FØRST (saveTopic). Lykkes det
+ * ikke, står gruppen, som den stod.
+ *
+ * @returns {{ changed: boolean, allSaved: boolean }}
+ */
+function alignGroupTopics(topics) {
+    let changed = false;
+    let allSaved = true;
+    for (const g of reactiveState.storedStandardGroups || []) {
+        if (!g || typeof g.topic !== 'string' || !g.topic) continue;
+        const spelled = String(classTopicSpelling(topics, g.topic));
+        if (spelled === g.topic) continue;
+        if (saveTopic(g.name, spelled, 'S_') === false) { allSaved = false; continue; }
+        g.topic = spelled;
+        changed = true;
+    }
+    if (changed) saveGroupsToStorage();
+    return { changed, allSaved };
 }
 
 /**
@@ -49,10 +75,8 @@ export function addClassTopic(text) {
  *      vinder, alt gemmes i NFC, tomme og dubletter falder væk. Intet emne
  *      forsvinder, kun en anden stavemåde af et emne, der står der i forvejen.
  *   2. En stamgruppe, hvis emne er samme emne med en anden stavemåde, får
- *      listens. Ellers står emnevælgeren på gruppekortet tom (den matcher
- *      præcist), og en låst gruppe ville have et emne, listen ikke har.
- *      Emnekortet skrives FØRST (saveTopic). Lykkes det ikke, står gruppen,
- *      som den stod.
+ *      listens (alignGroupTopics). Ellers ville en låst gruppe have et
+ *      emne, listen ikke har.
  *
  * Idempotent: på en klasse i orden ændres intet, og der skrives ingenting.
  * Klassen selv gemmes af selectClass' autoSave (kun hvis noget er ændret).
@@ -66,19 +90,8 @@ export function tidyClassTopics() {
     const tidy = mergeClassTopics([], cls.topics);
     // Grupperne FØRST, mod den ryddede liste. Kan en gruppes emne ikke
     // skrives (fuldt lager), beholdes listen, som den var, så gruppens
-    // stavemåde stadig står på listen, og emnevælgeren ikke står tom. Næste
-    // åbning prøver igen.
-    let groupsChanged = false;
-    let allSaved = true;
-    for (const g of reactiveState.storedStandardGroups || []) {
-        if (!g || typeof g.topic !== 'string' || !g.topic) continue;
-        const spelled = classTopicSpelling(tidy, g.topic);
-        if (spelled === g.topic) continue;
-        if (saveTopic(g.name, spelled, 'S_') === false) { allSaved = false; continue; }
-        g.topic = spelled;
-        groupsChanged = true;
-    }
-    if (groupsChanged) saveGroupsToStorage();
+    // stavemåde stadig står på listen. Næste åbning prøver igen.
+    const { changed: groupsChanged, allSaved } = alignGroupTopics(tidy);
     let listChanged = false;
     if (allSaved && (tidy.length !== cls.topics.length || tidy.some((t, i) => t !== cls.topics[i]))) {
         cls.topics = tidy;
@@ -90,11 +103,22 @@ export function tidyClassTopics() {
 export function removeClassTopic(index) {
     const topics = reactiveState.currentClass?.topics;
     if (!Array.isArray(topics) || index < 0 || index >= topics.length) return;
-    topics.splice(index, 1);
+    const [removed] = topics.splice(index, 1);
     autoSave();
     // Fjernes det sidste emne, ryddes gruppernes emner med det samme, så
     // gruppekortene holder op med at vise emner, uden at der skal dannes nye grupper.
-    if (topics.length === 0) wipeGroupTopics();
+    if (topics.length === 0) { wipeGroupTopics(); return; }
+    // Ellers kun på de grupper, der har netop det emne. Før var vælgeren på
+    // kortet tom, men emnet stod stadig på Vis for klassen og udskriften
+    // (628. gennemsyn). Emnekortet skrives først, som i alignGroupTopics.
+    let changed = false;
+    for (const g of reactiveState.storedStandardGroups || []) {
+        if (!g || !eqTopic(g.topic, removed)) continue;
+        if (saveTopic(g.name, null, 'S_') === false) continue;
+        g.topic = null;
+        changed = true;
+    }
+    if (changed) saveGroupsToStorage();
 }
 
 export function clearClassTopics() {

@@ -31,11 +31,20 @@ const setClassMenu = (menu) => { classSelectorRef.value = menu ? menu.$el : null
 const {
     classes,
     showDeleteConfirm, deleteTarget, showRenamePrompt, renameTarget, showNewClassPrompt,
-    loadClasses, onClassCreated, onForeignClassesChange, selectClass,
+    loadClasses, onClassCreated, onForeignClassesChange, pickClass,
     deleteClass, confirmDeleteClass, promptRename, confirmRename, createEmptyClass, confirmNewClass,
-} = useClasses({ isClassMenuOpen, focusTriggerIfLost });
+    closeClassWindows,
+} = useClasses({ isClassMenuOpen, focusTriggerIfLost, openClassView: () => navigateTo('class') });
 
-const { navigateTo, guideEvent, showGuide, currentTabs, activeTabId, switchTab, onPopState } = useTopbarNav();
+const { navigateTo, guideEvent, showGuide, currentTabs, activeTabId, switchTab, onPopState } = useTopbarNav({
+    // Tilbage/Frem sender intet tryk ind i siden, så vinduerne herunder og
+    // klassemenuen ville blive stående over den nye visning (609. gennemsyn).
+    closeWindows: () => {
+        closeClassWindows();
+        showNewsDialog.value = false;
+        isClassMenuOpen.value = false;
+    },
+});
 
 onMounted(() => {
     // Rækkefølgen: klasserne først. Den rydder hele nøglesættet for en
@@ -121,7 +130,7 @@ onUnmounted(() => {
         <ClassMenu :ref="setClassMenu"
                    v-model:open="isClassMenuOpen"
                    :classes="classes"
-                   @select="selectClass"
+                   @select="pickClass"
                    @create="createEmptyClass"
                    @rename="promptRename"
                    @delete="deleteClass" />

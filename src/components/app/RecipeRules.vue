@@ -15,6 +15,8 @@ import { ruleSentence, ruleShortName, ruleIsIncomplete, updateRuleField, deleteR
 import { runStatusFor } from '../../js/modules/engineRun.js';
 import { trialFor } from '../../js/modules/trialRun.js';
 import { ruleHints } from '../../js/modules/hints.js';
+import { spreadCounts, spreadText } from '../../js/modules/spreadCounts.js';
+import { isColumnMasked, studentById } from '../../js/modules/lookups.js';
 import RuleMark from './RuleMark.vue';
 import { useReorderDrag } from '../../composables/useReorderDrag.js';
 import { modalActions, reopenRecipeSoon } from '../../js/modules/modalState.js';
@@ -96,6 +98,23 @@ const marks = computed(() => (dragPositions.value.length ? null : runStatusFor(p
 const trialMarks = computed(() => (dragPositions.value.length || marks.value ? null : trialFor(props.isMatrix)?.rules || null));
 // Noten ved en regel før kørslen (flere puljer: én sætning pr. pulje).
 const noteFor = (index) => (ruleHints.value[index] || []).map(h => h.text).join(' ');
+
+// Tallene under hver Fordel-regel: "Dreng pr. gruppe: 1, 1, 1 · Pige: 4, 3, 3".
+// De tælles på kortene (spreadCounts.js), så de passer også, efter at læreren
+// har flyttet en elev eller ændret opskriften. De står der ikke, når kortene
+// viser noget andet end de rigtige grupper (en afspilning eller en tidligere
+// kørsel), når matrixen skal dannes igen, eller når kolonnen er skjult.
+const spreadLines = computed(() => {
+    const lines = {};
+    const groups = props.isMatrix ? state.storedMatrixGroups : state.storedStandardGroups;
+    const replaying = state.replay?.view === (props.isMatrix ? 'matrix' : 'standard');
+    if (!groups?.length || replaying || state.previewRunIndex !== null || (props.isMatrix && state.matrixGroupsStale)) return lines;
+    props.rules.forEach((rule, index) => {
+        if (rule?.type !== RULE_TYPES.DISTRIBUTE || !rule.column || isColumnMasked(rule.column)) return;
+        lines[index] = spreadText(spreadCounts(groups, studentById.value, rule.column, rows.value, orders.value[rule.column]));
+    });
+    return lines;
+});
 
 // Står den samme regel allerede i en ANDEN linje? To ens linjer gør intet
 // ekstra (hints.js advarer om netop det), så valget er gråt med linjen i
@@ -367,6 +386,7 @@ const isDragged = (index) => dragPositions.value.length > 0 && dragPositions.val
             </template>
             <button type="button" data-tool="remove" :aria-label="`Fjern reglen: ${ruleShortName(rule)}`" title="Fjern reglen" @click="onDelete(index, $event)"><X :size="15" /></button>
         </span>
+        <span v-if="spreadLines[index]" class="recipe__spread" title="Talt på kortene lige nu, i samme rækkefølge. Kun elever, der er til stede">{{ spreadLines[index] }}</span>
     </li>
     </template>
     <!-- Samme forklaring som under den almindelige regelliste. -->

@@ -4,9 +4,10 @@ import { reactiveState } from '../../js/modules/reactiveState.js';
 import { studentById, sameNameDetailById } from '../../js/modules/lookups.js';
 import { UNNAMED_STUDENT } from '../../js/modules/students.js';
 import { mergeTogether, deadTogetherIndexes } from '../../js/modules/together.js';
+import { preferKey, avoidKey } from '../../js/modules/ruleMarks.js';
 import { autoSave, saveAndConfirm, coveredSeparationIndexes } from '../../js/modules/classActions.js';
 import { namesText } from '../../js/modules/recipe.js';
-import { restoreRemovedAgreements } from '../../js/modules/agreementRestore.js';
+import { restoreRemovedAgreements, removedAgreement } from '../../js/modules/agreementRestore.js';
 
 const props = defineProps({
     together: { type: Boolean, default: false },
@@ -49,10 +50,11 @@ const separations = computed(() => {
     // "Skal sammen" kan binde gennem en slettet elev. Se deadTogetherIndexes.
     const deadTogether = props.together ? deadTogetherIndexes(agreements, cls.data || []) : null;
     // Åbnet fra en advarsel ("Vis aftalen"): markér de aftaler, der rører
-    // advarslens elever. Kun på Skal sammen-fanen, for det er den, der åbnes.
-    // Gerne med én af: åbnet fra "Vis den brudte" i opskriften. Kun aftaler,
-    // hvor alle eleverne er blandt dem, der blev brudt.
-    const highlight = new Set((props.together || props.prefer) ? (reactiveState.agreementHighlight || []) : []);
+    // advarslens elever. Undgå hinanden og Gerne med én af, åbnet fra "Vis den
+    // brudte" i opskriften: kun netop de brudte aftaler (avoidKey og
+    // preferKey). Tre venner, der ønsker hinanden, har tre aftaler med de
+    // samme elever, og en elev kan stå i flere undgåelser.
+    const highlight = new Set(reactiveState.agreementHighlight || []);
 
     return agreements.map((sep, index) => {
         const members = (Array.isArray(sep.ids) ? sep.ids : []).map(rawId => {
@@ -73,6 +75,11 @@ const separations = computed(() => {
         // Kun elever der faktisk er i lokalet holder undgåelsen i live.
         const presentCount = members.filter(m => m.status === 'ok').length;
         const connectedIds = connected.find(ids => ids.some(id => sep.ids.includes(id)));
+        // Mærket i opskriften måler kun på de fremmødte (judgedAgreements i
+        // engineInput.js), så nøglen for en aftale bygges også kun af dem.
+        // Ellers blev en brudt aftale med en fraværende elev ikke markeret.
+        const presentIds = [...new Set((sep.ids || []).map(id => String(id ?? '').trim()))]
+            .filter(id => byId.has(id) && !byId.get(id)._excluded);
         const effectiveCount = connectedIds ? connectedIds.filter(id => {
             const student = byId.get(id);
             return student && !student._excluded;
@@ -105,14 +112,15 @@ const separations = computed(() => {
             // hovedpersonen eller alle makkerne er slettet.
             const [main, ...partners] = members;
             const dead = !main || main.status === 'gone' || !partners.some(m => m.status !== 'gone');
-            const ids = (sep.ids || []).map(id => String(id ?? '').trim());
-            const highlighted = highlight.size > 0 && ids.every(id => highlight.has(id));
+            const highlighted = main?.status === 'ok' && highlight.has(preferKey(presentIds));
             return { index, members, dead, highlighted, removeLabel, names,
                 inactive: dead || main.status !== 'ok' || !partners.some(m => m.status === 'ok'),
                 linked: false, covered: false };
         }
         const dead = props.together ? deadTogether.has(index) : stillHere < 2;
-        const highlighted = (sep.ids || []).some(id => highlight.has(String(id ?? '').trim()));
+        const highlighted = props.together
+            ? (sep.ids || []).some(id => highlight.has(String(id ?? '').trim()))
+            : highlight.has(avoidKey(presentIds));
         return { index, members, dead, highlighted, removeLabel, names,
             // En død række er grå, også når dens ene elev er med i en
             // anden aftale. Det er den anden aftale, der virker.
@@ -150,7 +158,9 @@ function removeDead() {
     const removed = [];
     // Bagfra, så de resterende indeks ikke flytter sig under os.
     for (let i = list.length - 1; i >= 0; i--) {
-        if (doomed.has(i)) removed.push({ index: i, entry: list.splice(i, 1)[0] });
+        if (!doomed.has(i)) continue;
+        const [entry] = list.splice(i, 1);
+        removed.push(removedAgreement(reactiveState.currentClass, listKey.value, i, entry));
     }
     autoSave();
     notifyRemoved(doomed.size === 1
@@ -159,11 +169,20 @@ function removeDead() {
     keepFocus(0);
 }
 
-// Rul den første markerede aftale frem. Listen kan være lang.
+// Rul den første markerede aftale frem, eller den, læreren lige har lavet.
+// Listen kan være lang, og en ny aftale står nederst: med 15 undgåelser åbnede
+// vinduet øverst, og den nye var ikke til at se (640. gennemsyn).
 const tableRef = ref(null);
-onMounted(() => nextTick(() => {
-    tableRef.value?.querySelector('.avoid-row--highlight')?.scrollIntoView({ block: 'nearest' });
-}));
+onMounted(() => {
+    // Kun én gang: skifter læreren fane i vinduet, starter listen øverst.
+    const showNewest = reactiveState.agreementShowNewest;
+    reactiveState.agreementShowNewest = false;
+    nextTick(() => {
+        const row = tableRef.value?.querySelector('.avoid-row--highlight')
+            || (showNewest ? tableRef.value?.querySelector('.avoid-row:last-child') : null);
+        row?.scrollIntoView({ block: 'nearest' });
+    });
+});
 
 // Fokus efter en sletning med tastaturet. Rækkerne har nøgle efter deres plads
 // i listen, så et kryds midt i listen bliver stående og hører nu til den næste
@@ -195,7 +214,7 @@ function removeSeparation(index) {
     if (entry) {
         const names = row?.names ? ` ${isAgreement.value ? 'med' : 'mellem'} ${row.names}` : '';
         notifyRemoved(`${isAgreement.value ? 'Aftalen' : 'Undgåelsen'}${names} er fjernet.`,
-            [{ index, entry }]);
+            [removedAgreement(reactiveState.currentClass, listKey.value, index, entry)]);
     }
     keepFocus(index);
 }
@@ -252,8 +271,8 @@ function undoRemove(filename, key, agreement, removed) {
         </p>
         <p v-if="prefer" class="avoid-hint">
             Den første elev kommer helst i gruppe med mindst én af de andre. Det er ikke et krav,
-            og hvem af de andre det bliver, kan skifte fra gang til gang. Kun Undgå hinanden og
-            Adskil altid vejer tungere. Aftalen bliver gemt, til du fjerner den. I matrixgrupper
+            og hvem af de andre det bliver, kan skifte fra gang til gang. Kun Opdel, Adskil altid,
+            Skal sammen og Undgå hinanden vejer tungere. Aftalen bliver gemt, til du fjerner den. I matrixgrupper
             gælder den også, men kun når en af de andre kommer fra en anden stamgruppe, så
             blandingen holder.
         </p>
@@ -304,7 +323,7 @@ function undoRemove(filename, key, agreement, removed) {
                         </template>
                     </div>
                     <p v-if="sep.highlighted" class="avoid-note avoid-note--highlight">
-                        Det er denne aftale, advarslen over grupperne handler om.
+                        Det er denne aftale, advarslen handler om.
                     </p>
                     <p v-if="sep.covered" class="avoid-note">
                         Gør ingen forskel lige nu. De samme elever indgår allerede i en større undgåelse.

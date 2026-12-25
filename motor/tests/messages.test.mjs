@@ -470,6 +470,14 @@ test('Klyng: én alene på grund af Undgå hinanden siger, at aftalen er grunden
   }
 });
 
+test('Klyng og Undgå hinanden med en låst gruppe: noten nævner også låsen (588.)', async () => {
+  // En fjerde med S kan stå i den låste gruppe, og så er aftalen ikke hele grunden.
+  const values = ['S', 'S', 'S', 'T', 'T', 'T', 'T', 'T', 'T', 'F', 'F', 'F', 'F', 'F', 'F'];
+  const input = { ...clusterApartInput(values, [['e1', 'e2']], 1, 5), lockedGroups: [{ id: 'L1', number: 1, name: 'Gruppe 1', members: ['x1'], topic: null }] };
+  const note = (await run(input)).messages.find((m) => m.code === 'rule-not-met' && m.rule === 0);
+  assert.match(note.text, / Det kunne ikke undgås, når den låste gruppe bliver stående\. Det kommer af et par med samme værdi/);
+});
+
 test('Klyng: 4 med samme værdi og ét par, der skal undgå hinanden, er opfyldt uden ord om aftalen', async () => {
   const values = ['S', 'S', 'S', 'S', 'T', 'T', 'T', 'T', 'F', 'F', 'F', 'F'];
   const result = await run(clusterApartInput(values, [['e1', 'e2']]));
@@ -849,6 +857,168 @@ test('"nok det bedste" nævner de andre mål i samme trin', () => {
   assert.match(plain.text, /Prøv at danne igen\.$/);
 });
 
+// Noten om Balancér (582. gennemsyn): grænsen er 5 % af klassens spænd og står
+// i kolonnens egne tal, og en Skal sammen-blok, der er grunden, nævnes.
+// groups er elevnumre; svaret er reglens note.
+function balanceNote(values, together, groups, { order = null, split = null, target = 4, type = 'balance', more = [], likelyBest = false } = {}) {
+  const input = {
+    contractVersion: 2, view: 'home',
+    students: values.map((v, i) => ({ _rowId: `e${i}`, Tal: v, Hold: split ? split[i] : '', Sprog: i % 2 ? 'Tysk' : 'Fransk' })),
+    rules: [{ type, column: 'Tal' }, ...more, ...(split ? [{ type: 'aggregate', column: 'Hold' }] : [])],
+    columnOrders: order ? { Tal: order } : {},
+    agreements: { together: together.map((list) => list.map((i) => `e${i}`)), avoid: [] }, lockedGroups: [],
+    size: { mode: 'perGroup', target, adjust: 'plus' }, topics: [], matrix: null,
+  };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const evaluation = evaluate(task, groups, groupPool, blocks, computeBaselines(task, layout, groupPool));
+  return postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest })
+    .find((m) => m.code === 'rule-not-met' && m.rule === 0);
+}
+const HALVES = [[0, 1, 2, 3], [4, 5, 6, 7]];
+
+test('Balancér: noten siger grænsen i kolonnens egne tal, ikke "5 %"', () => {
+  // Spændet er 15 (-3 til 12), så grænsen er 0,75.
+  const marks = balanceNote(['12', '12', '10', '7', '-3', '0', '2', '4'], [], HALVES);
+  assert.match(marks.text, /^Balancér på "Tal": 2 grupper ligger mere end 0,75 fra snittet \(/);
+  assert.deepEqual(marks.students, []);
+  // Procenter fra Excel: spændet 0,25, grænsen 0,0125, rundet ned.
+  const shares = balanceNote(['0,25', '0,2', '0,2', '0,2', '0', '0', '0,1', '0,1'], [], HALVES);
+  assert.match(shares.text, /mere end 0,012 fra snittet/);
+  const big = balanceNote(['1234', '900', '900', '900', '0', '100', '100', '100'], [], HALVES);
+  assert.match(big.text, /mere end 61 fra snittet/);
+});
+
+// 615. gennemsyn: få tal i kolonnen er grunden, ikke de andre regler.
+test('Balancér: har de færreste et tal, siger noten det og nævner ikke de andre regler', () => {
+  const few = ['12', '', '', '', '2', '', '', ''];
+  const heavy = [{ type: 'cluster', column: 'Sprog' }];
+  const REASON = / Kun 2 af 8 elever har et tal i "Tal", så nogle grupper har kun ét tal at regne snit af\.$/;
+  const mixed = balanceNote(few, [], HALVES, { more: heavy, likelyBest: true });
+  assert.match(mixed.text, REASON);
+  assert.match(mixed.text, / Mange forsøg endte samme sted\. Kun/);
+  assert.doesNotMatch(mixed.text, /også skal med|denne klasse tillader/);
+  assert.equal(mixed.likelyBest, true);
+  // Uden sikkerhed for det bedste bliver rådet stående.
+  assert.match(balanceNote(few, [], HALVES).text, / Prøv at danne igen\. Kun 2 af 8/);
+  // "Fritaget" er heller ikke et tal, og én gruppe med ét tal er "en gruppe".
+  const one = balanceNote(['12', 'Fritaget', '', '', '2', '0', '', ''], [], HALVES);
+  assert.match(one.text, / Kun 3 af 8 elever har et tal i "Tal", så en gruppe har kun ét tal at regne snit af\.$/);
+  // En rangeret kolonne har værdier, ikke tal.
+  const ranked = balanceNote(['Høj', '', '', '', 'Lav', '', '', ''], [], HALVES, { order: ['Lav', 'Middel', 'Høj'] });
+  assert.match(ranked.text, / Kun 2 af 8 elever har en værdi i "Tal", så nogle grupper har kun én værdi at regne snit af\.$/);
+});
+
+test('Balancér med få tal og en låst gruppe: tallet gælder dem, der fordeles', async () => {
+  const students = Array.from({ length: 16 }, (_, i) => ({ _rowId: `e${i}`, Tal: i % 4 ? '' : ['12', '2', '7', '0'][i / 4] }));
+  const answer = await run({
+    contractVersion: 2, view: 'home', students, rules: [{ type: 'balance', column: 'Tal' }], columnOrders: {},
+    agreements: { together: [], avoid: [] }, lockedGroups: [{ name: 'Group 1', members: ['x1', 'x2', 'x3', 'x4'] }],
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null, seed: 1,
+  });
+  assert.match(answer.messages.find((m) => m.code === 'rule-not-met').text, / Kun 4 af de 16 elever, der fordeles, har et tal i "Tal", så/);
+});
+
+// 615. (Kenneths ja 25/12 2026): reglen er grøn, fordi de færreste har et tal.
+const fewNumbers = async (cells, over = {}, rule = { type: 'minimizediff', column: 'Tal' }) => {
+  const students = cells.map((Tal, i) => ({ _rowId: `e${i}`, Tal }));
+  const answer = await run({
+    contractVersion: 2, view: 'home', students, rules: [rule], columnOrders: {}, agreements: { together: [], avoid: [] },
+    lockedGroups: [], size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [], matrix: null, seed: 1, ...over,
+  });
+  return { met: answer.rules[0].met, notes: answer.messages.filter((m) => m.code === 'few-numbers'), answer };
+};
+const sparse = (n, every, value = (i) => String(i % 13)) => Array.from({ length: n }, (_, i) => (i % every ? '' : value(i)));
+
+test('en opfyldt talregel siger, når højst halvdelen har et tal', async () => {
+  const third = await fewNumbers(sparse(27, 3, () => '7'));
+  assert.equal(third.met, true);
+  assert.deepEqual(third.notes.map((m) => [m.type, m.rule, m.text]), [['note', 0, 'Kun 9 af 27 elever har et tal i "Tal". Resten placeres frit.']]);
+  // Præcis halvdelen tæller med; én mere gør ikke.
+  assert.equal((await fewNumbers(sparse(16, 2, () => '7'))).notes.length, 1);
+  assert.equal((await fewNumbers(sparse(16, 2, () => '7').map((v, i) => (i === 1 ? '7' : v)))).notes.length, 0);
+  // Balancér og Saml siger det samme, og en rangeret kolonne har værdier.
+  for (const type of ['balance', 'group_sort']) assert.equal((await fewNumbers(sparse(16, 4, () => '7'), {}, { type, column: 'Tal' })).notes.length, 1);
+  const ranked = await fewNumbers(sparse(16, 4, () => 'Høj'), { columnOrders: { Tal: ['Lav', 'Høj'] } });
+  assert.deepEqual(ranked.notes.map((m) => m.text), ['Kun 4 af 16 elever har en værdi i "Tal". Resten placeres frit.']);
+  // Kun dem, der fordeles.
+  const locked = await fewNumbers(sparse(16, 4, () => '7'), { lockedGroups: [{ name: 'Group 1', members: ['x1', 'x2'] }] });
+  assert.deepEqual(locked.notes.map((m) => m.text), ['Kun 4 af de 16 elever, der fordeles, har et tal i "Tal". Resten placeres frit.']);
+});
+
+test('den tier, når noget andet siger det, eller intet er målt', async () => {
+  // Reglen er rød: Balancérs egen note siger det.
+  const red = await fewNumbers(['12', '', '', '', '2', '', '', ''], {}, { type: 'balance', column: 'Tal' });
+  assert.equal(red.met, false);
+  assert.equal(red.notes.length, 0);
+  // "Fritaget" forklarer manglen: så står "… der ikke er et tal …" der allerede.
+  const text = await fewNumbers(sparse(16, 4, () => '7').map((v) => v || 'Fritaget'));
+  assert.equal(text.notes.length, 0);
+  assert.ok(text.answer.messages.some((m) => m.code === 'non-numeric-cells'));
+  // Ingen tal: reglen er slet ikke målt. Fordel handler ikke om tal.
+  assert.equal((await fewNumbers(sparse(16, 4, () => 'x'))).notes.length, 0);
+  assert.equal((await fewNumbers(sparse(16, 4, () => '7'), {}, { type: 'distribute', column: 'Tal' })).notes.length, 0);
+  // To regler på samme kolonne: én besked.
+  const both = await fewNumbers(sparse(16, 4, () => '7'), { rules: [{ type: 'minimizediff', column: 'Tal' }, { type: 'balance', column: 'Tal' }] });
+  assert.equal(both.notes.length, 1);
+});
+
+test('Balancér: er der tal nok, er noten som før', () => {
+  const heavy = [{ type: 'cluster', column: 'Sprog' }];
+  // Fulde celler, og halvdelen med to tal i hver gruppe.
+  for (const values of [['12', '12', '10', '7', '-3', '0', '2', '4'], ['12', '10', '', '', '2', '0', '', '']]) {
+    const note = balanceNote(values, [], HALVES, { more: heavy, likelyBest: true });
+    assert.match(note.text, /når Klyng på "Sprog" også skal med\.$/);
+    assert.doesNotMatch(note.text, /Kun \d/);
+  }
+  // Par: de fleste har et tal, så ét tal i en gruppe er ikke grunden.
+  const pairs = balanceNote(['12', '', '10', '0', '7', '2', '4', '0'], [], [[0, 1], [2, 3], [4, 5], [6, 7]], { target: 2 });
+  assert.doesNotMatch(pairs.text, /Kun \d/);
+});
+
+test('Balancér med Opdel: få tal i den ene pulje nævnes for den pulje', () => {
+  const values = ['12', '10', '7', '4', '2', '0', '4', '7', '12', '', '', '', '0', '', '', ''];
+  const split = [...Array(8).fill('A'), ...Array(8).fill('B')];
+  const note = balanceNote(values, [], [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15]], { split });
+  assert.match(note.text, / Kun 2 af 8 elever inden for "B" har et tal i "Tal", så nogle grupper har kun ét tal at regne snit af\.$/);
+});
+
+test('Balancér: på en rangeret kolonne står grænsen uden tal', () => {
+  const note = balanceNote(['Høj', 'Høj', 'Høj', 'Middel', 'Lav', 'Lav', 'Lav', 'Middel'], [], HALVES, { order: ['Lav', 'Middel', 'Høj'] });
+  assert.match(note.text, /^Balancér på "Tal": 2 grupper ligger for langt fra snittet \(/);
+});
+
+test('Balancér: en blok, der altid gør sin gruppe rød, nævnes, og andre blokke gør ikke', () => {
+  const values = ['12', '12', '12', '12', '0', '0', '4', '4'];
+  const forced = balanceNote(values, [[0, 1, 2, 3]], HALVES);
+  assert.deepEqual(forced.students, ['e0', 'e1', 'e2', 'e3']);
+  assert.match(forced.text, /Det kommer af elever, der skal være sammen og trækker deres gruppe for langt fra snittet \(\{elever\}\)\.$/);
+  // Parret 12 og 12 kan stå med 0 og 4: snittet 7 er det samme som klassens.
+  const free = balanceNote(values, [[0, 1]], HALVES);
+  assert.deepEqual(free.students, []);
+  assert.doesNotMatch(free.text, /skal være sammen/);
+});
+
+test('Balancér med Opdel: blokken måles mod sin egen puljes snit', () => {
+  // Hold A har 12, 12, 0 og 0 (snit 6), hold B kun 5. Parret 12 og 12 fylder
+  // en gruppe på 2, så hold A's to grupper er røde i enhver deling.
+  const note = balanceNote(['12', '12', '0', '0', '5', '5', '5', '5'], [[0, 1], [4, 5]],
+    [[0, 1], [2, 3], [4, 5], [6, 7]], { split: ['A', 'A', 'A', 'A', 'B', 'B', 'B', 'B'], target: 2 });
+  assert.deepEqual(note.students, ['e0', 'e1']);
+});
+
+test('Balancér: er kun blokkens gruppe rød, kunne det ikke undgås', () => {
+  // Snittet er 6,5 og grænsen 0,6: blokken 9 og 9 fylder sin gruppe, og de
+  // andre grupper har snittet 6.
+  const note = balanceNote(['9', '9', '12', '0', '12', '0', '12', '0', '12', '0', '12', '0'], [[0, 1]],
+    [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9], [10, 11]], { target: 2 });
+  assert.match(note.text, /: 1 gruppe ligger mere end 0,6 fra snittet .* Det kunne ikke undgås/);
+  assert.equal(note.unavoidable, true);
+  assert.deepEqual(note.students, ['e0', 'e1']);
+});
+
 // Saml viger altid for målene (trinnet under dem). Med Saml Snit øverst og
 // Balancér Karakter under sagde noten "denne klasse tillader", selv om Saml
 // alene var opfyldt (547. gennemsyn). Nu nævner den Balancér.
@@ -971,6 +1141,218 @@ test('matrix "Fuld" med en låst gruppe: tallet siger, at de låste ikke er med'
     matrix: { source: 'homeGroup', homeGroups }, budget: { maxSeconds: 1, maxAttempts: 2 }, seed: 1,
   };
   const [m] = check(input).messages.filter((x) => x.code === 'matrix-limited-by');
-  assert.equal(m.text, 'Hver matrixgruppe får én elev fra hver stamgruppe. Stamgruppen "Gruppe 1" har kun 2 elever uden for de låste grupper, så der bliver 2 nye matrixgrupper. '
+  assert.equal(m.text, 'Hver matrixgruppe får én elev fra hver stamgruppe. Stamgruppen "Gruppe 1" har kun 2 elever uden for den låste gruppe, så der bliver 2 nye matrixgrupper. '
     + 'Eleverne til overs fra de større stamgrupper fordeles, så nogle matrixgrupper får to fra samme stamgruppe.');
+});
+
+// Ensartede og Saml på en talkolonne (584. gennemsyn): et par som 12 og 2 gør
+// sin gruppe rød i enhver deling. Før stod der kun "nok det bedste, denne klasse
+// tillader".
+const FAR = /Det kommer af et par, der skal være sammen, men har tal for langt fra hinanden \(\{elever\}\)\.$/;
+for (const [type, start] of [['minimizediff', 'Ensartede på "Tal": 1 gruppe er ikke ensartet nok ('], ['group_sort', 'Saml på "Tal" er ikke helt opfyldt (']]) {
+  test(`${type} på tal: et par, der altid gør sin gruppe rød, nævnes`, () => {
+    const note = balanceNote(['12', '2', '7', '7', '7', '7', '7', '7'], [[0, 1]], HALVES, { type });
+    assert.ok(note.text.startsWith(start), note.text);
+    assert.match(note.text, /Det kunne ikke undgås med denne klasse\. /);
+    assert.match(note.text, FAR);
+    assert.deepEqual(note.students, ['e0', 'e1']);
+  });
+
+  test(`${type} på tal: et par, der kunne stå godt, nævnes ikke`, () => {
+    // 8 og 7 kan stå med 7 og 7; her står de med 2 og 2. Kun deres gruppe er rød.
+    const note = balanceNote(['8', '7', '2', '2', '7', '7', '7', '7'], [[0, 1]], HALVES, { type });
+    assert.deepEqual(note.students, []);
+    assert.doesNotMatch(note.text, /skal være sammen/);
+  });
+
+  test(`${type} på tal: er en anden gruppe også rød uden et par, nævnes ingen`, () => {
+    const note = balanceNote(['12', '2', '7', '7', '12', '2', '7', '7'], [[0, 1]], HALVES, { type });
+    assert.deepEqual(note.students, []);
+  });
+
+  test(`${type} på tal med Opdel: parret måles mod sin egen pulje`, () => {
+    // Hold A: 8 og 6 kan kun få 1 og 1 med. Med hold B's 7-taller gik det an.
+    const note = balanceNote(['8', '6', '1', '1', '7', '7', '7', '7'], [[0, 1]], HALVES,
+      { type, split: ['A', 'A', 'A', 'A', 'B', 'B', 'B', 'B'] });
+    assert.deepEqual(note.students, ['e0', 'e1']);
+  });
+}
+
+test('To par i hver sin gruppe kunne have delt en, så "ikke undgås" står ikke', () => {
+  const note = balanceNote(['12', '2', '7', '7', '12', '2', '7', '7'], [[0, 1], [4, 5]], HALVES, { type: 'minimizediff' });
+  assert.match(note.text, /2 grupper er ikke ensartede nok/);
+  assert.match(note.text, /Det kommer af elever, der skal være sammen, men har tal for langt fra hinanden/);
+  assert.doesNotMatch(note.text, /ikke undgås/);
+  assert.deepEqual(note.students, ['e0', 'e1', 'e4', 'e5']);
+});
+
+test('Saml på en kolonne med både tal og ord: et par af ord giver ikke tal-noten', () => {
+  // De to første grupper har kun ord (x og y) og måles på tekst; resten har tal.
+  const note = balanceNote(['x', 'y', 'x', 'y', '7', '7', '7', '7'], [[0, 1]],
+    [[0, 1], [2, 3], [4, 5], [6, 7]], { type: 'group_sort', target: 2 });
+  assert.ok(note);
+  assert.deepEqual(note.students, []);
+  assert.doesNotMatch(note.text, /tal for langt/);
+});
+
+test('Rangeret kolonne: ordene er stadig "mere end ét trin"', () => {
+  const note = balanceNote(['Høj', 'Lav', 'Middel', 'Middel', 'Middel', 'Middel', 'Middel', 'Middel'], [[0, 1]], HALVES,
+    { type: 'minimizediff', order: ['Lav', 'Middel', 'Høj'] });
+  assert.match(note.text, /men er mere end ét trin fra hinanden \(\{elever\}\)\.$/);
+});
+
+// ── Låste grupper og noternes slutning (586. gennemsyn) ─────────────────────
+// Eleverne i en låst gruppe er ikke med, når de andre fordeles. Så er "denne
+// klasse tillader" forkert: uden låsen kunne reglen måske gå op.
+
+// Otte frie elever i to grupper på 4 (HALVES) og `locked` låste grupper.
+function endingFor(values, rules, { locked = 0, view = 'home', likelyBest = true, together = [], order = null } = {}) {
+  const students = values.map((row, i) => ({ _rowId: `e${i}`, ...row }));
+  const input = {
+    contractVersion: 3, view, students, rules, columnOrders: order ? { Tal: order } : {}, agreements: { together, avoid: [] },
+    lockedGroups: Array.from({ length: locked }, (_, i) => ({ id: `L${i}`, number: 10 + i, name: `Gruppe ${10 + i}`, members: [`x${i}`], topic: null })),
+    size: { mode: 'perGroup', target: 4, adjust: 'plus' }, topics: [],
+    matrix: view === 'matrix' ? { source: 'homeGroup', homeGroups: [0, 1, 2, 3].map((g) => ({ id: `Gruppe ${g + 1}`, members: [`e${2 * g}`, `e${2 * g + 1}`], topic: null })) } : null,
+  };
+  const task = buildTask(input);
+  const layout = computeLayout(task);
+  const { blocks } = checkFeasibility(task, layout);
+  const groupPool = layout.groups.map((g) => g.pool);
+  const groups = HALVES;
+  const evaluation = evaluate(task, groups, groupPool, blocks, computeBaselines(task, layout, groupPool));
+  return postRunMessages(task, groups, evaluation, { layout, blocks, likelyBest }).filter((m) => m.code === 'rule-not-met').map((m) => m.text);
+}
+const TWO_ENDS = ['0', '0', '12', '12', '0', '0', '12', '12'].map((Tal, i) => ({ Tal, Sprog: i < 4 ? ['Tysk', 'Fransk', 'Tysk', 'Tysk'][i] : 'Fransk' }));
+const SIMILAR = [{ type: 'minimizediff', column: 'Tal' }];
+
+test('"nok det bedste" siger de låste grupper, ikke klassen', () => {
+  assert.match(endingFor(TWO_ENDS, SIMILAR)[0], /så det er nok det bedste, denne klasse tillader\.$/);
+  assert.match(endingFor(TWO_ENDS, SIMILAR, { locked: 1 })[0], /så det er nok det bedste, når den låste gruppe bliver stående\.$/);
+  assert.match(endingFor(TWO_ENDS, SIMILAR, { locked: 2 })[0], /så det er nok det bedste, når de låste grupper bliver stående\.$/);
+  // Uden "mange forsøg" ændrer låsen intet.
+  assert.match(endingFor(TWO_ENDS, SIMILAR, { locked: 1, likelyBest: false })[0], / Prøv at danne igen\.$/);
+});
+
+test('"nok det bedste" med en anden regel nævner både reglen og de låste grupper', () => {
+  const rules = [...SIMILAR, { type: 'balance', column: 'Tal' }];
+  assert.match(endingFor(TWO_ENDS, rules)[0], /når Balancér på "Tal" også skal med\.$/);
+  assert.match(endingFor(TWO_ENDS, rules, { locked: 2 })[0], /når Balancér på "Tal" også skal med, og de låste grupper bliver stående\.$/);
+});
+
+test('"nok det bedste" i matrix siger stamgrupperne', () => {
+  assert.match(endingFor(TWO_ENDS, SIMILAR, { view: 'matrix' })[0], /så det er nok det bedste, disse stamgrupper tillader\.$/);
+  assert.match(endingFor(TWO_ENDS, SIMILAR, { view: 'matrix', locked: 1 })[0], /når den låste gruppe bliver stående\.$/);
+});
+
+test('"Det kunne ikke undgås" siger de låste grupper', () => {
+  // Tre med Tysk i to grupper: to må stå sammen.
+  const three = TWO_ENDS.map((row, i) => ({ ...row, Sprog: [0, 1, 4].includes(i) ? 'Tysk' : 'Fransk' }));
+  const rules = [{ type: 'separate', column: 'Sprog', values: ['Tysk'] }];
+  assert.match(endingFor(three, rules)[0], / Det kunne ikke undgås med denne klasse\.$/);
+  assert.match(endingFor(three, rules, { locked: 1 })[0], / Det kunne ikke undgås, når den låste gruppe bliver stående\.$/);
+});
+
+test('Fordel, der er så lige som muligt: med låste grupper gælder det de nye grupper', () => {
+  const kinds = ['A', 'A', 'B', 'C', 'A', 'B', 'B', 'A'].map((Køn) => ({ Køn }));
+  const rules = [{ type: 'distribute', column: 'Køn' }];
+  const [open] = endingFor(kinds, rules);
+  const [locked] = endingFor(kinds, rules, { locked: 1 });
+  assert.match(open, /: grupperne er så lige, som klassen tillader \(/);
+  assert.match(locked, /: de nye grupper er så lige, som resten af klassen tillader \(/);
+});
+
+test('Et par mere end ét trin fra hinanden er selv grunden: låsen nævnes ikke', () => {
+  // Parret gør sin gruppe rød i enhver deling, så det hjælper ikke at låse op.
+  const rows = ['Lav', 'Høj', 'Middel', 'Middel', 'Middel', 'Middel', 'Middel', 'Middel'].map((Tal) => ({ Tal }));
+  const pair = { together: [['e0', 'e1']], order: ['Lav', 'Middel', 'Høj'] };
+  for (const type of ['minimizediff', 'group_sort']) {
+    const rules = [{ type, column: 'Tal' }];
+    assert.match(endingFor(rows, rules, pair)[0], / Det kunne ikke undgås med denne klasse\. Det kommer af et par, /);
+    const [locked] = endingFor(rows, rules, { ...pair, locked: 1 });
+    assert.match(locked, / Det kunne ikke undgås\. Det kommer af et par, der skal være sammen, men er mere end ét trin fra hinanden/);
+    assert.doesNotMatch(locked, /låst/);
+  }
+});
+
+// ── Låste grupper og advarslerne før dannelsen (588. gennemsyn) ─────────────
+// Motoren får kun de frie elever. Med to med Spansk i en låst gruppe og én fri
+// stod der "kun én elev har "Spansk"", selv om klassen har tre.
+function limitTexts(students, { rules = [], avoid = [], locked = 0, size = { mode: 'count', count: 2 + locked }, matrix = null } = {}) {
+  return check({
+    contractVersion: 3, view: matrix ? 'matrix' : 'home', students, rules, columnOrders: {}, agreements: { together: [], avoid },
+    lockedGroups: Array.from({ length: locked }, (_, i) => ({ id: `L${i}`, number: 10 + i, name: `Gruppe ${10 + i}`, members: [`x${i}`], topic: null })),
+    size, topics: [], matrix, budget: { maxSeconds: 1, maxAttempts: 2 }, seed: 1,
+  }).messages.map((m) => m.text);
+}
+const rowsOf = (values) => values.map((Sprog, i) => ({ _rowId: `e${i}`, Sprog }));
+
+test('Klyng: "kun én elev har" gælder kun dem uden for de låste grupper', () => {
+  const rows = rowsOf(['Spansk', 'Tysk', 'Tysk', 'Tysk', 'Fransk', 'Fransk', 'Fransk', 'Tysk']);
+  const rules = [{ type: 'cluster', column: 'Sprog' }];
+  const text = (outside) => [`Klyng på "Sprog": kun én elev${outside} har "Spansk" ({elever}), så eleven kan ikke klynges.`];
+  assert.deepEqual(limitTexts(rows, { rules }), text(''));
+  assert.deepEqual(limitTexts(rows, { rules, locked: 1 }), text(' uden for den låste gruppe'));
+  assert.deepEqual(limitTexts(rows, { rules, locked: 2 }), text(' uden for de låste grupper'));
+  const two = rowsOf(['Spansk', 'Italiensk', 'Tysk', 'Tysk', 'Tysk', 'Tysk', 'Tysk', 'Tysk']);
+  assert.match(limitTexts(two, { rules })[0], /: 2 værdier har kun én elev hver \("Spansk", "Italiensk"\), så/);
+  assert.match(limitTexts(two, { rules, locked: 1 })[0], /: 2 værdier har kun én elev hver uden for den låste gruppe \("Spansk"/);
+});
+
+test('Klyng: plads til par tæller de nye grupper', () => {
+  const rows = rowsOf(['A', 'A', 'B', 'B', 'C', 'C']);
+  const rules = [{ type: 'cluster', column: 'Sprog' }];
+  assert.match(limitTexts(rows, { rules })[0], /: der er 3 forskellige værdier, men grupperne har kun plads til 2 par\./);
+  assert.match(limitTexts(rows, { rules, locked: 1 })[0], /: der er 3 forskellige værdier uden for den låste gruppe, men de nye grupper har kun plads til 2 par\./);
+});
+
+test('Adskil, Fordel og Undgå hinanden tæller de nye grupper, når noget er låst', () => {
+  const rows = rowsOf(['A', 'A', 'A', 'B', 'B', 'B', 'B', 'B']);
+  const separate = [{ type: 'separate', column: 'Sprog', values: ['A'] }];
+  assert.match(limitTexts(rows, { rules: separate })[0], /: 3 elever skal adskilles, men der er kun 2 grupper\./);
+  assert.match(limitTexts(rows, { rules: separate, locked: 2 })[0], /: 3 elever uden for de låste grupper skal adskilles, men der er kun 2 nye grupper\./);
+  const fordel = [{ type: 'distribute', column: 'Sprog' }];
+  assert.match(limitTexts(rows, { rules: fordel })[0], / kan ikke gå helt lige op: 3 med "A" i 2 grupper/);
+  assert.match(limitTexts(rows, { rules: fordel, locked: 1 })[0], / kan ikke gå helt lige op uden for den låste gruppe: 3 med "A" i 2 grupper/);
+  const avoid = [['e0', 'e1', 'e2']];
+  assert.match(limitTexts(rows, { avoid })[0], /skal i hver sin gruppe, men der er kun 2 grupper\./);
+  assert.match(limitTexts(rows, { avoid, locked: 1 })[0], /skal i hver sin gruppe, men der er kun 2 nye grupper\./);
+});
+
+test('Opdel: en lille pulje kan have flere elever i de låste grupper', () => {
+  const rows = rowsOf(['Dreng', 'Pige', 'Pige', 'Pige', 'Pige']);
+  const rules = [{ type: 'aggregate', column: 'Sprog' }];
+  assert.match(limitTexts(rows, { rules })[0], /"Dreng" har kun 1 elev, som derfor står alene/);
+  assert.match(limitTexts(rows, { rules, locked: 1 })[0], /"Dreng" har kun 1 elev uden for den låste gruppe, som derfor står alene/);
+});
+
+test('Matrix: rådet om antallet tæller de låste med, for det er tallet læreren skriver', () => {
+  const rows = rowsOf(Array(8).fill('A'));
+  const homeGroups = [0, 4].map((from, g) => ({ id: `Gruppe ${g + 1}`, members: [0, 1, 2, 3].map((k) => `e${from + k}`), topic: null }));
+  const matrix = { source: 'homeGroup', homeGroups };
+  const spread = (options) => limitTexts(rows, { matrix, ...options }).find((t) => t.startsWith('Højst én'));
+  assert.match(spread({}), /med 2 matrixgrupper: nogle stamgrupper har flere elever, end der er grupper\. Hver gruppe får .* mindst 4 matrixgrupper\.$/);
+  assert.match(spread({ locked: 1 }), /med 2 nye matrixgrupper: nogle stamgrupper har flere elever uden for den låste gruppe, end der er nye grupper\. Hver ny gruppe får .* mindst 5 matrixgrupper i alt\.$/);
+  // Rådet holder: med 5 i alt, hvoraf 1 er låst, er noten væk.
+  assert.equal(spread({ locked: 1, size: { mode: 'count', count: 5 } }), undefined);
+  assert.ok(spread({ locked: 1, size: { mode: 'count', count: 4 } }));
+});
+
+// 590. gennemsyn (22/12 2026): antallet tæller de låste grupper med, men
+// puljerne er kun de frie elever. Før stod der "bedt om 3 grupper, men Opdel
+// giver 3 puljer", når én af de tre var låst.
+test('Opdel med flere puljer end nye grupper: beskeden siger, hvor mange der er låst', () => {
+  const students = 'AAAABBBBCCCC'.split('').map((v, i) => ({ _rowId: `r${i}`, Niveau: v }));
+  const input = (count, lockedGroups) => ({
+    contractVersion: 3, view: 'home', students, rules: [{ type: 'aggregate', column: 'Niveau' }], columnOrders: {},
+    agreements: { together: [], avoid: [] }, lockedGroups, size: { mode: 'count', count }, topics: [],
+    budget: { maxSeconds: 1, maxAttempts: 3 }, seed: 1,
+  });
+  const text = (...args) => check(input(...args)).messages.find((m) => m.code === 'fewer-groups-than-pools')?.text;
+  assert.equal(text(2, []), 'Der blev bedt om 2 grupper, men Opdel giver 3 puljer, og hver pulje skal have mindst én gruppe. Der dannes derfor 3 nye grupper.');
+  assert.equal(
+    text(3, [{ id: 'L1', members: ['r0', 'r4'], topic: null }]),
+    'Der blev bedt om 3 grupper i alt, og 1 er låst. Opdel giver 3 puljer uden for den låste gruppe, og hver pulje skal have mindst én gruppe. Der dannes derfor 3 nye grupper, så der bliver 4 i alt.',
+  );
+  // 4 i alt med 1 låst giver én ny pr. pulje: ingen besked.
+  assert.equal(text(4, [{ id: 'L1', members: ['r0', 'r4'], topic: null }]), undefined);
 });

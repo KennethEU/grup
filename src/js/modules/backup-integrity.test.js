@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { classStore, safeStorageSet } from './classStore.js';
 import { exportClasses, inspectBackup, restoreBackup } from './backup.js';
-import { writeClassExtras, readClassExtras, getTopic } from './storage.js';
+import { writeClassExtras, writeSessions, readClassExtras, getTopic } from './storage.js';
 import { renameSession } from './history.js';
 import { state } from './state.js';
 
@@ -300,6 +300,128 @@ describe('gendannelse i et næsten fuldt lager', () => {
         }]);
         const list = JSON.parse(localStorage.getItem('grupdk_history_3a.csv'));
         expect(list.map(e => e.name)).toEqual(['Modul 10', 'Modul 11', 'Modul 12']);
+    });
+
+    // Pladsen slap op i de første klassers gamle sessioner, og de sidste
+    // klasser kom slet ikke ind (målt i 605.: 4 af 10). Nu skrives alle klasser
+    // og grupper først, og sessionerne deler det, der er tilbage (606.).
+    it.each([
+        ['tom browser', 'overwrite'],
+        ['kopi ved siden af', 'rename'],
+    ])('alle klasser og grupper kommer ind før sessionerne: %s', async (_, collisionMode) => {
+        const files = ['3a.csv', '3b.csv', '3c.csv'];
+        // Klasserne skrives af classStore, uden om safeStorageSet, så loftet
+        // lægges på selve lageret.
+        const real = localStorage.setItem.bind(localStorage);
+        let limit = Infinity;
+        safeStorageSet.mockImplementation((key, value) => {
+            try { localStorage.setItem(key, value); return true; } catch { return false; }
+        });
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            const before = localStorage.getItem(key);
+            const after = used() - (before == null ? 0 : key.length + before.length) + key.length + String(value).length;
+            if (after > limit) throw Object.assign(new Error('fuldt'), { name: 'QuotaExceededError' });
+            return real(key, value);
+        });
+        const groups = { standard: [{ name: 'Group 1', members: ['r1'] }], matrix: null };
+        const backup = files.map(f => ({ ...entry(f), groups, groupTopics: { 'S_Group 1': 'Klima' }, ...twelveSessions() }));
+        const bare = files.map(f => ({ ...entry(f), groups, groupTopics: { 'S_Group 1': 'Klima' }, history: [], sessions: {} }));
+        // Hvad klasserne fylder uden sessioner. Ved kopi findes de i forvejen.
+        await restoreBackup(bare);
+        if (collisionMode === 'rename') await restoreBackup(bare, { collisionMode });
+        const size = used();
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+        if (collisionMode === 'rename') await restoreBackup(bare);
+
+        limit = size + 5 * ONE;   // 5 af de 36 sessioner, og lidt til listen
+        const res = await restoreBackup(backup, { collisionMode });
+
+        expect(res.failed).toEqual([]);
+        expect(res.written).toBe(3);
+        for (const f of res.writtenFilenames) {
+            expect(readClassExtras(f).groups).toEqual(groups);
+            expect(readClassExtras(f).groupTopics).toEqual({ 'S_Group 1': 'Klima' });
+        }
+        // Én indgang pr. klasse, så kvitteringen ikke nævner en klasse to gange.
+        expect(res.partial.map(p => p.filename)).toEqual(res.writtenFilenames);
+        expect(res.partial.every(p => p.storageFull && p.parts.join() === 'historik')).toBe(true);
+        expect(res.partial.map(p => p.sessionsRestored + p.sessionsMissing)).toEqual([12, 12, 12]);
+        // Pladsen deles: ingen klasse står uden sessioner (608.).
+        expect(res.partial.every(p => p.sessionsRestored > 0)).toBe(true);
+    });
+
+    // Før fik de første klasser i filen alt, og de sidste intet (608.).
+    describe('flere klasser deler pladsen', () => {
+        const names = (f) => JSON.parse(localStorage.getItem(`grupdk_history_${f}`) || '[]').map(e => e.name);
+        const three = () => ['3a.csv', '3b.csv', '3c.csv'].map(filename => ({ filename, ...twelveSessions() }));
+        /** Hver payload har en linje i en liste, og hver linje har en payload. */
+        function expectConsistent() {
+            const ids = [];
+            const payloads = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k.startsWith('grupdk_history_')) JSON.parse(localStorage.getItem(k)).forEach(e => ids.push(e.id));
+                if (k.startsWith('grupdk_session_')) payloads.push(k.slice('grupdk_session_'.length));
+            }
+            expect(payloads.sort()).toEqual(ids.sort());
+        }
+
+        it('hver klasse får sine nyeste', () => {
+            quota(6 * ONE + 900);
+            const res = writeSessions(three());
+            for (const f of ['3a.csv', '3b.csv', '3c.csv']) expect(names(f)).toEqual(['Modul 11', 'Modul 12']);
+            expect(res.map(r => [r.sessionsRestored, r.sessionsMissing, r.storageFull]))
+                .toEqual([[2, 10, true], [2, 10, true], [2, 10, true]]);
+            expectConsistent();
+        });
+
+        it('en klasse med gamle sessioner får også sin nyeste, og resten fordeles på tur', () => {
+            quota(4 * ONE + 700);
+            const [a, b, c] = three();
+            c.history.forEach(e => { e.date = new Date(new Date(e.date).getTime() - 40 * DAY).toISOString(); });
+            writeSessions([a, b, c]);
+            expect([names('3a.csv'), names('3b.csv'), names('3c.csv')])
+                .toEqual([['Modul 11', 'Modul 12'], ['Modul 12'], ['Modul 12']]);
+        });
+
+        it('afvises én klasses liste, er de andre urørte, og intet indhold ligger tilbage', () => {
+            safeStorageSet.mockImplementation((key, value) => {
+                if (key === 'grupdk_history_3b.csv') return false;
+                localStorage.setItem(key, value);
+                return true;
+            });
+            const res = writeSessions(three());
+            expect(res.map(r => r.sessionsRestored)).toEqual([12, 0, 12]);
+            expect(res.map(r => r.storageFull)).toEqual([false, true, false]);
+            expectConsistent();
+        });
+
+        it('restoreBackup: en klasse med ødelagt historik stopper ikke de andre', async () => {
+            const res = await restoreBackup([
+                { ...entry('3a.csv'), history: 'abc', sessions: {} },
+                { ...entry('3b.csv'), ...twelveSessions() },
+            ]);
+            expect(res.partial.map(p => [p.filename, p.parts])).toEqual([['3a.csv', ['historik']]]);
+            expect(names('3b.csv')).toHaveLength(12);
+        });
+    });
+
+    // Grupperne og sessionerne skrives hver for sig, men svaret er samlet (606.).
+    it('pladsen slap op ved grupperne, og der er ingen sessioner: storageFull siges stadig', async () => {
+        quota(0);
+        const groups = { standard: [{ name: 'Group 1', members: ['r1'] }], matrix: null };
+        const res = await restoreBackup([{ ...entry('3a.csv'), groups, history: [], sessions: {} }]);
+        expect(res.partial).toEqual([expect.objectContaining({ parts: ['grupper'], storageFull: true })]);
+    });
+
+    it('grupperne kom ind, men sessionerne ikke: kvitteringen siger ikke, at grupperne er fjernet', async () => {
+        const groups = { standard: [{ name: 'Group 1', members: ['r1'] }], matrix: null };
+        quota(Infinity);
+        await restoreBackup([{ ...entry('3a.csv'), groups }]);
+        const res = await restoreBackup([{ ...entry('3a.csv'), groups, history: [{ id: 's1' }], sessions: {} }]);
+        expect(res.partial[0].parts).toEqual(['historik']);
+        expect(res.partial[0].replacedGroups).toBeUndefined();
     });
 
     // Målt 6/12 kl. 17 i Chromium: 5 klasser à 150 elever og 50 sessioner

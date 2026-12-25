@@ -65,9 +65,12 @@ test('trinnene: Balancér før målene, Klyng efter Saml, Saml på tekst ingen',
   assert.deepEqual(kinds([{ type: 'balance', column: 'Karakter' }], 'Karakter'), ['avoid', 'blanks', 'goalMet', 'goals', 'collect']);
   assert.deepEqual(kinds([{ type: 'cluster', column: 'Sprog' }], 'Sprog'), ['avoid', 'heavy', 'goals', 'collect', 'blanksLate']);
   // Saml på tekst: en elev uden værdi må ikke tage pladsen fra en værdi (403.).
-  assert.deepEqual(kinds([{ type: 'group_sort', column: 'Sprog' }], 'Sprog'), ['avoid', 'goals', 'collect']);
+  // Det sidste trin ('today') vælger kun de rene grupper mellem lige gode (588.).
+  assert.deepEqual(kinds([{ type: 'group_sort', column: 'Sprog' }], 'Sprog'), ['avoid', 'goals', 'collect', 'today']);
   // Klyng og Saml på tekst på samme kolonne: Saml vinder.
-  assert.deepEqual(kinds([{ type: 'cluster', column: 'Sprog' }, { type: 'group_sort', column: 'Sprog' }], 'Sprog'), ['avoid', 'heavy', 'goals', 'collect']);
+  assert.deepEqual(kinds([{ type: 'cluster', column: 'Sprog' }, { type: 'group_sort', column: 'Sprog' }], 'Sprog'), ['avoid', 'heavy', 'goals', 'collect', 'today']);
+  // Uden tomme celler er Saml på tekst ikke med i det sidste trin.
+  assert.deepEqual(kinds([{ type: 'group_sort', column: 'Sprog' }], 'Navn'), ['avoid', 'goals', 'collect']);
   // Ingen tomme celler: rækken er som før.
   assert.deepEqual(kinds([{ type: 'balance', column: 'Karakter' }], 'Navn'), ['avoid', 'goalMet', 'goals', 'collect']);
 });

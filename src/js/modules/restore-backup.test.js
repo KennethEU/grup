@@ -39,6 +39,21 @@ describe('restoreBackup', () => {
         expect(res.failed[0].filename).toBe('3a.csv');
     });
 
+    it('siger til for hver klasse, lige når den er skrevet, og ikke for en, der fejlede (632.)', async () => {
+        const stored = () => JSON.parse(localStorage.getItem('grupdk_classes') || '[]').map(c => c.filename);
+        const seen = [];
+        const entries = [...BACKUP('3a.csv', 'Anna'), ...BACKUP('3b.csv', 'Bo')];
+        await restoreBackup(entries, { onWritten: f => seen.push([f, stored()]) });
+        // Den anden klasse er ikke skrevet endnu, når den første meldes.
+        expect(seen).toEqual([['3a.csv', ['3a.csv']], ['3b.csv', ['3a.csv', '3b.csv']]]);
+
+        vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+            throw Object.assign(new Error('fuldt'), { name: 'QuotaExceededError' });
+        });
+        await restoreBackup(BACKUP('3c.csv', 'Cille'), { onWritten: f => seen.push(f) });
+        expect(seen).toHaveLength(2);
+    });
+
     it('melder filnavnene den skrev — også når en klasse overskrives på sin gamle plads', async () => {
         // "3a" står FØRST i listen. Overskrives den, bliver den stående dér,
         // så den der kalder, kan ikke gætte klassen ud fra listens rækkefølge.
@@ -182,6 +197,84 @@ describe('restoreBackup', () => {
         res = await restoreBackup([{ ...entry, groups: null, groupTopics: {}, history: [], sessions: {} }],
             { collisionMode: 'overwrite' });
         expect(res.emptied).toEqual([]);
+    });
+
+    // Backuppen er taget, før læreren trykkede "Dan grupper". "Overskriv mine"
+    // fjernede grupperne uden et ord (604. gennemsyn).
+    const team = [{ name: 'Group 1', members: ['r1'] }];
+    it.each([
+        ['ingen grupper i backuppen', { standard: team, matrix: null }, null, 'all'],
+        ['tomme lister i backuppen', { standard: team, matrix: null }, { standard: [], matrix: null }, 'all'],
+        ['begge slags mangler', { standard: team, matrix: team }, null, 'all'],
+        ['kun matrixgrupperne mangler', { standard: team, matrix: team }, { standard: team, matrix: null }, 'matrix'],
+        ['kun stamgrupperne mangler', { standard: team, matrix: team }, { standard: null, matrix: team }, 'standard'],
+        ['backuppen har grupper selv', { standard: team, matrix: null }, { standard: team, matrix: null }, null],
+        ['klassen har ingen grupper', null, null, null],
+    ])('grupper, backuppen ikke har, siges før og efter "Overskriv mine": %s', async (_, stored, inFile, which) => {
+        classStore.createClass('3a', 'Navn\nAnna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        if (stored) localStorage.setItem(`grupdk_groups_${file}`, JSON.stringify(stored));
+        const backup = [{ ...BACKUP(file, 'Bo')[0], groups: inFile, groupTopics: {}, history: [], sessions: {} }];
+        const expected = which ? [{ filename: file, which }] : [];
+
+        expect((await inspectBackup(backup)).groupsAtRisk).toEqual(expected);
+        for (const collisionMode of ['skip', 'rename']) {
+            expect((await restoreBackup(backup, { collisionMode })).lostGroups).toEqual([]);
+        }
+        expect((await restoreBackup(backup, { collisionMode: 'overwrite' })).lostGroups).toEqual(expected);
+    });
+
+    // Aftaler, læreren har lavet efter backuppen, forsvandt uden et ord ved
+    // "Overskriv mine" (606. gennemsyn). `have` er klassens aftaler, `file`
+    // backuppens; tallene er elevernes plads i listen (Anna 0, Bo 1 …).
+    describe('aftaler, backuppen ikke har', () => {
+        const make = (have, inFile, { fresh = false, names = false, gone = null } = {}) => {
+            classStore.createClass('3a', 'Navn\nAnna\nBo\nCille\nDan\n', true);
+            const file = classStore.getClasses()[0].filename;
+            const content = classStore.getClass(file).content;
+            const rows = content.data.map(r => ({ ...r }));
+            const backupRows = rows.map((r, i) => (fresh ? { ...r, _rowId: `x${i}` } : { ...r }));
+            const refs = (lists, idOf) => Object.fromEntries(Object.entries(lists)
+                .map(([key, list]) => [key, list.map(ids => ({ ids: ids.map(idOf) }))]));
+            classStore.updateClass(file, { ...content, ...refs(have, i => rows[i]._rowId),
+                data: rows.filter((_, i) => i !== gone) });
+            const backup = [{ ...BACKUP(file, '3a')[0], data: backupRows, groups: null, groupTopics: {}, history: [], sessions: {},
+                ...refs(inFile, i => (names ? rows[i].Navn : backupRows[i]._rowId)) }];
+            return { file, backup };
+        };
+        it.each([
+            ['ingen aftaler i backuppen', { separations: [[0, 1]], togetherGroups: [[2, 3]], preferGroups: [[0, 2]] }, {}, {}, 3],
+            ['de samme aftaler', { separations: [[0, 1]], togetherGroups: [[2, 3]], preferGroups: [[0, 2, 3]] },
+                { separations: [[1, 0]], togetherGroups: [[3, 2]], preferGroups: [[0, 3, 2]] }, {}, 0],
+            ['klassen oprettet på ny (nye id\'er)', { separations: [[0, 1]], preferGroups: [[0, 2]] },
+                { separations: [[0, 1]], preferGroups: [[0, 2]] }, { fresh: true }, 0],
+            ['en gammel backup med navne', { separations: [[0, 1]] }, { separations: [[0, 1]] }, { names: true }, 0],
+            ['en elev føjet til en undgåelse', { separations: [[0, 1, 2]] }, { separations: [[0, 1]] }, {}, 1],
+            ['backuppens undgåelse er større', { separations: [[0, 1]] }, { separations: [[0, 1, 2]] }, {}, 0],
+            ['undgåelsen står som tre par', { separations: [[0, 1, 2]] }, { separations: [[0, 1], [1, 2], [0, 2]] }, {}, 0],
+            ['Skal sammen gennem en fælles elev', { togetherGroups: [[0, 1, 2]] }, { togetherGroups: [[0, 1], [1, 2]] }, {}, 0],
+            ['Gerne med én af: en anden hovedperson', { preferGroups: [[0, 1]] }, { preferGroups: [[1, 0]] }, {}, 1],
+            ['Undgå er ikke Skal sammen', { separations: [[0, 1]] }, { togetherGroups: [[0, 1]] }, {}, 1],
+            ['en elev slettet siden backuppen', { separations: [[0, 1, 2]], togetherGroups: [[0, 1, 2]], preferGroups: [[0, 1, 2]] },
+                { separations: [[0, 1, 2]], togetherGroups: [[0, 1, 2]], preferGroups: [[0, 1, 2]] }, { gone: 2 }, 0],
+            ['en aftale med kun én elev tilbage', { separations: [[0, 2]], togetherGroups: [[0, 2]], preferGroups: [[0, 2]] }, {}, { gone: 2 }, 0],
+            ['Gerne med én af uden sin hovedperson', { preferGroups: [[2, 0, 1]] }, {}, { gone: 2 }, 0],
+            ['aftaler, kun backuppen har', {}, { separations: [[0, 1]] }, {}, 0],
+        ])('%s', async (_, have, inFile, opts, count) => {
+            const { file, backup } = make(have, inFile, opts);
+            const expected = count ? [{ filename: file, count }] : [];
+            expect((await inspectBackup(backup)).agreementsAtRisk).toEqual(expected);
+            for (const collisionMode of ['skip', 'rename']) {
+                expect((await restoreBackup(backup, { collisionMode })).lostAgreements).toEqual([]);
+            }
+            expect((await restoreBackup(backup, { collisionMode: 'overwrite' })).lostAgreements).toEqual(expected);
+        });
+
+        it('en aftale i backuppen, der ikke kan læses, tæller ikke som med', async () => {
+            const { file, backup } = make({ separations: [[0, 1]] }, {});
+            backup[0].separations = [null, { ids: 'Anna' }];
+            expect((await inspectBackup(backup)).agreementsAtRisk).toEqual([{ filename: file, count: 1 }]);
+        });
     });
 
     // En backup i nyt format bærer klassens gemte sessioner, som de var, da
@@ -351,6 +444,21 @@ describe('restoreBackup', () => {
         expect(res.lostStudents).toEqual([{ filename: file, names: ['Emil Berg'] }]);
     });
 
+    // En elev, der kun har et navn i "Kort navn" (624. gennemsyn).
+    it('Vis på Kort navn: en elev uden Navn parres og nævnes på det korte navn', async () => {
+        classStore.createClass('3a', 'Navn,Kort navn\nAnna Holm,Anna\n', true);
+        const file = classStore.getClasses()[0].filename;
+        const cls = classStore.getClass(file);
+        classStore.updateClass(file, { ...cls.content, id_column: 'Kort navn',
+            data: [...cls.content.data, { Navn: '', 'Kort navn': 'Theo Sen', _rowId: 't1' }, { Navn: '', 'Kort navn': 'Selma Ny', _rowId: 't2' }] });
+        const backup = backupOfRows(file, [
+            { Navn: 'Anna Holm', 'Kort navn': 'Anna', _rowId: 'x1' },
+            { Navn: '', 'Kort navn': 'Selma Ny', _rowId: 'x2' },
+        ]);
+        const res = await restoreBackup(backup, { collisionMode: 'overwrite' });
+        expect(res.lostStudents).toEqual([{ filename: file, names: ['Theo Sen'] }]);
+    });
+
     it('står klassen to gange i filen, tælles tabet kun for den første udgave', async () => {
         classStore.createClass('3a', 'Navn\nAnna\nBo\n', true);
         const file = classStore.getClasses()[0].filename;
@@ -419,12 +527,31 @@ describe('inspectBackup — en ødelagt backup skal afvises, ikke gemmes', () =>
         expect(res.invalid[0].reason).toContain('objekter');
     });
 
-    it('afviser en klasse med flere elever end importgrænsen', async () => {
-        const data = Array.from({ length: 501 }, (_, i) => ({ Navn: `Elev ${i}` }));
+    // 595. gennemsyn: med "+ Elev" kan en klasse komme over importens 500, og så
+    // blev dens egen backup afvist. Hele turen: klasse, backup, tom browser, gendan.
+    it('en klasse, der er vokset over importgrænsen, kan gendannes fra sin egen backup', async () => {
+        const list = Array.from({ length: 500 }, (_, i) => `Elev ${i}`).join('\n');
+        const { filename } = classStore.createClass('Årgang', `Navn\n${list}\n`, true);
+        const content = classStore.getClass(filename).content;
+        content.data.unshift({ Navn: 'Ny Elev', _rowId: 'ny' });
+        classStore.updateClass(filename, content);
+        const { data } = await exportClasses([filename]);
+        localStorage.clear();
+        classStore._invalidateClassesCache();
+
+        const inspected = await inspectBackup(JSON.parse(JSON.stringify(data)));
+        expect(inspected.invalid).toEqual([]);
+        const res = await restoreBackup(inspected.valid);
+        expect(res.written).toBe(1);
+        expect(classStore.getClass(filename).content.data).toHaveLength(501);
+    });
+
+    it('afviser en klasse med flere elever end backuppens grænse', async () => {
+        const data = Array.from({ length: 2001 }, (_, i) => ({ Navn: `Elev ${i}` }));
         const res = await inspectBackup([{ filename: '3a.csv', name: '3.a', data }]);
 
         expect(res.valid).toHaveLength(0);
-        expect(res.invalid[0].reason).toContain('501');
+        expect(res.invalid[0].reason).toContain('2001');
     });
 
     it('lader en almindelig klasse passere', async () => {
@@ -746,5 +873,41 @@ describe('restoreBackup: et navn, en anden klasse har, får et tal bag (571. gen
         const res = await restoreBackup(BACKUP(c.filename, '3.A'), { collisionMode: 'overwrite' });
         expect(names()).toEqual(['3.A']);
         expect(res.renamedTaken).toEqual([]);
+    });
+
+    // 595. gennemsyn: "3.a" er omdøbt siden backuppen, og en ny klasse hedder "3.a".
+    // Filnavnet følger ikke med et omdøb, så backuppen rammer den omdøbte.
+    it('inspectBackup siger, hvad en omdøbt klasse hedder her', async () => {
+        const old = classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        const backup = BACKUP(old.filename, '3.a');
+        expect((await inspectBackup(backup)).renamedHere).toEqual([]);
+        classStore.renameClass(old.filename, '3.a sidste år');
+        classStore.createClass('3.a', 'Navn\nBo\n', true);
+        const res = await inspectBackup(backup);
+        expect(res.collisions).toEqual([old.filename]);
+        expect(res.renamedHere).toEqual([{ filename: old.filename, name: '3.a sidste år', backupName: '3.a' }]);
+        // Kun store og små bogstaver til forskel er ikke et andet navn.
+        expect((await inspectBackup(BACKUP(old.filename, '3.A SIDSTE ÅR'))).renamedHere).toEqual([]);
+    });
+
+    it('en omdøbt klasse, der ikke kunne overskrives, nævnes ved sit navn her', async () => {
+        const old = classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        classStore.renameClass(old.filename, '3.a sidste år');
+        classStore.createClass('3.a', 'Navn\nBo\n', true);
+        const write = vi.spyOn(classStore, '_saveClasses').mockReturnValue(false);
+        const res = await restoreBackup(BACKUP(old.filename, '3.a'), { collisionMode: 'overwrite' });
+        write.mockRestore();
+        expect(res.failed.map(f => f.name)).toEqual(['3.a sidste år']);
+    });
+
+    it('en klasse, der ikke kunne skrives, meldes hverken som omdøbt eller som kopi', async () => {
+        classStore.createClass('3.a', 'Navn\nAnna\n', true);
+        const write = vi.spyOn(classStore, '_saveClasses').mockReturnValue(false);
+        const res = await restoreBackup(BACKUP('anden_computer.csv', '3.a'), { collisionMode: 'overwrite' });
+        write.mockRestore();
+        expect(res.written).toBe(0);
+        expect(res.failed).toHaveLength(1);
+        expect(res.renamedTaken).toEqual([]);
+        expect(res.repeatedInFile).toEqual([]);
     });
 });

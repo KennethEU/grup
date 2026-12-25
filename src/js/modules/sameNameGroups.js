@@ -15,6 +15,7 @@ import { sameNameKey, sameNameShown } from './cells.js';
 import { memberDisplayName, memberIdStr, isMemberAbsent, isMemberGone, UNNAMED_STUDENT } from './students.js';
 import { groupShortName } from './groups.js';
 import { sameNamesList } from './importData.js';
+import { endSentence } from './nameList.js';
 
 /**
  * Navnene, der står i to eller flere grupper, og hvor mange elever der har dem.
@@ -81,7 +82,7 @@ export function sameNameGroupsText(same, matrix = false) {
     const tail = `i elevlisten, fx med et forbogstav, så de kan se, hvilken ${where} der er deres.`;
     if (same.length === 1) {
         const { shown, count } = same[0];
-        return `${COUNT_WORDS[count] || count} elever hedder ${shown}. `
+        return `${COUNT_WORDS[count] || count} elever hedder ${endSentence(shown)} `
             + (count === 2 ? `Ret det ene navn ${tail}` : `Ret navnene ${tail}`);
     }
     return `Nogle elever har samme navn: ${sameNamesList(same)}. Ret navnene ${tail}`;

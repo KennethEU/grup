@@ -79,6 +79,11 @@ test('Backup med fuldt lager siger, at de seneste ændringer ikke er med', async
     const warning = page.locator('.toast.error', { hasText: 'Fuld backup' });
     await expect(warning).toContainText('ikke de seneste ændringer');
     await expect(page.locator('.toast.success', { hasText: 'Backup downloadet' })).toHaveCount(0);
+    // Backuppen har Historik med; det har Excel-filerne ikke (585. gennemsyn).
+    await expect(warning).not.toContainText('Excel-filerne har ikke');
+    await page.locator('.toast').evaluateAll(els => els.forEach(e => e.remove()));
+    await page.getByRole('button', { name: /Download Excel-filer/i }).click();
+    await expect(warning).toContainText('Excel-filerne har ikke sessionerne med, så tag en backup først');
 
     // Er der plads igen, gemmes det ventende først, og backuppen er hel.
     await page.evaluate(() => (window as any).__releaseQuota());

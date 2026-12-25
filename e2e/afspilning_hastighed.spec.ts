@@ -52,3 +52,16 @@ test('et tomt felt får den gældende hastighed tilbage, når det forlades', asy
     await expect(field).toHaveValue('250');
     await expect.poll(() => speedOf(page)).toBe(250);
 });
+
+// 614. gennemsyn: et klik uden for menuen lukker afspilleren, og før stod
+// feltet på 60 igen, når læreren åbnede den for at se kørslen én gang til.
+test('hastigheden gælder også, når afspilleren åbnes igen', async ({ page }) => {
+    const field = await openReplay(page, 'Afspilning husker');
+    await expect(field).toHaveValue('60');
+    await field.fill('300');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.replay-menu')).toHaveCount(0);
+    await page.locator('.replay-anchor .action-pill').click();
+    await expect(field).toHaveValue('300');
+    await expect.poll(() => speedOf(page)).toBe(300);
+});

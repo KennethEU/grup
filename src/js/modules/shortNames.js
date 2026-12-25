@@ -15,7 +15,7 @@
 // en udfyldt celle (fillShortNames).
 
 import { nfc, sameNameKey } from './cells.js';
-import { FIRST_NAME_HEADERS, LAST_NAME_HEADERS, FULL_NAME_HEADERS } from './headerWords.js';
+import { headerKey, FIRST_NAME_HEADERS, LAST_NAME_HEADERS, FULL_NAME_HEADERS } from './headerWords.js';
 
 // Efternavnet er det sidste ord, der begynder med et bogstav. Så tæller en
 // tilføjelse som "(fraværende)" eller "-" sidst i cellen ikke som efternavn
@@ -119,6 +119,16 @@ export function shortNames(names) {
 export const SHORT_NAME_COLUMN = 'Kort navn';
 
 /**
+ * De fulde navne, en klasses korte navne regnes ud fra. En elev, der er
+ * skrevet ind, mens "Vis:" stod på "Kort navn", har kun sit navn dér, og det
+ * tæller med. Ellers fik en "Emil Hansen" også "Emil", når der i forvejen stod
+ * en "Emil" uden andet navn (625. gennemsyn).
+ */
+export function namesForShort(rows, fullName, target) {
+    return rows.map(r => String(fullName(r) ?? '').trim() || String(r[target] ?? '').trim());
+}
+
+/**
  * Fyld de tomme celler i `target` med korte navne fra `source`: et
  * kolonnenavn, eller en funktion, der giver rækkens fulde navn (Fornavn og
  * Efternavn i hver sin kolonne, se pickShortNameInput).
@@ -132,16 +142,45 @@ export const SHORT_NAME_COLUMN = 'Kort navn';
 export function fillShortNames(rows, source, target, { overwrite = false } = {}) {
     const list = Array.isArray(rows) ? rows.filter(r => r && typeof r === 'object') : [];
     const fullName = typeof source === 'function' ? source : (r => r[source]);
-    const shorts = shortNames(list.map(r => String(fullName(r) ?? '')));
+    const shorts = shortNames(namesForShort(list, fullName, target));
     let filled = 0;
     list.forEach((r, i) => {
         const now = String(r[target] ?? '').trim();
         if (now && !overwrite) return;
-        if (now === shorts[i]) return;
+        // Intet navn at lave det ud fra: en elev, der er skrevet ind, mens
+        // "Vis:" stod på "Kort navn", har kun sit navn her. Rør det aldrig (624.).
+        // Heller ikke, når navnet kun er usynlige tegn: så er der intet kort navn (626.).
+        if (now === shorts[i] || !shorts[i] || !String(fullName(r) ?? '').trim()) return;
         r[target] = shorts[i];
-        if (shorts[i]) filled++;
+        filled++;
     });
     return filled;
+}
+
+/**
+ * Et helt navn, læreren har skrevet i "Kort navn" på en elev uden navn (624.,
+ * Kenneths ja 25/12 2026). "+ Elev" sætter markøren i Kort navn, når "Vis:" står
+ * dér, og så stod "Theo Sen" mellem de andres fornavne, og Navn var tom.
+ *
+ * Kun når klassen har en kolonne, der hedder Navn eller lignende, den er tom for
+ * eleven, og der er skrevet mindst to ord: "Theo" kan være et rigtigt kort navn.
+ * Er navnet delt i Fornavn og Efternavn, røres intet. Det korte navn regnes for
+ * hele klassen ("Theo S." ved siden af en anden Theo), men de andres celler
+ * bliver, som de er.
+ *
+ * @returns {{ column: string, full: string, short: string }|null}
+ */
+export function nameTypedAsShort(row, text, rows, columns) {
+    const full = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (full.split(' ').filter(w => /\p{L}/u.test(w)).length < 2) return null;
+    const others = (Array.isArray(columns) ? columns : []).filter(c => c !== SHORT_NAME_COLUMN);
+    const input = pickShortNameInput(others, rows, '');
+    if (!input || input.last || !FULL_NAME_HEADERS.has(headerKey(input.first))) return null;
+    if (String(row?.[input.first] ?? '').trim()) return null;
+    const list = rows.filter(r => r && typeof r === 'object');
+    const names = namesForShort(list, r => (r === row ? full : r[input.first]), SHORT_NAME_COLUMN);
+    const short = shortNames(names)[list.indexOf(row)];
+    return short ? { column: input.first, full, short } : null;
 }
 
 // Ligner kolonnen navne? Mindst halvdelen af de udfyldte celler har et
@@ -167,14 +206,14 @@ const NAME_HEADERS = FULL_NAME_HEADERS;
 export function pickShortNameSource(columns, rows, shown) {
     const cols = Array.isArray(columns) ? columns : [];
     if (shown && cols.includes(shown) && looksLikeNames(rows, shown)) return shown;
-    const named = cols.find(c => NAME_HEADERS.has(String(c).trim().toLowerCase()) && looksLikeNames(rows, c));
+    const named = cols.find(c => NAME_HEADERS.has(headerKey(c)) && looksLikeNames(rows, c));
     if (named) return named;
     return cols.find(c => looksLikeNames(rows, c));
 }
 
 // Fornavn og efternavn i hver sin kolonne (Kenneth 13/12: "ja, lav det").
 // Ordlisterne står i headerWords.js (FIRST_NAME_HEADERS, LAST_NAME_HEADERS).
-const headerIn = (set, c) => set.has(String(c).trim().toLowerCase());
+const headerIn = (set, c) => set.has(headerKey(c));
 
 /**
  * Hvad laves de korte navne ud fra, og hvor står den nye kolonne?
@@ -235,7 +274,7 @@ export function previewShortNames(rows, input, target, n = 6, { overwrite = fals
     if (!input) return [];
     const fullName = typeof input.source === 'function' ? input.source : (r => r[input.source]);
     const fulls = list.map(r => String(fullName(r) ?? '').trim());
-    const shorts = shortNames(fulls);
+    const shorts = shortNames(namesForShort(list, fullName, target));
     const out = [];
     list.forEach((r, i) => {
         if (out.length >= n || !fulls[i]) return;

@@ -229,6 +229,18 @@ export async function solve(task, layout, blocks, options) {
     }
   }
 
+  // Hvor mange forsøg endte som vinderen til og med hvert trin i rangordenen?
+  // Bruges kun til beskederne (likelyBest, 617.): et trin længere nede kan
+  // ikke ændre det, der står over det, så det må heller ikke afgøre rådet om
+  // en regel højere oppe. Søgningen stopper stadig på hele rækken (agreeing).
+  const winning = top && !stopped ? core(top.evaluation.vector) : [];
+  const agreeingAt = winning.map((_, l) => done.filter(
+    (d) => d && compareVectors(d.vector.slice(0, l + 1), winning.slice(0, l + 1), SAME) === 0).length);
+  // Endte mange forsøg ens på reglens (eller aftalens) eget trin?
+  const settled = (kind, rule = null) => {
+    const l = plan.findIndex((level) => level.kind === kind && level.rule === rule);
+    return l >= 0 && agreeingAt[l] >= AGREEING;
+  };
   // Stoppet, før et forsøg blev færdigt: den foreløbig bedste hele deling.
   const best = top || (stopped && snapshot ? { index: -1, ...snapshot, deal: null, log: null } : null);
   progress(true);
@@ -240,6 +252,7 @@ export async function solve(task, layout, blocks, options) {
     // ikke på flere kerner, eller når Stop kom midt i.
     winner: top ? 1 + done.slice(0, top.index).filter(Boolean).length : null,
     agreeing: top ? agreeing : 0,
+    settled,
     bounds,
     cores: usedCores,
     stopped,

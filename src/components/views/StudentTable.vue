@@ -9,6 +9,7 @@ import { debounce } from '../../js/modules/utils.js';
 import { lockStillHeld } from '../../js/modules/classLock.js';
 import { shownRows, rankSteps, scaleNotesFor } from '../../js/modules/columnOrders.js';
 import { nfc, cellTextOf } from '../../js/modules/cells.js';
+import { nameTypedAsShort, SHORT_NAME_COLUMN } from '../../js/modules/shortNames.js';
 import { autoSave, registerPendingWrite, ghostRemovedStudents } from '../../js/modules/classActions.js';
 import { ClipboardList, ChartNoAxesColumnIncreasing } from 'lucide-vue-next';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -479,10 +480,16 @@ function onCellBlur(row, col, event) {
     // som den er. Bliver det liggende, gør næste Ctrl+Z eller klik på Fortryd
     // ingenting synligt (337. gennemsyn). Så smides det væk her.
     if (hasPushedUndo && value === String(row[col] ?? '')) discardLastUndo();
-    row[col] = value;
+    // Et helt navn skrevet i "Kort navn" på en ny elev, mens "Vis:" står dér:
+    // navnet hører til i Navn, og det korte regnes ud (nameTypedAsShort, 624.).
+    // Snapshottet fra første tastetryk dækker begge celler, så ét Ctrl+Z tager dem.
+    const typed = col === SHORT_NAME_COLUMN && reactiveState.displayColumn === col && value !== String(row[col] ?? '')
+        ? nameTypedAsShort(row, value, reactiveState.currentClass.data, reactiveState.currentClass.columns) : null;
+    if (typed) row[typed.column] = typed.full;
+    row[col] = typed ? typed.short : value;
     // Og cellen viser kun teksten igen. Er værdien den samme som før, tegner
     // Vue ikke cellen om, og den fede skrift ville blive stående på skærmen.
-    if (formatted) cell.textContent = row[col];
+    if (formatted || typed) cell.textContent = row[col];
     // Med debounce: en lærer, der tabber gennem 30 celler, skal ikke udløse
     // 30 skrivninger af hele klassen som JSON. Der skrives én gang efter
     // 1 sek. pause. Flush ved beforeunload dækker, hvis fanen lukkes inden for

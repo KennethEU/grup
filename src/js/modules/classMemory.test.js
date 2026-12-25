@@ -161,4 +161,10 @@ describe('clearClassMemory', () => {
 
         expect(dismissedIds.value.size).toBe(0);
     });
+
+    it('glemmer elevlistens sortering, som en genindlæsning gør', () => {
+        state.sortState = { col: 'Navn', dir: 'desc' };
+        clearClassMemory();
+        expect(state.sortState).toEqual({ col: null, dir: 'asc' });
+    });
 });

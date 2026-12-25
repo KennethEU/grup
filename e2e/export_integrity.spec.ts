@@ -220,3 +220,30 @@ test('Excel har kolonnerne i klassens rækkefølge, også en kolonne med et tal 
     const header = (XLSX.utils.sheet_to_json(sheet, { header: 1 }) as unknown[][])[0];
     expect(header).toEqual(['Navn', 'Køn', '2025', 'Til stede', 'Stamgruppe']);
 });
+
+// Excel kan højst have 32.767 tegn i en celle. Før stoppede én for lang celle
+// hele zip-filen, også for de andre klasser (633. gennemsyn).
+test('en for lang celle klippes af, og alle klasser kommer med i Excel-filen', async ({ page }) => {
+    const long = 'a'.repeat(40000);
+    const fixture: ExportFixture = {
+        filename: 'long_cell.csv', name: 'Lang celle',
+        data: [{ Navn: 'Anna', Nummer: long, _rowId: 'r1' }, { Navn: 'Bo', Nummer: '2', _rowId: 'r2' }],
+        groups: {}, groupTopics: {},
+    };
+    await prepareExport(page, fixture);
+    await page.getByRole('checkbox', { name: 'Anden klasse', exact: true }).check();
+
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Download Excel-filer/i }).click();
+    const zip = await JSZip.loadAsync(await readDownload(await pending));
+    expect(Object.keys(zip.files).sort()).toEqual(['Anden klasse.xlsx', 'Lang celle.xlsx']);
+    const book = XLSX.read(await zip.files['Lang celle.xlsx'].async('nodebuffer'), { type: 'buffer' });
+    expect(book.Sheets.Elever.B2.v).toHaveLength(32767);
+    const toast = page.locator('.toast').filter({ hasText: 'klippet af' });
+    await expect(toast).toContainText('"Lang celle" (Nummer)');
+    await toast.screenshot({ animations: 'disabled', path: test.info().outputPath('klippet.png') });
+
+    // Backuppen har hele teksten.
+    const backup = await downloadBackup(page);
+    expect(backup.find((c: { name: string }) => c.name === 'Lang celle').data[0].Nummer).toBe(long);
+});

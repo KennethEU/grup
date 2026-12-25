@@ -104,5 +104,9 @@ export function clearClassMemory() {
     // åben, uden at læreren havde valgt det dér (kritisk gennemgang 15/12,
     // F19). Kolonnernes Skjul-valg er klassens egne og bliver stående.
     state.showHiddenContent = false;
+
+    // Sorteringen i elevlisten er også et kig (gemmes ingen steder). Ellers
+    // stod 3.b sorteret efter "Køn", fordi læreren sorterede 2.a (597.).
+    state.sortState = { col: null, dir: 'asc' };
     state.showGroupTags = false;
 }

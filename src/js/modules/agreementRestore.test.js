@@ -1,6 +1,6 @@
 // "Fortryd" efter et kryds i aftalevinduet (362. gennemsyn).
 import { describe, it, expect } from 'vitest';
-import { restoreRemovedAgreements } from './agreementRestore.js';
+import { restoreRemovedAgreements, removedAgreement } from './agreementRestore.js';
 
 const a = { ids: ['r1', 'r2'] };
 const b = { ids: ['r3', 'r4'] };
@@ -114,6 +114,23 @@ describe('restoreRemovedAgreements', () => {
             const cls = { filename: 'a.json', data, preferGroups: [], separations: [{ ids: ['r2', 'r1'] }] };
             expect(restoreRemovedAgreements(cls, 'a.json', 'preferGroups', [{ index: 0, entry: a }]).status).toBe('conflict');
             expect(cls.preferGroups).toEqual([]);
+        });
+
+        // 626. gennemsyn: undgåelsen stod der allerede, da krydset blev trykket.
+        it('Gerne med én af kommer tilbage, når striden stod der i forvejen', () => {
+            const cls = { filename: 'a.json', data, preferGroups: [], separations: [{ ids: ['r2', 'r1'] }] };
+            const removed = removedAgreement(cls, 'preferGroups', 0, a);
+            expect(restoreRemovedAgreements(cls, 'a.json', 'preferGroups', [removed]))
+                .toEqual({ status: 'restored', count: 1, conflicts: 0 });
+            // Kun aftalen selv lægges i klassen, ikke mærket.
+            expect(cls.preferGroups).toEqual([a]);
+        });
+
+        it('men ikke, når undgåelsen er lavet efter krydset', () => {
+            const cls = { filename: 'a.json', data, preferGroups: [], separations: [] };
+            const removed = removedAgreement(cls, 'preferGroups', 0, a);
+            cls.separations.push({ ids: ['r1', 'r2'] });
+            expect(restoreRemovedAgreements(cls, 'a.json', 'preferGroups', [removed]).status).toBe('conflict');
         });
 
         it('oprydningen: de andre kommer tilbage, og tallet siger, hvor mange der ikke gjorde', () => {

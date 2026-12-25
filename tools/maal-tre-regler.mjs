@@ -12,6 +12,16 @@
 // Dommeren (motor/judge) bedømmer grupperne uden at stole på motorens svar.
 //
 //   node tools/maal-tre-regler.mjs [dannelser, standard 8] [aftaler: 1/0, standard 1]
+//   OPSKRIFT=A node tools/maal-tre-regler.mjs   (fire regler, A til E, se RECIPES)
+//
+// Hver opskrift kan køres for sig, så de kan køre samtidig.
+//
+// Målt 25/12 (643.) med fire regler, A til E, grupper på 3, 4 og 5, 6 dannelser
+// hver: ingen brudte aftaler, og det ti gange større budget gav præcis de samme
+// tal i alle 15 tilfælde. En dannelse tager 0,5 til 3 sek. Med grupper på 3 og
+// Skal sammen står 2 elever alene i Klyng Sprog (0 uden aftalerne), og noten siger
+// "nok det bedste, denne klasse tillader". Dommerens "opfyldt" er strengere end
+// motorens for Fordel ("så lige, som klassen tillader"); det er med vilje.
 import { readFileSync } from 'node:fs';
 const R = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const { run } = await import(R + '/motor/engine/engine.js');
@@ -22,16 +32,31 @@ const [base] = JSON.parse(readFileSync(R + '/testdata/svaer_testklasse.json', 'u
 const runs = Number(process.argv[2] || 8);
 const withAgreements = (process.argv[3] ?? '1') !== '0';
 
+/** Fire regler (643. gennemsyn). D og E bruger realistisk_klasse.json (27 elever og én ny). */
+const rule = (type, column, values) => ({ type, column, value: '', ...(values ? { values } : {}) });
+const RECIPES = {
+  A: [rule('cluster', 'Sprog'), rule('distribute', 'Køn'), rule('balance', 'Fagligt niveau'), rule('distribute', 'Aktivitetsniveau')],
+  B: [rule('distribute', 'Køn'), rule('balance', 'Fagligt niveau'), rule('cluster', 'Sprog'), rule('separate', 'Rolle', ['Ordstyrer'])],
+  C: [rule('separate', 'Rolle', ['Ordstyrer']), rule('distribute', 'Køn'), rule('distribute', 'Aktivitetsniveau'), rule('balance', 'Fagligt niveau')],
+  D: [rule('distribute', 'Køn'), rule('balance', 'Karakter'), rule('distribute', 'Niveau'), rule('cluster', 'Sprog')],
+  E: [rule('cluster', 'Emne'), rule('distribute', 'Køn'), rule('balance', 'Snit'), rule('distribute', 'Niveau')],
+};
+const recipe = process.env.OPSKRIFT || '';
+if (recipe && !RECIPES[recipe]) throw new Error(`Ukendt opskrift "${recipe}" (A til E)`);
+if (recipe === 'D' || recipe === 'E') {
+  const real = JSON.parse(readFileSync(R + '/testdata/realistisk_klasse.json', 'utf8'));
+  const id = (i) => 'r-' + i;
+  base.data = [...real.rows, { ...real.rows[1], Navn: 'Theo Sen' }].map((r, i) => ({ ...r, _rowId: id(i) }));
+  base.togetherGroups = real.scenario.together.map((ids) => ({ ids: ids.map(id) }));
+  base.separations = real.scenario.avoid.map((ids) => ({ ids: ids.map(id) }));
+}
+
 const data = base.data.slice(0, 28);
 const have = new Set(data.map((r) => r._rowId));
 const keep = (list) => withAgreements
   ? list.map((a) => ({ ...a, ids: a.ids.filter((id) => have.has(id)) })).filter((a) => a.ids.length >= 2)
   : [];
-const rules = [
-  { type: 'cluster', column: 'Sprog', value: '' },
-  { type: 'distribute', column: 'Køn', value: '' },
-  { type: 'balance', column: 'Fagligt niveau', value: '' },
-];
+const rules = RECIPES[recipe] || [rule('cluster', 'Sprog'), rule('distribute', 'Køn'), rule('balance', 'Fagligt niveau')];
 
 const label = (r) => `${r.type}/${r.column}`;
 
@@ -52,7 +77,10 @@ async function form(cls, budget) {
     attempts: answer.stats?.attempts || 0,
     avoid: grade.avoid?.value ?? 0,
     together,
+    // Appen sender reglerne i sin egen faste rækkefølge (ruleDisplayOrder),
+    // så navnet læses af input og ikke af opskriften herover.
     rules: grade.rules.map((r, i) => ({
+      name: label(input.rules[i]),
       met: !!r.met,
       dist: r.distance === null || r.distance === undefined ? 0 : r.distance,
       claim: !!answer.rules.find((q) => q.rule === i)?.met,
@@ -64,7 +92,7 @@ async function form(cls, budget) {
 
 const fmt = (x) => (+x.toFixed(3)).toString();
 
-console.log(`28 elever, Klyng Sprog + Fordel Køn + Balancér Fagligt niveau, aftaler ${withAgreements ? 'med' : 'uden'}; ${runs} dannelser pr. størrelse`);
+console.log(`${data.length} elever, ${rules.map(label).join(' + ')}, aftaler ${withAgreements ? 'med' : 'uden'}; ${runs} dannelser pr. størrelse`);
 for (const target of [3, 4, 5]) {
   const cls = {
     ...base, data, rules,
@@ -77,8 +105,8 @@ for (const target of [3, 4, 5]) {
   const big = await form(cls, { maxSeconds: 100, maxAttempts: 200, minAttempts: 200 });
   console.log(`\nGrupper på ${target} (${app[0].sizes}): ${fmt(app.reduce((s, a) => s + a.ms, 0) / runs / 1000)} s og ca. ${Math.round(app.reduce((s, a) => s + a.attempts, 0) / runs)} forsøg pr. dannelse; stort budget ${fmt(big.ms / 1000)} s, ${big.attempts} forsøg`);
   console.log(`   Undgå brudt ${app.map((a) => a.avoid).join(' ')} (stort: ${big.avoid}); Skal sammen brudt ${app.map((a) => a.together).join(' ')} (stort: ${big.together})`);
-  rules.forEach((r, i) => {
+  rules.forEach((_, i) => {
     const xs = app.map((a) => a.rules[i]);
-    console.log(`   ${label(r)}: dommer opfyldt ${xs.filter((x) => x.met).length}/${runs}, motor opfyldt ${xs.filter((x) => x.claim).length}, "kunne ikke undgås" ${xs.filter((x) => x.unavoid).length}; afstand ${xs.map((x) => fmt(x.dist)).join(' ')}; stort budget ${big.rules[i].met ? 'opfyldt' : 'ikke opfyldt'} ${fmt(big.rules[i].dist)}`);
+    console.log(`   ${xs[0].name}: dommer opfyldt ${xs.filter((x) => x.met).length}/${runs}, motor opfyldt ${xs.filter((x) => x.claim).length}, "kunne ikke undgås" ${xs.filter((x) => x.unavoid).length}; afstand ${xs.map((x) => fmt(x.dist)).join(' ')}; stort budget ${big.rules[i].met ? 'opfyldt' : 'ikke opfyldt'} ${fmt(big.rules[i].dist)}`);
   });
 }

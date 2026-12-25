@@ -33,6 +33,14 @@ function isQuotaError(e) {
 export const MAX_ROWS_PER_CLASS = 500;
 
 /**
+ * Så mange elever må en klasse i en backup højst have. Grænsen er kun et værn
+ * mod en ødelagt fil og er højere end importens: med "+ Elev" kan en klasse
+ * komme over 500, og dens egen backup blev så afvist ved gendannelsen
+ * (595. gennemsyn). Backuppen er lærerens eneste kopi.
+ */
+export const MAX_ROWS_IN_BACKUP = 2000;
+
+/**
  * Så længe husker en fane sine egne skrivninger, så den kan skrive dem ind
  * igen, hvis en anden fane skriver dem væk (se _repairLostWrites). Et sådant
  * sammenstød sker inden for få millisekunder; 30 sekunder er god margen.
@@ -48,6 +56,9 @@ export const CLASS_GONE = 'Klassen findes ikke længere. Den er måske slettet i
 const FREE_SPACE_HINT = 'Slet gamle sessioner i Historik-fanen eller klasser, du ikke bruger længere '
     + '(gem en backup først), og prøv igen.';
 export const STORAGE_FULL_CREATE = 'Browserens lagerplads er fuld, så klassen kunne ikke oprettes. ' + FREE_SPACE_HINT;
+/** Svaret fra updateClass. Ses af læreren, når gendannelsen er tavs, fx
+ *  "Testklassen kunne ikke oprettes: …" på forsiden (585. gennemsyn). */
+export const STORAGE_FULL_SAVE = 'Browserens lagerplads er fuld. ' + FREE_SPACE_HINT;
 /** Den almene besked, når et gem af klassen afvises (fx autoSave). Den
  *  fjernes igen af retryFailedSave() i classActions.js, når læreren har gjort
  *  plads, og gemmet så går igennem. */
@@ -345,11 +356,11 @@ class ClassStore {
      * browseren sender en fanes skrivninger videre i rækkefølge, så den anden
      * fane kender sletningen, når den hører om den nye liste.
      */
-    _markDeleted(filename) {
+    _markDeleted(filename, stamp = new Date().toISOString()) {
         const keep = Date.now() - 2 * OWN_WRITE_MS;
         const marks = Object.fromEntries(Object.entries(this._recentDeletes())
             .filter(([, at]) => typeof at === 'string' && Date.parse(at) >= keep));
-        marks[filename] = new Date().toISOString();
+        marks[filename] = stamp;
         try { localStorage.setItem(RECENT_DELETES_KEY, JSON.stringify(marks)); } catch { /* fuldt lager: så kan sletningen i værste fald komme tilbage */ }
     }
 
@@ -410,6 +421,10 @@ class ClassStore {
             if (at !== -1 && String(classes[at].last_modified || '') <= d.stamp) {
                 classes.splice(at, 1);
                 changed = true;
+                // Slettede den anden fane en klasse i samme øjeblik, skrev den
+                // mærket om denne sletning væk. Uden det skrev den klassen ind
+                // igen hver gang, den blev fjernet (632. gennemsyn).
+                this._markDeleted(name, d.stamp);
             }
         }
         if (!changed) return;
@@ -880,7 +895,7 @@ class ClassStore {
             // `storageFull`: den almene røde besked er allerede vist (med
             // mindre `quiet`), så en kalder, der selv viser `error`, kan lade
             // være (Erstat elevlisten, 518. gennemsyn).
-            return { error: 'Lagerplads fuld! Slet nogle klasser.', storageFull: true };
+            return { error: STORAGE_FULL_SAVE, storageFull: true };
         }
         // Nu er det her den udgave, denne fane kender.
         this._rememberOwnWrite(classes, filename);
@@ -1003,7 +1018,7 @@ class ClassStore {
             // bliver klassen") viser præcis det, der bliver oprettet.
             const read = readClassText(csvContent, hasHeaders, MAX_ROWS_PER_CLASS);
             if (read.error) return { error: read.error };
-            const { headers, data, warnings } = read;
+            const { headers, data, warnings, infoWarnings } = read;
 
             // Hver elev får sin egen interne identitet med det samme. Derfor er
             // hverken et tomt eller et gentaget navn et problem: to elever,
@@ -1061,10 +1076,16 @@ class ClassStore {
 
             const result = { success: true, filename: newClass.filename, rowCount: data.length, name: shownName };
             if (shownName !== name) {
-                warnings.unshift(`Der findes allerede en klasse, der hedder "${sameNameShown(name)}". `
-                    + `Den nye hedder "${shownName}", så du kan kende dem fra hinanden.`);
+                const nameNote = `Der findes allerede en klasse, der hedder "${sameNameShown(name)}". `
+                    + `Den nye hedder "${shownName}", så du kan kende dem fra hinanden.`;
+                warnings.unshift(nameNote);
+                infoWarnings.unshift(nameNote);
             }
             if (warnings.length) result.warning = warnings.join('\n\n');
+            // De samme advarsler, delt i to: noget, læreren skal se efter, og
+            // noget, importen selv har ordnet. Fil-importen sætter det første
+            // øverst (importReceipt.js, 612. gennemsyn).
+            result.notes = { important: warnings.filter(w => !infoWarnings.includes(w)), info: infoWarnings };
             // Noten om ens navne (sameNameNote) står i udsnittet, når læreren
             // indsætter tekst. En fil (Excel, CSV) har intet udsnit, så
             // importen af filer skal have den med i sin besked. Den ligger for

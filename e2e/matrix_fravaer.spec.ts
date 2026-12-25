@@ -207,3 +207,85 @@ test('efternøler fra matrixen: en brudt undgåelse i stamgruppen siges højt', 
     await expect(page.locator('.toast').filter({ hasText: /i stamgruppe Gruppe \d+, selvom de helst skal undgå hinanden/ }))
         .toContainText('Byt manuelt i Stamgrupperne');
 });
+
+// 611.: seks efternølere i matrixen, to af dem uden stamgruppe. Beskeden viser
+// kun cirka seks linjer, før den ruller, og stamgrupperne stod øverst, så
+// matrixgrupperne, som eleverne skal hen til nu, var gemt. De fire, der har en
+// stamgruppe, stod som "→ Gruppe 2" mellem linjer med "→ matrixgruppe Gruppe 2".
+test('kvitteringen i matrixen: matrixgrupperne først, og ordet står på dem alle', async ({ page }) => {
+    await createClass(page, 'Matrix kvittering', CSV);
+    const present = (n: number) => page.getByRole('checkbox', { name: `Elev ${n} er til stede`, exact: true });
+    for (const n of [1, 2]) await present(n).uncheck();
+    await goToGroups(page);
+    await setGroupSize(page, 4);
+    await generateGroups(page);
+    // Syge på matrixdagen: de står stadig i deres stamgruppe.
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    for (const n of [3, 4, 5, 6]) await present(n).uncheck();
+    await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await page.getByRole('button', { name: 'Tilføj efternøler' }).first().click();
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+        await page.getByRole('checkbox', { name: `Elev ${n} fraværende`, exact: true }).check();
+    }
+    await page.locator('.btn-confirm').click();
+
+    const message = page.locator('.toast').filter({ hasText: 'Tilføjet' }).locator('.toast-message');
+    await expect(message).toBeVisible();
+    const lines = (await message.innerText()).split('\n').map(l => l.trim()).filter(Boolean);
+    expect(lines[0]).toBe('Tilføjet:');
+    expect(lines).toHaveLength(9);
+    for (const line of lines.slice(1, 7)) expect(line).toMatch(/^Elev \d → matrixgruppe Gruppe \d$/);
+    expect(lines.slice(1, 7).map(l => l.slice(0, 6)).sort())
+        .toEqual(['Elev 1', 'Elev 2', 'Elev 3', 'Elev 4', 'Elev 5', 'Elev 6']);
+    for (const line of lines.slice(7)) expect(line).toMatch(/^Elev [12] → stamgruppe Gruppe \d$/);
+});
+
+// 619.: to kommer på én gang. Den første kan stå i to matrixgrupper, den
+// anden kun i den ene. Før fik den ene gruppe dem begge, når lodtrækningen
+// faldt sådan, og var to større end den anden.
+test('to efternølere på matrixdagen: ingen gruppe får dem begge, når det kan undgås', async ({ page }) => {
+    await homeGroupsOfFour(page);
+    await goToMatrix(page);
+    await clickGenerate(page);
+    await expect(matrixCards(page)).toHaveCount(4, { timeout: 90000 });
+    await closeRecipe(page);
+    // Væk: x (stamgruppe 1) og y (stamgruppe 2) fra den første matrixgruppe,
+    // og en fra stamgruppe 1 og en fra stamgruppe 3 fra den anden.
+    // Størrelserne er så 5, 5, 7 og 7. x mangler begge steder, y kun i den første.
+    const names = await page.evaluate(() => {
+        const s = (window as any).appDebug.state;
+        const id = (m: any) => String(typeof m === 'object' ? m.id : m);
+        const home = (i: number) => s.storedStandardGroups[i].members.map(id);
+        const drop = (matrix: number, homeIndex: number) => {
+            const g = s.storedMatrixGroups[matrix];
+            const gone = g.members.map(id).find((m: string) => home(homeIndex).includes(m));
+            g.members = g.members.filter((m: any) => id(m) !== gone);
+            const row = s.currentClass.data.find((r: any) => String(r._rowId) === gone);
+            row._excluded = true;
+            return row.Navn as string;
+        };
+        const x = drop(0, 0);
+        const y = drop(0, 1);
+        drop(1, 0);
+        drop(1, 2);
+        // x først i elevlisten, og lodtrækningen giver altid den første gruppe.
+        const data = s.currentClass.data;
+        data.unshift(...data.splice(data.findIndex((r: any) => r.Navn === x), 1));
+        Math.random = () => 0;
+        return [x, y];
+    });
+    await page.getByRole('button', { name: 'Tilføj efternøler' }).click();
+    for (const name of names) {
+        await page.getByRole('checkbox', { name: `${name} fraværende`, exact: true }).check();
+    }
+    await page.locator('.btn-confirm').click();
+
+    // Kvitteringen nævner de grupper, eleverne endte i.
+    const toast = page.locator('.toast').filter({ hasText: 'Tilføjet' });
+    await expect(toast).toContainText(`${names[0]} → Gruppe 2`);
+    await expect(toast).toContainText(`${names[1]} → Gruppe 1`);
+    expect(await page.evaluate(() => (window as any).appDebug.state.storedMatrixGroups
+        .map((g: any) => g.members.length).join(','))).toBe('6,6,7,7');
+});

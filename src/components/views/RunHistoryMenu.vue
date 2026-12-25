@@ -89,6 +89,16 @@ const hiddenSet = computed(() => activeSet.value === 'matrix' ? 'standard' : 'ma
 // Matrix-rundens egne regler, ikke stamgruppernes.
 const rulesLabelFor = (run) => activeSet.value === 'matrix' ? run.matrixRulesLabel : run.rulesLabel;
 
+/**
+ * "28 elever": dem, der står i de grupper, kortene viser. Havde kørslen
+ * ingen matrix, er der ingen kort at tælle i matrixvisningen, og linjen
+ * springer tallet over.
+ */
+function studentLabel(run) {
+    const n = activeSet.value === 'matrix' ? run.matrixStudentCount : run.studentCount;
+    return n > 0 ? `${n} ${n === 1 ? 'elev' : 'elever'}` : '';
+}
+
 const touches = (state) => state === 'changed' || state === 'removed' || state === 'added';
 
 /** Ændrer kørslen kun det sæt, læreren ikke kan se herfra? */
@@ -364,7 +374,7 @@ onUnmounted(() => {
            tooltip. Se hoveredIndex i scriptet for hvorfor. -->
       <p class="info">
         <template v-if="hoveredRun">
-          {{ countLabel(hoveredRun) }} · {{ hoveredRun.presentCount }} {{ hoveredRun.presentCount === 1 ? 'elev' : 'elever' }} · {{ rulesLabelFor(hoveredRun) }}
+          {{ [countLabel(hoveredRun), studentLabel(hoveredRun), rulesLabelFor(hoveredRun)].filter(Boolean).join(' · ') }}
         </template>
         <template v-else>Peg på et tal for at se kørslen i kortene</template>
       </p>

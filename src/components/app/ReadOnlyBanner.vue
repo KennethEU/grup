@@ -6,6 +6,7 @@ import { ref } from 'vue';
 import { Lock } from 'lucide-vue-next';
 import { reactiveState as state } from '../../js/modules/reactiveState.js';
 import { workHere } from '../../js/modules/classLock.js';
+import { notifyForeign } from '../../js/modules/storage.js';
 
 const busy = ref(false);
 
@@ -13,7 +14,16 @@ async function onWorkHere() {
     if (busy.value) return;
     busy.value = true;
     try {
-        await workHere();
+        // Den anden fane beholder klassen, når den har noget, der ikke kunne
+        // gemmes. Tog denne fane klassen, var det tabt. Beskeden fjernes, når
+        // klassen er hentet hertil (forgetForeignNotices).
+        const cls = state.currentClass;
+        if (await workHere() === 'unsaved') {
+            notifyForeign(cls.filename, `Den anden fane har ændringer i "${cls.name}", der ikke kunne gemmes, fordi browserens lagerplads er fuld. `
+                + 'De går tabt, hvis du arbejder videre her. '
+                + 'Gå til den anden fane, og slet gamle sessioner i Historik-fanen eller klasser, du ikke bruger længere. '
+                + 'Har du ikke brug for ændringerne, så luk den anden fane.');
+        }
     } finally {
         busy.value = false;
     }

@@ -42,6 +42,10 @@ async function setSizeAndSave(page, size: number) {
     const before = await classes();
     await setGroupSize(page, size);
     await expect.poll(classes, { timeout: 15000 }).not.toBe(before);
+    // Appen ser på lagerpladsen 2 sek. efter gemmet (PRESSURE_CHECK_DELAY_MS i
+    // classStore.js). Lad det ske, mens der er plads (målt 24/12: 15 af 60
+    // røde i Firefox under last uden denne ventetid).
+    await page.waitForTimeout(2300);
 }
 
 test('nye grupper, der ikke kan gemmes: beskeden siger det, og genindlæsningen viser de forrige', async ({ page }) => {

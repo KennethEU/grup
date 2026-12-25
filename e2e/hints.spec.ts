@@ -107,7 +107,7 @@ test('Undgåelser: en låst elev i undgåelsen udløser ikke en falsk umulighed'
     await page.locator('.nav-tab').filter({ hasText: 'Grupper' }).click();
 
     await expect.poll(() => avoidWarnings(page)).toEqual([expect.stringContaining('4 elever')]);
-    expect((await avoidWarnings(page))[0]).toContain('men der er kun 3 grupper');
+    expect((await avoidWarnings(page))[0]).toContain('men der er kun 3 nye grupper');
 });
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -32,7 +32,7 @@ import { engineCheck } from './engineCheck.js';
 import { APP_OWNED_CODES, fillMessageText, severityOf, noteKeys, dedupeAnswerMessages, replacedByResult, issueKey, isResultNote, ruleAnchorFor } from './engineAnswer.js';
 import { freeNumbers, lastRunStatus, inputFingerprint, shownLastNotes, lastRunApplies } from './engineRun.js';
 import { state } from './state.js';
-import { brokenSeparations, groupDisplayName } from './groups.js';
+import { brokenSeparations, groupDisplayName, groupSetFingerprint } from './groups.js';
 import { valueKey } from './cells.js';
 import { beginRun, announce, commitRun, clearSetupNotices, setupNotices, forgetRunResults } from './setupNotices.js';
 import { allHints, hints as shownHints, dismiss, bannerHints, ruleHints } from './hints.js';
@@ -139,7 +139,7 @@ function land(setup, input, answer, { isMatrix = false, locked = setup.locked } 
     const finalGroups = [...locked, ...newGroups];
     if (isMatrix) state.storedMatrixGroups = finalGroups;
     else state.storedStandardGroups = finalGroups;
-    lastRunStatus[view] = { input: inputFingerprint(input), groups: '', skipTogether: [] };
+    lastRunStatus[view] = { input: inputFingerprint(input), groups: groupSetFingerprint(finalGroups), skipTogether: [] };
     return { finalGroups, groupNames, texts };
 }
 
@@ -298,14 +298,28 @@ describe('et gammelt resultat skjuler ikke en ny advarsel', () => {
         expect(lastRunApplies(false)).toBe(true);
         expect(shownLastNotes(false).some(n => /par ender i samme gruppe/.test(n.text))).toBe(true);
 
-        // En elev flyttet i hånden ændrer ikke, hvad der skal dannes.
-        const [g1, g2] = state.storedStandardGroups;
+        // En elev flyttet i hånden ændrer ikke, hvad der skal dannes. Men
+        // noten om resultatet nævner grupper, der ikke står der længere, så
+        // den går, og tjekkets advarsel om reglen kommer igen (580.).
+        refreshCheck(setup);
+        expect(checkHints()).toEqual([]);
+        const landed = state.storedStandardGroups;
+        const [g1, g2] = landed;
         state.storedStandardGroups = [
             { ...g1, members: g1.members.slice(1) },
             { ...g2, members: [...g2.members, g1.members[0]] },
             ...state.storedStandardGroups.slice(2),
         ];
         expect(lastRunApplies(false)).toBe(true);
+        expect(shownLastNotes(false).some(n => /par ender i samme gruppe/.test(n.text))).toBe(false);
+        expect(checkHints().map(h => h.text)).toEqual([expect.stringMatching(/12 elever skal adskilles, men der er kun 4 grupper/)]);
+
+        // Flyttet tilbage: samme grupper, samme note.
+        const moved = state.storedStandardGroups;
+        state.storedStandardGroups = landed;
+        expect(shownLastNotes(false).some(n => /par ender i samme gruppe/.test(n.text))).toBe(true);
+        expect(checkHints()).toEqual([]);
+        state.storedStandardGroups = moved;
 
         state.storedStandardGroups = state.storedStandardGroups.map((g, i) => (i === 0 ? { ...g, locked: true } : g));
         expect(lastRunApplies(false)).toBe(false);
@@ -586,6 +600,22 @@ describe('matrix: "Sidste dannelse" gælder kun den opskrift, kørslen fik', () 
     // Ændringerne går gennem state.currentClass (den reaktive udgave), som
     // i appen: shownLastNotes er en computed og ser kun reaktive ændringer.
     const notesNow = () => shownLastNotes(true);
+
+    it('flyttes en elev i en matrixgruppe, går noten om resultatet, og den kommer igen, når eleven er tilbage', async () => {
+        await runMatrix();
+        const broken = () => notesNow().some(n => /står i samme gruppe/.test(n.text));
+        expect(broken()).toBe(true);
+        const landed = state.storedMatrixGroups;
+        const [a, b] = landed;
+        state.storedMatrixGroups = [
+            { ...a, members: a.members.slice(1) },
+            { ...b, members: [...b.members, a.members[0]] },
+        ];
+        expect(lastRunApplies(true)).toBe(true);
+        expect(broken()).toBe(false);
+        state.storedMatrixGroups = landed;
+        expect(broken()).toBe(true);
+    });
 
     it('fjernes aftalen bagefter, står resultatet om den ikke længere under "Sidste dannelse"', async () => {
         await runMatrix();

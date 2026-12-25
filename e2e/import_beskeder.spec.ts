@@ -52,7 +52,7 @@ test('Excel-import fra Grupper: advarslerne og "oprettet" står stadig, når kla
         buffer: buildNoisyWorkbook(),
     });
     await page.getByRole('button', { name: /Importér Filer/i }).click();
-    await page.getByRole('radio', { name: 'Elever' }).check();
+    await page.getByRole('checkbox', { name: 'Elever' }).check();
     await page.getByRole('button', { name: 'Importér dette ark' }).click();
 
     // Den nye klasse er åbnet på Elevliste.

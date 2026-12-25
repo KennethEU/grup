@@ -259,8 +259,8 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
           <p v-if="plan.mostlyUnknown" class="error-box">
             {{ plan.newStudents.length }} af {{ plan.memberCount }} navne står
             ikke i "{{ state.currentClass?.name || state.currentClass?.filename }}". Er det den rigtige
-            klasse? Trykker du videre, oprettes de som nye elever, og resten af
-            klassen markeres fraværende.
+            klasse? Trykker du videre, oprettes de som nye elever<template
+              v-if="markAbsent && absentNames.length">, og resten af klassen markeres fraværende</template>.
           </p>
 
           <p v-if="plan.mergedNumbers.length" class="note">

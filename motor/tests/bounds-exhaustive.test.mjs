@@ -17,10 +17,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeBounds, clusterMinAlone, clusterOddGroups, collectMinDistinct, clusterApartMinAlone } from '../engine/bounds.js';
+import { balanceBlockForced, spreadBlockForced, computeBounds, clusterMinAlone, clusterOddGroups, collectMinDistinct, collectMinMixing, clusterApartMinAlone } from '../engine/bounds.js';
 import { buildTask } from '../engine/task.js';
 import { computeLayout } from '../engine/sizes.js';
-import { makeContext, measureRule } from '../engine/rules.js';
+import { balanceLimit, varianceLimit, variance, makeContext, measureRule } from '../engine/rules.js';
 import { separateBlocksHurt, packBlocks } from '../engine/feasibility.js';
 import { makeRandom, randomInt } from '../engine/random.js';
 
@@ -400,6 +400,51 @@ test('Saml: det mindst mulige antal forskellige er aldrig over det bedste (alle 
   assert.ok(checked > 3000 && equal === checked, `${equal} af ${checked} ens`);
 });
 
+// 588. (22/12 2026): hvor mange værdier for meget må der mindst være i de
+// blandede grupper? 0 betyder, at en ren deling kan lade sig gøre, og så må
+// noten aldrig sige "Det kunne ikke undgås". Prøvet mod alle fordelinger.
+function leastMixing(counts, sizes) {
+  let best = Infinity;
+  const left = sizes.slice();
+  const kinds = sizes.map(() => 0);
+  const place = (v, g, rest) => {
+    if (v === counts.length) {
+      best = Math.min(best, kinds.reduce((sum, k) => sum + Math.max(0, k - 1), 0));
+      return;
+    }
+    const last = g === sizes.length - 1;
+    for (let x = Math.min(rest, left[g]); x >= (last ? rest : 0); x--) {
+      left[g] -= x;
+      if (x) kinds[g]++;
+      if (last) place(v + 1, 0, counts[v + 1] ?? 0);
+      else place(v, g + 1, rest - x);
+      if (x) kinds[g]--;
+      left[g] += x;
+    }
+  };
+  place(0, 0, counts[0]);
+  return best;
+}
+
+test('Saml: den mindste blanding er præcis den bedste (alle fordelinger, også med tomme celler)', () => {
+  const random = makeRandom(5881);
+  let checked = 0;
+  let positive = 0;
+  for (let trial = 0; trial < 3000; trial++) {
+    const sizes = Array.from({ length: 1 + randomInt(random, 4) }, () => 1 + randomInt(random, 5));
+    const room = sizes.reduce((a, b) => a + b, 0);
+    if (room > 13) continue;
+    const n = room - randomInt(random, Math.min(7, room));
+    const counts = new Array(1 + randomInt(random, Math.min(n, 5))).fill(1);
+    for (let i = counts.length; i < n; i++) counts[randomInt(random, counts.length)]++;
+    const best = leastMixing(counts, sizes);
+    assert.equal(collectMinMixing(counts, sizes), best, JSON.stringify({ counts, sizes }));
+    if (best > 0) positive++;
+    checked++;
+  }
+  assert.ok(checked > 1500 && positive > 500 && checked - positive > 300, `${checked} tjekket, ${positive} må blandes`);
+});
+
 test('Saml: grænsen i reglens eget tal er aldrig over nogen deling (motorens måling, alle delinger)', () => {
   const random = makeRandom(2613);
   const letters = 'ABCD';
@@ -411,7 +456,7 @@ test('Saml: grænsen i reglens eget tal er aldrig over nogen deling (motorens m�
     const split = random() < 0.3;
     const students = Array.from({ length: n }, (_, i) => ({
       _rowId: `e${i}`,
-      Niveau: random() < 0.15 ? '' : letters[randomInt(random, kinds)],
+      Niveau: random() < (trial % 2 ? 0.45 : 0.15) ? '' : letters[randomInt(random, kinds)],
       Hold: split && random() < 0.5 ? 'y' : 'x',
     }));
     const rules = [{ type: 'group_sort', column: 'Niveau' }];
@@ -426,17 +471,25 @@ test('Saml: grænsen i reglens eget tal er aldrig over nogen deling (motorens m�
     // Alle delinger, pulje for pulje (puljerne er uafhængige, og tallet er
     // en sum over dem).
     let best = 0;
+    let mixing = 0;
     for (const pool of layout.pools) {
       const members = task.pools[pool.index].members;
       let poolBest = Infinity;
+      let poolMixing = Infinity;
       for (const groupOf of assignments(members.length, pool.sizes)) {
         const groups = pool.sizes.map(() => []);
         members.forEach((s, i) => groups[groupOf[i]].push(s));
         const groupPool = groups.map(() => pool.index);
-        poolBest = Math.min(poolBest, measureRule(makeContext(task, groups, groupPool), rule).value);
+        const measured = measureRule(makeContext(task, groups, groupPool), rule);
+        poolBest = Math.min(poolBest, measured.value);
+        poolMixing = Math.min(poolMixing, measured.mixing);
+        assert.equal(measured.met, measured.mixing === 0);
       }
       best += poolBest;
+      mixing += poolMixing;
     }
+    // Den mindste blanding (588.): præcis den bedste, også med tomme celler.
+    assert.equal(bound.mixing, mixing, JSON.stringify({ students, size, bound, mixing }));
     assert.ok(bound.value <= best + 1e-9, JSON.stringify({ students, size, bound, best }));
     assert.equal(bound.value, best, JSON.stringify({ students, size, bound, best }));
     if (best > 0) positive++;
@@ -492,4 +545,78 @@ test('Klyng: 3 med samme værdi, hvoraf to skal undgå hinanden, giver 1 alene; 
   // Grupper på 2: tre, der alle må være sammen, giver stadig 1 alene.
   assert.equal(clusterApartMinAlone(3, [], 2), 1);
   assert.equal(clusterApartMinAlone(20, [[0, 1]], 4), null);
+});
+
+// Balancérs note nævner en Skal sammen-blok, når den gør sin gruppe rød i enhver
+// deling (582. gennemsyn). Et ja må aldrig være forkert.
+test('Balancér: en blok, der kaldes grunden, er rød i alle delinger (små klasser)', () => {
+  const random = makeRandom(582);
+  let yes = 0;
+  let no = 0;
+  for (let trial = 0; trial < 1500; trial++) {
+    const k = 2 + randomInt(random, 2);
+    const sizes = Array.from({ length: k }, () => 2 + randomInt(random, 2));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 8) continue;
+    const num = Array.from({ length: n }, () => (random() < 0.2 ? NaN : randomInt(random, 13)));
+    const values = num.filter((v) => !Number.isNaN(v));
+    if (values.length < 2) continue;
+    const limit = balanceLimit({ span: Math.max(...values) - Math.min(...values) });
+    const target = values.reduce((a, b) => a + b, 0) / values.length;
+    // Blokken er elev 0 … count-1.
+    const count = 2 + randomInt(random, 2);
+    if (count > Math.max(...sizes)) continue;
+    const forced = balanceBlockForced(num.slice(0, count), num.slice(count), sizes, target, limit);
+    let avoidable = false;
+    for (const groupOf of assignments(n, sizes)) {
+      const g = groupOf[0];
+      if (groupOf.slice(1, count).some((h) => h !== g)) continue;
+      const own = num.filter((v, s) => groupOf[s] === g && !Number.isNaN(v));
+      if (!own.length || Math.abs(own.reduce((a, b) => a + b, 0) / own.length - target) <= limit) {
+        avoidable = true;
+        break;
+      }
+    }
+    if (forced) {
+      yes++;
+      assert.equal(avoidable, false, `størrelser ${sizes}, tal ${num}, blok på ${count}`);
+    } else no++;
+  }
+  assert.ok(yes > 100 && no > 100, `${yes} ja og ${no} nej`);
+});
+
+// Det samme for Ensartede og Saml på tal (584. gennemsyn). Her er svaret eksakt
+// for én blok, så både ja og nej holdes op mod alle delinger.
+test('Ensartede: en blok kaldes grunden, netop når den er rød i alle delinger (små klasser)', () => {
+  const random = makeRandom(584);
+  let yes = 0;
+  let no = 0;
+  for (let trial = 0; trial < 1500; trial++) {
+    const k = 2 + randomInt(random, 2);
+    const sizes = Array.from({ length: k }, () => 2 + randomInt(random, 3));
+    const n = sizes.reduce((a, b) => a + b, 0);
+    if (n > 8) continue;
+    const num = Array.from({ length: n }, () => (random() < 0.2 ? NaN : randomInt(random, 13)));
+    const values = num.filter((v) => !Number.isNaN(v));
+    if (values.length < 2) continue;
+    const limit = varianceLimit({ span: Math.max(...values) - Math.min(...values) });
+    // Blokken er elev 0 … count-1.
+    const count = 2 + randomInt(random, 2);
+    if (count > Math.max(...sizes)) continue;
+    const forced = spreadBlockForced(num.slice(0, count), num.slice(count), sizes, limit);
+    let avoidable = false;
+    for (const groupOf of assignments(n, sizes)) {
+      const g = groupOf[0];
+      if (groupOf.slice(1, count).some((h) => h !== g)) continue;
+      const own = num.filter((v, s) => groupOf[s] === g && !Number.isNaN(v));
+      if (!own.length || variance(own) <= limit) {
+        avoidable = true;
+        break;
+      }
+    }
+    assert.equal(forced, !avoidable, `størrelser ${sizes}, tal ${num}, blok på ${count}`);
+    if (forced) yes++;
+    else no++;
+  }
+  assert.ok(yes > 100 && no > 100, `${yes} ja og ${no} nej`);
 });

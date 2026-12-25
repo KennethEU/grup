@@ -52,7 +52,9 @@ for (const mode of ['async', 'sync', 'ingen']) test(`en hjælpetråd kaster (${m
     await page.waitForFunction(() => !(window as any).appDebug.state.isGenerating, null, { timeout: 90000 });
     const out = await page.evaluate(() => ({ groups: ((window as any).appDebug.state.storedStandardGroups || []).length, stats: (window as any).appDebug.engineStats, hc: navigator.hardwareConcurrency }));
     const toasts = await page.locator('.toast').allInnerTexts();
-    await new Promise(done => server.close(done));
+    // close() venter på åbne forbindelser, så browserens keep-alive kunne få
+    // testen til at hænge (23/12 2026). Luk dem samtidig.
+    await new Promise(done => { server.close(done); server.closeAllConnections(); });
     expect(helperHits, 'hjælpetrådens fil blev aldrig hentet').toBeGreaterThan(0);
     expect(out.groups).toBe(3);
     expect(out.stats?.status).toBe('ok');

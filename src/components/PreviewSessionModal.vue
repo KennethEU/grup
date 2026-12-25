@@ -170,7 +170,9 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 
 .card-header {
-  display: flex; align-items: center; justify-content: space-between;
+  /* Kan emnet ikke stå ved siden af "Gruppe 1", får det sin egen linje under
+     (648.). Ellers blev et langt ord delt midt i. */
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px;
   background: var(--bg-surface); border-block-end: 1px solid var(--border-medium);
   padding: 6px 10px;
 }
@@ -181,8 +183,9 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 }
 
 .topic-badge {
-  font-size: 0.75rem; color: var(--text-muted); margin-inline-start: auto;
+  font-size: 0.75rem; color: var(--text-muted);
   background: var(--bg-surface-hover); padding: 2px 6px; border-radius: 4px;
+  min-inline-size: 0; overflow-wrap: anywhere;
 }
 
 .group-card ul {
@@ -197,10 +200,10 @@ const { onBackdropClick } = useModalFocus(overlayRef, { onEscape: () => emit('cl
 .group-card li:active { cursor: default; }
 .group-card li:hover { background: transparent; }
 
-/* Kun navnet afkortes. "(ikke i klassen)" er kursiv, og overflow: hidden
-   klippede den skrå slutparentes af. */
+/* Et langt navn går over to linjer, som på gruppekortene. Klippes det med
+   "…", kan to elever med samme begyndelse ikke kendes fra hinanden. */
 .group-card li span:not(.ghost-tag) {
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-inline-size: 0; overflow-wrap: anywhere;
 }
 
 /* Dæmpet "(ikke i klassen)" ved elever, der ikke findes i klassen længere (ingen emoji, jf. projektets regel) */

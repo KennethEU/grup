@@ -195,13 +195,13 @@ const sortedClasses = computed(() =>
     overflow-y: auto;
 }
 
+/* Luften i rækken ligger i navneknappen, ikke her. Ellers får hele rækken farve
+   under musen, men et klik i kanten gør intet (639. gennemsyn). */
 .class-item {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    padding: 10px 12px;
+    align-items: stretch;
     border-radius: var(--radius-sm);
-    cursor: pointer;
     transition-property: var(--ctl-transition);
     transition-duration: 0.2s;
 }
@@ -232,15 +232,26 @@ const sortedClasses = computed(() =>
     text-align: start;
     background: none;
     border: none;
-    padding: 0;
+    border-radius: inherit;
+    padding-block: 10px;
+    padding-inline: 12px 0;
     color: inherit;
     font-family: inherit;
     cursor: pointer;
 }
 
+/* Knappen går helt ud til listens kant, og listen klipper (overflow-y). Derfor
+   tegnes fokusringen inde i knappen. */
+.class-item .name:focus-visible {
+    outline-offset: -2px;
+}
+
 .actions {
     display: flex;
+    align-items: center;
     gap: 4px;
+    padding-block: 10px;
+    padding-inline-end: 12px;
     opacity: 0;
     transition: opacity 0.2s;
 }

@@ -1,5 +1,6 @@
 // Ugyldige størrelser og nøglen "samme besked" i check og svaret
-// (spørgsmål 47). Nøglen er code + rule + pool + values + eleverne (sorteret).
+// (spørgsmål 47). Nøglen er code + rule + pool + values + eleverne (sorteret;
+// Gerne med én af med hovedpersonen først, message-key.js).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -24,6 +24,7 @@
 //                                klassen slettes (forgetStolenClass)
 // sessionStorage (kun mens fanen er åben):
 //   grupdk_nav_view, grupdk_class_tab, grupdk_storage_warned
+//   grupdk_last_class            klassen, der er åben i netop denne fane (F5)
 
 export const CLASSES_KEY = 'grupdk_classes';
 // Begynder bevidst IKKE med et af præfikserne nedenfor eller med

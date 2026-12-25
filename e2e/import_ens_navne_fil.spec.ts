@@ -27,7 +27,7 @@ test('Excel-fil med to ens navne: importens besked siger det', async ({ page }) 
         buffer: workbook(),
     });
     await page.getByRole('button', { name: /Importér Filer/i }).click();
-    await page.getByRole('radio', { name: 'Elever' }).check();
+    await page.getByRole('checkbox', { name: 'Elever' }).check();
     await page.getByRole('button', { name: 'Importér dette ark' }).click();
     await expect(page.locator('tbody').getByText('Ida Krog')).toBeVisible({ timeout: 30000 });
     await expect(info(page)).toContainText('2 elever hedder Emil Hansen');

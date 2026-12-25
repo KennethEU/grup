@@ -6,7 +6,7 @@
 // Værn: lectio.test.js med testdata/lectio_elevliste.txt og Lectios to
 // sider (testdata/lectio_lektion.txt og lectio_laerere_og_elever*.txt).
 
-import { HEADER_WORDS } from './headerWords.js';
+import { isClassHeading, isHeaderWord } from './headerWords.js';
 
 // Holdet til sidst på linjen: ", <hold> <nr> (<hold>)". Genkendelsen kræver
 // også et navn FØR kommaet: en linje med kun holdet er ikke en elev.
@@ -125,7 +125,7 @@ function ownRow(line) {
     return {
         name: filled[0],
         dropped: filled.length > 1,
-        header: filled.every(c => HEADER_WORDS.has(c.toLowerCase())),
+        header: filled.every(isHeaderWord),
     };
 }
 
@@ -159,6 +159,8 @@ function readLectioLines(all) {
         const line = raw.trim();
         if (matched[i]) { hits++; names.push(nameOnLine(line)); keys.push(keyOnLine(line)); return; }
         if ((i < first || i > last || gap[i]) && isPageText(line)) { skipped++; return; }
+        // "2a" skrevet over klassens elever er ikke en elev (601. gennemsyn).
+        if (isClassHeading(line)) { skipped++; return; }
         const own = ownRow(raw);   // raw: også "Navn" + tomme celler til sidst
         if (own?.header) { skipped++; return; }
         if (own) { names.push(own.name); keys.push(null); if (own.dropped) trimmed++; return; }
@@ -211,6 +213,28 @@ function isTableHeader(line) {
 }
 
 /**
+ * Er linjen en elevrække fra tabellen: "Elev", nummeret ("2bx 01"), fornavn
+ * og efternavn? Nummeret skal have Lectios form, så et almindeligt regneark
+ * med "Elev" i første kolonne ikke rammes.
+ */
+function isTableStudent(line) {
+    if (!/^\s*elev\t/i.test(line)) return false;
+    const cells = line.split('\t').map(c => c.trim());
+    return cells.length >= 4 && /\S\s+\d+$/.test(cells[1]) && /\p{L}/u.test(cells[2]) && /\p{L}/u.test(cells[3]);
+}
+
+/**
+ * Er kun rækkerne kopieret, uden tabellens overskrift? Mindst to elevrækker,
+ * og de er mindst halvdelen af linjerne. Før blev det læst som en almindelig
+ * liste, og alle på gruppekortene hed "Elev" (601. gennemsyn).
+ */
+function isTableWithoutHeader(all) {
+    let students = 0;
+    for (const line of all) if (isTableStudent(line)) students++;
+    return students >= 2 && students * 2 >= all.length;
+}
+
+/**
  * Side 2: tabellen. Kun rækker med typen "Elev" kommer med, som "Fornavn
  * Efternavn". Læreren, sidens menu over tabellen og optællingen under den
  * springes over; en linje uden tabulator skrevet til i hånden efter
@@ -221,8 +245,9 @@ function isTableHeader(line) {
 function readLectioTable(all) {
     // Billig prøve først: genkendelsen kører ved hvert tastetryk, også på en
     // stor Excel-liste.
+    // Uden overskrift er header -1, og hele teksten læses som rækker.
     const header = all.findIndex(isTableHeader);
-    if (header < 0) return null;
+    if (header < 0 && !isTableWithoutHeader(all)) return null;
 
     // En lektionsside FØR tabellen (fx to hold, hvor læreren har kopieret
     // fra hver sin side) læses som side 1, så lektionens elever ikke
@@ -251,7 +276,7 @@ function readLectioTable(all) {
     // … og lærerens egen liste med tabulator. Lectios menu har ingen
     // tabulator; har den alligevel, står der et kolon ("Vis:") og den er
     // sidens tekst.
-    for (const raw of all.slice(menuFrom, header)) {
+    for (const raw of all.slice(menuFrom, Math.max(header, 0))) {
         const own = ownTableRow(raw);
         if (own && !own.header) { pushLoose([own.name]); if (own.dropped) trimmed++; }
         else skipped++;
@@ -293,7 +318,7 @@ function readLectioTable(all) {
                 continue;
             }
         }
-        if (cells.length === 1 && !isPageText(line)) { loose.push(line); continue; }
+        if (cells.length === 1 && !isPageText(line) && !isClassHeading(line)) { loose.push(line); continue; }
         // Lærerens egen liste under tabellen.
         const own = ownTableRow(raw);
         if (own && !own.header) { pushLoose([own.name]); if (own.dropped) trimmed++; continue; }

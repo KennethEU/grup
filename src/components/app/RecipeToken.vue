@@ -7,7 +7,8 @@
 // opskriftens vindue ruller kroppen, og en almindelig absolut menu ville blive
 // klippet af kanten. Fast placeret er det kun skærmens kant, der tæller: menuen
 // åbner nedad, hvis den kan være der, ellers opad, og ellers dér, hvor der er
-// mest plads (og ruller selv).
+// mest plads (og ruller selv). Den brede menu med regeltyperne stiller sig dog
+// ved siden af ordet, hvis den hverken kan være over eller under (se place()).
 // Ruller siden bagved, lukker menuen, så den ikke svæver væk fra ordet.
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 
@@ -45,6 +46,18 @@ function place() {
     const above = b.top - GAP - EDGE;
     const left = Math.max(EDGE, Math.min(b.left, vw - w - EDGE));
     let style;
+    // Regeltyperne fylder ca. 430 px. På en lav bærbar kunne menuen hverken være
+    // under eller over ordet, så den blev klippet, og Opdel nederst kunne ikke
+    // ses (macOS viser ingen rullebjælke). Ved siden af ordet har den hele
+    // skærmens højde. `full` er højden med kanten, så intet skal rulles.
+    const full = h + el.offsetHeight - el.clientHeight;
+    const beside = b.right + GAP;
+    const fitsBeside = beside + w + EDGE <= vw && full + 2 * EDGE <= vh;
+    if (props.wide && full > below && full > above && fitsBeside) {
+        const top = Math.max(EDGE, Math.min(b.top, vh - full - EDGE));
+        popStyle.value = { insetBlockStart: `${top}px`, maxBlockSize: `${full}px`, insetInlineStart: `${beside}px` };
+        return;
+    }
     if (h <= below || below >= above) {
         style = { insetBlockStart: `${b.bottom + GAP}px`, maxBlockSize: `${Math.max(120, below)}px` };
     } else {

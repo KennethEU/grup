@@ -88,6 +88,39 @@ describe('inputFingerprint', () => {
         expect(print(['r1', 'r2', 'r4'])).not.toBe(print(['r1', 'r2', 'r3']));
     });
 
+    // 586.: de låste elevers værdier sendes, så spændet er det samme med og uden
+    // låsen. Kun til talreglerne, og uden at sige, hvem der har dem.
+    it('lockedCells: kun med låste elever og en talregel, og uden elever', () => {
+        const cls = makeClass();
+        cls.data.forEach((row, i) => { row.Karakter = ['12', '-3', '-3', '7', '', '10'][i]; row.Hold = 'A'; });
+        cls.rules = [{ type: 'balance', column: 'Karakter' }, { type: 'cluster', column: 'Hold' }];
+        const build = (viewGroups, rules = cls.rules) => buildEngineInput({ cls: { ...cls, rules }, isMatrix: false, groupMode: 'size', viewGroups });
+        const locked = [{ name: 'Group 1', locked: true, members: ['r2', 'r3', 'r5'] }];
+        expect(build(locked).lockedCells).toEqual({ Karakter: ['-3', ''] });
+        expect(build(locked).students.map(s => s._rowId)).toEqual(['r1', 'r4', 'r6']);
+        expect('lockedCells' in build([])).toBe(false);
+        expect('lockedCells' in build([{ ...locked[0], locked: false }])).toBe(false);
+        expect('lockedCells' in build(locked, [cls.rules[1]])).toBe(false);
+        // En fraværende i den låste gruppe er ikke til stede og tæller ikke.
+        cls.data[1]._excluded = cls.data[2]._excluded = true;
+        expect(build(locked).lockedCells).toEqual({ Karakter: [''] });
+        // Også i matrix: de låste matrixgrupper.
+        delete cls.data[1]._excluded;
+        const matrix = buildEngineInput({ cls: { ...cls, matrixRules: cls.rules }, isMatrix: true, groupMode: 'size', viewGroups: locked, homeGroups: homeGroups() });
+        expect(matrix.lockedCells).toEqual({ Karakter: ['-3', ''] });
+    });
+
+    it('en ny karakter hos en låst elev ændrer aftrykket, når spændet kan ændre sig', () => {
+        const cls = makeClass();
+        cls.data.forEach((row, i) => { row.Karakter = String(i); });
+        cls.rules = [{ type: 'minimizediff', column: 'Karakter' }];
+        const print = () => inputFingerprint(buildEngineInput({ cls, isMatrix: false, groupMode: 'size',
+            viewGroups: [{ name: 'Group 1', locked: true, members: ['r1', 'r2', 'r3'] }] }));
+        const before = print();
+        cls.data[0].Karakter = '12';
+        expect(print()).not.toBe(before);
+    });
+
     it('budget og frø tæller ikke med', () => {
         const input = buildEngineInput({ cls: makeClass(), isMatrix: false, groupMode: 'size' });
         const before = inputFingerprint(input);

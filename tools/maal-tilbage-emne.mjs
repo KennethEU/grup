@@ -1,7 +1,7 @@
 // Elever, der var væk ved timens start og kommer tilbage, når grupperne har
-// emner (574. gennemsyn, 22/12 2026). Emnet (niveau 3 i placement.js) står
-// over elevens egen gruppe (niveau 7), så en elev kan blive flyttet til en
-// gruppe med et andet emne. Måler hvor tit, med findBestGroup kaldt som i
+// emner (574. gennemsyn, 22/12 2026). Til 22/12 stod emnet over elevens egen
+// gruppe i placement.js, så en elev kunne blive flyttet til en gruppe med et
+// andet emne (nu 0). Måler hvor tit, med findBestGroup kaldt som i
 // LatecomerModal, og hvor store grupperne bliver, hvis eleven altid bliver.
 //
 //   node tools/maal-tilbage-emne.mjs [antal forsøg, standard 40]

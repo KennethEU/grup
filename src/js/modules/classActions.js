@@ -4,10 +4,11 @@ import * as api from './api.js';
 import * as storage from './storage.js';
 import { togetherComponents, togetherConflict, togetherPath } from './together.js';
 import { namesText } from './recipe.js';
+import { endSentence } from './nameList.js';
 import { ensureRowIds, ROW_ID, orderIdsByRow, teacherColumns, ghostRemovedMembers } from './students.js';
 import { messageName } from './lookups.js';
 import { STORAGE_FULL_GENERAL } from './classStore.js';
-import { deferredWritesSettled } from './classLock.js';
+import { deferredWritesSettled, writeBlocked } from './classLock.js';
 import { notificationState, notificationActions } from './notificationState.js';
 
 // Ting, der venter på at blive skrevet ind i klassen, når fanen lukkes.
@@ -57,6 +58,21 @@ export function flushPendingEdits() {
         }
         if (!ran) return;
     }
+}
+
+/**
+ * Tag fokus fra det felt, læreren står i, så det skrevne kommer ind i klassen.
+ *
+ * En celle i elevlisten skrives først ved `blur` (onCellBlur i
+ * StudentTable.vue). Fjernes cellen, mens hun skriver i den, sender Chromium
+ * selv et blur, men Firefox og Safari gør ikke, og så er teksten væk. Kald
+ * derfor denne, før noget andet end et klik skifter visningen: browserens
+ * Tilbage og Frem (useTopbarNav.js), og når låsen går til en anden fane
+ * (useClasses.js).
+ */
+export function commitActiveField() {
+    const el = typeof document !== 'undefined' ? document.activeElement : null;
+    if (el && el !== document.body && typeof el.blur === 'function') el.blur();
 }
 
 /**
@@ -270,6 +286,10 @@ function storageFullNotice() {
  * @returns {Promise<{ pending: boolean }>}
  */
 export async function retryFailedSave() {
+    // En anden fane har klassen nu. Lageret siger ja uden at skrive noget
+    // (updateClass og safeStorageSet), og så kvitterede fanen grønt "gemt nu"
+    // for grupper, der var tabt (636. gennemsyn).
+    if (writeBlocked()) return { pending: hasRejectedSave() };
     let res;
     try {
         res = await autoSave();
@@ -427,8 +447,12 @@ export function coveredSeparationIndexes(rules = []) {
     return covered;
 }
 
-// Se modalActions.openAgreements: ét vindue, to faner.
-const openAgreements = (tab) => modalActions.openAgreements(tab);
+// Vis den aftale, læreren lige har lavet (se modalActions.openAgreements).
+// Den står sidst i listen, så med mange aftaler skal vinduet rulle ned til den.
+function openAgreements(tab) {
+    modalActions.openAgreements(tab);
+    state.agreementShowNewest = true;
+}
 
 export function handleSeparateAction() {
     const cls = state.currentClass;
@@ -467,7 +491,7 @@ export function handleSeparateAction() {
             const nameOf = messageName;
             const via = togetherPath(togetherGroups, a, b);
             window.notifyError?.(`Undgå hinanden blev ikke gemt: ${nameOf(a)} og ${nameOf(b)} skal sammen`
-                + `${via && via.length ? ` via ${namesText(via.map(nameOf))}` : ''}. `
+                + `${endSentence(via && via.length ? ` via ${namesText(via.map(nameOf))}` : '')} `
                 + 'Ret eller fjern Skal sammen-aftalen under Elevliste → Aftaler, hvis de i stedet skal adskilles.');
             return;
         }
@@ -515,7 +539,7 @@ export function handleTogetherAction() {
         const nameOf = messageName;
         const via = togetherPath(next, a, b);
         window.notifyError?.(`Skal sammen blev ikke gemt: ${nameOf(a)} og ${nameOf(b)} har en Undgå hinanden-aftale, `
-            + `men ville komme til at stå sammen${via && via.length ? ` via ${namesText(via.map(nameOf))}` : ''}. `
+            + `${endSentence(`men ville komme til at stå sammen${via && via.length ? ` via ${namesText(via.map(nameOf))}` : ''}`)} `
             + 'Ret eller fjern undgåelsen under Elevliste → Aftaler først.');
         return;
     }
@@ -565,7 +589,7 @@ export function handlePreferAction(main, ids) {
         && sep.ids.map(x => String(x).trim()).includes(id)));
     if (avoided.length) {
         window.notifyError?.(`Gerne med én af blev ikke gemt: ${nameOf(mainId)} har en Undgå hinanden-aftale med `
-            + `${namesText(avoided.map(nameOf))}. Fjern undgåelsen under Elevliste → Aftaler først, `
+            + `${endSentence(namesText(avoided.map(nameOf)))} Fjern undgåelsen under Elevliste → Aftaler først, `
             + 'eller lav aftalen uden de elever.');
         return;
     }

@@ -201,10 +201,14 @@ export function useModalFocus(containerRef, options = {}) {
     // overskyder), rammer også overlayet: browseren sender klikket til
     // nærmeste fælles forælder. Derfor huskes, hvor knappen blev trykket ned.
     // Kun et tryk, der både startede og sluttede på overlayet, tæller som
-    // "klik udenfor".
+    // "klik udenfor". Den anden vej gælder også: man trykker lidt uden for
+    // vinduet og trækker ind over feltet for at markere (637. gennemsyn).
     let pressedOnBackdrop = false;
     const onMousedown = (e) => {
         pressedOnBackdrop = e.target === containerRef.value;
+    };
+    const onMouseup = (e) => {
+        if (e.target !== containerRef.value) pressedOnBackdrop = false;
     };
     function onBackdropClick(e) {
         if (e.target !== e.currentTarget || !pressedOnBackdrop) return;
@@ -260,6 +264,7 @@ export function useModalFocus(containerRef, options = {}) {
         syncModalBodyClass();
         document.addEventListener('keydown', onKeydown);
         containerRef.value?.addEventListener('mousedown', onMousedown);
+        containerRef.value?.addEventListener('mouseup', onMouseup);
         // nextTick: indholdet er først i DOM'en efter den første render.
         await nextTick();
         // Er vinduet lukket igen i mellemtiden (to hurtige Escape), har
@@ -282,6 +287,7 @@ export function useModalFocus(containerRef, options = {}) {
     onUnmounted(() => {
         document.removeEventListener('keydown', onKeydown);
         containerRef.value?.removeEventListener('mousedown', onMousedown);
+        containerRef.value?.removeEventListener('mouseup', onMouseup);
         const i = openModals.lastIndexOf(containerRef);
         if (i > -1) openModals.splice(i, 1);
         syncModalBodyClass();

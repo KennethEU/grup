@@ -106,11 +106,14 @@ export const modalActions = {
     //
     // `highlight` er elev-id'er: de aftaler, der rører dem, markeres og rulles
     // frem. Bruges af advarslen over grupperne ("Vis aftalen"), så læreren ikke
-    // selv skal lede efter den aftale, advarslen handler om.
+    // selv skal lede efter den aftale, advarslen handler om. Undgå hinanden og
+    // Gerne med én af markeres på aftalens egen nøgle (avoidKey og preferKey i
+    // ruleMarks.js), ikke på eleverne.
     openAgreements: (tab = 'together', highlight = [], returnToRecipe = false) => {
         modalState.agreementsReturnToRecipe = returnToRecipe;
         state.agreementTab = ['separate', 'prefer'].includes(tab) ? tab : 'together';
         state.agreementHighlight = [...highlight].map(id => String(id).trim());
+        state.agreementShowNewest = false;
         state.showAgreementsModal = true;
     },
 

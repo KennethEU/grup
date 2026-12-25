@@ -114,6 +114,36 @@ describe('sameNameDetailById', () => {
         expect(sameNameDetailById.value.get('r3')).toBe('nr. 3 i elevlisten');
     });
 
+    // To hold samlet i én klasse: holdet står som femte kolonne, og de tre
+    // første celler er ens (607. gennemsyn).
+    it('er de første celler ens, står det, der er forskelligt, også længere til højre', () => {
+        const cls = state.currentClass;
+        cls.columns = ['Navn', 'Køn', 'Niveau', 'Sprog', 'Hold', 'Note'];
+        const same = { Køn: 'Dreng', Niveau: 'Mellem', Sprog: 'Tysk' };
+        Object.assign(cls.data[0], same, { Hold: '2a', Note: 'En lang note, som ikke skal op på skærmen' });
+        Object.assign(cls.data[2], same, { Hold: '2b', Note: 'En anden lang note om en elev' });
+        expect(messageName('r1')).toBe('Emil Hansen (2a)');
+        expect(messageName('r3')).toBe('emil  hansen (2b)');
+        // Skjult: pladsen. Den lange note bruges aldrig.
+        cls.hiddenColumns = ['Hold'];
+        expect(messageName('r1')).toBe('Emil Hansen (nr. 1 i elevlisten)');
+        // Mangler den ene et hold, er det heller ikke nok.
+        cls.hiddenColumns = [];
+        cls.data[2].Hold = '';
+        expect(messageName('r1')).toBe('Emil Hansen (nr. 1 i elevlisten)');
+    });
+
+    it('tre med samme navn: to kolonner tilsammen kan skille dem ad', () => {
+        const cls = state.currentClass;
+        cls.columns = ['Navn', 'A', 'B', 'C', 'Hold', 'Nummer'];
+        cls.data[1].Navn = 'Emil Hansen';
+        const same = { A: 'x', B: 'y', C: 'z' };
+        Object.assign(cls.data[0], same, { Hold: '2a', Nummer: '1' });
+        Object.assign(cls.data[1], same, { Hold: '2b', Nummer: '1' });
+        Object.assign(cls.data[2], same, { Hold: '2b', Nummer: '2' });
+        expect(['r1', 'r2', 'r3'].map(id => sameNameDetailById.value.get(id))).toEqual(['2a, 1', '2b, 1', '2b, 2']);
+    });
+
     it('pladsen tælles, som elevlisten står sorteret', () => {
         state.currentClass.hiddenColumns = ['Karakter'];
         // Sorteret efter Køn står de to drenge øverst: r1, r3, r2. Læreren

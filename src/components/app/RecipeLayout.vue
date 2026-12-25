@@ -43,6 +43,8 @@ function onClose() { isOpen.value = false; }
 // begynder og slutter dér (ikke et træk, der markerer tekst inde i vinduet).
 let downOnBackdrop = false;
 function onPointerDown(e) { downOnBackdrop = e.target === dialog.value; }
+// Den anden vej: trykket ned på mørket og sluppet inde i vinduet (637.).
+function onPointerUp(e) { if (e.target !== dialog.value) downOnBackdrop = false; }
 function onClick(e) {
     if (downOnBackdrop && e.target === dialog.value) close();
     downOnBackdrop = false;
@@ -95,7 +97,7 @@ onUnmounted(() => window.removeEventListener('recipe-dialog:request', onDialogRe
 
         <!-- id'et er guidens greb (RecipeGuide.vue): klassen deles med telefonbeskeden -->
         <dialog ref="dialog" id="recipe-dialog" class="recipe-dialog" :aria-label="kicker"
-                @close="onClose" @pointerdown="onPointerDown" @click="onClick">
+                @close="onClose" @pointerdown="onPointerDown" @pointerup="onPointerUp" @click="onClick">
             <div class="recipe-dialog__panel">
                 <header class="recipe-dialog__head">
                     <span class="recipe__kicker">{{ kicker }}</span>

@@ -11,11 +11,13 @@
 //   node tools/maal-efternoelere.mjs [antal forsøg, standard 20]
 //   UDEN_PENDING=1 node tools/maal-efternoelere.mjs    (som før 371.)
 //   UDEN_REPARATION=1 node tools/maal-efternoelere.mjs (uden reparationsrunden,
-//                                                      improveClusterPlacements)
+//                                                      settlePlacements)
+// Siden 620. (24/12) er runden settlePlacements(), som vinduet bruger (Klyng,
+// størrelserne og Klyng igen). Tallene ovenfor er fra før.
 import { readFileSync } from 'node:fs';
 const R = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const { run } = await import(R + '/motor/engine/engine.js');
-const { findBestGroup, aloneInClusterRules, improveClusterPlacements } = await import(R + '/src/js/modules/placement.js');
+const { findBestGroup, aloneInClusterRules, settlePlacements } = await import(R + '/src/js/modules/placement.js');
 const { appBudget } = await import(R + '/src/js/modules/engineInput.js');
 const cls = JSON.parse(readFileSync(R + '/testdata/realistisk_klasse.json', 'utf8'));
 const rows = cls.rows.map((r, i) => ({ ...r, _rowId: 'k' + i }));
@@ -51,7 +53,7 @@ for (const [name, rules] of Object.entries(RECIPES)) {
       g.members.push(sid);
       moves.push({ student, group: g });
     }
-    if (!process.env.UDEN_REPARATION) improveClusterPlacements(moves, groups, ctx);
+    if (!process.env.UDEN_REPARATION) settlePlacements(moves, groups, ctx);
     { const G = groups.length; const cap = Math.max(5, Math.ceil(rows.length / G)); const sz = groups.map((g) => g.members.length); if (Math.max(...sz) > cap || Math.max(...sz) - Math.min(...sz) > 1 + (cap > 5 ? 0 : 1)) { over5++; console.log('  ujævne størrelser', name, sz.join(','), 'loft', cap); } }
     const countAlone = (gs) => { let n = 0; for (const g of gs) for (const m of g.members) if (aloneInClusterRules(all.find((r) => r._rowId === m), g, { idCol: '_rowId', rules, allStudents: all }).length) n++; return n; };
     const before = countAlone(base.map((m) => ({ members: m })));

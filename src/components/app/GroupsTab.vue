@@ -9,6 +9,7 @@
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { debounce } from '../../js/modules/utils.js';
+import { pickColumns } from '../../js/modules/gridColumns.js';
 import { lockStillHeld } from '../../js/modules/classLock.js';
 import GroupResultsPanel from '../views/GroupResultsPanel.vue';
 import HintsStack from '../HintsStack.vue';
@@ -29,13 +30,7 @@ const isMatrix = computed(() => reactiveState.activeView === 'matrix');
 const showingClass = ref(false);
 
 // ── Antal kolonner i gruppenettet ──────────────────────────────────────────
-// Med `auto-fill` kan få grupper stå klemt i venstre side af en bred skærm,
-// eller én gruppe stå alene på sidste række. Her måles bredden, og antallet af
-// kolonner vælges, så sidste række bliver så fuld som muligt. Vi vælger ikke
-// under halvdelen af det, der kan være plads til (så 7 grupper ikke bliver til
-// én lang søjle), og ved lige gode valg vinder det største antal.
-const MIN_COL = 280;   // px, mindstebredden på en kolonne
-const COL_GAP = 36;    // px, samme mellemrum som i CSS nedenfor
+// Her måles bredden; reglen for antallet står i gridColumns.js.
 const root = ref(null);
 const groupCount = computed(() => {
     const list = isMatrix.value ? reactiveState.storedMatrixGroups : reactiveState.storedStandardGroups;
@@ -43,18 +38,6 @@ const groupCount = computed(() => {
 });
 const hasGroups = computed(() => groupCount.value > 0);
 
-function pickColumns(width, n) {
-    const fit = Math.max(1, Math.floor((width + COL_GAP) / (MIN_COL + COL_GAP)));
-    if (n <= 1) return 1;
-    const most = Math.min(fit, n);
-    const least = Math.min(most, Math.max(fit > 1 ? 2 : 1, Math.ceil(fit / 2)));
-    let best = most, bestGap = Infinity;
-    for (let c = most; c >= least; c--) {
-        const gap = (c - (n % c)) % c; // tomme pladser på sidste række
-        if (gap < bestGap) { best = c; bestGap = gap; }
-    }
-    return best;
-}
 function updateColumns() {
     const el = root.value;
     if (!el) return;

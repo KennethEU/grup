@@ -129,12 +129,40 @@ describe('pushRun — hvad der overhovedet kommer i stakken', () => {
         expect(previewRunGroups(0).map(g => [g.name, g.members])).toEqual([['Nu', ['r2']]]);
     });
 
-    it('tæller kun elever der er til stede', () => {
+    // Kørslen lægges til side ved den NÆSTE dannelse, og da er dagens fravær
+    // tit lige sat. Tallet skal være dem, kortene viser (597.).
+    it('tæller de elever, der står i kørslens grupper, ikke dagens fremmødte', () => {
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ['r1', 'r2'] }, { name: 'Group 2', members: ['r3'] }];
+        state.storedMatrixGroups = [{ name: 'Group 1', members: ['r1', 'r3'] }];
         state.currentClass.data[1]._excluded = true;
-        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1'] }];
         pushRun();
 
-        expect(listRuns()[0].presentCount).toBe(2);
+        expect(listRuns()[0]).toMatchObject({ studentCount: 3, matrixStudentCount: 2 });
+    });
+
+    // Kan klassen kun deles på én måde, giver en ny dannelse de samme grupper.
+    // Aftalen, der blev lavet imens, skal alligevel kunne hentes tilbage (597.).
+    it('samme grupper med en ny aftale ligger for sig, så "tag alt med" ikke taber aftalen', () => {
+        const groups = () => [{ name: 'Group 1', members: ['r1', 'r2'] }, { name: 'Group 2', members: ['r3'] }];
+        state.storedStandardGroups = [{ name: 'Group 1', members: ['r1', 'r2', 'r3'] }];
+        markClean('standard');
+        pushRun();
+        state.storedStandardGroups = groups();
+        markClean('standard');
+        // Læreren laver en aftale og danner igen: samme grupper.
+        state.currentClass.separations = [{ ids: ['r1', 'r3'] }];
+        pushRun();
+        state.storedStandardGroups = groups();
+        markClean('standard');
+        expect(listRuns()).toHaveLength(2);
+        expect(unsavedRecipeChanges()).toEqual([]);   // "intet går tabt"
+
+        restoreRun(1, true);
+        expect(state.currentClass.separations).toEqual([]);
+        expect(settingsChanges(0)).toEqual(['agreements']);
+        restoreRun(0, true);
+        expect(state.currentClass.separations).toEqual([{ ids: ['r1', 'r3'] }]);
     });
 });
 

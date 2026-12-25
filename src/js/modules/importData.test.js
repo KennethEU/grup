@@ -746,6 +746,20 @@ describe('readClassText: en sumlinje nederst (342. gennemsyn)', () => {
         expect(middle.data.map(d => d.Navn)).toEqual(['Anna', 'Snit', 'Bo']);
     });
 
+    it('tallet i samme celle som ordet er også en sumlinje (602.)', () => {
+        const names = 'Anna Holm\nBo Juul\nClara Krag\n';
+        for (const label of ['I alt: 3', 'I alt 3 elever', 'Antal elever: 3', 'Total (3)']) {
+            for (const text of [names + label, label + '\n' + names, 'Navn\n' + names + label]) {
+                const r = readClassText(text, 'auto', 40);
+                expect(r.data.map(d => d.Navn), text).toEqual(['Anna Holm', 'Bo Juul', 'Clara Krag']);
+                expect(r.warnings.join(' '), text).toContain(`"${label}"`);
+            }
+        }
+        for (const label of ['Sum Jensen', 'Total', 'Elev 3', 'Snit-Hansen']) {
+            expect(readClassText(names + label, 'auto', 40).data.map(d => d.Navn), label).toContain(label);
+        }
+    });
+
     it('"Antal elever" nederst og "Gennemsnit" over den springes begge over (564.)', () => {
         const r = readClassText(list + 'Gennemsnit\t\t8,25\nAntal elever\t4\t\n', 'auto', 40);
         expect(r.data.map(d => d.Navn)).toEqual(['Anna', 'Bo', 'Ce', 'Dan']);

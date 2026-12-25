@@ -15,6 +15,7 @@ import { groupTopic } from './groupTopic.js';
 import { EXCEL_UNAVAILABLE_MESSAGE, reportPartUnavailable } from './newBuild.js';
 import { memberDisplayName, memberIdStr, isMemberAbsent, isMemberGone, buildStudentIndex } from './students.js';
 import { groupDisplayName, groupShortName } from './groups.js';
+import { clipLongCells, CLIPPED_REASON } from './excelLimit.js';
 import { todayStamp, safeFileName } from './utils.js';
 
 /** Navnene på de to gruppesæt, som de står på fanerne i Excel-filen. */
@@ -173,6 +174,10 @@ export async function downloadGroupsWorkbook({ sets, layout }) {
         return false;
     }
 
+    // Navnet tages nu, sammen med grupperne. Skifter læreren klasse, mens
+    // biblioteket hentes, fik filen ellers den nye klasses navn (649.).
+    const fileName = workbookFileName(sheets);
+
     // Excel-biblioteket er stort (knap 500 kB) og hentes først her, når
     // læreren faktisk beder om en fil. Se src/vendor/README.md for hvorfor det
     // ligger i repo'et i stedet for at komme fra npm.
@@ -187,6 +192,7 @@ export async function downloadGroupsWorkbook({ sets, layout }) {
         return false;
     }
 
+    let clipped = false;
     try {
         const wb = XLSX.utils.book_new();
         for (const sheet of sheets) {
@@ -194,16 +200,18 @@ export async function downloadGroupsWorkbook({ sets, layout }) {
             // begynder med "=" bliver stående som tekst, ikke som en formel.
             const ws = XLSX.utils.aoa_to_sheet(sheet.rows);
             ws['!cols'] = columnWidths(sheet.rows);
+            if (clipLongCells(ws).length > 0) clipped = true;
             XLSX.utils.book_append_sheet(wb, ws, sheet.name);
         }
         const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-        saveAs(new Blob([bytes], { type: XLSX_MIME }), workbookFileName(sheets));
+        saveAs(new Blob([bytes], { type: XLSX_MIME }), fileName);
     } catch (e) {
         console.error(e);
         window.notifyError?.('Excel-filen kunne ikke laves.');
         return false;
     }
 
-    window.notifySuccess?.('Excel-filen er hentet.');
+    if (clipped) window.notifyInfo?.(`Excel-filen er hentet, men en meget lang tekst er klippet af. ${CLIPPED_REASON}`);
+    else window.notifySuccess?.('Excel-filen er hentet.');
     return true;
 }

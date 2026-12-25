@@ -9,7 +9,7 @@ vi.mock('./storage.js', () => ({
     getTopic: (name, prefix) => topics[`${prefix}${name}`] || null,
 }));
 
-import { openOverview, LONG_GROUP, LONG_COLUMNS } from './overview.js';
+import { openOverview, printedLines, LONG_GROUP, LONG_COLUMNS } from './overview.js';
 
 // window.open erstattes af en opsamler, så vi kan læse den genererede HTML.
 let written;
@@ -217,7 +217,7 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
         const perBlock = LONG_GROUP * LONG_COLUMNS;
         topics['S_Group 3'] = 'Klima';
         state.storedStandardGroups = [
-            { name: 'Group 1', members: ids(LONG_GROUP) },
+            { name: 'Group 1', members: ids(4) },
             { name: 'Group 2', members: ids(LONG_GROUP + 1) },
             { name: 'Group 3', members: ids(perBlock + 1) },
         ];
@@ -267,6 +267,103 @@ describe('openOverview — udskriften viser navne, ikke interne id\'er', () => {
             .filter(r => r !== ' long' && r.includes('<h3>'));
         const names = rowsHtml.map(r => [...r.matchAll(/<h3>Gruppe (\d+)/g)].map(m => +m[1]));
         expect(names).toEqual([[1, 2, 3], [4], [5], [6, 7]]);
+    });
+
+    // Et langt emne som oprindelse rykker ned under navnet, så en matrixgruppe
+    // på 27 blev for høj til siden, og de sidste elever stod øverst på den
+    // næste uden gruppenavn (599. gennemsyn). Højden afgør formen, ikke kun
+    // antallet. Målt som PDF: tools/udskrift-lange-grupper.spec.ts.
+    describe('højden afgør, om en gruppe får hele bredden', () => {
+        // Matrix med m grupper på size elever: én fra hver stamgruppe.
+        const setMatrix = (sizes, topic) => {
+            const data = [], home = [], mtx = sizes.map((_, g) => ({ name: `Group ${g + 1}`, members: [] }));
+            for (let i = 0; i < Math.max(...sizes); i++) {
+                home.push({ name: `Group ${i + 1}`, members: [] });
+                if (topic) topics[`S_Group ${i + 1}`] = topic;
+                sizes.forEach((size, g) => {
+                    if (i >= size) return;
+                    const id = `e${i}_${g}`;
+                    data.push({ _rowId: id, Navn: `Anna Holm ${i}` });
+                    home[i].members.push(id);
+                    mtx[g].members.push(id);
+                });
+            }
+            state.currentClass = { name: '3x', data };
+            state.storedStandardGroups = home;
+            state.storedMatrixGroups = mtx;
+        };
+        const matrixForms = () => [...written.split('Matrixgrupper</h2>')[1]
+            .matchAll(/<div class="(group[^"]*)">/g)].map(m => m[1]);
+
+        it('27 med et langt emne får hele bredden, 27 med et kort emne gør ikke', () => {
+            setMatrix([27, 27], 'Globalisering og ulighed i Danmark');
+            openOverview();
+            expect(matrixForms()).toEqual(['group long', 'group long']);
+
+            written = '';
+            setMatrix([27, 27], 'Klima');
+            openOverview();
+            expect(matrixForms()).toEqual(['group', 'group']);
+        });
+
+        it('en stor gruppe følger med, når en anden i runden er for høj', () => {
+            setMatrix([LONG_GROUP + 1, LONG_GROUP, 4], 'Klima');
+            openOverview();
+            expect(matrixForms()).toEqual(['group long', 'group long', 'group']);
+        });
+
+        it('stykker en lang gruppe, så ingen spalte er for høj', () => {
+            setMatrix([80], 'Globalisering og ulighed i Danmark');
+            openOverview();
+            // 80 elever på halvanden linje er 124 linjer: for meget til 3 x 35.
+            expect(matrixForms()).toEqual(['group long', 'group long']);
+            const part = written.split('Matrixgrupper</h2>')[1];
+            expect((part.match(/<li>/g) || []).length).toBe(80);
+        });
+
+        it('præcis 30 på én linje bliver i én kolonne', () => {
+            setMatrix([LONG_GROUP, LONG_GROUP, LONG_GROUP], 'Klima');
+            openOverview();
+            expect(matrixForms()).toEqual(['group', 'group', 'group']);
+        });
+
+        // 23 på halvanden linje er 35,7: over kanten. 22 er 34,1: under, men
+        // ikke når matrixgruppen selv har et emne på to linjer.
+        it('gruppens eget emne tæller med', () => {
+            setMatrix([22], 'Globalisering og ulighed i Danmark');
+            openOverview();
+            expect(matrixForms()).toEqual(['group']);
+
+            written = '';
+            topics['M_Group 1'] = 'Er den danske velfærdsstat under pres fra globaliseringen?';
+            openOverview();
+            expect(matrixForms()).toEqual(['group long']);
+        });
+
+        it('side 1 har mindre plads, fordi dokumentets hoved står der', () => {
+            const long = 'Karoline Victoria Bøgh Brandstrup-Østergaard';
+            // 24 på én linje og 6 på to er 34,3 linjer: mellem 33 og 35.
+            const data = Array.from({ length: 30 }, (_, i) => ({ _rowId: `p${i}`, Navn: i < 6 ? long : 'Anna Holm' }));
+            const big = [{ name: 'Group 1', members: data.map(d => d._rowId) }];
+            state.currentClass = { name: '3x', data };
+            state.storedStandardGroups = null;
+            state.storedMatrixGroups = big;
+            openOverview();
+            expect(matrixForms()).toEqual(['group long']);
+
+            written = '';
+            state.storedStandardGroups = [{ name: 'Group 1', members: ['p0'] }];
+            openOverview();
+            expect(matrixForms()).toEqual(['group']);
+        });
+
+        it('regner linjerne som på papiret', () => {
+            // Målt i de tre browsere: 24,5, 38 og 42 px à 24,5 px pr. linje.
+            expect(printedLines('Anna Holm', '', '')).toBe(1);
+            expect(printedLines('Anna Holm', '', 'Klima')).toBe(1);
+            expect(printedLines('Anna Holm', '', 'Globalisering og ulighed i Danmark')).toBeCloseTo(1.55, 2);
+            expect(printedLines('Karoline Victoria Bøgh Brandstrup-Østergaard', '', '')).toBeCloseTo(1.71, 2);
+        });
     });
 
     it('lader navnet få pladsen foran oprindelses-mærkatet', () => {

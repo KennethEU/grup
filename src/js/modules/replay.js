@@ -37,6 +37,11 @@ export const DEFAULT_SPEED_MS = 60;
 
 let timer = null;
 
+// Den hastighed, læreren sidst valgte, så længe fanen er åben. Et klik uden
+// for menuen lukker afspilleren, og før stod feltet på 60 igen, næste gang den
+// blev åbnet (614. gennemsyn).
+let chosenSpeed = DEFAULT_SPEED_MS;
+
 /**
  * Regeltekst til én hændelse: "Adskil på Navn", eller null.
  *
@@ -301,7 +306,7 @@ export function start(recording, groupNames, lockedGroups, view = 'standard') {
         view,
         runIndex: recording.best_run_index || 0,
         frameIndex: 0,
-        speed: DEFAULT_SPEED_MS,
+        speed: chosenSpeed,
         playing: false,
         seating: [],
         last: null,
@@ -368,6 +373,7 @@ export function setSpeed(ms) {
     const safe = Number.isFinite(n)
         ? Math.max(MIN_SPEED_MS, Math.min(MAX_SPEED_MS, n))
         : DEFAULT_SPEED_MS;
+    chosenSpeed = safe;
     state.replay = { ...r, speed: safe };
     // Var afspilningen i gang, skal den nye hastighed gælde med det samme og
     // ikke først efter det bytte, der allerede er sat i gang.

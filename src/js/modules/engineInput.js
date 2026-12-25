@@ -49,7 +49,8 @@ const asText = (v) => (v === undefined || v === null) ? '' : nfc(String(v));
 /**
  * Hvilke elever motoren får som "frie" (dem, den skal placere): hverken
  * fraværende eller låst fast i en gruppe i visningen. Kontrakten: de
- * fraværende findes ingen steder i input, og de låstes celler sendes ikke.
+ * fraværende findes ingen steder i input, og af de låste sendes kun de
+ * forskellige værdier i talreglernes kolonner (lockedCells).
  *
  * Eksporteret, så opskriftens advarsel om en tal-regel på tekst
  * (numericRuleOnTextHint i hints.js) ser på præcis de elever, motoren ser.
@@ -139,6 +140,18 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         return out;
     });
 
+    // De låste elevers forskellige celler i talreglernes kolonner (586.,
+    // Kenneths ja 22/12 2026). Motoren regner spændet (laveste til højeste) af
+    // dem og de frie, så en låst gruppe ikke gør Ensartede og Balancér
+    // strengere. Kun værdierne, ikke hvem der har dem. Uden låste elever og
+    // talregler sendes feltet ikke, så input og aftryk er som før.
+    const lockedCells = {};
+    const lockedRows = present.filter(row => lockedIds.has(idOf(row)));
+    for (const r of rules) {
+        if (!lockedRows.length || !ORDERED_RULES.includes(r.type)) continue;
+        lockedCells[r.column] = [...new Set(lockedRows.map(row => asText(ownCell(row, r.column))))];
+    }
+
     const columnOrders = {};
     for (const r of rules) {
         if (!ORDERED_RULES.includes(r.type)) continue;
@@ -222,15 +235,31 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         return at === -1 ? topic : classTopics[at];
     };
     let spare = 1000;
+    // En låst gruppe uden et emne fra listen får emnet fra Opdel, som de nye
+    // grupper (592., Kenneths ja 25/12 2026). Motoren kender ikke de låstes
+    // celler, så den får gruppens fælles værdi pr. Opdel-regel: null, når de
+    // tilstedeværende ikke er ens. Uden Opdel eller emner sendes feltet ikke.
+    const splitColumns = rules.filter(r => r.type === RULE_TYPES.AGGREGATE).map(r => r.column);
+    const rowById = new Map(present.map(row => [idOf(row), row]));
+    const commonValue = (ids, column) => {
+        const cells = ids.map(id => asText(ownCell(rowById.get(id), column)));
+        const same = cells.length > 0 && cells.every(c => valueKey(c) === valueKey(cells[0]));
+        return same && valueKey(cells[0]) ? cells[0] : null;
+    };
     const lockedGroups = locked.map(g => {
         const number = groupNumberOf(g.name) ?? spare++;
-        return {
+        const members = presentMembers(g.members);
+        const group = {
             id: String(g.name),
             number,
             name: groupDisplayName(g.name),
-            members: presentMembers(g.members),
+            members,
             topic: (!isMatrix && g.topic && String(g.topic).trim()) ? listedTopic(String(g.topic).trim()) : null,
         };
+        if (classTopics.length && splitColumns.length && !classTopics.includes(group.topic)) {
+            group.splitValues = splitColumns.map(column => commonValue(members, column));
+        }
+        return group;
     });
 
     // Størrelsen, som læreren har sat den.
@@ -307,6 +336,7 @@ export function buildEngineInput({ cls, isMatrix, groupMode, overrideSettings = 
         // for en klasse uden aftalen præcis som før.
         agreements: prefer.length ? { together, avoid, prefer } : { together, avoid },
         lockedGroups,
+        ...(Object.keys(lockedCells).length ? { lockedCells } : {}),
         size,
         topics: classTopics,
         matrix,

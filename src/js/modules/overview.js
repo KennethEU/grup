@@ -12,10 +12,96 @@ import { UI_NAMES } from './page.js';
 // WebKit, 400. gennemsyn) har mindre plads: en række med tre grupper på 31
 // stod på første side under hovedet, tre på 32 blev skubbet til side 2, så
 // side 1 stod tom. 30 giver luft til et emne under gruppenavnet.
-// En længere gruppe får hele bredden og navnene i tre spalter (LONG_COLUMNS),
+// En højere gruppe får hele bredden og navnene i tre spalter (LONG_COLUMNS),
 // så den kan rumme tre gange så mange og stadig stå hel på én side.
 export const LONG_GROUP = 30;
 export const LONG_COLUMNS = 3;
+
+// Så høj kan en gruppe være og stadig stå hel på siden, talt i linjer à 24,5 px.
+// De 30 elever gælder navne på én linje. Et langt emne som oprindelse
+// ("Globalisering og ulighed i Danmark") kan ikke stå ved siden af navnet og
+// rykker ned under det, så eleven fylder halvanden linje. En matrixgruppe på
+// 27 var derfor for høj til siden, og de sidste elever stod øverst på den
+// næste uden gruppenavn (599. gennemsyn, i alle tre browsere). Emnet under
+// gruppenavnet tæller med. Målt i Chromium, Firefox og Macens WebKit, som er
+// den strammeste: 35 linjer på en ny side og 33 på side 1, hvor dokumentets
+// hoved tager plads. Med mere bliver hele rækken skubbet til næste side, og
+// overskriften står alene tilbage.
+export const LONG_LINES = 35.2;
+export const LONG_LINES_FIRST_PAGE = 33;
+
+// Tallene følger stilen herunder: en kolonne er (A4 minus margener minus to
+// mellemrum) / 3 = 214 px, navnet er 13 px og oprindelsen 10 px skrift. En
+// elev på én linje er 24,5 px høj og tæller 1. En navnelinje mere er 17,5 px,
+// og en linje med oprindelse er 13,5 px.
+const COLUMN_PX = 214;
+const EXTRA_NAME_LINE = 17.5 / 24.5;
+const ORIGIN_LINE = 13.5 / 24.5;
+const TOPIC_LINE = 16 / 24.5;
+
+// Cirka så bred er teksten i Plus Jakarta Sans. Et skøn er nok: grænsen har
+// luft, og et rigtigt mål kræver, at skriften er hentet.
+function textPx(text, fontPx) {
+    let em = 0;
+    for (const ch of text) {
+        if (/[ijlI1.,' -]/.test(ch)) em += 0.27;
+        else if (/[frtJ]/.test(ch)) em += 0.38;
+        else if (/[mwæMWÆOQØG]/.test(ch)) em += 0.9;
+        else em += /\p{Lu}/u.test(ch) ? 0.68 : 0.6;
+    }
+    return em * fontPx;
+}
+
+/**
+ * Hvor meget en elev fylder på papiret, i linjer (1 = navn og oprindelse på
+ * én linje).
+ * @param {string} name  navnet
+ * @param {string} note  "fraværende", "ikke i klassen" eller ''
+ * @param {string} origin  stamgruppens emne eller korte navn, eller ''
+ */
+export function printedLines(name, note, origin) {
+    const nameWidth = textPx(name, 13) + (note ? textPx(` ${note}`, 10) : 0);
+    const nameLines = Math.max(1, Math.ceil(nameWidth / COLUMN_PX));
+    let lines = 1 + (nameLines - 1) * EXTRA_NAME_LINE;
+    if (origin) {
+        const originWidth = textPx(origin, 10);
+        // 8 px er luften mellem navnet og oprindelsen (column-gap).
+        if (nameLines > 1 || nameWidth + 8 + originWidth > COLUMN_PX) {
+            lines += Math.ceil(originWidth / COLUMN_PX) * ORIGIN_LINE;
+        }
+    }
+    return lines;
+}
+
+const linesOf = (members) => members.reduce((total, m) => total + m.lines, 0);
+// Emnet under gruppenavnet (12 px skrift), i de samme linjer.
+const topicLines = (topic) => Math.ceil(textPx(topic, 12) / COLUMN_PX) * TOPIC_LINE;
+// Kan eleverne stå under hinanden i én kolonne på én side med plads til room linjer?
+const fitsColumn = (members, room) => members.length <= LONG_GROUP
+    && linesOf(members) <= room;
+
+// Del en liste i stykker på højst "size", i samme rækkefølge.
+function chunks(items, size) {
+    const out = [];
+    for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+    return out;
+}
+
+/**
+ * En lang gruppe som blokke med op til tre spalter. Antallet af blokke er det
+ * mindste, hvor hver spalte kan stå på én side.
+ * @param {{html: string, lines: number}[]} members
+ * @param {number} room  så mange linjer er der plads til i en spalte
+ * @returns {{html: string, lines: number}[][][]}
+ */
+function longBlocks(members, room) {
+    for (let count = 1; ; count++) {
+        const blocks = chunks(members, Math.ceil(members.length / count))
+            .map(part => chunks(part, Math.ceil(part.length / LONG_COLUMNS)));
+        // En spalte med én elev kan ikke blive kortere, så løkken stopper altid.
+        if (blocks.flat().every(column => column.length === 1 || fitsColumn(column, room))) return blocks;
+    }
+}
 
 // Udskriften (Del → "Udskriv / gem som PDF").
 // Åbner et nyt vindue med stamgrupperne og matrixen sat op som et DOKUMENT:
@@ -63,14 +149,16 @@ export function openOverview() {
     // men de skal ikke stå på papiret som om de er der. Samme regel som på
     // gruppekortet: se isMemberAbsent() i students.js.
     const memberAbsent = (m) => isMemberAbsent(m, data, byId);
+    // En udmeldt elev (forslag W1) står med navn, men tydeligt markeret.
+    const memberNote = (m) => {
+        if (isMemberGone(m, data, byId)) return 'ikke i klassen';
+        return memberAbsent(m) ? 'fraværende' : '';
+    };
     const memberLine = (m) => {
         const name = esc(memberName(m));
-        // En udmeldt elev (forslag W1) står med navn, men tydeligt markeret.
-        if (isMemberGone(m, data, byId)) {
-            return `<span class="name"><span class="absent">${name}</span> <span class="absent-note">ikke i klassen</span></span>`;
-        }
-        return memberAbsent(m)
-            ? `<span class="name"><span class="absent">${name}</span> <span class="absent-note">fraværende</span></span>`
+        const note = memberNote(m);
+        return note
+            ? `<span class="name"><span class="absent">${name}</span> <span class="absent-note">${note}</span></span>`
             : `<span class="name">${name}</span>`;
     };
 
@@ -98,49 +186,51 @@ export function openOverview() {
 
     // Én gruppe: navnet, emnet (hvis der er et) og eleverne. I matrixen står
     // stamgruppens emne (eller dens forkortede navn) ude til højre.
-    const groupBlock = (g, prefix, withOrigin) => {
-        const topic = topicOf(g, prefix);
-        // Hver elev som én <li>, færdig HTML.
-        const members = (g.members || []).map(m => {
+    //
+    // Eleverne regnes for hele runden først (membersOf), for er én gruppe for
+    // høj, skal de andre store grupper have samme form (se rows).
+    const membersOf = (g, withOrigin) => {
+        // Hver elev som én <li>, færdig HTML, og hvor meget den fylder.
+        return (g.members || []).map(m => {
             let origin = '';
+            let text = '';
             if (withOrigin) {
                 const id = memberId(m);
-                const text = studentTopicMap[id] || standardGroupMap[id] || '';
+                text = studentTopicMap[id] || standardGroupMap[id] || '';
                 // "fra" står kun for skærmlæseren: uden det læses linjen
                 // "Anna Klimapolitik", som om emnet var en del af navnet.
                 if (text) origin = `<span class="origin"><span class="sr-only">fra </span>${esc(text)}</span>`;
             }
-            return `<li>${memberLine(m)}${origin}</li>`;
+            return {
+                html: `<li>${memberLine(m)}${origin}</li>`,
+                lines: printedLines(String(memberName(m) || ''), memberNote(m), text),
+            };
         });
+    };
+    const memberList = (items) => list(items.map(item => item.html));
+    const groupBlock = (g, prefix, members, room, asLong) => {
+        const topic = topicOf(g, prefix);
         if (members.length === 0) {
             return [{ long: false, html: `<div class="group">${head(g, topic)}${list(['<li class="empty">Ingen elever</li>'])}</div>` }];
         }
-        if (members.length <= LONG_GROUP) {
-            return [{ long: false, html: `<div class="group">${head(g, topic)}${list(members)}</div>` }];
+        if (!asLong) {
+            return [{ long: false, html: `<div class="group">${head(g, topic)}${memberList(members)}</div>` }];
         }
         // En lang gruppe kan ikke stå hel i én kolonne. Før blev den delt
         // over to sider af browseren, og eleverne øverst på næste side stod
         // uden gruppenavn over (365. gennemsyn). Nu får den hele bredden og
         // navnene i tre spalter, så den står hel på én side. Er den for lang
-        // til selv det (over 90), deles den her i lige store stykker, og
+        // til selv det (højst 90 elever), deles den her i lige store stykker, og
         // hvert stykke efter det første hedder "Gruppe 3 (fortsat)".
         //
         // De tre spalter er tre lister i HTML'en, ikke CSS-spalter
         // ("columns: 3"): Safari udskriver CSS-spalter som én lang spalte,
         // og gruppen løb så over tre sider (400. gennemsyn, målt med Macens
         // WebKit). Spalterne fyldes oppefra og ned, som før.
-        const perBlock = LONG_GROUP * LONG_COLUMNS;
-        const blocks = Math.ceil(members.length / perBlock);
-        const size = Math.ceil(members.length / blocks);
-        const out = [];
-        for (let b = 0; b < blocks; b++) {
-            const part = members.slice(b * size, (b + 1) * size);
-            const perColumn = Math.ceil(part.length / LONG_COLUMNS);
-            const columns = [];
-            for (let c = 0; c < part.length; c += perColumn) columns.push(list(part.slice(c, c + perColumn)));
-            out.push({ long: true, html: `<div class="group long">${b === 0 ? head(g, topic) : head(g, '', true)}<div class="cols">${columns.join('')}</div></div>` });
-        }
-        return out;
+        return longBlocks(members, room).map((columns, b) => ({
+            long: true,
+            html: `<div class="group long">${b === 0 ? head(g, topic) : head(g, '', true)}<div class="cols">${columns.map(memberList).join('')}</div></div>`,
+        }));
     };
 
     // Grupperne i rækker af tre, skrevet i HTML'en. Hver række er én blok,
@@ -150,14 +240,23 @@ export function openOverview() {
     // kunne blive skåret over (400. gennemsyn). En lang gruppe får sin egen
     // række over hele bredden, og grupperne efter den fortsætter i en ny række,
     // ligesom i det gamle gitter.
-    const rows = (groups, prefix, withOrigin) => {
+    const rows = (groups, prefix, withOrigin, firstPage) => {
+        const members = groups.map(g => membersOf(g, withOrigin));
+        const lines = firstPage ? LONG_LINES_FIRST_PAGE : LONG_LINES;
+        const room = groups.map(g => lines - topicLines(topicOf(g, prefix)));
+        // Matrixgrupper er næsten lige store. Er én af dem for høj til en
+        // kolonne, får de andre store grupper også hele bredden. Ellers stod
+        // de alene i hver sin høje række, og tre grupper på 30 fyldte tre
+        // sider i stedet for én eller to. Små grupper bliver i rækker af tre.
+        const anyLong = members.some((m, i) => !fitsColumn(m, room[i]));
+        const asLong = members.map((m, i) => !fitsColumn(m, room[i]) || (anyLong && linesOf(m) > room[i] / 2));
         const out = [];
         let row = [];
         const flush = () => {
             if (row.length) out.push(`<div class="row">${row.join('')}</div>`);
             row = [];
         };
-        groups.forEach(g => groupBlock(g, prefix, withOrigin).forEach(block => {
+        groups.forEach((g, i) => groupBlock(g, prefix, members[i], room[i], asLong[i]).forEach(block => {
             if (block.long) {
                 flush();
                 out.push(`<div class="row long">${block.html}</div>`);
@@ -263,7 +362,7 @@ export function openOverview() {
 
             /* En gruppe: tynd streg foroven, navnet, emnet, eleverne. */
             .group { break-inside: avoid; min-inline-size: 0; border-block-start: 1px solid oklch(0.2 0 0); padding-block-start: 7px; }
-            /* En lang gruppe (over 30 elever) står over hele bredden med
+            /* En lang gruppe (se LONG_GROUP og LONG_LINES) står over hele bredden med
                navnene i tre lister side om side, så den kan holdes samlet på
                én side. Listerne er delt i HTML'en, ikke med CSS-spalter, som
                Safari udskriver som én spalte. */
@@ -317,10 +416,10 @@ export function openOverview() {
         </header>
         <main>
         ${standardGroups ? `<section class="std"><h2>${both ? 'Runde 1 · ' : ''}Stamgrupper</h2>
-        ${rows(standardGroups, 'S_', false)}
+        ${rows(standardGroups, 'S_', false, true)}
         </section>` : ''}
         ${matrixGroups ? `<section class="mtx${standardGroups ? ' after-std' : ''}"><h2>${both ? 'Runde 2 · ' : ''}Matrixgrupper</h2>
-        ${rows(matrixGroups, 'M_', true)}
+        ${rows(matrixGroups, 'M_', true, !standardGroups)}
         </section>` : ''}
         </main>
         <div class="no-print">

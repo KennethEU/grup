@@ -63,7 +63,7 @@
    Klassen `recipe__lines--numbered` sættes af v-numbered-lines
    (vNumberedLines.js), ikke med `:has()`, som Firefox 115 ikke kender. */
 .recipe__lines:not(.recipe__lines--numbered) .recipe__no { display: none; }
-.recipe__lines.recipe__lines--numbered .recipe__hints { margin-inline-start: 36px; }
+.recipe__lines.recipe__lines--numbered :is(.recipe__hints, .recipe__spread) { margin-inline-start: 36px; }
 .recipe__no {
     position: relative;
     inline-size: 18px;
@@ -105,6 +105,18 @@
     letter-spacing: normal;
     line-height: 1.5;
     /* En forklaring, ikke en fejl: stille grå, ikke orange */
+    color: var(--ink-3);
+}
+
+/* Tallene under en Fordel-regel (RecipeRules.vue): stille og i flugt med
+   reglens tekst, som noterne ovenfor. */
+.recipe__spread {
+    flex-basis: 100%;
+    font-size: 13px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+    line-height: 1.5;
     color: var(--ink-3);
 }
 
@@ -579,7 +591,7 @@
 /* Forklaringen under målene hører til dem: tæt på, uden luft eller streg */
 .recipe-dialog .recipe__line--quiet { padding-block: 2px 6px; }
 .recipe-dialog .recipe__no { inline-size: 16px; font-size: 11px; }
-.recipe-dialog .recipe__lines.recipe__lines--numbered .recipe__hints { margin-inline-start: 30px; }
+.recipe-dialog .recipe__lines.recipe__lines--numbered :is(.recipe__hints, .recipe__spread) { margin-inline-start: 30px; }
 /* "Luk" står i flugt med etiketten og linjerne (knappens egen polstring er 8 px) */
 .recipe-dialog__foot .recipe__textbtn:first-child { margin-inline-start: -8px; }
 .recipe-dialog .recipe__empty { font-size: 15px; }

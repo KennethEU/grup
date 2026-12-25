@@ -58,6 +58,15 @@ export function validateInput(input) {
     }
     if (input.view === 'matrix' && group.topic !== null) err('Låste matrixgrupper har ikke emner.');
   }
+  // De låste elevers celler (586.): kun kolonner, en talregel bruger, og kun
+  // når der er låste elever. Teksterne står uden elever.
+  if (input.lockedCells !== undefined) {
+    if (!lockedMembers.size) err('lockedCells uden låste elever.');
+    for (const [column, cells] of Object.entries(input.lockedCells || {})) {
+      if (!orderColumns.has(column)) err(`lockedCells for "${column}", som ingen Balancér/Ensartede/Saml bruger.`);
+      if (!Array.isArray(cells) || cells.some((cell) => typeof cell !== 'string')) err(`lockedCells for "${column}" skal være en liste af tekster.`);
+    }
+  }
   const agreements = input.agreements || {};
   for (const list of agreements.avoid || []) {
     if (list.length < 2) err('En Undgå-aftale har under to elever.');

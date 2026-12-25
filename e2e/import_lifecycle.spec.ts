@@ -82,6 +82,87 @@ test('sessioner, der ikke er i backuppen, siges i vinduet og i kvitteringen', as
     expect(await page.evaluate(() => localStorage.getItem('grupdk_history_existing.csv'))).toBeNull();
 });
 
+// Backuppen er taget, før læreren trykkede "Dan grupper". Eleverne er de samme, så
+// vinduet sagde intet og fremhævede "Overskriv mine" (604. gennemsyn).
+test('grupper, der ikke er i backuppen, siges i vinduet og i kvitteringen', async ({ page }) => {
+    await openImport(page, true);
+    await page.evaluate(() => {
+        const row = (window as any).appDebug.classStore.getClass('existing.csv').content.data[0];
+        localStorage.setItem('grupdk_groups_existing.csv', JSON.stringify({
+            standard: [{ name: 'Group 1', members: [row._rowId] }], matrix: null,
+        }));
+    });
+    await page.locator('input[type=file]').setInputFiles({
+        name: 'foer.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([{
+            filename: 'existing.csv', name: 'Existing', columns: ['Name'], data: [{ Name: 'Original' }],
+            rules: [], id_column: 'Name', groups: null, groupTopics: {}, history: [], sessions: {},
+        }])),
+    });
+    await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog.locator('.collision-risk')).toHaveText(
+        'Grupperne i klassen er ikke i backup-filen og forsvinder ved Overskriv mine.');
+    await expect(dialog.getByRole('button', { name: 'Importér som kopi' })).toHaveClass(/\bprimary\b/);
+    await dialog.getByRole('button', { name: 'Overskriv mine' }).click();
+    await expect(page.getByText('Grupperne i Existing var ikke i backup-filen og er fjernet sammen med den gamle'
+        + ' udgave af klassen.', { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('grupdk_groups_existing.csv'))).toBeNull();
+});
+
+// Aftaler, læreren har lavet efter backuppen, forsvandt uden et ord (606. gennemsyn).
+// Klassen, aftalen og backuppen laves i appen selv, så elevernes id'er er de rigtige.
+test('aftaler, der ikke er i backuppen, siges i vinduet og i kvitteringen', async ({ page }) => {
+    await openImport(page, true);
+    const entry = await page.evaluate(() => {
+        const store = (window as any).appDebug.classStore;
+        store.createClass('Aftaler', 'Name\nAnna\nBo\nCille');
+        const { content } = store.getClass('aftaler.csv');
+        const before = JSON.parse(JSON.stringify(content));
+        const [anna, bo, cille] = content.data.map((r: any) => r._rowId);
+        store.updateClass('aftaler.csv', { ...content,
+            separations: [{ ids: [anna, bo] }], preferGroups: [{ ids: [cille, anna, bo] }] });
+        return { ...before, filename: 'aftaler.csv', name: 'Aftaler', groups: null, groupTopics: {}, history: [], sessions: {} };
+    });
+    await page.locator('input[type=file]').setInputFiles({
+        name: 'foer.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([entry])),
+    });
+    await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog.locator('.collision-risk')).toHaveText(
+        '2 aftaler i klassen er ikke i backup-filen og forsvinder ved Overskriv mine.');
+    await expect(dialog.getByRole('button', { name: 'Importér som kopi' })).toHaveClass(/\bprimary\b/);
+    await dialog.getByRole('button', { name: 'Overskriv mine' }).click();
+    await expect(page.getByText('2 aftaler i Aftaler var ikke i backup-filen og er fjernet sammen med den gamle'
+        + ' udgave af klassen.', { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).appDebug.classStore.getClass('aftaler.csv').content.separations)).toEqual([]);
+});
+
+// Filnavnet følger ikke med et omdøb. Er klassen omdøbt siden backuppen, og hedder
+// en NY klasse det gamle navn, nævnte vinduet det gamle navn, og læreren kunne
+// tro, at det var den nye, der blev skrevet over (595. gennemsyn).
+test('en klasse omdøbt siden backuppen nævnes ved det navn, den har her', async ({ page }) => {
+    await openImport(page, true);
+    await page.evaluate(() => {
+        const store = (window as any).appDebug.classStore;
+        store.renameClass('existing.csv', 'Existing sidste år');
+        store.createClass('Existing', 'Name\nNy Elev');
+    });
+    await page.locator('input[type=file]').setInputFiles({
+        name: 'gammel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([{
+            filename: 'existing.csv', name: 'Existing', columns: ['Name'], data: [{ Name: 'Replacement' }],
+            rules: [], id_column: 'Name', groups: null, groupTopics: {}, history: [], sessions: {},
+        }])),
+    });
+    await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
+    const item = page.locator('dialog[open] .collision-list li');
+    await expect(item).toHaveCount(1);
+    await expect(item).toHaveText(/^\s*Existing sidste år\s+Omdøbt siden backuppen, hvor den hedder "Existing"\./);
+    await page.locator('dialog[open]').getByRole('button', { name: 'Overskriv mine' }).click();
+    // Den nye klasse er urørt, og kvitteringen bruger det navn, den gendannede fik.
+    await expect(page.getByText('1 elev i Existing (2) var ikke i backup-filen', { exact: false })).toBeVisible();
+    await expect.poll(() => storedStudents(page)).toEqual(['Ny Elev', 'Replacement']);
+});
+
 // Uden tab (backuppen har klassens elever og ingen sessioner mangler) er
 // "Overskriv mine" stadig hovedknappen (418. gennemsyn).
 test('uden tab er "Overskriv mine" fremhævet i sammenstødsvinduet', async ({ page }) => {
@@ -105,7 +186,7 @@ test('en backup uden sammenstød lukker ikke importen før næste fil er valgt',
         { name: 'workbook.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) },
     ]);
     await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
-    await page.getByRole('radio', { name: 'Students' }).check();
+    await page.getByRole('checkbox', { name: 'Students' }).check();
     await page.getByRole('button', { name: 'Importér dette ark' }).click();
     await expect.poll(() => storedStudents(page)).toEqual(['First', 'Sheet Student']);
 });
@@ -137,7 +218,7 @@ test('Escape i arkvælgeren afslutter ventetiden og tillader et nyt forsøg', as
     await expect(page.getByRole('button', { name: 'Importér filer', exact: true })).toBeEnabled();
     expect(await storedStudents(page)).toEqual([]);
     await page.getByRole('button', { name: 'Importér filer', exact: true }).click();
-    await page.getByRole('radio', { name: 'Students' }).check();
+    await page.getByRole('checkbox', { name: 'Students' }).check();
     await page.getByRole('button', { name: 'Importér dette ark' }).click();
     await expect(page.locator('tbody')).toContainText('Anna');
 });
@@ -246,16 +327,49 @@ test('en backup skriver ikke sit filnavn i navnefeltet, som "Indsæt tekst" dele
 });
 
 test('mangler navnet ved "Opret klasse", rulles navnefeltet frem og får fokus', async ({ page }) => {
-    // Med en lang liste står navnefeltet oven for skærmen, og beskeden
-    // står nederst under knappen (gennemsyn 543., 20/12 2026).
+    // Med en lang liste står navnefeltet oven for skærmen (gennemsyn 543.,
+    // 20/12 2026). Beskeden stod dengang nederst, uden for skærmen; nu står
+    // den ved feltet (645. gennemsyn).
     await page.setViewportSize({ width: 1280, height: 600 });
     await openImport(page);
     await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
     const rows = ['Navn\tKøn', ...Array.from({ length: 40 }, (_, i) => `Elev ${i + 1}\tPige`)];
     await page.locator('textarea').fill(rows.join('\n'));
     await page.getByRole('button', { name: 'Opret klasse' }).click();
-    await expect(page.getByText('Angiv venligst et navn til klassen.')).toBeVisible();
+    const error = page.locator('.error-msg');
+    await expect(error).toHaveText('Skriv et navn til klassen.');
+    await expect(error).toBeInViewport({ ratio: 1 });
     const name = page.locator('#import-class-name-paste');
     await expect(name).toBeFocused();
     await expect(name).toBeInViewport();
+    // Beskeden går væk, når hun skriver navnet.
+    await name.fill('2.b');
+    await expect(error).toHaveCount(0);
+});
+
+test('en fejl ved oprettelsen kan ses på en lav skærm, også når udsnittet fylder', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 600 });
+    await openImport(page);
+    await page.getByRole('button', { name: 'Indsæt tekst / Excel' }).click();
+    await page.locator('#import-class-name-paste').fill('2.b');
+    const error = page.locator('.error-msg');
+
+    // Intet indsat: beskeden står ved feltet.
+    await page.getByRole('button', { name: 'Opret klasse' }).click();
+    await expect(error).toHaveText('Indsæt eller skriv klasselisten her.');
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#import-raw-data')).toBeFocused();
+
+    // Kun kolonnenavne: beskeden står ved knappen og rulles frem.
+    await page.locator('#import-raw-data').fill('Navn\tKøn');
+    await expect(error).toHaveCount(0);
+    await page.getByRole('button', { name: 'Opret klasse' }).click();
+    await expect(error).toContainText('kun kolonnenavne');
+    await expect(error).toBeInViewport({ ratio: 1 });
+
+    // En PDF som klasseliste: beskeden stod lige under kanten.
+    await page.getByRole('button', { name: 'Upload fil eller gendan backup' }).click();
+    await page.locator('input[type=file]').setInputFiles([{ name: 'klasseliste.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') }]);
+    await expect(error).toContainText('Filtypen understøttes ikke');
+    await expect(error).toBeInViewport({ ratio: 1 });
 });

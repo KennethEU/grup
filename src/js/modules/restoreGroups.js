@@ -23,9 +23,9 @@ import { groupDisplayName } from './groups.js';
 import { unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling, topicKey } from './topics.js';
 import { MAX_ROWS_PER_CLASS } from './classStore.js';
-import { nameParts, FULL_NAME_HEADERS } from './headerWords.js';
-import { SHORT_NAME_COLUMN, pickShortNameInput, shortNames, splitIntoParts } from './shortNames.js';
-import { stripMarkBeforeTab, stripBulletSpace } from './csv.js';
+import { headerKey, nameParts, FULL_NAME_HEADERS } from './headerWords.js';
+import { SHORT_NAME_COLUMN, pickShortNameInput, shortNames, namesForShort, splitIntoParts } from './shortNames.js';
+import { stripMarkBeforeTab, stripBulletSpace, stripListNumber, numbersAreMarks, isEmptyListItem } from './csv.js';
 
 // ────────────────────────────────────────────────────────────────────────
 // Navne-normalisering
@@ -114,6 +114,40 @@ export function parseGroupValue(raw) {
 // Emnet står i gruppe 2 (efter kolon eller bindestreg) eller 3 (parentes).
 const HEADER_RE = /^(?:gruppe|group)\s*(\d+)\s*(?:[:\-–—]\s*(?:[-–—]\s*)?(.*)|\((.+)\))?$/i;
 
+// "Gruppe 2 Klima", "Gruppe 2. Klima" og "Gruppe 2 4 elever": intet tegn foran
+// emnet. Før blev overskriften til en ny elev, og navnene under den kom i
+// gruppen før (647. gennemsyn). Emnet skal begynde med stort, så en linje som
+// "Gruppe 1 og 2 mødes" ikke er en overskrift. Uden i-flaget: med det passer
+// \p{Lu} også på små bogstaver.
+const BARE_HEADER_RE = /^(?:[Gg]ruppe|GRUPPE|[Gg]roup|GROUP) *(\d+)(?:\.? +(?=\p{Lu}|\d+ *(?:elev|elever|personer|medlemmer)$)(.+)|\.)$/u;
+
+// Overskriften i en linje, også med et listetegn foran ("• Gruppe 1",
+// "1.\tGruppe 1", "1. Gruppe 1"), eller null.
+function matchHeading(line) {
+    for (const t of [line, stripListNumber(stripBulletSpace(stripMarkBeforeTab(line))).trim()]) {
+        const match = t.match(HEADER_RE) || t.match(BARE_HEADER_RE);
+        if (match) return match;
+    }
+    return null;
+}
+
+// Et antal bag gruppens navn er ikke et emne: "Gruppe 1 (4 elever)",
+// "Gruppe 1: 4 elever", "Gruppe 1 (4)" og "Gruppe 1 - Klima (4 elever)". Før
+// kom "4 elever" på klassens emneliste, og emnerne runder antallet af grupper
+// (591. gennemsyn). Et tal uden et ord er kun et antal i parentes og med højst
+// to cifre: "Gruppe 1 - 1984" er et emne.
+const COUNT_RE = /(?:^|\s+)\(?\d+\s*(?:elev|elever|personer|medlemmer)\)?$/i;
+const PAREN_COUNT_RE = /^\d{1,2}$/;
+
+function headingTopicOf(match) {
+    const raw = (match[2] || match[3] || '').trim();
+    if (!match[2] && PAREN_COUNT_RE.test(raw)) return null;
+    // Bag et emne kun i parentes: "Klasser med 30 elever" kan være et emne.
+    const count = raw.match(COUNT_RE);
+    if (!count || (count.index > 0 && !raw.endsWith(')'))) return raw || null;
+    return raw.slice(0, count.index).trim() || null;
+}
+
 // Bagerst på en linje: " (fraværende)", appens egen markering.
 const ABSENT_RE = /\s*\((?:fraværende|fravaerende|absent)\)\s*$/i;
 
@@ -163,19 +197,8 @@ const MATRIX_SECTION_RE = /^(?:runde\s*\d+\s*·\s*)?matrixgrupper$/i;
  * kilde-parentesen og derefter "(fraværende)", så den sidste skal af først.
  * En parentes midt i navnet røres ikke, kun den der står yderst til højre.
  */
-// Et listenummer med mellemrum foran et navn: "1. Anna Holm", "12) Bo Berg".
-// Emnelisten rører ikke "2. verdenskrig" (topics.js), men et elevnavn
-// begynder aldrig med et tal og et punktum.
-const NUMBER_SPACE_RE = /^\d{1,3}[.)]\s+/;
-
 function cleanMemberLine(line) {
-    // Listetegn fra Word, Docs og mails ("1.\tAnna", "• Anna", "- Anna",
-    // "1. Anna"). De samme tegn som klasselisten og emnelisten (csv.js), så
-    // de tre veje ikke driver fra hinanden. Før blev "1. Anna Holm" kun
-    // fundet som en stavemåde, og et kort navn som "1. Bo" kunne blive en ny
-    // elev (472. gennemsyn).
-    let s = stripBulletSpace(stripMarkBeforeTab(String(line).trim()))
-        .replace(NUMBER_SPACE_RE, '').trim();
+    let s = String(line).trim();
     let absent = false;
 
     const gone = GONE_RE.test(s);
@@ -186,7 +209,36 @@ function cleanMemberLine(line) {
     }
     s = s.replace(SOURCE_RE, '').trim();
 
-    return { raw: s, absent, gone };
+    // Listetegn fra Word, Docs og mails ("1.\tAnna", "• Anna", "- Anna",
+    // "1. Anna", "1.Anna", "1 Anna", "(1) Anna"). De samme tegn som klasselisten
+    // og emnelisten (csv.js), så de tre veje ikke driver fra hinanden.
+    //
+    // `spellings` er linjen, som den står, uden punkttegn og uden nummer.
+    // chooseSpelling vælger den, klassen kender: hedder eleverne "1. elev",
+    // eller er emnet "2. verdenskrig", er tallet en del af navnet. Før blev
+    // det altid fjernet, og appens egen kopi af den klasse kunne ikke gendannes
+    // (647. gennemsyn).
+    const unbulleted = stripBulletSpace(stripMarkBeforeTab(s)).trim();
+    const raw = stripListNumber(unbulleted).trim();
+
+    return { raw, absent, gone, ...(raw !== s && { spellings: [s, unbulleted, raw] }) };
+}
+
+/** Alle måder, linjen kan læses på: som den står først, uden listetegn til sidst. */
+const spellingsOf = (item) => item.spellings || [item.raw];
+
+/** Linjen uden punkttegn, men med nummeret. */
+const withNumber = (item) => item.spellings?.[1] ?? item.raw;
+
+/**
+ * Vælg den læsning af linjen, klassen kender. Kender den ingen af dem, er
+ * nummeret kun et listenummer, når det er det i hele listen (`numbered`):
+ * "4. elev" beholder sit nummer, "4.Per Nyberg" gør ikke.
+ */
+function chooseSpelling(item, index, numbered) {
+    const known = spellingsOf(item).find(s => lookupName(index, s).length > 0);
+    // Et komma sidst på linjen er ikke en del af en ny elevs navn (649.).
+    return known ?? (numbered ? item.raw : withNumber(item)).replace(/\s*[,;]+$/, '');
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -208,6 +260,14 @@ export const MAX_PASTE_LINES = 2000;
 
 /** Højst så mange tegn på én linje. Et elevnavn er aldrig længere. */
 export const MAX_PASTE_LINE_CHARS = 200;
+
+// "Gruppe 1<tab>Gruppe 2" (grupper side om side) eller "Gruppe 1<tab>Anna<tab>Bo"
+// (én gruppe pr. række). "Gruppe 1:<tab>Klima" er en almindelig overskrift.
+function isSheetHeading(line) {
+    const cells = line.split('\t').map(c => c.trim()).filter(Boolean);
+    const isGroup = (c) => /^(?:gruppe|group)\s*\d+(?!\d)/i.test(c);
+    return cells.length > 1 && isGroup(cells[0]) && (cells.length > 2 || isGroup(cells[1]));
+}
 
 /**
  * Læs en indsat gruppeliste.
@@ -236,6 +296,19 @@ export function parseGroupsText(text) {
                  + 'ikke hele dokumentet.'
         };
     }
+    // Celler fra et regneark eller en tabel. Uden stoppet blev "Klima<tab>Gruppe
+    // 2 - EU" til et emne, og "Hvem er hvem?" spurgte om "Anna Holm<tab>Ida Li"
+    // (591. gennemsyn). At læse dem er forslag 472. Før loftet
+    // over tegnene: en række med mange grupper er tit en lang linje.
+    if (lines.some(isSheetHeading)) {
+        return {
+            groups: [], orphans: [],
+            error: 'Grupperne står i kolonner eller rækker, som i et regneark, og det kan '
+                 + 'Gendan ikke læse. Sæt dem under hinanden med ét navn på hver '
+                 + 'linje:\n\nGruppe 1\nEmma Hansen\nOliver Nielsen\n\n'
+                 + 'Gruppe 2\nIda Pedersen'
+        };
+    }
     const tooLong = nonEmptyLines.find(l => l.trim().length > MAX_PASTE_LINE_CHARS);
     if (tooLong) {
         return {
@@ -258,9 +331,9 @@ export function parseGroupsText(text) {
         }
         if (PRINT_NOISE.has(normalizeName(t))) continue;
 
-        const h = t.match(HEADER_RE);
+        const h = matchHeading(t);
         if (h) {
-            const headingTopic = (h[2] || h[3] || '').trim() || null;
+            const headingTopic = headingTopicOf(h);
             // Udskriften deler en gruppe på over 96 elever i stykker, og
             // stykket efter det første hedder "Gruppe 3 (fortsat)" (se
             // groupBlock i overview.js). Det er samme gruppe, ikke en ny med
@@ -278,6 +351,10 @@ export function parseGroupsText(text) {
                 explicitTopic: !!headingTopic,
                 names: []
             };
+            // Teksten, før et antal blev skåret af. Er den et af klassens
+            // emner, gælder den (resolveTextGroups).
+            const written = (h[2] || h[3] || '').trim();
+            if (written && written !== headingTopic) current.writtenTopic = written;
             groups.push(current);
             continue;
         }
@@ -444,7 +521,7 @@ function fullNameReaders(columns, rows, displayColumn) {
     const parts = nameParts(cols);
     if (parts) readers.push(r => parts.parts.map(c => String(r?.[c] ?? '').trim()).filter(Boolean).join(' '));
     for (const c of cols) {
-        if (c === displayColumn || !FULL_NAME_HEADERS.has(c.trim().toLowerCase())) continue;
+        if (c === displayColumn || !FULL_NAME_HEADERS.has(headerKey(c))) continue;
         readers.push(r => r?.[c]);
     }
     return readers;
@@ -572,8 +649,16 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
         number: g.number,
         topic: g.topic,
         explicitTopic: !!g.explicitTopic,
-        items: g.names.map(n => ({ raw: n.raw, absent: n.absent, gone: !!n.gone }))
+        items: g.names.map(n => ({ ...n, gone: !!n.gone }))
     }));
+    // Har klassen selv emnet "Klasser (30 elever)", er tallet en del af emnet
+    // og ikke et antal. Før kom appens egen kopi tilbage med et nyt emne,
+    // "Klasser" (653. gennemsyn).
+    parsed.forEach((g, i) => {
+        if (!g.writtenTopic || !knownTopics.has(topicKey(g.writtenTopic))) return;
+        groups[i].topic = g.writtenTopic;
+        groups[i].explicitTopic = true;
+    });
 
     // Navnene på én linje med komma: "Gruppe 1: Anna Holm, Bo Berg" og
     // "Anna Holm, Bo Berg" under overskriften. Før blev det første til
@@ -582,30 +667,39 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
     // i DENNE klasse (splitNameList), så "Klima, energi og miljø" stadig er et
     // emne, og "Hansen, Bo" stadig er én elev.
     for (const g of groups) {
-        if (g.topic && g.items.length === 0) {
-            const colon = g.topic.indexOf(':');
-            const head = colon > 0 ? g.topic.slice(0, colon).trim() : '';
-            const list = colon > 0 ? g.topic.slice(colon + 1) : g.topic;
-            const parts = splitNameList(list, index);
-            if (parts) {
-                g.topic = head || null;
-                g.explicitTopic = !!head;
-                g.items = parts.map(cleanMemberLine).filter(m => m.raw)
-                    .map(m => ({ raw: m.raw, absent: m.absent, gone: m.gone }));
-            }
-        }
         g.items = g.items.flatMap(it => {
-            const parts = splitNameList(it.raw, index);
-            if (!parts) return [it];
+            const parts = splitNameList(withNumber(it), index);
+            // Ét navn: linjen selv, med alle sine læsninger (spellings). Er et
+            // komma sidst på linjen skåret af ("Anna Holm,"), læses resten.
+            if (!parts || (parts.length === 1 && parts[0] === withNumber(it))) return [it];
             // Mærket bag linjen ("(fraværende)", "(ikke i klassen)") hører til
             // det sidste navn, ikke til dem alle.
             const last = parts.length - 1;
             return parts.map((p, i) => {
                 const m = cleanMemberLine(p);
-                return { raw: m.raw, absent: m.absent || (i === last && it.absent),
+                return { ...m, absent: m.absent || (i === last && it.absent),
                     gone: m.gone || (i === last && it.gone) };
             }).filter(m => m.raw);
         });
+    }
+    // Navnene bag overskriften. Står resten af gruppen nedenunder ("Gruppe 1:
+    // Anna Holm" og så "Bo Berg"), blev Anna før til emnet og faldt ud af
+    // gruppen (649. gennemsyn). Dér skal alle stykker være elever, der ikke
+    // står andre steder i listen (headingNames).
+    const placedIds = new Set(groups.flatMap(g => g.items
+        .flatMap(it => spellingsOf(it).flatMap(s => studentHits(index, s)))).map(e => e.rowId));
+    for (const g of groups) {
+        // Klassens eget emne er et emne, også når en elev hedder det samme.
+        if (!g.topic || knownTopics.has(topicKey(g.topic))) continue;
+        const colon = g.topic.indexOf(':');
+        const head = colon > 0 ? g.topic.slice(0, colon).trim() : '';
+        const list = colon > 0 ? g.topic.slice(colon + 1) : g.topic;
+        const parts = g.items.length === 0 ? splitNameList(list, index)
+            : headingNames(list, index, placedIds);
+        if (!parts) continue;
+        g.topic = head || null;
+        g.explicitTopic = !!head;
+        g.items.unshift(...parts.map(cleanMemberLine).filter(m => m.raw));
     }
 
     // Emnet på sin egen linje lige under overskriften (udskriften). Kun når
@@ -616,11 +710,23 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
         if (g.topic || g.items.length === 0) continue;
         const first = g.items[0];
         if (first.absent) continue;
-        if (lookupName(index, first.raw).length) continue;
-        if (!knownTopics.has(topicKey(first.raw))) continue;
-        g.topic = first.raw;
+        const spellings = spellingsOf(first);
+        if (spellings.some(s => lookupName(index, s).length)) continue;
+        const topic = spellings.find(s => knownTopics.has(topicKey(s)));
+        if (!topic) continue;
+        g.topic = topic;
         g.explicitTopic = true;
         g.items.shift();
+    }
+
+    // Fra nu af er `raw` det navn, der gælder (chooseSpelling). Et listepunkt
+    // uden navn ("4." nederst i en liste fra Word) er ikke en elev, med mindre
+    // en elev i klassen hedder det.
+    const numbered = numbersAreMarks(groups.flatMap(g => g.items.map(withNumber)));
+    for (const g of groups) {
+        g.items = g.items
+            .map(({ spellings, ...it }) => ({ ...it, raw: chooseSpelling({ raw: it.raw, spellings }, index, numbered) }))
+            .filter(it => !isEmptyListItem(it.raw) || lookupName(index, it.raw).length > 0);
     }
 
     // Runde 1: entydige og tvetydige match
@@ -681,6 +787,30 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
     return { groups };
 }
 
+/** Eleverne, et navn passer på: helt, ellers med flere eller færre ord. */
+function studentHits(index, name) {
+    const exact = lookupName(index, name);
+    return exact.length ? exact : partialNameHits(normalizeName(name).split(' '), index.entries);
+}
+
+/**
+ * Navnene bag en overskrift, der også har navne under sig, eller null, når det
+ * er et emne. Strengere end splitNameList, for her er et emne det almindelige:
+ * alle stykker skal være elever, et enkelt navn skal passe helt ("Berg" er et
+ * emne, også når Bo Berg går i klassen), og ingen af dem må stå på en linje i
+ * listen. Så er "Gruppe 1 - Anna Holm" med Anna under sig gruppens navn.
+ */
+function headingNames(text, index, placedIds) {
+    const parts = splitNameList(text, index);
+    if (!parts) return null;
+    const isNew = (part) => {
+        const names = spellingsOf(cleanMemberLine(part));
+        const hits = names.flatMap(s => (parts.length === 1 ? lookupName(index, s) : studentHits(index, s)));
+        return hits.length > 0 && !hits.some(e => placedIds.has(e.rowId));
+    };
+    return parts.every(isNew) ? parts : null;
+}
+
 /**
  * Del en linje med flere navne ("Anna Holm, Bo Berg og Ida Bjerre") i navne,
  * eller svar null, når linjen ikke er en navneliste.
@@ -697,15 +827,17 @@ export function resolveTextGroups(parsed, data, displayColumn, classTopics = [],
 export function splitNameList(text, index) {
     const s = String(text ?? '').trim();
     if (!s) return null;
-    if (lookupName(index, s).length) return [s];
-    const isStudent = (part) => lookupName(index, part).length > 0
-        || partialNameHits(normalizeName(part).split(' '), index.entries).length > 0;
+    // Med og uden listenummer: "1. Hansen, Bo" er også én elev (647. gennemsyn).
+    const isExact = (part) => spellingsOf(cleanMemberLine(part)).some(p => lookupName(index, p).length > 0);
+    if (isExact(s)) return [s];
+    const isStudent = (part) => isExact(part) || spellingsOf(cleanMemberLine(part))
+        .some(p => partialNameHits(normalizeName(p).split(' '), index.entries).length > 0);
 
     const pieces = s.split(/\s*[,;]\s*|\s+(?:og|&)\s+/i).map(p => p.trim()).filter(Boolean);
     const parts = [];
     for (let i = 0; i < pieces.length; i++) {
         const joined = i + 1 < pieces.length ? `${pieces[i]}, ${pieces[i + 1]}` : null;
-        if (joined && lookupName(index, joined).length) { parts.push(joined); i++; continue; }
+        if (joined && isExact(joined)) { parts.push(joined); i++; continue; }
         parts.push(pieces[i]);
     }
     if (parts.length === 1) return isStudent(parts[0]) ? parts : null;
@@ -1118,7 +1250,7 @@ function fillNewShortNames(naming, data, newCount) {
     const source = naming.shortSource;
     if (!target || !source) return;
     const fullName = typeof source === 'function' ? source : (r => r?.[source]);
-    const shorts = shortNames(data.map(r => String(fullName(r) ?? '')));
+    const shorts = shortNames(namesForShort(data, fullName, target));
     data.forEach((r, i) => {
         if (i >= newCount || String(r[target] ?? '').trim()) return;
         r[target] = shorts[i];

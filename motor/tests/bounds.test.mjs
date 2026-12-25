@@ -96,7 +96,7 @@ test('uden frø: mindst maxAttempts forsøg (medmindre alt er ved det bedst muli
     assert.ok(!(m.unavoidable && m.likelyBest));
     if (m.evenAsPossible) {
       assert.equal(m.unavoidable, true);
-      assert.match(m.text, /så lige, som klassen tillader/);
+      assert.match(m.text, /så lige, som (klassen|resten af klassen) tillader/);
     } else if (m.unavoidable) assert.match(m.text, /kunne ikke undgås/);
     else if (m.likelyBest) assert.match(m.text, /nok det bedste/);
     else assert.match(m.text, /Prøv at danne igen/);

@@ -98,8 +98,9 @@ export function announce(text, type = 'info', keys = null, result = false, unavo
  *
  * Noterne om resultatet ("2 par ender i samme gruppe (Gruppe 3)") handler så
  * om grupper, der ikke står på skærmen længere, og fjernes. Noterne om
- * opsætningen gælder stadig og bliver stående. En flytning i hånden rører
- * bevidst ikke noterne.
+ * opsætningen gælder stadig og bliver stående. En flytning i hånden sletter
+ * dem ikke, men shownLastNotes (engineRun.js) skjuler dem, til eleven er
+ * flyttet tilbage.
  *
  * @param {string[]} views  de visninger, hvis grupper er skiftet ud
  */

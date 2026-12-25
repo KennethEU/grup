@@ -103,17 +103,29 @@ export function initGlobalTooltip() {
             for (const r of records) {
                 const el = r.target;
                 if (!el.hasAttribute || !el.hasAttribute('data-tooltip')) continue;
-                convertTitle(el);
+                if (el.hasAttribute('title')) {
+                    convertTitle(el);
+                } else if (r.oldValue === '') {
+                    // Vue har ryddet titlen (`:title="… : undefined"`): den
+                    // sætter først '' og fjerner den så. Det gamle tip gælder
+                    // ikke længere. Fjernelsen i convertTitle() kommer
+                    // også hertil, men med teksten som gammel værdi.
+                    // Uden dette arvede en regel i opskriften "Virker ikke i
+                    // matrix-runden" fra den, der blev slettet (635.).
+                    el.removeAttribute('data-tooltip');
+                }
                 // Står tippet fremme for netop dette element, skal teksten på
                 // skærmen skifte med det samme, også uden en musebevægelse.
                 if (el === activeTooltipTarget) {
                     const latest = el.getAttribute('data-tooltip');
-                    if (latest && latest !== tooltipEl.textContent) tooltipEl.textContent = latest;
+                    if (!latest || !latest.trim()) hideTooltip(el);
+                    else if (latest !== tooltipEl.textContent) tooltipEl.textContent = latest;
                 }
             }
         });
         titleWatcher.observe(document.body, {
             attributes: true,
+            attributeOldValue: true,
             attributeFilter: ['title'],
             subtree: true,
         });

@@ -5,7 +5,7 @@
 // rangering), og Opdel deler eleverne i puljer. Alle små regler om data bor
 // her, så resten af motoren aldrig selv skal tænke på dem.
 
-import { normalizeText, parseNumber, mostFrequentSpellings } from './values.js';
+import { normalizeText, parseNumber, mostFrequentSpellings, isStepScale } from './values.js';
 
 // Regeltyperne i kontrakten og deres danske navne.
 export const RULE_NAMES = {
@@ -28,7 +28,7 @@ export function buildTask(input) {
   const indexOf = new Map(ids.map((id, i) => [id, i]));
 
   const columnOrders = input.columnOrders || {};
-  const rules = (input.rules || []).map((rule, index) => prepareRule(rule, index, rows, columnOrders));
+  const rules = (input.rules || []).map((rule, index) => prepareRule(rule, index, rows, columnOrders, lockedCellsOf(input, rule.column)));
 
   // Puljer: kombinationen af alle Opdel-værdier (spec. 3.5). Puljerne står i
   // den rækkefølge, deres første elev står i klassen.
@@ -62,6 +62,9 @@ export function buildTask(input) {
     name: group.name ?? null,
     members: group.members || [],
     topic: group.topic ?? null,
+    // Gruppens fælles værdi for hver Opdel-regel (592.), gjort ens som cellerne.
+    splitValues: (Array.isArray(group.splitValues) ? group.splitValues : [])
+      .map((value) => (value === null || value === undefined ? null : normalizeText(value))),
   }));
   const lockedIds = new Set(locked.flatMap((group) => group.members));
 
@@ -114,11 +117,24 @@ function preparePrefer(lists, indexOf) {
   return out;
 }
 
+// De låste elevers forskellige celler i en kolonne. Uden låste elever (eller i
+// et input fra før feltet kom) er listen tom. Array.isArray: en kolonne kan
+// hedde "constructor".
+function lockedCellsOf(input, column) {
+  const cells = input.lockedCells ? input.lockedCells[column] : null;
+  return Array.isArray(cells) ? cells : [];
+}
+
 // En regel med behandlede værdier:
 //   textId[i]   – elevens værdi som nummer (indeks i valueKeys), −1 = tom,
 //   marked[i]   – (Adskil og Adskil altid) har eleven en af de valgte værdier,
 //   num[i]      – (talregler) elevens tal, NaN = ikke udfyldt for reglen.
-function prepareRule(rule, index, rows, columnOrders) {
+//   span        – (talregler) fra det laveste til det højeste tal blandt alle,
+//                 der er til stede, også de låste (lockedCells),
+//   stepped     – (talregler) trin på en lille skala: rangeret, eller kun hele
+//                 tal med højst 4 fra laveste til højeste (similarEnough).
+// lockedCells: de låste elevers forskellige celler i reglens kolonne.
+function prepareRule(rule, index, rows, columnOrders, lockedCells) {
   const column = rule.column;
   const n = rows.length;
   const cells = rows.map((row) => row[column] ?? '');
@@ -135,6 +151,7 @@ function prepareRule(rule, index, rows, columnOrders) {
     selected: null,
     num: null,
     ranked: false,
+    stepped: false,
     hasNumbers: false,
     span: 0,
     mode: null,
@@ -169,6 +186,8 @@ function prepareRule(rule, index, rows, columnOrders) {
   if (NUMERIC_TYPES.has(rule.type)) {
     prepared.num = new Float64Array(n).fill(NaN);
     const order = columnOrders[column];
+    // De låste elevers tal (eller rang).
+    let lockedNumbers;
     if (Array.isArray(order) && order.length) {
       // Med en rangering: første værdi er 1, næste 2 … Andre værdier er tomme.
       const rank = new Map();
@@ -180,24 +199,34 @@ function prepareRule(rule, index, rows, columnOrders) {
         const t = prepared.textId[i];
         if (t >= 0 && rank.has(prepared.valueKeys[t])) prepared.num[i] = rank.get(prepared.valueKeys[t]);
       }
+      lockedNumbers = lockedCells.map((cell) => rank.get(normalizeText(cell)) ?? null);
       prepared.ranked = true;
     } else {
       for (let i = 0; i < n; i++) {
         const v = parseNumber(cells[i]);
         if (v !== null) prepared.num[i] = v;
       }
+      lockedNumbers = lockedCells.map(parseNumber);
     }
-    let min = Infinity;
-    let max = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const v = prepared.num[i];
-      if (Number.isNaN(v)) continue;
-      prepared.hasNumbers = true;
-      if (v < min) min = v;
-      if (v > max) max = v;
+    const numbers = [];
+    for (let i = 0; i < n; i++) if (!Number.isNaN(prepared.num[i])) numbers.push(prepared.num[i]);
+    prepared.hasNumbers = numbers.length > 0;
+    // Spændet regnes over alle elever i opgaven, også med Opdel (spec. 6.7), og
+    // over de låste (586., Kenneths ja 22/12 2026). Kun over de frie blev
+    // grænsen for "ensartet nok" og "tæt nok på snittet" strengere, når
+    // læreren låste gruppen med de højeste eller laveste tal. Puljernes snit
+    // og alt andet er stadig kun de frie.
+    if (prepared.hasNumbers) {
+      for (const v of lockedNumbers) if (v !== null) numbers.push(v);
+      let min = Infinity;
+      let max = -Infinity;
+      for (const v of numbers) {
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      prepared.span = max - min;
+      prepared.stepped = prepared.ranked || isStepScale(numbers);
     }
-    // Spændet regnes over alle frie elever i opgaven, også med Opdel (spec. 6.7).
-    prepared.span = prepared.hasNumbers ? max - min : 0;
     if (rule.type === 'group_sort') {
       // Saml: med tal eller rangering en blød Ensartede, ellers værditælling (spec. 6.9).
       prepared.mode = prepared.ranked || prepared.hasNumbers ? 'numeric' : 'text';

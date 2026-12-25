@@ -10,24 +10,28 @@ import { CLASS_TABS, NAV_VIEWS } from '../js/modules/state.js';
 import * as api from '../js/modules/api.js';
 import * as storage from '../js/modules/storage.js';
 import { classStore } from '../js/modules/classStore.js';
-import { autoSave, syncDisplayColumn, flushPendingEdits, retryFailedSave, hasRejectedSave } from '../js/modules/classActions.js';
+import { autoSave, syncDisplayColumn, flushPendingEdits, commitActiveField, retryFailedSave, hasRejectedSave } from '../js/modules/classActions.js';
 import { migrateRefsToRowIds, teacherColumns, columnsOfRows } from '../js/modules/students.js';
 import { normalizeCellText, fillMissingCells } from '../js/modules/cells.js';
+import { normalizeColumnNames } from '../js/modules/columnActions.js';
 import { clearClassMemory } from '../js/modules/classMemory.js';
 import { keepShaped, isRuleShape, isSeparationShape, isUsableTarget } from '../js/modules/classShape.js';
 import { tidyClassTopics } from '../js/modules/topicActions.js';
 import { modalActions } from '../js/modules/modalState.js';
 import { storageRead } from '../js/modules/safeStorage.js';
-import { lockClass, releaseClassLock, setClassLockHandlers, forgetStolenClass } from '../js/modules/classLock.js';
+import { lockClass, classLockSettled, releaseClassLock, setClassLockHandlers, forgetStolenClass, deferredWritesSettled } from '../js/modules/classLock.js';
 
-// Sider, der kan stå uden en åben klasse (se loadClasses).
+// Sider, der kan stå uden en åben klasse (se loadClasses og closeOpenClass).
 const NAV_VIEWS_WITHOUT_CLASS = ['import', 'help', 'edu', 'gdpr'];
+// Dem af siderne, der kun er til at læse (se leaveReadingPage).
+const READING_VIEWS = ['help', 'edu', 'gdpr'];
 
 /**
  * @param {import('vue').Ref<boolean>} isClassMenuOpen  klassemenuen (useClassMenu)
  * @param {Function} focusTriggerIfLost                 fra useClassMenu
+ * @param {Function} openClassView                      vis klassen som et klik på en fane (useTopbarNav)
  */
-export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
+export function useClasses({ isClassMenuOpen, focusTriggerIfLost, openClassView }) {
     // Vinduerne for Slet klasse, Omdøb klasse og Ny klasse.
     const showDeleteConfirm = ref(false);
     const deleteTarget = ref(null);
@@ -48,6 +52,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 return;
             }
             classes.value = classList;
+            // Også her: slettes den ÅBNE klasse i menuen, hentes listen denne vej,
+            // og Import & backup bliver stående (634.). Uden beskeden stod den
+            // slettede klasse tilbage under Eksportér med sit flueben (642.).
+            document.dispatchEvent(new CustomEvent('classListChanged'));
 
             if (classList.length > 0) {
                 let targetIdx = 0;
@@ -62,10 +70,12 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                         : -1;
                     targetIdx = createdIdx !== -1 ? createdIdx : classList.length - 1;
                 } else {
-                    const lastFilename = storage.getLastClassFilename();
-                    if (lastFilename) {
-                        const foundIdx = classList.findIndex(c => c.filename === lastFilename);
-                        if (foundIdx !== -1) targetIdx = foundIdx;
+                    const remembered = storage.lastClassFilenames();
+                    if (remembered.length > 0) {
+                        const foundIdx = remembered
+                            .map(name => classList.findIndex(c => c.filename === name))
+                            .find(idx => idx !== -1);
+                        if (foundIdx !== undefined) targetIdx = foundIdx;
                     } else {
                         const lastIdx = storage.getLastClassIndex();
                         targetIdx = (lastIdx >= 0 && lastIdx < classList.length) ? lastIdx : 0;
@@ -88,9 +98,18 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         }
     };
 
-    // Kaldes ved classCreated-event og går altid til elevlisten.
+    // Kaldes ved classCreated-event og går til elevlisten.
     // `detail.filename` er den klasse, der skal åbnes (se loadClasses()).
-    const onClassCreated = (e) => loadClasses(true, e?.detail?.filename || null);
+    //
+    // `detail.stay`: læreren har forladt importen, før den var færdig (Tilbage,
+    // mens den spurgte om næste fil). Så bliver hun, hvor hun er, og kun menuen
+    // får de klasser, der nåede ind. Er ingen klasse åben, åbnes den, hun sidst
+    // brugte: en backup skrevet oven i den åbne klasse har sluppet den
+    // (writeBackupEntries i ImportSection.vue, 609. gennemsyn).
+    const onClassCreated = (e) => {
+        if (!e?.detail?.stay) return loadClasses(true, e?.detail?.filename || null);
+        return state.currentClass ? refreshClassList() : loadClasses();
+    };
 
     /**
      * Hent klasselisten igen, og rør ikke ved den klasse, der er åben.
@@ -107,6 +126,8 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // { error }: listen kunne ikke læses, så menuen står, som den stod.
             if (!Array.isArray(classList)) return null;
             classes.value = classList;
+            // Andre lister over klasserne henter også forfra (ExportSection.vue).
+            document.dispatchEvent(new CustomEvent('classListChanged'));
             return classes.value;
         } catch (e) {
             console.error('Kunne ikke genlæse klasselisten', e);
@@ -138,7 +159,11 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         // Uden en åben klasse er der ingen emner at foreslå. Den slettede
         // klasses emner må ikke blive stående i siden.
         storage.populateDatalistFromStorage();
-        state.navView = 'dashboard';
+        // Kun klassens egne sider lukkes. Import & backup, Hjælp og de andre
+        // bruger ikke klassen. Før forsvandt en indsat liste, og et åbent
+        // "Disse klasser findes allerede" lukkede, så gendannelsen stoppede
+        // uden en kvittering (634. gennemsyn).
+        if (!NAV_VIEWS_WITHOUT_CLASS.includes(state.navView)) state.navView = 'dashboard';
     };
 
     /**
@@ -237,18 +262,52 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
     let selectingFile = null;   // klassen, det nyeste valg er på vej til
     let selectsRunning = 0;
 
-    const selectClass = async (filename, index, goToStudents = false) => {
+    const selectClass = async (filename, index, goToStudents = false, fromMenu = false) => {
         const seq = ++selectSeq;
         selectingFile = filename;
         selectsRunning++;
         try {
-            await loadSelectedClass(seq, filename, index, goToStudents);
+            await loadSelectedClass(seq, filename, index, goToStudents, fromMenu);
         } finally {
             selectsRunning--;
         }
     };
 
-    const loadSelectedClass = async (seq, filename, index, goToStudents) => {
+    /**
+     * Læreren klikker på en klasse i klassemenuen.
+     *
+     * Er det den, der allerede er åben, lukkes menuen bare. Før blev klassen
+     * hentet forfra, og så var Ctrl+Z, "Tidligere kørsler" og optagelsen væk
+     * efter et klik, der ikke så ud til at gøre noget (597. gennemsyn).
+     *
+     * Klassen læses stadig forfra, når det gør en forskel: et andet valg er på
+     * vej, klassen kan kun ses her (valget prøver låsen igen), eller en anden
+     * fane har ændret den.
+     */
+    const pickClass = (filename, index) => {
+        const alreadyOpen = state.currentClass?.filename === filename
+            && selectsRunning === 0
+            && !state.classReadOnly
+            && !storage.hasForeignChanges(filename);
+        if (!alreadyOpen) return selectClass(filename, index, false, true);
+        isClassMenuOpen.value = false;
+        // Oversigt er siden uden klasse, som i loadSelectedClass().
+        if (state.navView === 'dashboard') state.navView = 'class';
+        leaveReadingPage();
+    };
+
+    /**
+     * Læreren har valgt en klasse i menuen på en side, der kun er til at læse
+     * (Hjælp, Pædagogisk guide, Privatliv): vis klassen på den fane, der sidst var
+     * åben (600., Kenneths ja 25/12 2026). Før skiftede kun navnet i topbjælken,
+     * så det lignede, at intet skete. Som et klik på en fane, så Tilbage går til
+     * siden igen. Import & backup bliver: dér kan en indsat liste stå og vente.
+     */
+    const leaveReadingPage = () => {
+        if (READING_VIEWS.includes(state.navView)) openClassView();
+    };
+
+    const loadSelectedClass = async (seq, filename, index, goToStudents, fromMenu) => {
         // Er et nyere valg begyndt, mens dette ventede, stopper dette uden at
         // røre skærmen. Det nyere valg gemmer selv det, der venter.
         const superseded = () => seq !== selectSeq;
@@ -264,12 +323,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         // og en skrivebeskyttet fane skriver ingenting.
         await retryFailedSave();
         if (superseded()) return;
-        storage.saveLastClassFilename(filename);
-        storage.saveLastClassIndex(index);
         isClassMenuOpen.value = false;
 
         try {
-            const data = await api.fetchClass(filename, { track: true });
+            let data = await api.fetchClass(filename);
             if (superseded()) return;
             // Svaret kan være { error }, fx når klassen er slettet i en anden
             // fane lige før. Så må fejlsvaret ikke blive "klassen på skærmen":
@@ -281,8 +338,41 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // Kun én fane ad gangen retter i en klasse (classLock.js, fund
             // 2.1). Har en anden fane den, åbnes klassen til at se på.
             // Afgøres FØR indlæsningen nedenfor, som gemmer det, den retter.
+            const wasViewOnly = state.classReadOnly;
             await lockClass(filename);
             if (superseded()) return;
+            // Blev den forrige klasse slettet i en anden fane, mens der blev
+            // ventet, slap closeOpenClass() også denne lås. Uden låsen kunne to
+            // faner rette i klassen på én gang (600. gennemsyn). Spørg igen.
+            for (let i = 0; i < 3 && !classLockSettled(filename); i++) {
+                await lockClass(filename);
+                if (superseded()) return;
+            }
+            // Den gamle klasse stod på skærmen, mens browseren svarede på låsen.
+            // Rettede læreren i den imens, venter gemmet stadig, og det ville
+            // være tabt, når den nye klasse lander nedenfor (631. gennemsyn).
+            // En fane, der venter på den gamle klasse, læser den først 300 ms
+            // efter, at den får låsen (`regained`), så den får rettelsen med.
+            // Kunne fanen kun SE den gamle klasse, gemmes intet: værnet er
+            // sluppet nu, og fanens udgave er gammel (630. gennemsyn).
+            if (!wasViewOnly) flushPendingEdits();
+            // Læs klassen igen nu, hvor ingen anden fane kan rette i den. Gemte
+            // en anden fane noget, lige før den slap klassen, stod den gamle
+            // udgave ellers på skærmen her, og næste gem skrev rettelsen væk
+            // (600. gennemsyn). Den første læsning ovenfor bliver: kan klassen
+            // ikke åbnes, beholder den forrige sin lås.
+            classStore._invalidateClassesCache();
+            data = await api.fetchClass(filename, { track: true });
+            if (superseded()) return;
+            if (!data || data.error) {
+                window.notifyError?.('Klassen kunne ikke åbnes. ' + (data?.error || ''));
+                // Den forrige klasse står stadig på skærmen: tag dens lås igen
+                // (uden en åben klasse slippes låsen bare).
+                await lockClass(state.currentClass?.filename);
+                return;
+            }
+            storage.saveLastClassFilename(filename);
+            storage.saveLastClassIndex(index);
             // Ryd alt om den forrige klasse, der kun lå i hukommelsen: fortryd-stak,
             // kørselshistorik, optagelse, afspilning, markeringer. Listen står i
             // classMemory.js, så en ny funktion kun skal melde sig ét sted.
@@ -334,6 +424,11 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 }
             }
 
+            // Usynlige tegn i kolonnenavnene fra en klasse, der er lavet før
+            // importen rensede dem. Efter reglerne er på formen `column`, og før
+            // noget nedenfor læser id_column. Idempotent. Gemmes nedenfor.
+            normalizeColumnNames(state.currentClass);
+
             // En gruppestørrelse, der ikke er et tal (fx "abc" fra en håndrettet
             // backup), sættes til opskriftens standard, 4. Ellers viser opskriften
             // et tomt felt, og "Dan grupper" danner grupper af én elev
@@ -369,6 +464,9 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                 state.storedStandardGroups = null;
                 state.storedMatrixGroups = null;
             }
+            // Skærmen viser nu det, lageret har. En rød besked om, at klassen
+            // er en gammel udgave, passer ikke længere.
+            storage.forgetForeignNotices(filename);
             // Klassens emneliste uden dubletter ("Århus" tastet og "Århus" med
             // å som a + ring, "EU" og "eu"), og stamgruppernes emner med listens
             // stavemåde. Idempotent, se tidyClassTopics().
@@ -424,6 +522,7 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             const knownNav = NAV_VIEWS.includes(savedNav) && savedNav !== 'dashboard';
             state.navView = goToStudents ? 'class' : (knownNav ? savedNav : 'class');
             state.classViewTab = goToStudents ? 'students' : (CLASS_TABS.includes(savedTab) ? savedTab : 'students');
+            if (fromMenu) leaveReadingPage();
 
             // Vis-kolonnen sættes her og ikke kun i ClassView, som ikke findes,
             // når fanen er genindlæst i Hjælp eller Import & backup. Se
@@ -450,11 +549,6 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             window.notifyError("Fejl ved indlæsning af klasse: " + e.message);
         }
     };
-
-    function commitActiveField() {
-        const el = typeof document !== 'undefined' ? document.activeElement : null;
-        if (el && el !== document.body && typeof el.blur === 'function') el.blur();
-    }
 
     // Låsen skifter hænder (classLock.js). Får fanen låsen efter at have
     // ventet, hentes klassen igen, så fanen retter i det, den anden fane har
@@ -505,6 +599,14 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
             // lageret (425. gennemsyn: emnerne fra en Gendan i Historik).
             // Skriver synkront og kun, hvis noget er ændret (updateClass).
             autoSave();
+        },
+        // Er lageret fuldt, så en ændring kun står i hukommelsen, beholder
+        // fanen klassen (giveLockAway i classLock.js, 636. gennemsyn).
+        unsaved: async () => {
+            const { pending } = await retryFailedSave();
+            // Har fanen lige hængt, kan grupperne stå i køen endnu.
+            await deferredWritesSettled();
+            return pending;
         },
     });
 
@@ -606,6 +708,16 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
         }
     };
 
+    // Luk de tre vinduer uden at gøre noget. De ligger ikke i modalState, så
+    // closeAll() lukker dem ikke. Bruges, når Tilbage/Frem skifter visning.
+    const closeClassWindows = () => {
+        showDeleteConfirm.value = false;
+        deleteTarget.value = null;
+        showRenamePrompt.value = false;
+        renameTarget.value = null;
+        showNewClassPrompt.value = false;
+    };
+
     const createEmptyClass = () => {
         showNewClassPrompt.value = true;
     };
@@ -639,7 +751,10 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
                     ? classes.value.findIndex(c => c.filename === res.filename)
                     : -1;
                 if (idx === -1) idx = classes.value.length - 1;
-                if (idx >= 0) selectClass(classes.value[idx].filename, idx);
+                // Til elevlisten, som når en klasse oprettes under Import: den
+                // nye klasse er tom, og eleverne er det første, der mangler.
+                // Før blev læreren stående i Hjælp, Historik eller Grupper.
+                if (idx >= 0) selectClass(classes.value[idx].filename, idx, true);
             }
         } catch (e) {
             console.error(e);
@@ -650,7 +765,8 @@ export function useClasses({ isClassMenuOpen, focusTriggerIfLost }) {
     return {
         classes,
         showDeleteConfirm, deleteTarget, showRenamePrompt, renameTarget, showNewClassPrompt,
-        loadClasses, onClassCreated, onForeignClassesChange, selectClass,
+        loadClasses, onClassCreated, onForeignClassesChange, pickClass,
         deleteClass, confirmDeleteClass, promptRename, confirmRename, createEmptyClass, confirmNewClass,
+        closeClassWindows,
     };
 }

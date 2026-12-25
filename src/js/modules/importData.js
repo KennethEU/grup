@@ -1,8 +1,13 @@
-import { parseCSV, stripListMarkers } from './csv.js';
+import { parseCSV, stripListMarkers, decodeTextFile } from './csv.js';
 import { stripEmptyColumns, pickDisplayColumn, isNumberColumn } from './students.js';
 import { nfc, cellNumber, sameNameShown, sameNameKey } from './cells.js';
 import { readLectio, extractLectioNames } from './lectio.js';
-import { HEADER_WORDS, nameParts } from './headerWords.js';
+import { endSentence } from './nameList.js';
+import {
+    hasKnownHeader, introLineCount, isTitleOverNames, joinTwoHeaderRows, withoutEmptyPlaces,
+    nameColumnsOf, repeatedNameHeader, noteLinesBelow, studentsAboveHeader, looksLikeWholeName,
+} from './listEdges.js';
+import { HEADER_WORDS, classHeadingName, headerKey, isClassHeading, isHeaderWord, isNameHeaderWithNote, nameParts } from './headerWords.js';
 
 // Importdata må hverken overskrive nabokolonner eller styre appens interne felter.
 export function normalizeImportHeaders(headers) {
@@ -78,7 +83,7 @@ export function fillMergedCells(sheet, utils) {
         // Et kendt kolonnenavn ("Navn" flettet over to linjer med
         // kolonnenavne under en titel) skrives aldrig ned: det er ingen
         // elevværdi, og linjen under ville blive en elev, der hedder "Navn".
-        if (HEADER_WORDS.has(String(source.v ?? '').trim().toLowerCase())) continue;
+        if (isHeaderWord(source.v)) continue;
         for (let r = s.r + 1; r <= e.r; r++) {
             const key = utils.encode_cell({ r, c: s.c });
             if (!rowsWithData.has(r) || hasContent(copy[key])) continue;
@@ -145,6 +150,74 @@ export const IMPORT_FILE = /\.(xlsx|xls|ods|csv|tsv|txt|json)$/i;
 // springer sheetDataCells over. 40.000 formaterede tomme celler koster ca.
 // 7 MB og ingen mærkbar tid.
 export const XLSX_READ_OPTIONS = Object.freeze({ type: 'array', dateNF: 'dd-mm-yyyy', cellStyles: true });
+
+// Tekstformater, SheetJS selv skal læse (SYLK, RTF og DIF), kendt på starten.
+// SYLK starter med "ID;P…", men det gør en CSV med kolonnerne "ID;Personnavn"
+// også. Derfor skal næste linje også være en SYLK-linje ("B;Y4;X3").
+const SHEETJS_TEXT_FORMATS = /^(?:ID;P[^\r\n]*[\r\n]+[A-Z]{1,2};[A-Z]|\{\\rtf|TABLE\r?\n)/;
+
+/**
+ * Er filen i virkeligheden tekst eller en HTML-tabel, selv om den hedder .xls?
+ *
+ * Mange systemers "Eksportér til Excel" laver ingen rigtig Excel-fil, men en
+ * HTML-tabel eller en CSV med endelsen .xls. Excel åbner den alligevel (med en
+ * advarsel). SheetJS gætter på cellerne i sådan en fil med AMERIKANSKE regler:
+ * "7,5" blev til 75, "05-01-2008" til en anden dato, og æøå i en CSV til
+ * volapyk, uden et ord (618. gennemsyn).
+ *
+ * En rigtig regnearksfil er enten en zip ("PK", .xlsx og .ods) eller binær (den
+ * gamle .xls), og den har styretegn, som tekst aldrig har. Excels "XML-regneark
+ * 2003" er XML med talværdier og læses fint af SheetJS.
+ *
+ * @returns {{ kind: 'html'|'text', text: string, note: string|null } | null}
+ *          null: en rigtig regnearksfil
+ */
+function disguisedSheet(bytes) {
+    if (bytes[0] === 0x50 && bytes[1] === 0x4B) return null; // "PK": zip
+    if (bytes[0] === 0xD0 && bytes[1] === 0xCF) return null; // den gamle .xls
+    const { text: decoded, note } = decodeTextFile(bytes);
+    const text = decoded.trimStart();
+    // eslint-disable-next-line no-control-regex
+    if (/[\x00-\x08\x0E-\x1F]/.test(text) || SHEETJS_TEXT_FORMATS.test(text)) return null;
+    if (text.startsWith('<')) {
+        const table = text.search(/<table[\s>]/i);
+        if (table === -1 || /<(?:\w+:)?Workbook[\s>]/.test(text)) return null;
+        // Fra første tabel: SheetJS afviser en side, der starter med <?xml …?>.
+        return { kind: 'html', text: text.slice(table), note };
+    }
+    return { kind: 'text', text: decoded, note };
+}
+
+/**
+ * Læs en regnearksfil (SHEET_EXTENSIONS). Importen (ImportSection.vue) og
+ * testene bruger begge denne.
+ *
+ * Svaret er enten arbejdsbogen (`wb`) eller, når filen kun er tekst med
+ * endelsen .xls, teksten (`text`), som så læses præcis som en .csv. Kan filen
+ * ikke læses, kastes en dansk begrundelse; SheetJS' egen er på engelsk.
+ *
+ * @param {ArrayBuffer} buffer
+ * @param {object} XLSX  SheetJS (hentes først, når den skal bruges)
+ * @returns {{ wb?: object, text?: string, note?: string|null }}
+ */
+export function readSheetFile(buffer, XLSX) {
+    const disguised = disguisedSheet(new Uint8Array(buffer));
+    if (disguised?.kind === 'text') return { text: disguised.text, note: disguised.note };
+    try {
+        if (disguised) {
+            // raw: cellerne bliver stående som den tekst, der står i tabellen.
+            return { wb: XLSX.read(disguised.text, { ...XLSX_READ_OPTIONS, type: 'string', raw: true }) };
+        }
+        return { wb: XLSX.read(buffer, XLSX_READ_OPTIONS) };
+    } catch (err) {
+        console.error(err);
+        throw new Error(/password/i.test(String(err?.message))
+            ? 'filen er beskyttet med en adgangskode. Åbn den i Excel, fjern adgangskoden, og importér den igen. ' +
+                'Du kan også kopiere eleverne i Excel og sætte dem ind under "Indsæt tekst / Excel".'
+            : 'filen kunne ikke læses som et regneark. Den kan være beskadiget eller beskyttet med en adgangskode. ' +
+                'Kan du åbne den i Excel, så kopiér eleverne dér, og sæt dem ind under "Indsæt tekst / Excel".');
+    }
+}
 
 /**
  * Hvor mange rækker og kolonner MED INDHOLD er skjult i Excel? Et filter
@@ -350,6 +423,37 @@ export function sheetsToOffer(wb) {
     return visible.length ? visible : withData;
 }
 
+/**
+ * Klassens navn, når læreren har valgt ét ark i en fil med flere. Hedder
+ * arket som en klasse ("2b"), får klassen arkets navn. Før fik alle klasser
+ * fra årgangens fil filens navn: "Årgang 2026", "Årgang 2026 (2)" … og intet
+ * viste, hvem der var 2b (603. gennemsyn). Et ark som "Elever" eller "Ark1"
+ * siger mindre end filnavnet og bruges ikke. Et navn, læreren selv har
+ * skrevet i feltet, vinder altid (kalderen spørger kun, når hun ikke har).
+ *
+ * @returns {string|null} navnet, eller null: brug filnavnet
+ */
+export function classNameFromSheet(sheetName) {
+    const name = String(sheetName ?? '').replace(/\s+/g, ' ').trim();
+    return isClassHeading(name) ? name : null;
+}
+
+/**
+ * Klassernes navne, når læreren har valgt ark i en fil med flere (603.). Ét
+ * ark: arkets navn, hvis det er en klasse, ellers filens, eller det, læreren
+ * selv har skrevet. Flere ark: hvert ark skal kunne kendes, så her står arkets
+ * navn altid i klassens: "2a", eller "Årgang 2026 Hold 1".
+ *
+ * @param {string[]} chosen   de valgte ark
+ * @param {string} baseName   filnavnet uden endelse, eller lærerens eget navn
+ * @param {boolean} typed     har læreren selv skrevet navnet?
+ * @returns {string[]} et navn pr. ark, i samme rækkefølge
+ */
+export function classNamesForSheets(chosen, baseName, typed) {
+    return chosen.map(sheet => (typed ? null : classNameFromSheet(sheet))
+        || (chosen.length > 1 ? `${baseName} ${String(sheet).replace(/\s+/g, ' ').trim()}` : baseName));
+}
+
 // Plads over eleverne i et ark: en titel OG kolonnenavne ('auto' springer en
 // titel over). Det præcise loft på antal elever står i readClassText; loftet
 // i compactImportSheet er kun et værn mod kæmpe ark.
@@ -381,19 +485,36 @@ export function sheetToImportCsv(sheet, utils, maxStudents) {
  * sikkert fra en tekst, læreren selv har skrevet. En .ods fra en dansk
  * LibreOffice giver kun nogle fejl som t:'e' (#DIV/0!); "#NAVN?" kommer
  * som tekst og bliver stående.
+ *
+ * `date1904`: arbejdsbogens datoer tælles fra 1904 (usesDate1904).
  * @returns {{ csv: string, mergedFilled: number, errorCells: number }}
  */
-export function sheetToImport(sheet, utils, maxStudents) {
+export function sheetToImport(sheet, utils, maxStudents, date1904 = false) {
     const merged = fillMergedCells(sheet, utils);
     const compact = compactImportSheet(merged.sheet, utils, maxStudents + SHEET_ROWS_ABOVE_STUDENTS);
     // Talcellerne skrives ud fra deres værdi, ikke deres format (cellText).
     // Kopier, så den oprindelige celle (og arket) er urørt.
     const cells = {};
     let errorCells = 0;
+    // Er cellens række en sumlinje ("Gennemsnit  #DIV/0!")? Så bliver fejlen
+    // stående, for readClassText springer linjen over. Med en tom celle stod
+    // "Gennemsnit" alene og blev en elev (629. gennemsyn).
+    const width = utils.decode_range(compact['!ref']).e.c + 1;
+    const inSummaryRow = (key) => {
+        const { r } = utils.decode_cell(key);
+        const row = Array.from({ length: width }, (_, c) => {
+            const cell = compact[utils.encode_cell({ r, c })];
+            return cell?.t === 'e' ? cell.w ?? '#N/A' : cell ? cellText(cell, date1904) : '';
+        });
+        return summaryRowLabel(row) !== null;
+    };
     for (const [key, cell] of Object.entries(compact)) {
         if (key.startsWith('!')) cells[key] = cell;
+        else if (cell?.t === 'e' && inSummaryRow(key)) { const text = cell.w ?? '#N/A'; cells[key] = { t: 's', v: text, w: text }; }
         else if (cell?.t === 'e') { cells[key] = { t: 's', v: '', w: '' }; errorCells++; }
-        else cells[key] = cell?.t !== 'n' ? cell : { ...cell, w: cellText(cell) };
+        // En sandt/falsk-celle bliver til tekst: SheetJS skriver ellers selv TRUE.
+        else if (cell?.t === 'b') { const text = cellText(cell); cells[key] = { t: 's', v: text, w: text }; }
+        else cells[key] = cell?.t !== 'n' ? cell : { ...cell, w: cellText(cell, date1904) };
     }
     // "sep=," øverst: teksten er skrevet med komma, og det siges til
     // parseCSV (csv.js), som så ikke gætter. SheetJS citerer kun celler med
@@ -405,6 +526,15 @@ export function sheetToImport(sheet, utils, maxStudents) {
     return { csv: 'sep=,\n' + csv, mergedFilled: merged.filled, errorCells };
 }
 
+/**
+ * Tæller arbejdsbogen datoer fra 1904? Det gjorde Excel til Mac før 2011, og
+ * en gammel skabelon beholder det. Uden dette blev hver dato fire år og en dag
+ * for tidlig (618. gennemsyn).
+ */
+export function usesDate1904(wb) {
+    return Boolean(wb?.Workbook?.WBProps?.date1904);
+}
+
 /** Beskeden til læreren om fejlceller, der er sat ind som tomme, eller null. */
 export function errorCellsNote(count) {
     if (!(count > 0)) return null;
@@ -413,18 +543,34 @@ export function errorCellsNote(count) {
         'Skal værdierne med, så ret formlerne i Excel og importér filen igen.';
 }
 
+// Formatets egne tegn, uden tekst i anførselstegn, "\x" og [farve]/[$-406].
+function bareFormat(format) {
+    return String(format ?? '')
+        .replace(/"[^"]*"/g, '')
+        .replace(/\\./g, '')
+        .replace(/\[[^\]]*\]/g, '');
+}
+
 /**
  * Er Excel-formatet et dato- eller tidsformat? Et format som "dd-mm-yyyy",
  * "d. mmm yyyy" eller "hh:mm". Tekst i anførselstegn, "\x" og [farve] eller
  * [$-406] tæller ikke med. "General", "#,##0" og "0%" har ingen af bogstaverne.
  */
 export function isDateFormat(format) {
-    const f = String(format ?? '')
-        .replace(/"[^"]*"/g, '')
-        .replace(/\\./g, '')
-        .replace(/\[[^\]]*\]/g, '');
+    const f = bareFormat(format);
     if (/^general$/i.test(f.trim())) return false;
     return /[ymdhs]/i.test(f);
+}
+
+// Viser formatet kun tid og ingen dato ("hh:mm", "[h]:mm", "mm:ss")?
+// "mmm" alene er en måned og altså en dato.
+function isTimeOnlyFormat(format) {
+    return !/[yd]/i.test(bareFormat(format)) && (/[hs]/i.test(bareFormat(format)) || isElapsedHours(format));
+}
+
+// "[h]:mm": timer i alt. 30 timer vises som "30:00", ikke som "06:00".
+function isElapsedHours(format) {
+    return /\[h+\]/i.test(String(format ?? ''));
 }
 
 // To cifre: 5 → "05".
@@ -434,19 +580,33 @@ const two = (n) => String(n).padStart(2, '0');
  * En dato eller et klokkeslæt fra Excels serienummer, som en dansk lærer
  * skriver det: "15-01-2008", "08:30" eller "15-01-2008 08:30". Excel tæller
  * dage fra 30-12-1899 (med 1900-fejlen, som kun rammer datoer før marts 1900).
+ *
+ * Viser formatet kun tid, kommer der aldrig en dato: 30 timers fravær
+ * ("[h]:mm") blev før til "31-12-1899 06:00" (627. gennemsyn).
+ *
+ * @returns {string} '' når cellen ikke kan skrives sådan (så bruges Excels tekst)
  */
 function serialDateText(serial, format) {
-    const day = Math.floor(serial);
-    const minutes = Math.round((serial - day) * 24 * 60);
+    if (serial < 0) return '';
+    // Hele sekunder først: et tal med regnestøj lige under midnat hører til
+    // næste dag, som Excel viser det.
+    const seconds = Math.round(serial * 86400);
+    const day = Math.floor(seconds / 86400);
+    const minutes = Math.floor((seconds - day * 86400) / 60);
+    const clock = (hours) => `${two(hours)}:${two(minutes % 60)}`;
+    const elapsed = isElapsedHours(format);
+    const showsHours = elapsed || /h/i.test(bareFormat(format));
+    if (isTimeOnlyFormat(format)) {
+        if (!showsHours) return ''; // "mm:ss"
+        return clock(Math.floor(minutes / 60) + (elapsed ? day * 24 : 0));
+    }
     const parts = [];
     if (day >= 1) {
         const d = new Date(Date.UTC(1899, 11, 30) + day * 86400000);
         parts.push(`${two(d.getUTCDate())}-${two(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`);
     }
     // Klokkeslættet kun, når formatet viser timer.
-    if (/h/i.test(format) && (minutes > 0 || day < 1)) {
-        parts.push(`${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`);
-    }
+    if (showsHours && (minutes > 0 || day < 1)) parts.push(clock(Math.floor(minutes / 60)));
     return parts.join(' ');
 }
 
@@ -462,14 +622,22 @@ function serialDateText(serial, format) {
  * Undtagelser:
  *  - en dato eller et klokkeslæt skrives som en dansk dato ("15-01-2008"),
  *    også fra en .ods, hvor SheetJS ellers skriver den amerikanske "1/15/08";
+ *  - sandt/falsk (også Excels afkrydsningsfelter) skrives SAND og FALSK, som
+ *    en dansk Excel viser og kopierer det. SheetJS giver TRUE og FALSE;
  *  - foranstillede nuller fra formatet ("00": 2 vises som "02") bliver
  *    stående, for det er samme tal, og læreren ser "02" i Excel.
  */
-export function cellText(cell) {
+export function cellText(cell, date1904 = false) {
     const v = cell?.v;
     const w = cell?.w;
+    if (cell?.t === 'b') return v ? 'SAND' : 'FALSK';
     if (typeof v !== 'number' || !Number.isFinite(v)) return w ?? String(v ?? '');
-    if (isDateFormat(cell.z)) return serialDateText(v, cell.z) || w || '';
+    if (isDateFormat(cell.z)) {
+        // 1462 dage mellem de to måder at tælle på. Et klokkeslæt eller et antal
+        // timer er det samme i begge.
+        const shift = date1904 && v >= 1 && !isTimeOnlyFormat(cell.z) ? 1462 : 0;
+        return serialDateText(v + shift, cell.z) || w || '';
+    }
     if (typeof w === 'string' && /^\d+$/.test(w) && Number(w) === v) return w;
     const text = String(Number(v.toPrecision(15)));
     // Meget store eller små tal ("1e+21"): så hellere Excels egen tekst.
@@ -539,7 +707,7 @@ export function sameNamesList(same) {
 }
 
 function sameNamesText(same, advice) {
-    if (same.length === 1) return `${same[0].count} elever hedder ${same[0].shown}. ${advice}`;
+    if (same.length === 1) return `${same[0].count} elever hedder ${endSentence(same[0].shown)} ${advice}`;
     return `Nogle elever har samme navn: ${sameNamesList(same)}. ${advice}`;
 }
 
@@ -558,6 +726,147 @@ function numberedNames(rows) {
         && new Set(names.map(n => n.toLowerCase())).size * 10 >= names.length * 8;
 }
 
+// Cellerne i en kolonne, uden de tomme.
+function filledCells(rows, col) {
+    return rows.map(r => String(r[col] ?? '').trim()).filter(Boolean);
+}
+
+// Hvor stor en del af værdierne er forskellige (0 til 1)?
+function distinctShare(values) {
+    return values.length ? new Set(values.map(v => v.toLowerCase())).size / values.length : 0;
+}
+
+// Er første kolonne løbenumre, evt. forfra ved hver klasse?
+function hasRowNumbers(rows) {
+    const cells = rows.map(r => r[0]);
+    return isNumberColumn(cells) || numbersPerClass(cells);
+}
+
+/**
+ * Er cellerne numre, der tæller op og starter forfra ved hver klasse
+ * (1, 2, 3 … 1, 2, 3 …)? Mindst tre elever pr. klasse i snit, så en kolonne
+ * med niveauer (1, 2, 1, 1) ikke rammes. Én klasse: se isNumberColumn.
+ */
+function numbersPerClass(cells) {
+    const starts = [];
+    cells.forEach((c, i) => { if (/^1[.)]?$/.test(String(c ?? '').trim())) starts.push(i); });
+    if (starts[0] !== 0 || starts.length * 3 > cells.length) return false;
+    return starts.every((from, i) => isNumberColumn(cells.slice(from, starts[i + 1])));
+}
+
+/**
+ * Hvilken kolonne har navnene i en liste UDEN kolonnenavne? Næsten altid den
+ * første. Men står klassen først ("2a  Anna Holm" for en hel årgang), hed
+ * alle på gruppekortene "2a" (601. gennemsyn). Derfor den første senere
+ * kolonne, der ligner navne, når første kolonne enten er
+ *   - få værdier, der går igen (højst en fjerdedel er forskellige), eller
+ *   - løbenumre ("1  2a  Anna Holm"), også når de starter forfra ved hver klasse.
+ * Ligner navne: udfyldt på næsten alle linjer, bogstaver uden tal og @, og
+ * for det meste forskellige. Fornavne går igen på en årgang, så dér er mere
+ * end halvdelen nok; ved løbenumre kræves 80 %, for i en anonym liste
+ * ("1  Pige  Odense") er numrene selv elevernes navne.
+ * Er intet tydeligt, er det den første kolonne.
+ */
+function nameColumnIndex(rows, maxCols) {
+    if (rows.length < 4) return 0;
+    const first = filledCells(rows, 0);
+    const numbered = hasRowNumbers(rows);
+    if (!numbered && (first.length < 4 || distinctShare(first) > 0.25)) return 0;
+    for (let col = 1; col < maxCols; col++) {
+        const values = filledCells(rows, col);
+        if (values.length < rows.length * 0.8) continue;
+        const wordy = values.filter(v => /\p{L}{2}/u.test(v) && !/[\d@]/.test(v)).length;
+        const share = distinctShare(values);
+        if (wordy >= values.length * 0.9 && (numbered ? share >= 0.8 : share > 0.5)) return col;
+    }
+    return 0;
+}
+
+/**
+ * Klassenavne, der står alene på en linje over klassens elever ("2a" over
+ * Anna, Bo …, "2b" over Clara …). Før blev de elever, der hed "2a" og "2b",
+ * uden et ord (601. gennemsyn). Svaret er linjernes pladser. Kravene:
+ *   - "2a" er linjens eneste udfyldte celle og står i listens første kolonne;
+ *   - teksten er ikke også en værdi ud for andre elever (så er linjen en elev
+ *     uden navn);
+ *   - der står elever under den;
+ *   - der er mindst dobbelt så mange andre linjer, så en anonym liste
+ *     ("1a", "1b", "1c") ikke rammes.
+ */
+function classHeadingRows(rows) {
+    const text = (c) => String(c ?? '').trim();
+    const firstFilled = rows.map(r => r.findIndex(c => text(c) !== ''));
+    // Ikke Math.min(...): et kæmpe ark giver for mange argumenter.
+    const left = firstFilled.reduce((min, i) => (i >= 0 && i < min ? i : min), Infinity);
+    const alone = (r) => r.filter(c => text(c) !== '').length === 1;
+    const values = new Set(rows.filter(r => !alone(r)).map(r => text(r[left]).toLowerCase()));
+    const isHeading = rows.map((r, i) => firstFilled[i] === left && isClassHeading(r[left])
+        && alone(r) && !values.has(text(r[left]).toLowerCase()));
+    const lastStudent = isHeading.lastIndexOf(false);
+    const found = new Set();
+    isHeading.forEach((yes, i) => { if (yes && i < lastStudent) found.add(i); });
+    return found.size * 2 <= rows.length - found.size ? found : new Set();
+}
+
+// Kolonnen, importen selv laver, når klasserne står under hinanden (601.).
+const CLASS_COLUMN = 'Klasse';
+
+/**
+ * Hvilken klasse står hver linje under? "2a" over Anna og Bo, "2b" over Clara
+ * giver Anna og Bo "2a" og Clara "2b" (601., Kenneths ja 25/12 2026). Linjer
+ * over det første klassenavn får intet.
+ *
+ * @param {string[][]} rows        alle linjer
+ * @param {Set<number>} headingRows klassenavnenes pladser (classHeadingRows)
+ * @returns {Map<string[], string>|null} linje til klasse. Null, når der er
+ *          færre end to forskellige klasser: så siger kolonnen ingenting
+ */
+function classOfRows(rows, headingRows) {
+    const spelling = new Map();   // "2A" og "2a" er samme klasse, skrevet som første gang
+    const classOf = new Map();
+    let current = null;
+    rows.forEach((row, i) => {
+        if (headingRows.has(i)) {
+            const name = classHeadingName(row.find(c => String(c ?? '').trim() !== ''));
+            const key = name.toLowerCase();
+            if (!spelling.has(key)) spelling.set(key, name);
+            current = spelling.get(key);
+        } else if (current !== null) classOf.set(row, current);
+    });
+    return spelling.size >= 2 ? classOf : null;
+}
+
+/**
+ * Hvor mange EKSTRA titellinjer står der over den titel, isTitleLine finder
+ * ("Årgang 2.g" over "Samfundsfag" over "Navn  Køn")? Højst to, hver med én
+ * udfyldt celle, og kun når der står rigtige kolonnenavne under dem. Før blev
+ * begge titler OG "Navn" elever uden et ord (601. gennemsyn).
+ */
+function extraTitleLines(rows) {
+    for (let extra = 1; extra <= 2; extra++) {
+        const top = rows[extra - 1]?.map(c => String(c ?? '').trim()).filter(Boolean) ?? [];
+        if (top.length !== 1 || HEADER_WORDS.has(top[0].toLowerCase())) return 0;
+        if (isTitleLine(rows.slice(extra))) return extra;
+    }
+    return 0;
+}
+
+/**
+ * Ligner ALLE kolonner fulde navne? Så står flere klasser nok ved siden af
+ * hinanden, og hver linje blev til én elev med de andres navne som celler.
+ * Mindst to ord med stort begyndelsesbogstav, så Fornavn | Efternavn ikke
+ * rammes. Kun til en advarsel (601. gennemsyn).
+ */
+function onlyFullNameColumns(rows, maxCols) {
+    if (maxCols < 2 || rows.length < 3) return false;
+    for (let col = 0; col < maxCols; col++) {
+        const values = filledCells(rows, col);
+        const names = values.filter(v => /^\p{Lu}[\p{L}'.-]*(?:\s+\p{L}[\p{L}'.-]*){1,5}$/u.test(v)).length;
+        if (values.length < 2 || names < values.length * 0.8 || distinctShare(values) < 0.8) return false;
+    }
+    return true;
+}
+
 /**
  * Læs en indsat tekst eller en CSV-fil som en klasse: kolonnenavne, rækker og
  * advarsler, uden at gemme noget. createClass() (classStore.js) gemmer det,
@@ -571,7 +880,7 @@ function numberedNames(rows) {
  *                              afgør det selv (looksLikeHeaderRow). Det bruger
  *                              importen; true/false bruges kun i testene
  * @param {number} maxRows      højst så mange elever (MAX_ROWS_PER_CLASS)
- * @returns {{ error: string } | { headers: string[], data: object[], warnings: string[], usedHeaders: boolean }}
+ * @returns {{ error: string } | { headers: string[], data: object[], warnings: string[], infoWarnings: string[], usedHeaders: boolean, firstColumnHeaders: string[]|null }}
  */
 export function readClassText(csvContent, hasHeaders, maxRows) {
     // RFC 4180-parser: klarer citerede felter over flere linjer,
@@ -580,15 +889,28 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // en PDF) gemmes som det ene tegn, et dansk tastatur skriver. Ellers
     // bliver "Århus" og "Århus" to værdier i hver regel og hver liste.
     // nfc() fjerner også usynlige tegn.
-    const rawParsed = parseCSV(nfc(csvContent));
-    if (rawParsed.length === 0) return { error: 'Tom fil' };
+    const allParsed = parseCSV(nfc(csvContent));
+    if (allParsed.length === 0) return { error: 'Tom fil' };
+
+    // "2a" alene på en linje over klassens elever er ikke en elev
+    // (classHeadingRows). Før listetegnene, for "1.", "2." … starter tit
+    // forfra under hver klasse. En titel lige over kolonnenavnene bliver
+    // stående: den tager isTitleLine nedenfor, som også siger det.
+    const headingRows = hasHeaders === 'auto' ? classHeadingRows(allParsed) : new Set();
+    // Før titlen tages ud: "2a" over "Navn  Køn" er både en titel og klassen
+    // for eleverne under den.
+    const classOfParsed = classOfRows(allParsed, headingRows);
+    const headingNames = [...headingRows].map(i => allParsed[i].map(c => String(c ?? '').trim()).find(Boolean));
+    if (headingRows.has(0) && isTitleLine(allParsed)) headingRows.delete(0);
+    const classHeadings = [...headingRows].map(i => allParsed[i].map(c => String(c ?? '').trim()).find(Boolean));
+    const rawParsed = headingRows.size ? allParsed.filter((_, i) => !headingRows.has(i)) : allParsed;
 
     // En liste kopieret fra Word: "1.\tAne Bo" eller "•\tAne Bo" på næsten
     // alle linjer. Listetegnet er ikke en kolonne og fjernes (stripListMarkers
     // i csv.js). Det siges i en advarsel nedenfor.
     const listMarks = stripListMarkers(rawParsed);
     const parsed = listMarks.rows;
-    Object.defineProperty(parsed, 'unclosedQuote', { value: rawParsed.unclosedQuote, enumerable: false });
+    Object.defineProperty(parsed, 'unclosedQuote', { value: allParsed.unclosedQuote, enumerable: false });
 
     // Excel-filer har næsten altid et "brugt område", der er bredere end
     // dataene, med en stribe navnløse tomme kolonner. De fjernes FØR
@@ -598,6 +920,9 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     const emptyColumnsRemoved = stripped.removed;
     let rows = stripped.rows;
     if (rows.length === 0 || rows[0].length === 0) return { error: 'Tom fil' };
+    // Klassen følger linjen, mens titler, sumlinjer og tomme pladser tages ud
+    // nedenfor. Linjerne er kopier nu, men står i samme rækkefølge.
+    const classOf = new Map(classOfParsed ? rows.map((r, i) => [r, classOfParsed.get(listMarks.from[i]) ?? '']) : []);
 
     // Afgør selv, om første linje er kolonnenavne: et flueben, programmet
     // selv kan regne ud, kan kun ødelægge noget. En titel over listen
@@ -614,12 +939,21 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         }
     }
 
+    const usesAuto = hasHeaders === 'auto';
     let titleLine = null;
+    let extraTitles = [];   // titler over titlen (extraTitleLines)
     // Sumlinjer ØVERST ("Gennemsnit  8,25" over eller lige under
     // kolonnenavnene). Før blev de elever uden et ord, og stod en over
     // kolonnenavnene, blev "Navn" også en elev (568. gennemsyn). Se
     // summaryRowLabel; samme krav som nederst.
     const topSummaryLabels = [];
+    // Linjer over kolonnenavnene med mere end én celle ("Klasse  2b") og en
+    // titel over bare navne ("2b samfundsfag"). Se listEdges.js.
+    let introLines = [];
+    let joinedHeaders = false;   // kolonnenavnene stod på to linjer
+    // Linjer over kolonnenavnene, der nok er elever (studentsAboveHeader). De
+    // kommer med som de første elever, og en advarsel siger det.
+    let studentsAbove = [];
     // Første linje er kolonnenavne ud fra et gæt (tal under tekst, værdier
     // der går igen) og ikke et kendt kolonnenavn: så kan det være en elev,
     // der er blevet til kolonnenavne. Det siges i en advarsel nedenfor.
@@ -636,6 +970,11 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
             rows = rows.slice(count);
         };
         skipTopSummaries();
+        const extra = extraTitleLines(rows);
+        if (extra > 0) {
+            extraTitles = rows.slice(0, extra).map(r => r.map(c => String(c ?? '').trim()).find(Boolean));
+            rows = rows.slice(extra);
+        }
         // En titel kan også stå over sumlinjerne ("2x Samfundsfag" over
         // "Gennemsnit  8,25" over kolonnenavnene). Så ses titlen med
         // kolonnenavnene lige under, som isTitleLine kræver. Før blev både
@@ -647,13 +986,27 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
             rows = rows.slice(1);
             skipTopSummaries();
         }
+        const introCount = introLineCount(rows) || (titleLine === null && isTitleOverNames(rows) ? 1 : 0);
+        const intro = rows.slice(0, introCount);
+        const lineText = (r) => r.map(c => String(c ?? '').trim()).filter(Boolean).join(' ');
+        rows = rows.slice(introCount);
+        const joined = joinTwoHeaderRows(rows);
+        if (joined) {
+            rows = [joined, ...rows.slice(2)];
+            joinedHeaders = true;
+        }
+        const above = studentsAboveHeader(intro, rows[0]);
+        studentsAbove = above.map(lineText);
+        introLines = intro.filter(r => !above.includes(r)).map(lineText);
+        if (above.length > 0) rows = [rows[0], ...above, ...rows.slice(1)];
         const reason = headerRowReason(rows);
         guessedHeaders = reason === 'guessed';
         hasHeaders = reason !== null;
     }
     // parsed følger rows (tomme kolonner fjernet, ikke rækker). De målinger,
     // der bruger parsed nedenfor, skal starte samme sted.
-    const skip = topSummaryLabels.length + (titleLine === null ? 0 : 1);
+    const skip = topSummaryLabels.length + extraTitles.length + (titleLine === null ? 0 : 1)
+        + introLines.length + studentsAbove.length + (joinedHeaders ? 1 : 0);
 
     // Find den bredeste række, så kolonner ikke tabes tavst, når en
     // senere række har flere celler end den første.
@@ -662,22 +1015,41 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
 
     let headers;
     let dataRows;
+    // Er navnene ikke i første kolonne: kolonnenavnene, som de var før 601.
+    // (første kolonne Navn). Kun til Erstat elevlisten (bestReplacePlan).
+    let firstColumnHeaders = null;
     // Kopier af kolonnenavnene (og af titlen) længere nede, der er sprunget
     // over. Se repeatedHeaderRow.
     let repeatedRows = 0;
+    // Tomme pladser i skemaet: et nummer uden navn (withoutEmptyPlaces).
+    let emptyPlaces = 0;
     if (hasHeaders) {
         headers = rows[0].slice();
         dataRows = rows.slice(1);
         const before = dataRows.length;
-        dataRows = dataRows.filter((r, i) => !repeatedHeaderRow(rows[0], titleLine, r, dataRows[i + 1]));
+        const titles = titleLine === null ? [] : [...extraTitles, titleLine];
+        dataRows = dataRows.filter((r, i, all) => !repeatedHeaderRow(rows[0], titles, all, i));
         repeatedRows = before - dataRows.length;
     } else {
         // En nummereret liste ("1", "Asta Prøve", "Pige"): numrene hedder Nr,
         // og navnene hedder Navn. Før fik numrene navnet "Navn", og
         // gruppekortene viste 1, 2, 3 (gennemgang 22/12 2026).
-        headers = numberedNames(rows) ? ['Nr', 'Navn'] : ['Navn'];
-        const named = headers.length;
-        for (let i = named; i < maxCols; i++) headers.push(`Info ${i - named + 1}`);
+        // Står navnene længere henne ("2a", "Asta Prøve"), hedder den kolonne
+        // Navn, og resten Info 1, Info 2 … (nameColumnIndex).
+        // Tomme pladser nederst ("25" til "35" uden navn) tages ud først, ellers
+        // ligner kolonne to ikke navne, og alle hedder 1, 2, 3 på gruppekortene.
+        const people = hasRowNumbers(rows) ? rows.filter(r => r.slice(1).some(c => String(c ?? '').trim() !== '')) : rows;
+        if (people.length < rows.length && (numberedNames(people) || nameColumnIndex(people, maxCols) > 0)) {
+            emptyPlaces = rows.length - people.length;
+            rows = people;
+        }
+        const nameCol = numberedNames(rows) ? 1 : nameColumnIndex(rows, maxCols);
+        const numbered = nameCol > 0 && hasRowNumbers(rows);
+        headers = [];
+        for (let i = 0, info = 1; i < maxCols; i++) {
+            headers.push(i === nameCol ? 'Navn' : numbered && i === 0 ? 'Nr' : `Info ${info++}`);
+        }
+        if (nameCol > 0) firstColumnHeaders = headers.map((_, i) => (i === 0 ? 'Navn' : `Info ${i}`));
         dataRows = rows;
     }
 
@@ -699,6 +1071,12 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         summaryLabels.unshift(label);
         dataRows = dataRows.slice(0, -1);
     }
+    if (usesAuto && hasHeaders) {
+        const people = withoutEmptyPlaces(dataRows, nameColumnsOf(headers), cells => isNumberColumn(cells) || numbersPerClass(cells));
+        if (people.length === 0) return { error: 'Listen har ingen navne. Skriv elevernes navne ind, og prøv igen.' };
+        emptyPlaces = dataRows.length - people.length;
+        dataRows = people;
+    }
 
     // Fyld overskrifterne op til den bredeste række, så ekstra celler overlever.
     while (headers.length < maxCols) headers.push(`Info ${headers.length}`);
@@ -707,6 +1085,14 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     const originalHeaders = headers;
     headers = normalizeImportHeaders(headers);
     const renamedHeaders = headers.filter((header, index) => header !== String(originalHeaders[index] ?? '').trim());
+
+    // Klassenavnene over eleverne bliver til en kolonne (601.). Har listen
+    // allerede en Klasse-kolonne, er den lærerens egen, og så laves ingen.
+    const classColumn = classOf.size > 0 && !headers.some(h => headerKey(h) === headerKey(CLASS_COLUMN));
+    if (classColumn) {
+        headers = [...headers, CLASS_COLUMN];
+        if (firstColumnHeaders) firstColumnHeaders = [...firstColumnHeaders, CLASS_COLUMN];
+    }
 
     if (dataRows.length > maxRows) {
         return { error: `For mange rækker (${dataRows.length}). Maks ${maxRows} elever pr. klasse.` };
@@ -717,40 +1103,125 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         headers.forEach((h, idx) => {
             row[h] = cols[idx] !== undefined ? cols[idx] : '';
         });
+        if (classColumn) row[CLASS_COLUMN] = classOf.get(cols) ?? '';
         return row;
     });
 
     // Advarsler der ikke stopper importen, men vises, så læreren kan
     // rette data lige efter.
     const warnings = [];
+    // De advarsler, der kun fortæller, hvad importen selv har ordnet, og som
+    // læreren ikke skal gøre noget ved. De står OGSÅ i `warnings`. Beskeden
+    // efter en fil-import sætter dem sidst (importReceipt.js).
+    const infoWarnings = [];
+    const inform = (text) => { warnings.push(text); infoWarnings.push(text); };
     if (parsed.unclosedQuote) {
         warnings.push('Filen har et anførselstegn (") i starten af en celle, der aldrig bliver lukket. ' +
             'Alt efter det blev læst som én lang celle, så der mangler sandsynligvis elever. Ret tegnet i filen og importér igen.');
     }
-    if (listMarks.stripped > 0) {
-        warnings.push(`Listetegnet ("${listMarks.mark}") foran ${listMarks.stripped} linjer er fjernet. ` +
+    if (listMarks.numbered) {
+        inform(`Tallet foran ${listMarks.stripped} navne er fjernet ("${listMarks.mark}" og så videre). Det er listens nummer, ikke en del af navnet.`);
+    } else if (listMarks.stripped > 0) {
+        inform(`Listetegnet ("${listMarks.mark}") foran ${listMarks.stripped} linjer er fjernet. ` +
             'Listen ligner en punktliste eller en nummereret liste fra Word, og tegnet er ikke en del af navnet. ' +
             'Er det en rigtig kolonne, så skriv "Nr" øverst i den.');
     }
+    // "Mvh Hanne" under en liste fra en mail bliver en elev, for det kan være en.
+    // Læreren skal selv se efter, så det er en rigtig advarsel (647. gennemsyn).
+    // Kun de linjer, der stadig er elever: en sumlinje er allerede taget ud.
+    const lastNames = dataRows.slice(-listMarks.below.length).map(r => String(r[0] ?? '').trim());
+    const below = listMarks.below.filter(name => name && lastNames.includes(name));
+    if (below.length > 0) {
+        const shown = below.map(name => `"${name}"`).join(' og ');
+        warnings.push(below.length === 1
+            ? `Linjen ${shown} nederst har ikke samme tegn foran som resten af listen, men er taget med som elev. Er det ikke en elev, så slet linjen.`
+            : `Linjerne ${shown} nederst har ikke samme tegn foran som resten af listen, men er taget med som elever. Er de ikke elever, så slet linjerne.`);
+    }
     if (renamedHeaders.length) {
-        warnings.push(`Kolonnenavne blev omdøbt for at bevare alle data og undgå interne feltnavne: ${renamedHeaders.join(', ')}.`);
+        inform(`Kolonnenavne blev omdøbt for at bevare alle data og undgå interne feltnavne: ${renamedHeaders.join(', ')}.`);
     }
 
     // Titlen, gættede kolonnenavne, gentagne kolonnenavne og fjernede tomme
     // kolonner siges højt, ellers tror læreren, at der mangler noget.
-    if (titleLine !== null) {
-        warnings.push(`Første linje ("${titleLine}") er sprunget over: den ligner en titel over ` +
+    if (classColumn) {
+        const names = [...new Set(data.map(r => r[CLASS_COLUMN]).filter(Boolean))];
+        inform(`Klassenavnene over eleverne (${names.slice(0, 5).map(n => `"${n}"`).join(', ')}${names.length > 5 ? ' …' : ''}) ` +
+            `er sat ind i kolonnen "${CLASS_COLUMN}" ud for hver elev. Du kan bruge den i en regel.`);
+        // En titel over det hele ("Årgang 2026" over "2a") er også med her, når
+        // listen ingen kolonnenavne har. Derfor nævnes linjerne, og begge udveje
+        // står der (654. gennemsyn).
+        const above = dataRows.filter(r => !classOf.get(r))
+            .map(r => r.map(c => String(c ?? '').trim()).filter(Boolean).join(' '));
+        if (above.length > 0) {
+            const shown = above.slice(0, 3).map(l => `"${l}"`).join(', ') + (above.length > 3 ? ' …' : '');
+            warnings.push(above.length === 1
+                ? `Linjen ${shown} står over det første klassenavn og er taget med som elev uden klasse. ` +
+                    'Er det en titel, så slet linjen. Er det en elev, så skriv en linje med klassen over.'
+                : `${above.length} linjer (${shown}) står over det første klassenavn og er taget med som elever uden klasse. ` +
+                    'Er de titler, så slet linjerne. Er de elever, så skriv en linje med klassen over dem.');
+        }
+    } else if (classHeadings.length > 0) {
+        const shown = classHeadings.slice(0, 5).map(l => `"${l}"`).join(', ') + (classHeadings.length > 5 ? ' …' : '');
+        inform((classHeadings.length === 1
+            ? `Linjen ${shown} er sprunget over: den ligner et klassenavn over eleverne, ikke en elev. `
+            : `${classHeadings.length} linjer (${shown}) er sprunget over: de ligner klassenavne over eleverne, ikke elever. `)
+            + 'Vil du bruge klassen i en regel, så skriv den i en kolonne ud for hver elev.');
+    }
+    // "Kim Dahl" alene over "Navn  Køn" er enten en titel (lærerens navn) eller en
+    // ny elev, skrevet øverst i feltet. Den springes over, men læreren skal selv
+    // se efter, så det er en rigtig advarsel (651. gennemsyn).
+    const nameTitles = titleLine === null ? [] : [...extraTitles, titleLine].filter(looksLikeWholeName);
+    if (nameTitles.length > 0) {
+        const shown = nameTitles.map(t => `"${t}"`).join(' og ');
+        warnings.push(nameTitles.length === 1
+            ? `Linjen ${shown} over kolonnenavnene er sprunget over. Er det en elev, så flyt navnet ned under kolonnenavnene.`
+            : `Linjerne ${shown} over kolonnenavnene er sprunget over. Er det elever, så flyt navnene ned under kolonnenavnene.`);
+        const others = [...extraTitles, titleLine].filter(t => !nameTitles.includes(t)).map(t => `"${t}"`).join(' og ');
+        if (others) inform(`Også ${others} er sprunget over: det ligner en titel over listen.`);
+    } else if (extraTitles.length > 0) {
+        const shown = [...extraTitles, titleLine].map(t => `"${t}"`).join(', ');
+        inform(`De første ${extraTitles.length + 1} linjer (${shown}) er sprunget over: de ligner titler over ` +
+            `listen, og kolonnenavnene står under dem.`);
+    } else if (titleLine !== null && !(classColumn && headingNames.includes(titleLine))) {
+        inform(`Første linje ("${titleLine}") er sprunget over: den ligner en titel over ` +
             `listen, og kolonnenavnene står under den.`);
+    }
+    if (studentsAbove.length > 0) {
+        const shown = studentsAbove.map(l => `"${l}"`).join(', ');
+        warnings.push(studentsAbove.length === 1
+            ? `Linjen ${shown} står over kolonnenavnene, men er taget med som elev. Er det ikke en elev, så slet linjen.`
+            : `Linjerne ${shown} står over kolonnenavnene, men er taget med som elever. Er de ikke elever, så slet linjerne.`);
+    }
+    if (introLines.length > 0) {
+        const shown = introLines.map(l => `"${l}"`).join(', ');
+        inform(introLines.length === 1
+            ? `Linjen ${shown} øverst er sprunget over: den ligner en titel over listen, ikke en elev.`
+            : `Linjerne ${shown} øverst er sprunget over: de ligner titler over listen, ikke elever.`);
+    }
+    if (joinedHeaders) {
+        inform(`Kolonnenavnene står på to linjer og er sat sammen til: ${headers.filter(Boolean).join(', ')}.`);
+    }
+    if (emptyPlaces > 0) {
+        inform(emptyPlaces === 1
+            ? '1 linje uden navn er sprunget over: den ligner en tom plads i skemaet, ikke en elev.'
+            : `${emptyPlaces} linjer uden navn er sprunget over: de ligner tomme pladser i skemaet, ikke elever.`);
+    }
+    const noteLines = usesAuto ? noteLinesBelow(dataRows).filter(l => !below.includes(l)) : [];
+    if (noteLines.length > 0) {
+        const shown = noteLines.map(l => `"${l}"`).join(' og ');
+        warnings.push(noteLines.length === 1
+            ? `Linjen ${shown} nederst ligner en note, men er taget med som elev. Er det ikke en elev, så slet linjen.`
+            : `Linjerne ${shown} nederst ligner noter, men er taget med som elever. Er de ikke elever, så slet linjerne.`);
     }
     if (topSummaryLabels.length > 0) {
         const shown = topSummaryLabels.map(l => `"${l}"`).join(' og ');
-        warnings.push(topSummaryLabels.length === 1
+        inform(topSummaryLabels.length === 1
             ? `Linjen ${shown} øverst er sprunget over: den ligner en sumlinje over listen, ikke en elev.`
             : `Linjerne ${shown} øverst er sprunget over: de ligner sumlinjer over listen, ikke elever.`);
     }
     if (summaryLabels.length > 0) {
         const shown = summaryLabels.map(l => `"${l}"`).join(' og ');
-        warnings.push(summaryLabels.length === 1
+        inform(summaryLabels.length === 1
             ? `Sidste linje (${shown}) er sprunget over: den ligner en sumlinje under listen, ikke en elev.`
             : `De sidste ${summaryLabels.length} linjer (${shown}) er sprunget over: de ligner sumlinjer under listen, ikke elever.`);
     }
@@ -765,12 +1236,12 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
             `Er den en elev, så skriv en ny første linje med "Navn" i første kolonne.`);
     }
     if (repeatedRows > 0) {
-        warnings.push(`${repeatedRows === 1 ? '1 linje' : `${repeatedRows} linjer`} længere nede ` +
+        inform(`${repeatedRows === 1 ? '1 linje' : `${repeatedRows} linjer`} længere nede ` +
             `${repeatedRows === 1 ? 'var en kopi' : 'var kopier'} af kolonnenavnene${titleLine !== null ? ' eller titlen' : ''} ` +
             `(fx fordi listen er sat sammen af flere sider) og er sprunget over. De er ikke elever.`);
     }
     if (emptyColumnsRemoved > 0) {
-        warnings.push(`${emptyColumnsRemoved} helt ${emptyColumnsRemoved === 1 ? 'tom kolonne' : 'tomme kolonner'} blev sprunget over ved importen. ` +
+        inform(`${emptyColumnsRemoved} helt ${emptyColumnsRemoved === 1 ? 'tom kolonne' : 'tomme kolonner'} blev sprunget over ved importen. ` +
             `Det er normalt for Excel-filer og betyder ikke at der mangler data.`);
     }
 
@@ -790,7 +1261,7 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         // "Navn" alene øverst er udvejen, udsnittet og advarslen ovenfor
         // anbefaler, ikke en titel. Ellers ville advarslen bede læreren slette
         // den linje, hun lige er blevet bedt om at skrive.
-        if (filled(rows[0]) === 1 && bodyWithSeveral >= 2 && !HEADER_WORDS.has(title.toLowerCase())) {
+        if (filled(rows[0]) === 1 && bodyWithSeveral >= 2 && !isHeaderWord(title) && !isNameHeaderWithNote(title)) {
             warnings.push(`Bemærk: første linje ("${title}") har kun én udfyldt celle, mens ` +
                 `resten af arket har flere kolonner. Er det en overskrift over regnearket ` +
                 `og ikke kolonnenavne, så er kolonnerne læst forkert. Slet linjen i filen ` +
@@ -830,6 +1301,18 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         }
     }
 
+    // Flere klasser ved siden af hinanden i arket (onlyFullNameColumns).
+    if (!hasHeaders && onlyFullNameColumns(dataRows, maxCols)) {
+        warnings.push(`Alle ${maxCols} kolonner ligner navne, men hver linje er læst som 1 elev. ` +
+            'Står klasserne ved siden af hinanden, så sæt dem under hinanden i én kolonne.');
+    }
+
+    const twice = hasHeaders ? repeatedNameHeader(originalHeaders) : null;
+    if (twice) {
+        warnings.push(`Kolonnen "${twice}" står der to gange, og hver linje er læst som 1 elev. ` +
+            'Står klasserne ved siden af hinanden, så sæt dem under hinanden.');
+    }
+
     // Uens rækker: nogle rækker har FLERE celler end overskriften.
     // Næsten altid et komma brugt både som skilletegn OG som decimal
     // (fx "7,5"), som tavst deler karakterer ud i ekstra kolonner.
@@ -840,11 +1323,14 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
     // og ikke et komma i et decimaltal.
     const loneHeaderWord = (r) => {
         const cells = (r || []).map(c => String(c ?? '').trim()).filter(Boolean);
-        return cells.length === 1 && HEADER_WORDS.has(cells[0].toLowerCase());
+        return cells.length === 1 && (isHeaderWord(cells[0]) || isNameHeaderWithNote(cells[0]));
     };
     if (hasHeaders && !loneHeaderWord(parsed[skip])) {
         const headerCount = parsed[skip].length;
-        const ragged = parsed.slice(skip + 1).filter(r => r.length > headerCount).length;
+        // Kun celler med indhold: et skilletegn til sidst på hver linje
+        // ("Anna;Pige;") er ingen ekstra kolonne (629. gennemsyn).
+        const ragged = parsed.slice(skip + 1)
+            .filter(r => r.slice(headerCount).some(c => String(c ?? '').trim() !== '')).length;
         if (ragged > 0) {
             warnings.push(`Bemærk: ${ragged} ${ragged === 1 ? 'række har' : 'rækker har'} flere ` +
                 `kolonner end overskrifterne. Det sker ofte når komma bruges både som ` +
@@ -853,42 +1339,12 @@ export function readClassText(csvContent, hasHeaders, maxRows) {
         }
     }
 
-    return { headers, data, warnings, usedHeaders: !!hasHeaders };
+    return { headers, data, warnings, infoWarnings, usedHeaders: !!hasHeaders, firstColumnHeaders };
 }
 
 // HEADER_WORDS (ord, der kun står øverst i en kolonne) bor i headerWords.js,
 // så lectio.js også kan bruge dem uden at importere denne fil.
 
-
-/**
- * Har rækken et kendt kolonnenavn (HEADER_WORDS), som ikke er en af
- * kolonnens egne værdier?
- *
- * "Anna Holm  Student" over Kursist/Student/Kursist … er en elev: "Student"
- * står igen i kolonnen nedenunder, så det er en værdi, ikke kolonnens navn.
- *
- * En nøjagtig kopi af rækken længere nede tæller IKKE som modbevis: to
- * lister sat efter hinanden, eller en liste kopieret fra flere sider, har
- * kolonnenavnene igen midt i, og den skal beholde sine kolonnenavne. Udvejen "Navn" øverst rammes ikke: "Navn" står ikke blandt
- * navnene.
- *
- * @param {string[]} row   rækken, der måske er kolonnenavne
- * @param {string[][]} below rækkerne under den
- */
-function hasKnownHeader(row, below) {
-    const norm = c => String(c ?? '').trim().toLowerCase();
-    const key = r => {
-        const cells = (r || []).map(norm);
-        while (cells.length && cells[cells.length - 1] === '') cells.pop();
-        return cells.join('\u0000');
-    };
-    const rowKey = key(row);
-    const others = below.filter(r => key(r) !== rowKey);
-    return row.some((cell, col) => {
-        const word = norm(cell);
-        return HEADER_WORDS.has(word) && !others.some(r => norm(r[col]) === word);
-    });
-}
 
 /**
  * Er rækken en kopi af kolonnenavnene (eller af titlen) midt i listen?
@@ -904,30 +1360,44 @@ function hasKnownHeader(row, below) {
  * kolonnenavnene, ligesom øverst, og er den samme som titlen øverst bortset
  * fra tallene (sidetal, dato).
  *
+ * Stod der flere titler øverst, springes de også over her, men kun når de
+ * står i samme rækkefølge lige over kopien af kolonnenavnene (601. gennemsyn).
+ *
  * @param {string[]} header     kolonnenavnene (første række)
- * @param {string|null} title   titlen, der blev sprunget over øverst, eller null
- * @param {string[]} row        rækken, der måske er en kopi
- * @param {string[]|undefined} next rækken under den
+ * @param {string[]} titles     titlerne, der blev sprunget over øverst
+ * @param {string[][]} rows     rækkerne under kolonnenavnene
+ * @param {number} index        rækken, der måske er en kopi
  */
-function repeatedHeaderRow(header, title, row, next) {
+function repeatedHeaderRow(header, titles, rows, index) {
     const norm = c => String(c ?? '').trim().toLowerCase();
     const key = r => {
         const cells = (r || []).map(norm);
         while (cells.length && cells[cells.length - 1] === '') cells.pop();
         return cells.join('\u0000');
     };
-    if (!header.some(c => HEADER_WORDS.has(norm(c)))) return false;
-    const headerKey = key(header);
-    if (key(row) === headerKey) return true;
-    if (title === null || next === undefined || key(next) !== headerKey) return false;
+    if (!header.some(isHeaderWord)) return false;
+    const topKey = key(header);
+    if (key(rows[index]) === topKey) return true;
     // Titlen på næste side må have et andet sidetal eller en anden dato
     // ("2bx side 1" øverst, "2bx side 2" længere nede). Derfor sammenlignes
     // uden cifre, men stadig med HELE titlen, så en elev, der står alene med
     // sit navn lige over kolonnenavnene, aldrig forsvinder.
-    const filled = (row || []).map(norm).filter(Boolean);
     const withoutDigits = t => t.replace(/\d+/g, '#');
-    return filled.length === 1 && withoutDigits(filled[0]) === withoutDigits(norm(title));
+    const isTitle = (row, title) => {
+        const filled = (row || []).map(norm).filter(Boolean);
+        return filled.length === 1 && withoutDigits(filled[0]) === withoutDigits(norm(title));
+    };
+    // Er rækken titel nr. t, skal resten af titlerne og kolonnenavnene følge.
+    return titles.some((_, t) => {
+        const rest = titles.slice(t);
+        const below = rows[index + rest.length];
+        return below !== undefined && key(below) === topKey
+            && rest.every((title, j) => isTitle(rows[index + j], title));
+    });
 }
+
+// En fejl i en celle, på dansk eller engelsk: "#DIVISION/0!", "#I/T", "#NAME?".
+const EXCEL_ERROR = /^#[A-ZÆØÅ/0]+[!?]?$/;
 
 // Ord, der står forrest i en sumlinje under en liste. Små bogstaver.
 const SUMMARY_WORDS = new Set([
@@ -981,8 +1451,17 @@ function startsWithSummaryWord(text) {
  *   1. den første udfyldte celle er et sum-ord (SUMMARY_WORDS), evt.
  *      med kolon efter ("I alt:") eller med små ord efter ("Antal elever",
  *      se startsWithSummaryWord);
- *   2. mindst én anden celle er udfyldt;
- *   3. alle de andre udfyldte celler er tal (cellNumber, så "6,5" er et tal).
+ *   2. mindst én anden celle er udfyldt (eller tallet står i samme celle, se nedenfor);
+ *   3. alle de andre udfyldte celler er tal (cellNumber, så "6,5" er et tal),
+ *      evt. med %-tegn: "Gennemsnit  5,0%" under en fraværskolonne blev før
+ *      en elev (627. gennemsyn). Kun her; reglerne læser stadig "5,0%" som tekst.
+ *
+ * En fejl tæller også som et tal: "Gennemsnit  #DIVISION/0!" står under en
+ * karakterkolonne, der ikke er udfyldt endnu (629. gennemsyn).
+ *
+ * Står det hele i én celle ("I alt: 28", "Antal elever: 28" under en liste med
+ * bare navne), skal cellen have et ciffer i sig. Før blev den en elev, der hed
+ * "I alt: 28" (602. gennemsyn).
  *
  * "Total  M  7" har et køn og er en elev. Et navn alene er altid en elev.
  * readClassText kalder den på de nederste og de øverste rækker (over og
@@ -994,9 +1473,9 @@ function startsWithSummaryWord(text) {
  */
 function summaryRowLabel(row) {
     const filled = (row || []).map(c => String(c ?? '').trim()).filter(Boolean);
-    if (filled.length < 2) return null;
-    if (!startsWithSummaryWord(filled[0])) return null;
-    if (!filled.slice(1).every(c => cellNumber(c) !== null)) return null;
+    if (filled.length === 0 || !startsWithSummaryWord(filled[0])) return null;
+    if (filled.length === 1 && !/\d/.test(filled[0])) return null;
+    if (!filled.slice(1).every(c => cellNumber(c.replace(/\s*%$/, '')) !== null || EXCEL_ERROR.test(c))) return null;
     return filled[0];
 }
 
@@ -1019,7 +1498,7 @@ function headerRowsOnly(rows) {
         if (top.length !== 1 || HEADER_WORDS.has(top[0].toLowerCase())) return null;
     }
     const header = filled(rows[rows.length - 1]);
-    if (!header.length || !HEADER_WORDS.has(header[0].toLowerCase())) return null;
+    if (!header.length || !isHeaderWord(header[0])) return null;
     return header.slice(0, 3).join(', ') + (header.length > 3 ? ' …' : '');
 }
 

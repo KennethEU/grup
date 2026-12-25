@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { createClassAndGoToGroups, generateGroups, goToGroups, goToMatrix } from './helpers';
+import { createClassAndGoToGroups, generateGroups, goToGroups, goToMatrix, addTopics, openRecipe, closeRecipe } from './helpers';
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Emnefeltet på et gruppekort skrives ikke om, mens læreren taster i det.
@@ -132,4 +132,44 @@ test('et tømt matrixkort mister sit felt, når læreren går videre', async ({ 
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect(card.locator('.group-topic-input')).toHaveCount(0);
     expect((await storedTopics(page))[`M_${name}`]).toBeUndefined();
+});
+
+// 628. gennemsyn (24/12 2026): et emne skrevet på kortet forsvandt fra
+// skærmen, når opskriften fik sit første emne. Vælgeren på kortet kendte kun
+// listens emner og stod tom, mens Vis for klassen stadig viste emnet.
+test('et emne skrevet på kortet står der stadig, når opskriften får emner', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Emne uden for listen');
+    await generateGroups(page);
+    await closeRecipe(page);
+    const field = page.locator('.group-card:not(.group-list-leave-active) .group-topic-input');
+    for (const [i, topic] of ['Energi', 'EU'].entries()) {
+        await field.nth(i).fill(topic);
+        await field.nth(i).blur();
+    }
+
+    await addTopics(page, ['eu', 'Krig']);
+    await closeRecipe(page);
+    await expect(field.nth(0)).toHaveValue('Energi');
+    await expect(field.nth(1)).toHaveValue('eu');   // listens stavemåde
+    await expect(field.nth(2)).toHaveValue('');
+    await expect(field.nth(0).locator('option')).toHaveText(['(Intet emne)', 'Energi', 'eu', 'Krig']);
+    await expect(field.nth(1).locator('option')).toHaveText(['(Intet emne)', 'eu', 'Krig']);
+
+    // Fjernes emnet fra listen, er det også væk fra gruppen, der har det,
+    // og ikke kun fra vælgeren. Emnet, der er skrevet på kortet, bliver.
+    const dialog = await openRecipe(page);
+    await dialog.locator('.rtok__btn[aria-label^="Emner:"]').click();
+    await dialog.getByRole('button', { name: 'Fjern eu' }).click();
+    await closeRecipe(page);
+    await expect(field.nth(1)).toHaveValue('');
+    expect(await page.evaluate(() => (window as any).appDebug.state.storedStandardGroups.map((g: any) => g.topic || '')))
+        .toEqual(['Energi', '', '']);
+
+    // Vælges et andet emne, er det gamle ikke længere et valg.
+    await field.nth(0).selectOption('Krig');
+    await expect(field.nth(0)).toHaveValue('Krig');
+    await expect(field.nth(0).locator('option')).toHaveText(['(Intet emne)', 'Krig']);
+    await page.reload();
+    await expect(field.nth(0)).toHaveValue('Krig');
+    await expect(field.nth(1)).toHaveValue('');
 });

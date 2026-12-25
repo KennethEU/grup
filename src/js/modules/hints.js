@@ -23,6 +23,7 @@ import { columnIsNumeric, columnIsPercent, cellNumber, valueKey } from './cells.
 import { memberDisplayName, memberIdStr, ROW_ID, orderIdsByRow } from './students.js';
 import { rankingAffectsColumn, rankSteps } from './columnOrders.js';
 import { MATRIX_EXCLUDED_RULES } from './ruleTypes.js';
+import { isStepScale } from '../../../motor/engine/values.js';
 import { ruleTypeLabel, namesText } from './recipe.js';
 import { joinNames } from './nameList.js';
 import { setupNotices } from './setupNotices.js';
@@ -30,11 +31,11 @@ import { trialNotes } from './trialRun.js';
 import { studentById, messageName } from './lookups.js';
 import { generateMatrixGroups, generateWithoutTogether } from './generation.js';
 import { autoSave } from './classActions.js';
-import { dismissedIds, dismiss } from './dismissedHints.js';
+import { dismissedIds, dismiss, UNPLACED_HINT_PREFIX } from './dismissedHints.js';
 import { engineRowSplit, ruleSources } from './engineInput.js';
 import { engineTogetherStop, togetherStopApplies, provideRecipeHintIds, shownLastNotes, lastRunApplies } from './engineRun.js';
 import { engineCheck, checkInput } from './engineCheck.js';
-import { coveredByRecipeHint, issueKey, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleAnchorFor, ANCHOR_RULE } from './engineAnswer.js';
+import { coveredByRecipeHint, issueKey, issueKeyParts, severityOf, fillMessageText, replacedByResult, isTogetherStop, ruleAnchorFor, ANCHOR_RULE } from './engineAnswer.js';
 import { sameNamesAcrossGroups, sameNameGroupsText } from './sameNameGroups.js';
 import { homeGroupOriginById } from './lookups.js';
 
@@ -565,7 +566,7 @@ const unplacedHint = computed(() => {
     return {
         // Eleverne ligger i id'et: kommer der en ny til, er det en ny besked,
         // også hvis læreren har lukket den forrige.
-        id: `hint:unplaced:${isMatrix.value ? 'matrix' : 'stam'}:${missing.join(',')}`,
+        id: `${UNPLACED_HINT_PREFIX}${isMatrix.value ? 'matrix' : 'stam'}:${missing.join(',')}`,
         kind: 'info',
         text: `${shown} er mødt, men står ikke i nogen ${where}`
             + (isMatrix.value ? ' (var måske væk, da matrixen blev dannet)' : '')
@@ -626,7 +627,7 @@ const matrixExcludedRuleHint = computed(() => {
         id: `hint:matrix-excluded:${stale.map(r => `${r.type || r.name}:${r.column || r.attribute || ''}`).join(',')}`,
         kind: 'info',
         text: `${label}${col ? ` på "${col}"` : ''} gør ingenting i matrix-runden: matrixen spreder `
-            + 'eleverne fra stamgrupperne, så reglen bliver ikke brugt. Den kommer fra en ældre udgave af Grupper.',
+            + 'eleverne fra stamgrupperne, så reglen bliver ikke brugt. Den kommer fra en ældre udgave af grup.dk.',
         actions: [{
             label: stale.length === 1 ? 'Fjern reglen' : 'Fjern reglerne',
             run: () => {
@@ -1038,8 +1039,8 @@ const lastRunHints = computed(() => {
 // rigtige andel i Fordel, og Klyng tillader flere værdier, når ingen er alene.
 // Derfor kun en mulig afvejning for Fordel/Saml/Ensartede, ingen påstand
 // om opfyldelsesprocent eller om årsagen til motorens resultat. Undtagelsen
-// er en rangeret kolonne: et par mere end ét trin fra hinanden gør altid sin
-// gruppe rød, og det siges lige ud (502. gennemsyn).
+// er en rangeret kolonne og små hele tal (584.): et par mere end ét trin fra
+// hinanden gør altid sin gruppe rød, og det siges lige ud (502. gennemsyn).
 const togetherRuleCostHint = computed(() => {
     const cls = state.currentClass;
     if (!cls || isMatrix.value) return null;
@@ -1065,7 +1066,7 @@ const togetherRuleCostHint = computed(() => {
     // Har sidste dannelse allerede sagt det om netop disse elever (noten med
     // "Det kommer af et par …", wideBlocksIn i motor/engine/messages.js), står
     // advarslen ikke ved siden af og siger det samme en gang til. Nøglen er
-    // issueKey i engineAnswer.js; eleverne står sidst. Kun mens kørslen
+    // issueKey i engineAnswer.js og læses med issueKeyParts. Kun mens kørslen
     // stadig gælder (shownLastNotes).
     // Det samme gælder prøvekørslens note i opskriften før dannelsen
     // (trialNotes): Fordels note nævner blokken (506. gennemsyn), og så stod
@@ -1081,10 +1082,10 @@ const togetherRuleCostHint = computed(() => {
         ...(trialNotes(false) || []).filter(n => !n.anchor).map(n => n.key),
     ]
         .filter(key => key && key.startsWith('rule-not-met~'))
-        .map(key => ({
-            rule: ruleId((input.rules || [])[Number(key.split('~')[1])]),
-            ids: new Set(key.slice(key.lastIndexOf('~') + 1).split(',')),
-        }));
+        .map(key => {
+            const { rule, students } = issueKeyParts(key);
+            return { rule: ruleId((input.rules || [])[rule]), ids: new Set(students) };
+        });
     const explainedFor = (rule, ids) => explained.some(e => e.rule === ruleId(rule) && ids.every(id => e.ids.has(id)));
     // Fordel: de nye gruppers størrelser i hver Opdel-pulje (motorens eget
     // regnestykke, plannedNewGroups) og de frie elever i puljerne. Bruges til
@@ -1175,6 +1176,10 @@ const togetherRuleCostHint = computed(() => {
         const free = type === 'group_sort' ? engineRowSplit(cls.data, state.storedStandardGroups).free : [];
         const numeric = !ranked && (type === 'minimizediff'
             || (type === 'group_sort' && free.some(row => cellNumber(row?.[attr]) !== null)));
+        // Trin på en lille skala (584.): motoren afgør det på alle til stede,
+        // også de låste (stepped i motor/engine/task.js), med samme funktion.
+        const stepped = numeric && isStepScale((cls.data || []).filter(row => !row._excluded)
+            .map(row => cellNumber(row?.[attr])).filter(v => v !== null));
         // Rangeret: kun rangeringens trin har en værdi (rangen), som i motorens
         // prepareRule. Et ord uden for rangeringen er en tom celle dér og
         // binder ingenting. Tekst sammenlignes med valueKey (NFC, småt), som
@@ -1195,17 +1200,18 @@ const togetherRuleCostHint = computed(() => {
             // delte helper, så fx 1 og 1,0 ikke bliver til to niveauer.
             const values = ids.map(id => valueOf(byId.get(id)?.[attr])).filter(value => value !== null);
             const names = namesText(ids.map(messageName));
-            if (ranked) {
-                // Rangeret: en gruppe er ensartet nok, når ingen er mere end
-                // ét trin fra hinanden (similarEnough i motor/engine/rules.js,
-                // 426.). Et par Lav og Middel binder altså ingenting, og
-                // noten efter kørslen (wideBlocksIn i motor/engine/messages.js)
-                // nævner kun et par, der er mere end ét trin fra hinanden.
-                // Samme grænse og samme ord her (502. gennemsyn).
+            if (ranked || stepped) {
+                // Med trin (rangeret, eller hele tal som 1, 2 og 3): en gruppe
+                // er ensartet nok, når ingen er mere end ét trin fra hinanden
+                // (similarEnough i motor/engine/rules.js, 426. og 584.). Et
+                // par Lav og Middel binder altså ingenting, og noten efter
+                // kørslen (wideBlocksIn i motor/engine/messages.js) nævner kun
+                // et par, der er mere end ét trin fra hinanden. Samme grænse
+                // og samme ord her (502. gennemsyn).
                 if (!values.length || Math.max(...values) - Math.min(...values) <= 1) continue;
                 if (explainedFor(rule, ids)) continue;
                 notes.push(`${ruleTypeLabel(type)} på "${attr}": ${names} skal sammen, men er mere end `
-                    + 'ét trin fra hinanden, så reglen kan ikke opfyldes helt i deres gruppe.');
+                    + `${ranked ? 'ét trin' : '1'} fra hinanden, så reglen kan ikke opfyldes helt i deres gruppe.`);
                 break;
             }
             const distinct = new Set(values);

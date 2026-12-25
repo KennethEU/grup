@@ -27,7 +27,7 @@ import { ROW_ID, memberIdStr, migrateRefsToRowIds, orderIdsByRow } from './stude
 import { messageName } from './lookups.js';
 import { namesText } from './nameList.js';
 import { notificationState, notificationActions } from './notificationState.js';
-import { groupDisplayName, groupSetFingerprint, groupCountText, LATECOMER_PLACED, LATECOMER_BROKEN } from './groups.js';
+import { groupDisplayName, groupSetFingerprint, groupCountText, LATECOMER_PLACED, LATECOMER_BROKEN, DISSOLVED } from './groups.js';
 import { matrixOrigins, matrixSourceById, lockedMatrixDuplicates, unlockMatrixGroups, unlockedMatrixText } from './matrix.js';
 import { contractProblem, fillMessageText, coveredByRecipeHint, isTogetherStop, isResultNote, noteKeys, severityOf, dedupeAnswerMessages, attemptsText, APP_OWNED_CODES, ruleAnchorFor } from './engineAnswer.js';
 import { groupNumberOf, ruleSources, judgedAgreements, engineInputNow, currentEngineInput, defaultWorker } from './engineInput.js';
@@ -81,6 +81,7 @@ export function inputFingerprint(input) {
     rest.judged = judgedAgreements.get(input) || null;
     // Et låst grupper-emne, motoren selv har givet (lockedTopics), ændrer
     // input bagefter uden at ændre grupperne eller reglerne: emnet tæller ikke.
+    // Heller ikke splitValues, som kun sendes, til gruppen har fået emnet (592.).
     //
     // Elevernes rækkefølge i et kort tæller heller ikke: en låst gruppe eller
     // en stamgruppe (matrixens kilde) er de samme elever, uanset hvem der står
@@ -88,7 +89,7 @@ export function inputFingerprint(input) {
     // trækker en elev op eller ned i et stamkort. Kun aftrykket sorteres.
     // Motoren får input, som det er.
     const sorted = (members) => [...(members || [])].sort();
-    rest.lockedGroups = (lockedGroups || []).map(({ topic, members, ...g }) => ({ ...g, members: sorted(members) }));  // eslint-disable-line no-unused-vars
+    rest.lockedGroups = (lockedGroups || []).map(({ topic, splitValues, members, ...g }) => ({ ...g, members: sorted(members) }));  // eslint-disable-line no-unused-vars
     if (rest.matrix) {
         // Med "Én fra hver stamgruppe" ser motoren ikke stamgruppernes emner
         // (task.js: kilden er gruppen), så et nyt emne på en stamgruppe
@@ -114,19 +115,34 @@ export function inputFingerprint(input) {
  * input, som appen ville sende nu (regler, rækkefølge, aftaler, størrelse,
  * cellerne i reglernes kolonner, fravær, låste grupper), og samme grupper
  * (en elev flyttet i hånden gør resultatet til et andet). Ellers null: et
- * flueben ved en regel, kørslen ikke havde, er værre end intet. Strengere
- * end "Sidste dannelse" (lastRunApplies), som ikke ser flytninger i hånden.
+ * flueben ved en regel, kørslen ikke havde, er værre end intet. Noterne om
+ * resultatet følger samme regel (shownLastNotes). Strengere end
+ * lastRunApplies, som ikke ser flytninger i hånden.
  */
 export function runStatusFor(isMatrix) {
     const status = lastRunStatus[isMatrix ? 'matrix' : 'standard'];
     if (!status) return null;
-    const groups = (isMatrix ? state.storedMatrixGroups : state.storedStandardGroups) || [];
-    if (groupSetFingerprint(groups) !== status.groups) return null;
+    if (!groupsAreFromLastRun(isMatrix)) return null;
     // Samme svar som lastRunApplies og fra samme computed, så input ikke
     // bygges forfra for hver, der spørger (mærkerne i RecipeRules og aftalerne
     // i RecipePanel).
     if (!lastRunApplies(isMatrix)) return null;
     return status;
+}
+
+/**
+ * Står grupperne, som sidste kørsel gav dem? Nej, når en elev er flyttet i
+ * hånden, og ja igen, når eleven er flyttet tilbage. Rækkefølgen i et kort,
+ * emnet og låsen tæller ikke (groupSetFingerprint i groups.js).
+ *
+ * Mærkerne ved reglerne og noterne om resultatet spørger begge her, så
+ * opskriften aldrig fjerner fluebenet og lader "grupperne er så lige, som
+ * klassen tillader" stå (580., Kenneths ja 22/12 2026).
+ */
+function groupsAreFromLastRun(isMatrix) {
+    const status = lastRunStatus[isMatrix ? 'matrix' : 'standard'];
+    const groups = (isMatrix ? state.storedMatrixGroups : state.storedStandardGroups) || [];
+    return !!status && groupSetFingerprint(groups) === status.groups;
 }
 
 /**
@@ -161,9 +177,11 @@ export function lastRunInputIsCurrent(isMatrix) {
 // modsætninger, så der aldrig står to svar på samme spørgsmål.
 //
 // En flytning i hånden ændrer ikke, hvad der skal dannes (stamgrupper i
-// matrix undtaget: de er en del af matrixens input), og rører derfor ikke
-// noterne. Regnes som computed, så motorens input kun bygges én gang pr.
-// ændring, uanset hvor mange der spørger.
+// matrix undtaget: de er en del af matrixens input). Kørslen gælder derfor
+// stadig, og prøvekørslen holder pause, men mærkerne og noterne om netop de
+// grupper, kørslen gav, går væk (groupsAreFromLastRun). Regnes som computed,
+// så motorens input kun bygges én gang pr. ændring, uanset hvor mange der
+// spørger.
 const lastRunCurrent = {
     standard: computed(() => lastRunInputIsCurrent(false)),
     matrix: computed(() => lastRunInputIsCurrent(true)),
@@ -178,6 +196,11 @@ export function lastRunApplies(isMatrix) {
  * Noterne fra sidste dannelse, men kun mens kørslen stadig gælder
  * (lastRunApplies). Ellers en tom liste: de handler om noget andet end det,
  * der skal dannes nu.
+ *
+ * Er en elev flyttet i hånden, vises noterne om resultatet ("2 par ender i
+ * samme gruppe (Gruppe 3)", note.result) ikke, for de handler om grupper, der
+ * ikke står der længere. Noterne om klassen og reglerne bliver. De skjules
+ * kun og slettes ikke: flyttes eleven tilbage, passer de igen.
  */
 export function shownLastNotes(isMatrix) {
     const list = setupNotices.last[isMatrix ? 'matrix' : 'standard'] || [];
@@ -185,7 +208,9 @@ export function shownLastNotes(isMatrix) {
     // En regel uden kolonne er ikke med i input, så fjerner læreren den, er
     // kørslen stadig den samme. Noten om den skal væk alligevel (543.).
     const skipped = new Set(rulesWithoutColumn(isMatrix).map(skippedKey));
-    return list.filter(n => !(n.keys || []).some(k => k.startsWith(SKIPPED_KEY) && !skipped.has(k)));
+    const untouched = groupsAreFromLastRun(isMatrix);
+    return list.filter(n => (untouched || !n.result)
+        && !(n.keys || []).some(k => k.startsWith(SKIPPED_KEY) && !skipped.has(k)));
 }
 
 // Noten "Fordel mangler en kolonne og er sprunget over" (landAnswer): nøglen
@@ -701,7 +726,7 @@ export async function tryEngine(isMatrix, overrideSettings = null, options = {})
     // står nu et andet sted (549. gennemsyn).
     for (const n of [...notificationState.notifications]) {
         if (n.message === NOT_FORMED_SEE_WARNING
-            || (n.type === 'success' && n.message.startsWith(LATECOMER_PLACED))
+            || (n.type === 'success' && (n.message.startsWith(LATECOMER_PLACED) || n.message.includes(DISSOLVED)))
             || (n.type === 'info' && n.message.startsWith(LATECOMER_BROKEN))) {
             notificationActions.remove(n.id);
         }

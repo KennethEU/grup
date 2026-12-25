@@ -52,7 +52,9 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async () => {
-    if (server) await new Promise(done => server.close(done));
+    // close() venter på åbne forbindelser, så browserens keep-alive kunne få
+    // testen til at hænge (23/12 2026). Luk dem samtidig.
+    if (server) await new Promise(done => { server.close(done); server.closeAllConnections(); });
 });
 
 test('det byggede program danner grupper på flere kerner med de pakkede trådfiler', async ({ page }) => {

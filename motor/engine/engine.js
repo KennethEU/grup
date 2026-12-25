@@ -10,7 +10,8 @@ import { buildTask } from './task.js';
 import { computeLayout } from './sizes.js';
 import { checkFeasibility } from './feasibility.js';
 import { assignTopics } from './topics.js';
-import { solve, AGREEING, CONTRACT_VERSION } from './solve.js';
+import { solve, CONTRACT_VERSION } from './solve.js';
+import { studentsKey } from './message-key.js';
 import { stopMessages, preRunMessages, postRunMessages, sortMessages } from './messages.js';
 import { buildPlayback } from './playback.js';
 import { shownMet } from './rules.js';
@@ -64,13 +65,14 @@ export async function run(input, hooks = {}) {
     const groups = result.best.groups;
     const evaluation = result.best.evaluation;
     const { groupTopics, lockedTopics } = assignTopics(task, groups);
-    // "Sandsynligvis det bedste": mange forsøg endte hver for sig samme sted.
+    // "Sandsynligvis det bedste": mange forsøg endte hver for sig samme sted,
+    // set på hver regels eget trin i rangordenen (settled i solve.js).
     const results = postRunMessages(task, groups, evaluation, {
       layout,
       blocks: feasibility.blocks,
       separatePairs: feasibility.separatePairs,
       bounds: result.bounds,
-      likelyBest: !result.stopped && result.agreeing >= AGREEING,
+      likelyBest: result.settled,
     });
     const messages = sortMessages([
       // Fordels "kan ikke gå lige op" før kørslen erstattes af resultatet, og
@@ -127,8 +129,9 @@ const WARNINGS = new Set(['separate-unavoidable', 'cluster-unavoidable', 'avoid-
 function coversWarning(result, warning) {
   if (!WARNINGS.has(warning.code) || result.rule !== warning.rule || result.pool !== warning.pool) return false;
   if (warning.rule !== null) return true;
-  // Undgå hinanden og Gerne med én af: samme aftale, altså de samme elever.
-  return JSON.stringify([...result.students].sort()) === JSON.stringify([...warning.students].sort());
+  // Undgå hinanden og Gerne med én af: samme slags aftale med de samme elever
+  // (og i Gerne med én af samme hovedperson).
+  return studentsKey(result) === studentsKey(warning);
 }
 
 function invalidInput(task, text = null) {

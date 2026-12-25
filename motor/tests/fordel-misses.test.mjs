@@ -280,16 +280,48 @@ test('matrix "Fuld": grænsen er aldrig over det, gyldige svar og motoren faktis
 
 const fordelNotes = (input, answer) => answer.messages.filter((m) => m.code === 'rule-not-met' && input.rules[m.rule]?.type === 'distribute' && m.pool === null);
 
-test('matrix "Fuld": "så lige, som klassen tillader", når grænsen er nået', async () => {
-  // 25 elever i én matrixgruppe: dagens test kan ikke bestås, og det er det bedst mulige.
+test('matrix "Fuld" med én gruppe: der er intet at fordele i, så noten kommer ikke', async () => {
+  // 25 elever i én matrixgruppe: dagens test kan ikke bestås, men reglen er
+  // opfyldt. Til 25/12 2026 stod der "så lige, som klassen tillader … i 1 gruppe".
   const input = load('testdata/saet-1/151-matrix-47.json');
-  const notes = fordelNotes(input, await run(input));
-  assert.equal(notes.length, 2);
-  for (const note of notes) {
-    assert.equal(note.unavoidable, true, note.text);
-    assert.equal(note.evenAsPossible, true, note.text);
-    assert.match(note.text, /så lige, som klassen tillader \(.* i 1 gruppe\)\.$/);
-  }
+  const answer = await run(input);
+  const fordel = input.rules.map((r, i) => (r.type === 'distribute' ? i : -1)).filter((i) => i >= 0);
+  assert.equal(fordel.length, 2);
+  assert.deepEqual(fordelNotes(input, answer), []);
+  for (const i of fordel) assert.equal(answer.rules[i].met, true);
+});
+
+// Kenneths ja 25/12 2026: går alle antal lige op, er grupperne helt ens, og
+// tallene står i forvejen under reglen i opskriften. Så er der ingen note.
+const kinds = (text) => text.split('').map((v, i) => ({ _rowId: `r${i}`, Køn: v }));
+const homeInput = (text, target, more = {}) => ({
+  contractVersion: 3, view: 'home', students: kinds(text),
+  rules: [{ type: 'distribute', column: 'Køn' }], columnOrders: {},
+  agreements: { together: [], avoid: [] }, lockedGroups: [],
+  size: { mode: 'perGroup', target, adjust: 'plus' }, topics: [],
+  budget: { maxSeconds: 1, maxAttempts: 3 }, seed: 1, ...more,
+});
+
+test('Fordel går helt op (3 D og 9 P i 3 grupper): opfyldt og ingen note', async () => {
+  const answer = await run(homeInput('DDDPPPPPPPPP', 4), {});
+  assert.equal(answer.groups.length, 3);
+  assert.equal(answer.rules[0].met, true);
+  assert.deepEqual(answer.messages, []);
+});
+
+test('Fordel går op for den ene værdi, men ikke for den anden: noten kommer', async () => {
+  // 3 D går op i 3 grupper, 10 P gør ikke (4, 3 og 3).
+  const input = homeInput('DDDPPPPPPPPPP', 4);
+  const [note] = fordelNotes(input, await run(input, {}));
+  assert.equal(note.text, 'Fordel på "Køn": grupperne er så lige, som klassen tillader (10 med "P" og 3 med "D" i 3 grupper).');
+});
+
+test('én ny gruppe ved siden af en låst: ingen note om, at den ene er så lige som muligt', async () => {
+  const input = homeInput('DDDPPPPP', 8, { lockedGroups: [{ id: 'L1', number: 1, name: 'Gruppe 1', members: ['x1', 'x2'], topic: null }] });
+  const answer = await run(input, {});
+  assert.equal(answer.groups.length, 1);
+  assert.equal(answer.rules[0].met, true);
+  assert.deepEqual(fordelNotes(input, answer), []);
 });
 
 test('matrix "Fuld": "så lige, som klassen tillader", når det retfærdige antal selv er over dagens grænse', async () => {

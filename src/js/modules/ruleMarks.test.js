@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ruleMarks, poolCount } from './ruleMarks.js';
+import { ruleMarks, poolCount, preferKey, avoidKey } from './ruleMarks.js';
 import { severityOf } from './engineAnswer.js';
 
 // Et lille input: regel 0 Adskil, 1 Fordel, 2 Balancér, 3 Klyng. Sources
@@ -113,7 +113,7 @@ describe('ruleMarks — aftalerne', () => {
 
     it('alle holdt', () => {
         const { agreements } = ruleMarks(withAgreements(), { status: 'ok', rules: [], messages: [] }, sources, severityOf);
-        expect(agreements).toEqual({ total: 3, broken: 0, brokenPrefer: 0, brokenTogether: 0, brokenIds: [], mark: { state: 'met', label: 'Alle aftaler holdt' } });
+        expect(agreements).toEqual({ total: 3, broken: 0, brokenPrefer: 0, brokenTogether: 0, brokenTogetherIds: [], brokenAvoidKeys: [], brokenPreferKeys: [], mark: { state: 'met', label: 'Alle aftaler holdt' } });
     });
 
     it('en brudt Undgå hinanden (også i to puljer) tæller som én, med dens elever', () => {
@@ -122,7 +122,7 @@ describe('ruleMarks — aftalerne', () => {
             messages: [rnm(null, { students: ['g', 'e', 'f'], pool: '2.a', unavoidable: true }), rnm(null, { students: ['e', 'f', 'g'], pool: '2.b', unavoidable: true })],
         };
         const { agreements } = ruleMarks(withAgreements(), answer, sources, severityOf);
-        expect(agreements).toEqual({ total: 3, broken: 1, brokenPrefer: 0, brokenTogether: 0, brokenIds: ['e', 'f', 'g'],
+        expect(agreements).toEqual({ total: 3, broken: 1, brokenPrefer: 0, brokenTogether: 0, brokenTogetherIds: [], brokenAvoidKeys: [avoidKey(['e', 'f', 'g'])], brokenPreferKeys: [],
             mark: { state: 'best', label: '1 aftale brudt (det bedst mulige)' } });
     });
 
@@ -130,14 +130,15 @@ describe('ruleMarks — aftalerne', () => {
         const inp = input({ agreements: { together: [], avoid: [['c', 'd']], prefer: [['a', 'b', 'e'], ['f', 'g']] } });
         const answer = {
             status: 'ok', rules: [],
-            // Hovedpersonen står først i motorens besked; tælles uanset rækkefølge.
-            messages: [rnm(null, { students: ['a', 'b', 'e'], unavoidable: false })],
+            // Hovedpersonen står først i motorens besked; makkernes orden er ligegyldig.
+            messages: [rnm(null, { agreement: 'prefer', students: ['a', 'e', 'b'], unavoidable: false })],
         };
         const { agreements } = ruleMarks(inp, answer, sources, severityOf);
         expect(agreements.total).toBe(3);
         expect(agreements.broken).toBe(1);
         expect(agreements.brokenPrefer).toBe(1);
-        expect(agreements.brokenIds).toEqual(['a', 'b', 'e']);
+        expect(agreements.brokenAvoidKeys).toEqual([]);
+        expect(agreements.brokenPreferKeys).toEqual([preferKey(['a', 'b', 'e'])]);
     });
 
     it('to ens Undgå-aftaler, begge brudt: to brud, selv om motoren sender én besked', () => {
@@ -167,12 +168,16 @@ describe('ruleMarks — aftalerne målt på grupperne', () => {
     for (const [pairs, alone] of [[[['a', 'c'], ['b', 'd']], 'b'], [[['a', 'b'], ['c', 'd']], 'c'], [[['b', 'c'], ['a', 'd']], 'a']]) {
         it(`tre ønsker med de samme tre elever: kun ${alone} er brudt`, () => {
             // Motoren nævner hovedpersonen først; alle tre ønsker har samme elever.
-            const msg = rnm(null, { students: three.prefer.find(ids => ids[0] === alone) });
+            const msg = rnm(null, { agreement: 'prefer', students: three.prefer.find(ids => ids[0] === alone) });
             const { agreements } = ruleMarks(pairInput(), answerWith(pairs, [msg]), sources, severityOf, three);
             expect(agreements.total).toBe(3);
             expect(agreements.broken).toBe(1);
             expect(agreements.brokenPrefer).toBe(1);
-            expect(agreements.brokenIds[0]).toBe(alone);
+            // Kun den brudte aftale får en nøgle, så Aftaler kun markerer den (616.).
+            expect(agreements.brokenPreferKeys).toEqual([preferKey(three.prefer.find(ids => ids[0] === alone))]);
+            // Uden grupperne: samme svar ud fra beskederne.
+            const byMessage = ruleMarks(pairInput(), { ...answerWith(pairs, [msg]), groups: null }, sources, severityOf).agreements;
+            expect(byMessage.brokenPreferKeys).toEqual(agreements.brokenPreferKeys);
         });
     }
 
@@ -195,8 +200,17 @@ describe('ruleMarks — aftalerne målt på grupperne', () => {
         const { agreements } = ruleMarks(locked, answerWith([['c', 'e'], ['d', 'f']]), sources, severityOf, judged);
         expect(agreements.total).toBe(2);
         expect(agreements.broken).toBe(1);
-        expect(agreements.brokenIds).toEqual(['a', 'b']);
+        expect(agreements.brokenAvoidKeys).toEqual([avoidKey(['b', 'a'])]);
         expect(agreements.mark).toEqual({ state: 'fix', label: '1 aftale brudt (skal rettes)' });
+    });
+
+    // 622.: a–b og c–d er brudt. a–c deler elever med begge, men holder.
+    it('kun de brudte undgåelser får en nøgle, også når de deler elever med en, der holder', () => {
+        const judged = { avoid: [['a', 'b'], ['a', 'c'], ['c', 'd']], together: [], prefer: [] };
+        const { agreements } = ruleMarks(pairInput(), answerWith([['a', 'b'], ['c', 'd']]), sources, severityOf, judged);
+        expect(agreements.broken).toBe(2);
+        expect(agreements.brokenAvoidKeys).toEqual([avoidKey(['a', 'b']), avoidKey(['c', 'd'])]);
+        expect(agreements.brokenTogetherIds).toEqual([]);
     });
 
     it('Skal sammen på tværs af to grupper tæller som brudt', () => {
@@ -212,5 +226,7 @@ describe('ruleMarks — aftalerne målt på grupperne', () => {
         expect([one.broken, one.brokenTogether]).toEqual([1, 1]);
         const both = ruleMarks(pairInput(), answerWith([['a', 'c', 'd'], ['b']]), sources, severityOf, judged).agreements;
         expect([both.broken, both.brokenTogether]).toEqual([2, 1]);
+        expect(both.brokenTogetherIds).toEqual(['a', 'b']);
+        expect(both.brokenAvoidKeys).toEqual([avoidKey(['c', 'd'])]);
     });
 });

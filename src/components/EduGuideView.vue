@@ -110,7 +110,9 @@ import RuleMark from './app/RuleMark.vue';
                 siger programmet til om. Og <strong>Ensartede på en rangeret tekstkolonne</strong>
                 (Lav &lt; Middel &lt; Høj) vejer let ved siden af fx karakterer, fordi den kun
                 regner i trinene 1, 2, 3. Vil du samle ens niveauer, gør <strong>Saml</strong>
-                det tydeligere.
+                det tydeligere. En gruppe er ensartet nok, når ingen er mere end ét trin fra
+                hinanden: Lav og Middel, men ikke Lav og Høj. Det samme gælder små hele tal som
+                1, 2 og 3.
             </p>
 
             <strong class="info-box__label info-box__label--blue">Matrixen står uden for begge</strong>
@@ -279,16 +281,19 @@ import RuleMark from './app/RuleMark.vue';
             <div class="recipe-card">
                 <div class="recipe-card__header">
                     <h4 class="recipe-card__title">5. Nye makkere hver gang</h4>
-                    <p class="recipe-card__desc">Over et forløb: ingen skal arbejde med den samme to gange.</p>
+                    <p class="recipe-card__desc">Over et forløb: eleverne skal ikke arbejde med dem, de lige har været sammen med.</p>
                 </div>
                 <div class="recipe-card__body">
                     <ul class="step-list">
                         <li><strong>Efter hver gang:</strong> tryk <strong>"Gem"</strong> → <strong>"Gem som kolonne i elevlisten"</strong> og gem dagens opdeling, fx <em>Uge 34</em>.</li>
                         <li><strong>Næste gang:</strong> læg reglen <strong>Fordel ... (Uge 34)</strong> på. Den spreder hver gammel gruppe ud over de nye, så makkerne bliver skiftet ud.</li>
-                        <li>Har du flere uger, kan du lægge en regel på hver, men husk at de så konkurrerer indbyrdes, og de nederste ofres først.</li>
+                        <!-- Tallene bag rådet: tools/maal-nye-makkere.mjs. En ny regel lander nederst og
+                             ofres først, så uden rådet kommer sidste uges makkere igen fra 6. uge. -->
+                        <li><strong>Flere uger:</strong> læg en regel på hver af de seneste tre uger, og træk den <strong>nyeste øverst</strong>. En ny regel lander nederst, og de nederste ofres først.</li>
+                        <li><strong>Fjern den ældste regel</strong>, når du har mere end tre. Med mange uger på én gang kan det ikke gå op, og så kan sidste uges makkere komme sammen igen. Kolonnen må gerne blive stående.</li>
                     </ul>
                     <p class="muted-text" style="font-size: 0.82em; margin-block-start: 10px; opacity: 0.8;">
-                        <em>Elever der var fraværende, får en tom celle i kolonnen. En tom celle er "ikke udfyldt" og ikke en gruppe, så de bliver hverken spredt eller samlet på grund af den dag, de manglede.</em>
+                        <em>Elever der var fraværende, får en tom celle i kolonnen. En tom celle er "ikke udfyldt" og ikke en gruppe, så de bliver hverken spredt eller samlet på grund af den dag, de manglede. Er der flere elever i en gruppe, end der er grupper, må nogle få mødes igen.</em>
                     </p>
                 </div>
             </div>
@@ -425,7 +430,7 @@ import RuleMark from './app/RuleMark.vue';
             </div>
             <div class="tip-box tip-box--amber">
                 <strong class="tip-box__title">4. Efternølere <UserPlus :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
-                <p class="tip-box__desc">Kom der en elev for sent, efter grupperne er dannet? Tryk på <strong>personknappen</strong> i værktøjslinjen og vælg eleven. Placeringen falder dér, hvor den passer bedst: aftalerne og Opdel vejer tungest, derefter emnet. Du får besked, hvis en aftale, en undgåelse, en Opdel- eller en Adskil-regel ikke kan overholdes. En elev, der var meldt væk, bliver i sin gruppe, medmindre en aftale eller en regel siger andet.</p>
+                <p class="tip-box__desc">Kom der en elev for sent, efter grupperne er dannet? Tryk på <strong>personknappen</strong> i værktøjslinjen og vælg eleven. Placeringen falder dér, hvor den passer bedst: aftalerne, Opdel og Adskil vejer tungest, derefter emnet. Du får besked, hvis en aftale, en undgåelse, en Opdel- eller en Adskil-regel ikke kan overholdes. En elev, der var meldt væk, bliver i sin gruppe, medmindre en aftale eller en regel siger andet. Er der kun en eller to tilbage i en gruppe, fordi de andre er væk, så tryk <strong>"Opløs gruppen"</strong> nederst på kortet. Så fordeles de på de andre grupper.</p>
             </div>
             <div class="tip-box tip-box--amber">
                 <strong class="tip-box__title">5. Undgåelser <ShieldX :size="16" style="vertical-align:-2px; margin-inline-start:4px;" /></strong>
@@ -454,7 +459,7 @@ import RuleMark from './app/RuleMark.vue';
                 </div>
                 <div>
                     <strong class="step-label step-label--purple">Gemte sessioner <Save :size="14" style="vertical-align:-2px;" /></strong>
-                    <p class="muted-text">Tryk <strong>"Gem"</strong> → <strong>"Gem i Historik"</strong> for at lægge en gruppedannelse til side med et navn. Den ligger under <strong>Historik</strong> og forsvinder ikke, når du danner nye grupper. Brug den til noget du skal bruge igen om tre uger. Kørselshistorikken rækker kun over de seneste fem.</p>
+                    <p class="muted-text">Tryk <strong>"Gem"</strong> → <strong>"Gem i Historik"</strong> for at lægge en gruppedannelse til side med et navn. Den ligger under <strong>Historik</strong> og forsvinder ikke, når du danner nye grupper. Brug den til noget du skal bruge igen om tre uger. Den slettes af sig selv efter 90 dage. Kørselshistorikken rækker kun over de seneste fem.</p>
                 </div>
             </div>
 

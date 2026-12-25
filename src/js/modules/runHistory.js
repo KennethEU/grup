@@ -123,11 +123,20 @@ function withFrozenNames(run, groups) {
     }));
 }
 
-/** Antal elever der er til stede lige nu (til listens "27 elever"-linje). */
-function countPresent() {
-    const rows = state.currentClass?.data;
-    if (!Array.isArray(rows)) return 0;
-    return rows.filter(r => r && !r._excluded).length;
+/**
+ * Antal elever, der står i et gruppesæt (til listens "27 elever"-linje).
+ *
+ * Tælles i kørslens egne grupper, ikke i elevlisten: pushRun() kaldes først
+ * ved den næste dannelse, og da har læreren typisk lige sat dagens fravær.
+ * Så stod der "25 elever" ud for en kørsel med 28 på kortene (597.).
+ */
+function countMembers(groups) {
+    const ids = new Set();
+    (groups || []).forEach(g => (g.members || []).forEach(m => {
+        const id = memberIdStr(m);
+        if (id) ids.add(id);
+    }));
+    return ids.size;
 }
 
 /**
@@ -201,9 +210,6 @@ function snapshotData() {
         // flaget, så det er de forladte gruppers.
         matrixStale: !!state.matrixGroupsStale,
         matrixSourceFingerprint: state.matrixSourceFingerprint || null,
-
-        // ── Kun til visning ──
-        presentCount: countPresent(),
 
         // ── Det, sidste dannelse sagde om disse grupper ──
         // Noterne og mærkerne, som de står nu. pushRun() kaldes, før de nye
@@ -332,8 +338,15 @@ export function pushRun() {
     // der allerede ligger øverst, ville listen fyldes med kopier af det
     // samme og skubbe de rigtigt gamle kørsler ud. At gå tilbage til en
     // tilstand vi allerede har, er alligevel et nulskridt.
+    //
+    // Opskriften skal også være den samme. Kan klassen kun deles på én måde,
+    // giver en ny dannelse de samme grupper, også efter en ny aftale eller
+    // regel. Blev den tilstand sprunget over, var aftalen væk uden et ord
+    // efter "Ja, tag alt med" på en ældre kørsel: unsavedRecipeChanges()
+    // regner med, at opskriften ligger her (597.).
     const newest = state._runHistory[0];
-    if (newest && newest.classFile === snap.classFile && newest.fingerprint === snap.fingerprint) {
+    if (newest && newest.classFile === snap.classFile && newest.fingerprint === snap.fingerprint
+        && changedKinds(newest, snap).length === 0) {
         return newest;
     }
 
@@ -367,7 +380,8 @@ export function listRuns() {
             // Matrixen hørte til andre stamgrupper, da kørslen blev lagt til
             // side, og kommer tilbage som "skal dannes forfra".
             matrixStale: r.matrixStale === true,
-            presentCount: r.presentCount,
+            studentCount: countMembers(r.standard),
+            matrixStudentCount: countMembers(r.matrix),
             rulesLabel: describeRules(r),
             // Matrix-rundens egne regler og størrelse: i matrixvisningen er
             // det dem, kørslen blev dannet med (RunHistoryMenu vælger).
@@ -572,6 +586,12 @@ const SETTINGS_KINDS = Object.freeze({
     agreements: ['separations', 'togetherGroups', 'preferGroups'],
 });
 
+/** Hvilke af de tre ting er forskellige i to input (snapshotInputs)? */
+function changedKinds(a, b) {
+    return Object.keys(SETTINGS_KINDS).filter(kind =>
+        SETTINGS_KINDS[kind].some(k => !sameInput(k, a[k], b[k])));
+}
+
 /**
  * Hvilke af de tre ting er anderledes i dag, end da kørslen blev dannet?
  * Svaret er en liste med 'rules', 'settings' og/eller 'agreements', tom,
@@ -588,9 +608,7 @@ export function settingsChanges(index) {
     const run = state._runHistory.filter(r => r.classFile === fn)[index];
     if (!run || !state.currentClass) return [];
 
-    const nowInputs = snapshotInputs();
-    return Object.keys(SETTINGS_KINDS).filter(kind =>
-        SETTINGS_KINDS[kind].some(k => !sameInput(k, run[k], nowInputs[k])));
+    return changedKinds(run, snapshotInputs());
 }
 
 /**
@@ -612,9 +630,7 @@ export function settingsChanges(index) {
 export function unsavedRecipeChanges() {
     const last = state._lastRunInputs;
     if (!last || !state.currentClass) return [];
-    const nowInputs = snapshotInputs();
-    return Object.keys(SETTINGS_KINDS).filter(kind =>
-        SETTINGS_KINDS[kind].some(k => !sameInput(k, last[k], nowInputs[k])));
+    return changedKinds(last, snapshotInputs());
 }
 
 /**

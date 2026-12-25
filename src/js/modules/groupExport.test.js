@@ -179,3 +179,25 @@ describe('udmeldte elever (forslag W1)', () => {
         expect(buildGroupTable(false)[0].members).toEqual(['Bo']);
     });
 });
+
+describe('en meget lang tekst i Del-menuens Excel-fil (633. gennemsyn)', () => {
+    it('klippes af, filen kommer, og beskeden siger det', async () => {
+        topics['S_Group 1'] = 'x'.repeat(33000);
+        const { ok, sheets } = await download({ sets: ['standard'], layout: 'columns' });
+        expect(ok).toBe(true);
+        expect(sheets.Stamgrupper[0][0]).toHaveLength(32767);
+        expect(window.notifyInfo).toHaveBeenCalledWith(expect.stringContaining('klippet af'));
+        expect(window.notifySuccess).not.toHaveBeenCalled();
+        expect(window.notifyError).not.toHaveBeenCalled();
+    });
+});
+
+// 649. gennemsyn: Excel-biblioteket hentes først ved klikket. Skifter læreren
+// klasse imens, skal filen stadig hedde det samme som klassen, den kommer fra.
+it('filen har navn efter den klasse, grupperne kom fra, også ved et klasseskift undervejs', async () => {
+    saveAs.mockClear();
+    const pending = downloadGroupsWorkbook({ sets: ['standard'], layout: 'columns' });
+    state.currentClass = { name: '2.b', data: [] };
+    expect(await pending).toBe(true);
+    expect(saveAs.mock.calls[0][1]).toMatch(/^3\.a - stamgrupper - /);
+});

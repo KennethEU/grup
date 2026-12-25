@@ -225,3 +225,44 @@ test('gendanner en liste med navne efter kolonet og listenumre', async ({ page }
     const group2 = page.locator('.group-card').filter({ hasText: 'Gruppe 2' });
     for (const n of ['David', 'Emma', 'Frank']) await expect(group2).toContainText(n);
 });
+
+// 591. gennemsyn (22/12 2026): celler fra et regneark blev til emnet
+// "Klima<tab>Gruppe 2 - EU", og "(2 elever)" kom på klassens emneliste.
+test('siger fra ved celler fra et regneark, og et antal bag gruppen er ikke et emne', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Gendan Regneark');
+    await generateGroups(page);
+    await openRestoreDialog(page);
+
+    await page.locator('#rg-text').fill('Gruppe 1 - Klima\tGruppe 2 - EU\nAnna\tClara\nBob\tDavid');
+    await page.getByRole('button', { name: 'Læs listen' }).click();
+    await expect(page.locator('#rg-text-fejl')).toContainText('som i et regneark');
+    await expect(page.locator('.preview-head')).toHaveCount(0);
+
+    await page.locator('#rg-text').fill('Gruppe 1 (2 elever)\nAnna\nBob\nGruppe 2 (2 elever)\nClara\nDavid');
+    await page.getByRole('button', { name: 'Læs listen' }).click();
+    await expect(page.locator('.preview-head')).toContainText('2 grupper med 4 elever');
+    await expect(page.locator('.modal-content')).not.toContainText('klassens emneliste');
+});
+
+// Advarslen om den forkerte klasse lovede før fravær, også når fluebenet i
+// "Fravær" var slået fra, og Gendan så ikke rørte det (653. gennemsyn).
+test('advarslen om den forkerte klasse nævner kun fravær, når det bliver sat', async ({ page }) => {
+    await createClassAndGoToGroups(page, 'Gendan Forkert Klasse');
+    await generateGroups(page);
+    await openRestoreDialog(page);
+    await page.locator('#rg-text').fill('Gruppe 1\nXenia Ravn\nYrsa Falk\nGruppe 2\nZacharias Lind\nAnna');
+    await page.getByRole('button', { name: 'Læs listen' }).click();
+
+    const warning = page.locator('.error-box').filter({ hasText: 'Er det den rigtige' });
+    await expect(warning).toContainText('oprettes de som nye elever, og resten af klassen markeres fraværende.');
+
+    await page.locator('.checkline input').uncheck();
+    await expect(warning).toContainText('oprettes de som nye elever.');
+    await expect(warning).not.toContainText('fraværende');
+
+    await page.getByRole('button', { name: 'Gendan 2 grupper' }).click();
+    await expect(page.locator('.group-card')).toHaveCount(2);
+    await page.locator('.nav-tab').filter({ hasText: 'Elevliste' }).click();
+    await expect(page.locator('tbody tr').filter({ hasText: 'Xenia Ravn' })).toBeVisible();
+    await expect(page.locator('tbody tr.row-excluded')).toHaveCount(0);
+});

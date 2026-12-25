@@ -3,7 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { vPopupMenu } from '../../composables/vPopupMenu.js';
 import { reactiveState } from '../../js/modules/reactiveState.js';
 import { pushUndo, discardLastUndoIfUnchanged, undoAddColumn, undo, redo, canUndo, canRedo } from '../../js/modules/state.js';
-import { teacherColumns } from '../../js/modules/students.js';
+import { teacherColumns, orderIdsByRow } from '../../js/modules/students.js';
+import { messageName } from '../../js/modules/lookups.js';
+import { fewNamesText } from '../../js/modules/nameList.js';
 import { fillShortNames, pickShortNameInput, shortNameInputFrom, SHORT_NAME_COLUMN } from '../../js/modules/shortNames.js';
 import { validateColumnName } from '../../js/modules/columnActions.js';
 import { modalActions } from '../../js/modules/modalState.js';
@@ -31,6 +33,12 @@ const hasSelection = computed(() => {
 // markeret elev kan stå uden for skærmen, og så tager næste aftale hende med,
 // uden at læreren ser det.
 const selectedCount = computed(() => reactiveState.selectedForAction.size);
+// Og hvem det er, øverst i menuen under knappen (640., Kenneths ja 25/12 2026):
+// i en lang liste står de to elever tit langt fra hinanden. messageName skiller
+// to med samme navn ad. Regnes kun, mens menuen er åben.
+const selectedNames = computed(() => (showAgreementMenu.value
+    ? fewNamesText(orderIdsByRow(classActions.selectedStudentIds(), reactiveState.currentClass?.data).map(messageName))
+    : ''));
 
 const agreementCount = computed(() => {
     const cls = reactiveState.currentClass;
@@ -134,11 +142,15 @@ function confirmShortNames({ first, last, overwrite = false }) {
         cls.columns.splice(cls.columns.indexOf(input.after) + 1, 0, target);
     }
     const filled = fillShortNames(cls.data, input.source, target, { overwrite });
-    if (!exists) undoAddColumn(target, cls.data);
-    // Havde alle allerede et kort navn, er intet ændret, og billedet fra
-    // pushUndo smides væk igen (557.). Ikke på filled === 0: en celle, der
-    // bliver tom, tælles ikke i filled, men er en ændring.
-    else discardLastUndoIfUnchanged();
+    if (!exists) {
+        // En elev uden navn får intet kort navn, men skal have cellen som de andre.
+        cls.data.forEach(r => { if (r && r[target] === undefined) r[target] = ''; });
+        undoAddColumn(target, cls.data);
+    } else {
+        // Havde alle allerede et kort navn, er intet ændret, og billedet fra
+        // pushUndo smides væk igen (557.).
+        discardLastUndoIfUnchanged();
+    }
     reactiveState.displayColumn = target;
     if (!exists) {
         saveAndConfirm(`Kolonnen "${target}" er lavet ud fra "${input.label}", og gruppekortene viser den nu. `
@@ -366,6 +378,7 @@ function onColumnLayout() {
                         </button>
                         <div v-if="showAgreementMenu && hasSelection" class="agreement-menu" v-popup-menu role="menu"
                              @keydown.down.prevent="moveAgreementMenu(1)" @keydown.up.prevent="moveAgreementMenu(-1)">
+                            <p class="agreement-menu-names">{{ selectedNames }}</p>
                             <button ref="preferItemRef" class="agreement-menu-btn" type="button" role="menuitem" @click="chooseAgreement('prefer')">
                                 <Shuffle :size="15" />
                                 <span>
@@ -674,6 +687,20 @@ function onColumnLayout() {
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-md, 12px);
     box-shadow: var(--shadow-float, 0 8px 24px oklch(0 0 0 / 12%));
+}
+
+/* Hvem aftalen gælder. Et langt navn brydes, så menuen ikke bliver bredere. */
+.agreement-menu-names {
+    max-inline-size: 260px;
+    margin: 0;
+    padding-block: 6px 8px;
+    padding-inline: 10px;
+    border-block-end: 1px solid var(--border-medium);
+    margin-block-end: 6px;
+    color: var(--text-main);
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .agreement-menu-btn {

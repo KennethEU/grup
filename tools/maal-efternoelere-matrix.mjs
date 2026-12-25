@@ -9,10 +9,12 @@
 // Målt 13/12 (25 forsøg, 4 til 6 efternølere, ca. 123 nye elever pr. linje):
 // Klyng Niveau 2 og 4 alene uden runde (0 og 2 med), Klyng Sprog 0, Klyng
 // Karakter 15 og 17 (5 og 8 med), ved 3 og 4 pr. stamgruppe.
+// Siden 620. (24/12) er runden settlePlacements(), som vinduet bruger (Klyng,
+// størrelserne og Klyng igen). Tallene ovenfor er fra før.
 import { readFileSync } from 'node:fs';
 const R = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const { run } = await import(R + '/motor/engine/engine.js');
-const { findBestGroup, aloneInClusterRules, improveClusterPlacements } = await import(R + '/src/js/modules/placement.js');
+const { findBestGroup, aloneInClusterRules, settlePlacements } = await import(R + '/src/js/modules/placement.js');
 const { matrixSourceById } = await import(R + '/src/js/modules/matrix.js');
 const { appBudget } = await import(R + '/src/js/modules/engineInput.js');
 const cls = JSON.parse(readFileSync(R + '/testdata/realistisk_klasse.json', 'utf8'));
@@ -56,7 +58,7 @@ for (const [name, mrules] of Object.entries({ 'klyng-niveau': [{ type: 'cluster'
         const g = findBestGroup(s, mtx, { ...mctx, pending: ids.length - ix - 1 });
         g.members.push(sid); moves.push({ student: s, group: g });
       }
-      if (rep) improveClusterPlacements(moves, mtx, mctx);
+      if (rep) settlePlacements(moves, mtx, mctx);
       const n = moves.filter((mv) => aloneInClusterRules(mv.student, mv.group, mctx).length).length;
       if (rep) aloneRep += n; else { aloneNo += n; newTotal += ids.length; }
     }

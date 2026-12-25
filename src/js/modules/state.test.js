@@ -170,10 +170,8 @@ describe('Tilstandens standardværdier', () => {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Fortryd af en kolonneflytning.
 //
-// `columns` er en afledt kopi — den rækkefølge der GEMMES, er nøglerne i
-// række 0. Bytter fortryd hele `data` ud uden at rette `columns`, viser
-// tabellen én rækkefølge, mens en anden bliver skrevet ned, og forskellen
-// dukker først op efter næste genindlæsning.
+// Fortryd bytter hele `data` ud. Rækkefølgen i `columns` huskes sammen med
+// billedet (rememberColumns), så en flytning kan rulles tilbage og frem.
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 describe('Fortryd holder columns i sync med rækkerne', () => {
@@ -464,5 +462,81 @@ describe('kolonneændringer tømmer ikke fortryd (fund 2.11)', () => {
         expect(state.currentClass.data[0]).toEqual({ _rowId: 'r1', Navn: 'Ane' });
         undo();
         expect(state.currentClass.data[1]).toEqual({ _rowId: 'r2', Navn: 'Bo' });
+    });
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Kolonnernes plads huskes sammen med billedet (623. gennemsyn)
+//
+// "Kort navn" sættes ind lige efter navnet i `columns`, men nøglen står bagest
+// på rækkerne. Fortryd sorterede kolonnerne efter nøglerne, så ét Ctrl+Z på
+// hvad som helst flyttede "Kort navn" bagest, og det blev gemt.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+describe('fortryd flytter kun kolonner, handlingen selv har flyttet (623.)', () => {
+    const row = (id, navn) => ({ _rowId: id, Navn: navn, Køn: 'K', Niveau: 'Høj' });
+    beforeEach(() => {
+        clearUndoHistory();
+        state.currentClass = { columns: ['Navn', 'Køn', 'Niveau'], data: [row('r1', 'Anna'), row('r2', 'Bo')] };
+    });
+    // Som confirmShortNames i StudentToolbar.vue.
+    const addShortName = () => {
+        const cls = state.currentClass;
+        cls.columns.splice(1, 0, 'Kort navn');
+        cls.data.forEach(r => { r['Kort navn'] = r.Navn; });
+        undoAddColumn('Kort navn', cls.data);
+    };
+    const WITH_SHORT = ['Navn', 'Kort navn', 'Køn', 'Niveau'];
+
+    it('en rettet celle efter Kort navn: fortryd og gentag lader kolonnerne stå', () => {
+        addShortName();
+        pushUndo();
+        state.currentClass.data[0].Køn = 'M';
+        undo();
+        expect(state.currentClass.columns).toEqual(WITH_SHORT);
+        redo();
+        expect(state.currentClass.columns).toEqual(WITH_SHORT);
+    });
+
+    it('en rettelse fra før Kort navn: kolonnen bliver efter navnet', () => {
+        pushUndo();
+        state.currentClass.data[0].Køn = 'M';
+        addShortName();
+        undo();
+        expect(state.currentClass.columns).toEqual(WITH_SHORT);
+        redo();
+        expect(state.currentClass.columns).toEqual(WITH_SHORT);
+    });
+
+    it('en flytning kan fortrydes, også når en kolonne er kommet til eller omdøbt siden', () => {
+        pushUndo();
+        state.currentClass.columns = ['Niveau', 'Navn', 'Køn'];
+        state.currentClass.columns.push('Hold');
+        state.currentClass.data.forEach(r => { r.Hold = 'A'; });
+        undoAddColumn('Hold', state.currentClass.data);
+        state.currentClass.columns[0] = 'Trin';
+        state.currentClass.data.forEach(r => { r.Trin = r.Niveau; delete r.Niveau; });
+        undoRenameColumn('Niveau', 'Trin');
+        undo();
+        expect(state.currentClass.columns).toEqual(['Navn', 'Køn', 'Trin', 'Hold']);
+        redo();
+        expect(state.currentClass.columns).toEqual(['Trin', 'Navn', 'Køn', 'Hold']);
+    });
+
+    it('en slettet kolonne kommer ikke tilbage i listen', () => {
+        pushUndo();
+        state.currentClass.data[0].Navn = 'Ane';
+        state.currentClass.columns = ['Navn', 'Niveau'];
+        state.currentClass.data.forEach(r => { delete r.Køn; });
+        undoDropColumn('Køn');
+        undo();
+        expect(state.currentClass.columns).toEqual(['Navn', 'Niveau']);
+    });
+
+    it('en kolonne med et tal som navn kan også flyttes tilbage', () => {
+        state.currentClass = { columns: ['Navn', 'Køn', '2025'], data: [{ _rowId: 'r1', Navn: 'Anna', Køn: 'K', 2025: '4' }] };
+        pushUndo();
+        state.currentClass.columns = ['2025', 'Navn', 'Køn'];
+        undo();
+        expect(state.currentClass.columns).toEqual(['Navn', 'Køn', '2025']);
     });
 });

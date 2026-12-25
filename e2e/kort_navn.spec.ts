@@ -120,3 +120,13 @@ test('læreren vælger selv kolonnerne, Annuller ændrer intet, og forfra kan fo
     await page.getByRole('button', { name: 'Fortryd' }).click();
     await expect.poll(() => shortOf(page)).toEqual(['Emil H.', 'Emil J.', 'Sara', 'Bo', 'Ida']);
 });
+
+// 625. gennemsyn: uden cellen manglede kolonnen på elevens række.
+test('en elev uden navn får en tom celle i den nye kolonne', async ({ page }) => {
+    await createClass(page, 'Uden navn', LIST);
+    await page.locator('#add-row-btn').click();
+    await expect(page.locator('tbody tr')).toHaveCount(6);
+    await page.locator('#id-column-select').selectOption({ label: '+ Lav kort navn (fornavn)' });
+    await dialog(page).getByRole('button', { name: 'Lav kolonnen' }).click();
+    await expect.poll(() => shortOf(page)).toEqual(['', 'Mads', 'Emil Ha.', 'Emil Ho.', 'Anne', 'Lærke-Sofie']);
+});

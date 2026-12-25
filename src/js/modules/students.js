@@ -1,6 +1,6 @@
 // students.js: eleverne. Række-id'er, kolonner, navne og opslag.
 
-import { nameParts, FULL_NAME_HEADERS } from './headerWords.js';
+import { headerKey, nameParts, FULL_NAME_HEADERS } from './headerWords.js';
 
 // ─── Elev-identitet ────────────────────────────────────────────────────────
 
@@ -586,7 +586,7 @@ export function isNumberColumn(cells) {
 export function pickDisplayColumn(headers, rows) {
     const cols = (Array.isArray(headers) ? headers : []).filter(h => typeof h === 'string' && h && !isInternalField(h));
     if (!cols.length) return undefined;
-    const byName = cols.find(c => NAME_HEADERS.has(c.trim().toLowerCase()));
+    const byName = cols.find(c => NAME_HEADERS.has(headerKey(c)));
     if (byName) return byName;
     const parts = nameParts(cols);
     if (parts) return parts.first;

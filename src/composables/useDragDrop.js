@@ -1,7 +1,7 @@
 // useDragDrop.js: træk-og-slip af elever mellem gruppekortene, den fælles
 // tilstand og logikken bag.
 
-import { ref, toRaw } from 'vue';
+import { ref, shallowRef, toRaw } from 'vue';
 import { reactiveState } from '../js/modules/reactiveState.js';
 import { pushUndo, attachUndoHook } from '../js/modules/state.js';
 import { saveGroupsToStorage } from '../js/modules/storage.js';
@@ -11,6 +11,23 @@ import { autoSave } from '../js/modules/classActions.js';
 export const draggingMemberId = ref(null);
 export const draggingFromGroup = ref(null);
 export const isDragging = ref(false);
+
+// Kortet, musen er over under et træk (kortets eget mærke, se useGroupDrag.js),
+// ellers null. Ét fælles sted, fordi der kun er én mus. Havde hvert kort sit
+// eget flag, kunne et kort blive hængende: `dragleave` sendes til den række,
+// musen sidst var over, og er rækken tegnet væk i mellemtiden, når hændelsen
+// aldrig op til kortet (set i Firefox, når musen er hurtig). Så stod
+// pladsholderen på to kort, og efter et afbrudt træk kunne kortets elever ikke
+// klikkes, før noget blev trukket hen over det igen (637. gennemsyn).
+export const dragOverCard = shallowRef(null);
+
+// Kortenes liste stopper selv sin `dragover`. Når en hændelse helt op til
+// siden, er musen altså ikke over en liste, der kan tage imod.
+function onDragOverPage() {
+    if (dragOverCard.value === null) return;
+    dragOverCard.value = null;
+    swapTarget.value = null;
+}
 
 /**
  * Start en trækning. Kaldes fra GroupCards @dragstart.
@@ -23,6 +40,7 @@ export function startDrag(memberId, sourceGroup) {
     draggingFromGroup.value = sourceGroup;
     isDragging.value = true;
     document.body.classList.add('is-global-dragging');
+    document.addEventListener('dragover', onDragOverPage);
 }
 
 /**
@@ -33,7 +51,9 @@ export function endDrag() {
     draggingFromGroup.value = null;
     isDragging.value = false;
     swapTarget.value = null;
+    dragOverCard.value = null;
     document.body.classList.remove('is-global-dragging');
+    document.removeEventListener('dragover', onDragOverPage);
 }
 
 // ─── Byt to elever ──────────────────────────────────────────────────────────

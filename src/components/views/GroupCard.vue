@@ -15,8 +15,9 @@ import {
 import { useGroupTopic } from '../../composables/useGroupTopic.js';
 import { useGroupDrag, resolveMemberId, isPreview } from '../../composables/useGroupDrag.js';
 import { useMemberInfo } from '../../composables/useMemberInfo.js';
-import { Lock, Unlock, Ghost, Trash2, UserMinus, ShieldX, CornerDownRight, X, ArrowLeftRight } from 'lucide-vue-next';
+import { Lock, Unlock, Ghost, Trash2, UserMinus, ShieldX, CornerDownRight, X, ArrowLeftRight, Ungroup } from 'lucide-vue-next';
 import { deleteGroup } from '../../js/modules/groupActions.js';
+import { canDissolve, dissolveGroup } from '../../js/modules/dissolveGroup.js';
 
 const props = defineProps({
     group: { type: Object, required: true },
@@ -31,7 +32,7 @@ const isMatrix = computed(() => props.variant === 'matrix');
 
 // Emnet i kortets hoved (useGroupTopic.js).
 const {
-    topicValue, topicEditing, hasClassTopics, classTopicList, topicDisplay, topicStyle,
+    topicValue, topicEditing, hasClassTopics, classTopicList, topicDisplay, offListTopic, topicStyle,
     onClassTopicChange, onTopicInput, onTopicFocus, onTopicBlur
 } = useGroupTopic(props, isMatrix);
 
@@ -127,6 +128,12 @@ const isReplaying = computed(() => {
 // menuen, for at pege på et menupunkt må ikke koste læreren sit valg. Den
 // ryddes kun, når fordelingen faktisk skiftes ud (cancelPickUp() i pushRun()).
 const isPreviewing = computed(() => reactiveState.previewRunIndex !== null);
+
+// "Opløs gruppen": en lille rest, fordi nogen er væk (se canDissolve). Ikke mens
+// "Flyt hertil" står på kortet: én knap ad gangen.
+const offerDissolve = computed(() => !isReplaying.value && !isPreviewing.value && !canReceivePicked.value
+    && canDissolve(props.group, isMatrix.value ? reactiveState.storedMatrixGroups : reactiveState.storedStandardGroups,
+        isMatrix.value, studentById.value));
 
 // ─── Afspilning: de to der lige byttede plads ───────────────────────────────
 // Overgangen på medlemslisten varer 250 ms. Under en afspilning på 60 ms pr.
@@ -413,6 +420,8 @@ function memberTitle(m) {
                     :title="topicDisplay ? `${topicDisplay} (klik for at ændre emne)` : 'Klik for at ændre emne'"
                     @change="onClassTopicChange">
                 <option value="">(Intet emne)</option>
+                <!-- Et emne, der ikke er på listen, står også som valg (useGroupTopic.js) -->
+                <option v-if="offListTopic" :value="offListTopic">{{ offListTopic }}</option>
                 <option v-for="t in classTopicList" :key="t" :value="t">{{ t }}</option>
             </select>
             <!-- Uden emner på klassen: et frit felt pr. gruppe -->
@@ -545,6 +554,18 @@ function memberTitle(m) {
             @click="onReceivePicked">
             <CornerDownRight :size="13" aria-hidden="true" />
             Flyt hertil
+        </button>
+
+        <!-- Opløs gruppen: en eller to er tilbage, fordi nogen er væk. Kan
+             fortrydes i beskeden (dissolveGroup.js). -->
+        <button
+            v-if="offerDissolve"
+            class="dissolve-group-btn"
+            :aria-label="`Opløs gruppen: ${displayName}`"
+            title="Fordel dem, der er her, på de andre grupper. Kan fortrydes"
+            @click="dissolveGroup(group.name, isMatrix)">
+            <Ungroup :size="13" aria-hidden="true" />
+            Opløs gruppen
         </button>
 
         <!-- Slet gruppe: vises kun, når gruppen er tom og ikke låst.
@@ -945,7 +966,8 @@ function memberTitle(m) {
 }
 
 /* Slet-knappen: stille rød, nederst i et tomt kort */
-.delete-group-btn {
+.delete-group-btn,
+.dissolve-group-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -966,6 +988,10 @@ function memberTitle(m) {
 .delete-group-btn:hover {
     background: oklch(0.94 0.08 27 / 50%);
     color: oklch(0.45 0.18 27);
+}
+.dissolve-group-btn:hover {
+    background: var(--primary-light);
+    color: var(--text-main);
 }
 
 /* ── På Grupper-fanen: arket ───────────────────────────────────────────────

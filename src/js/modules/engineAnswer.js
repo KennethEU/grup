@@ -5,6 +5,7 @@ import { toRaw } from 'vue';
 import { ROW_ID } from './students.js';
 import { onlyOutsideScale, outsideScaleOf } from './columnOrders.js';
 import { joinNames, namesText } from './nameList.js';
+import { studentsKey } from '../../../motor/engine/message-key.js';
 
 /**
  * Kan en besked fra motoren ikke læses? Beskederne læses af issueKey
@@ -142,7 +143,8 @@ export function coveredByRecipeHint(msg, input, hintIds) {
 //
 // Efter kontrakten (afsnit 9.3): nøglen for "samme forhold" er
 // code + rule + pool + values + students
-// (sorteret), og farven følger beskedens `type`. Motoren sender aldrig samme
+// (sorteret, men Gerne med én af med hovedpersonen først, se studentsKey i
+// motor/engine/message-key.js), og farven følger beskedens `type`. Motoren sender aldrig samme
 // nøgle to gange i ét svar eller ét check.
 
 /**
@@ -154,8 +156,27 @@ export function coveredByRecipeHint(msg, input, hintIds) {
 export function issueKey(msg) {
     return [
         msg?.code ?? '', msg?.rule ?? '', msg?.pool ?? '',
-        (msg?.values || []).join('|'), [...(msg?.students || [])].sort().join(','),
+        (msg?.values || []).join('|'), studentsKey(msg || {}),
     ].join('~');
+}
+
+/**
+ * Regelnummeret og eleverne læst ud af en nøgle fra issueKey. Bruges af
+ * advarslen om Skal sammen (togetherRuleCostHint i hints.js), der ikke skal
+ * gentage det, noten efter kørslen har sagt om de samme elever. Den står her,
+ * så den følger med, når nøglen får en ny form: 616. skiftede elevernes del fra
+ * "r1,r2" til studentsKey, og så kom advarslen igen ved siden af noten (617.).
+ *
+ * @returns {{ rule: number, students: string[] }}
+ */
+export function issueKeyParts(key) {
+    const text = String(key ?? '');
+    let students = [];
+    try {
+        students = JSON.parse(text.slice(text.lastIndexOf('~') + 1));
+    } catch { /* ikke en nøgle fra issueKey */ }
+    const rule = text.split('~')[1];
+    return { rule: rule ? Number(rule) : -1, students: Array.isArray(students) ? students : [] };
 }
 
 /**
@@ -192,7 +213,7 @@ export function resultSlot(msg) {
         || (code === 'rule-not-met' && rule === null && students.length > 0);
     if (!WARNING_CODES.has(code) && code !== 'rule-not-met') return null;
     if (rule === null && !avoid) return null;      // fx matrix-kilderne
-    return ['slot', rule ?? '', msg?.pool ?? '', avoid ? [...students].sort().join(',') : ''].join('~');
+    return ['slot', rule ?? '', msg?.pool ?? '', avoid ? studentsKey(msg) : ''].join('~');
 }
 
 /**

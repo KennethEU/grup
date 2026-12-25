@@ -116,6 +116,7 @@ describe('handleSeparateAction', () => {
         handleSeparateAction();
         expect(state.showAgreementsModal).toBe(true);
         expect(state.agreementTab).toBe('separate');
+        expect(state.agreementShowNewest).toBe(true);
         expect(state.classViewTab).toBe('students');
     });
 

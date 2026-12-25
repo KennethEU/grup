@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { state } from './state.js';
+import { allHints } from './hints.js';
+import { dismissedIds } from './dismissedHints.js';
 
 // Sæt til true for at lade lageret afvise ALLE skrivninger — sådan opfører
 // en fuld kvote sig, og sådan opfører Safari sig i privat browsing.
@@ -505,7 +507,9 @@ describe('restoreSession', () => {
         expect(state.classViewTab).toBe('groups');
     });
 
-    it('finder efternølere (nye elever, der ikke er i sessionen)', () => {
+    // 613. gennemsyn: linjen over grupperne nævner dem, med en knap. En boks
+    // med det samme var dobbelt, og sessionens navn kom aldrig.
+    it('lader linjen over grupperne om efternølere og kvitterer med navnet', async () => {
         // Save with Anna and Bob
         state.storedStandardGroups = [
             { name: 'G1', members: ['r1'] },
@@ -513,16 +517,18 @@ describe('restoreSession', () => {
         ];
         const meta = saveCurrentSession('Latecomers Test', false);
 
-        // Charlie exists in class but was NOT in the session
+        // Charlie er i klassen, men var ikke i sessionen. Linjen om Charlie er
+        // lukket fra før: den skal frem igen, og kun den.
+        dismissedIds.value = new Set(['hint:unplaced:stam:r3', 'hint:andet']);
         restoreSession(meta.id);
+        await new Promise(resolve => setTimeout(resolve, 0));
 
-        // Navnet står i beskeden, og én elev er "1 elev" — ikke "1 nye elever".
-        expect(window.notifyInfo).toHaveBeenCalledWith(
-            '1 elev fra klassen står ikke i nogen gruppe i sessionen (Charlie). '
-            + 'Sæt eleven ind med "Tilføj efternøler".'
-        );
-        // Efternøler-beskeden står alene (489. gennemsyn).
-        expect(window.notifySuccess).not.toHaveBeenCalled();
+        expect(window.notifyInfo).not.toHaveBeenCalled();
+        expect(window.notifySuccess).toHaveBeenCalledWith('Sessionen "Latecomers Test" er hentet frem.');
+        const hint = allHints.value.find(h => h.id === 'hint:unplaced:stam:r3');
+        expect(hint.text).toMatch(/^Charlie er mødt, men står ikke i nogen gruppe\./);
+        expect([...dismissedIds.value]).toEqual(['hint:andet']);
+        dismissedIds.value = new Set();
     });
 
     // 489. gennemsyn: Gendan i Historik skiftede til Grupper uden et ord.
@@ -590,41 +596,6 @@ describe('restoreSession', () => {
         );
     });
 
-    it('nævner højst tre manglende elever og springer fraværende over', () => {
-        state.storedStandardGroups = [{ name: 'G1', members: ['r1'] }];
-        const meta = saveCurrentSession('Mange mangler', false);
-        state.currentClass.data.push(
-            { Navn: 'David', Køn: 'M', _rowId: 'r4' },
-            { Navn: 'Emil', Køn: 'M', _rowId: 'r5' },
-            { Navn: 'Freja', Køn: 'K', _rowId: 'r6', _excluded: true },
-        );
-
-        restoreSession(meta.id);
-
-        // Bob, Charlie, David og Emil mangler; Freja er fraværende og tæller ikke.
-        expect(window.notifyInfo).toHaveBeenCalledWith(
-            '4 elever fra klassen står ikke i nogen gruppe i sessionen '
-            + '(Bob, Charlie, David m.fl.). Sæt dem ind med "Tilføj efternøler".'
-        );
-    });
-
-    it('skiller to elever med samme navn ad (290. gennemsyn)', () => {
-        state.storedStandardGroups = [{ name: 'G1', members: ['r1'] }];
-        const meta = saveCurrentSession('Ens navne', false);
-        state.currentClass.data = [
-            { Navn: 'Anna', Køn: 'K', _rowId: 'r1' },
-            { Navn: 'Emil Hansen', Køn: 'M', _rowId: 'r2' },
-            { Navn: 'Emil Hansen', Køn: 'K', _rowId: 'r3' },
-        ];
-
-        restoreSession(meta.id);
-
-        expect(window.notifyInfo).toHaveBeenCalledWith(
-            '2 elever fra klassen står ikke i nogen gruppe i sessionen '
-            + '(Emil Hansen (M), Emil Hansen (K)). Sæt dem ind med "Tilføj efternøler".'
-        );
-    });
-
     it('laver spøgelseselever for fjernede elever', () => {
         // David er med i klassen når sessionen gemmes — navnet fryses i
         // snapshottet — og slettes derefter, så han kun findes som spøgelse.
@@ -654,23 +625,6 @@ describe('restoreSession', () => {
 
         restoreSession(meta.id);
         expect(state.storedMatrixGroups).toBeNull();
-    });
-
-    it('tæller IKKE fraværende (_excluded) elever som efternølere', () => {
-        // Save session with Anna and Bob (Charlie not in groups)
-        state.storedStandardGroups = [
-            { name: 'G1', members: ['r1'] },
-            { name: 'G2', members: ['r2'] },
-        ];
-        const meta = saveCurrentSession('Excluded Test', false);
-
-        // Mark Charlie as excluded (fraværende) before restore
-        state.currentClass.data[2]._excluded = true;
-
-        restoreSession(meta.id);
-
-        // Charlie is excluded, so should NOT trigger latecomer notification
-        expect(window.notifyInfo).not.toHaveBeenCalled();
     });
 
     it('blander IKKE to elever sammen, hvis id/navn kun adskiller sig ved store/små bogstaver', () => {
@@ -1132,5 +1086,38 @@ describe('restoreSession: regler på en kolonne, der er væk', () => {
         const meta = saveCurrentSession('Uge 1', false);
         restoreSession(meta.id);
         expect(state._lastRunInputs.rules.map(r => r.column)).toEqual(['Karakter']);
+    });
+});
+
+// 591. gennemsyn (22/12 2026): en slettet elevs plads må ikke gå til en elev
+// med samme navn, som sessionen selv husker som taget ud af en anden gruppe.
+describe('restoreSession: ens navne og papirkurven', () => {
+    it('eleven fra papirkurven får ikke den slettede navnebrors plads', () => {
+        localStorage.clear();
+        clearRuns();
+        window.notifyError = vi.fn();
+        window.notifyInfo = vi.fn();
+        state.displayColumn = 'Navn';
+        state.currentClass = {
+            filename: 'navnebror', name: 'Test', columns: ['Navn'], rules: [],
+            data: [
+                { _rowId: 'r1', Navn: 'Emil Hansen' },
+                { _rowId: 'r2', Navn: 'Emil Hansen', _excluded: true },
+                { _rowId: 'r3', Navn: 'Ida Li' },
+            ],
+        };
+        state.storedStandardGroups = [
+            { name: 'Group 1', members: ['r1'] },
+            { name: 'Group 2', members: ['r3'], absentIds: ['r2'] },
+        ];
+        state.storedMatrixGroups = null;
+        const meta = saveCurrentSession('Uge 1', false);
+        state.currentClass.data = state.currentClass.data.filter(r => r._rowId !== 'r1');
+
+        restoreSession(meta.id);
+
+        const [first, second] = state.storedStandardGroups;
+        expect(first.members).toEqual([expect.objectContaining({ id: 'r1', isGhost: true })]);
+        expect(second.absentIds).toEqual(['r2']);
     });
 });

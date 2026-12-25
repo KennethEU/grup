@@ -86,6 +86,15 @@ export function useGroupTopic(props, isMatrix) {
         return topicValue.value;
     });
 
+    // Kortets eget emne, når det ikke står på klassens emneliste: skrevet på
+    // kortet, før listen fik sit første emne.
+    // Vælgeren skal have det som valg. Ellers stod kortet tomt, mens Vis for
+    // klassen og udskriften viste emnet (628. gennemsyn).
+    const offListTopic = computed(() => {
+        const own = topicDisplay.value;
+        return hasClassTopics.value && own && !classTopicList.value.some(t => String(t) === own) ? own : null;
+    });
+
     const topicStyle = computed(() => {
         const val = topicDisplay.value;
         if (!val || val === 'MATRIX' || val.length === 0) return {};
@@ -158,7 +167,7 @@ export function useGroupTopic(props, isMatrix) {
 
 
     return {
-        topicValue, topicEditing, hasClassTopics, classTopicList, topicDisplay, topicStyle,
+        topicValue, topicEditing, hasClassTopics, classTopicList, topicDisplay, offListTopic, topicStyle,
         onClassTopicChange, onTopicInput, onTopicFocus, onTopicBlur
     };
 }

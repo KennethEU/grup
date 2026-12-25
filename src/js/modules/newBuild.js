@@ -30,8 +30,12 @@ export const EXCEL_UNAVAILABLE_MESSAGE = `Excel-delen af programmet kunne ikke h
 // seneste gem blev afvist. Så ville beskeden få læreren til at genindlæse og
 // miste det (gennemgang 22/12 2026). main.js giver opslaget (hasRejectedSave i
 // classActions.js), så denne lille fil ikke skal hente resten af programmet.
+// En backup læser lageret og mangler netop det ugemte. Før stod den som et
+// alternativ, og en genindlæsning bagefter kostede arbejdet (585. gennemsyn).
+// Er der gjort plads, gemmer retryFailedSave() det af sig selv.
 const SAVED = 'Dine klasser er gemt.';
-const NOT_SAVED = 'Men vent: lageret er fuldt, og dit seneste arbejde er ikke gemt. Hent en backup, eller slet gamle sessioner i Historik først.';
+const NOT_SAVED = 'Men vent: lageret er fuldt, og dit seneste arbejde er ikke gemt. '
+    + 'En backup har det ikke med. Gør plads først, så bliver det gemt: Slet gamle sessioner i Historik eller en klasse, du ikke bruger længere.';
 let isUnsaved = () => false;
 export function setUnsavedCheck(fn) {
     isUnsaved = fn;

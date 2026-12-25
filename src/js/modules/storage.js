@@ -7,7 +7,8 @@ import { state } from './state.js';
 import { safeStorageSet as safeSave } from './classStore.js';
 import { debounce } from './utils.js';
 import { newUuid } from './students.js';
-import { writeBlocked, deferWrite, pendingValue } from './classLock.js';
+import { writeBlocked, deferWrite, pendingValue, isClassReadOnly } from './classLock.js';
+import { storageRead, storageWrite } from './safeStorage.js';
 
 // Læs en nøgle, som den står, når fanens kø af udsatte skrivninger er skrevet
 // (deferWrite i classLock.js). Til de læsninger, der følger lige efter et
@@ -123,6 +124,45 @@ function _adoptTopicsNow(filename) {
 // (elever og låse).
 const _foreignGroupsWarned = new Map();
 
+// Pr. klasse: de røde beskeder om en anden fane, der er vist her. De fjernes,
+// når klassen er læst forfra (forgetForeignNotices).
+const _foreignNotices = new Map();
+
+/** Vis en besked om en anden fanes ændring i klassen, og husk den. */
+export function notifyForeign(filename, msg, action) {
+    if (!_foreignNotices.has(filename)) _foreignNotices.set(filename, new Set());
+    _foreignNotices.get(filename).add(msg);
+    if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg, action);
+    else console.warn(msg);
+}
+
+/**
+ * Klassen er lige læst forfra fra lageret, så skærmen viser det nyeste.
+ * Beskeder om, at den viser noget gammelt, passer ikke længere. Før stod
+ * "Genindlæs siden, før du retter noget" stadig efter "Arbejd her i stedet",
+ * ved siden af "Du kan rette i klassen her nu" (587. gennemsyn).
+ * Kaldes fra selectClass i useClasses.js, når grupperne også er hentet.
+ */
+export function forgetForeignNotices(filename) {
+    _foreignGroupsWarned.delete(filename);
+    _foreignRosterWarned.delete(filename);
+    const messages = _foreignNotices.get(filename);
+    if (!messages) return;
+    _foreignNotices.delete(filename);
+    for (const n of [...notificationState.notifications]) {
+        if (n.type === 'error' && messages.has(n.message)) notificationActions.remove(n.id);
+    }
+}
+
+/**
+ * Har en anden fane ændret klassen, siden den blev læst her? Så skal et valg
+ * af klassen i menuen læse den forfra (pickClass i useClasses.js).
+ */
+export function hasForeignChanges(filename) {
+    return _foreignGroupsWarned.has(filename) || _foreignRosterWarned.has(filename)
+        || _foreignNotices.has(filename);
+}
+
 /**
  * Har den ANDEN fane dannet grupper i den klasse, vi står i?
  *
@@ -165,11 +205,13 @@ function _noticeForeignGroups(e) {
     const filename = state.currentClass.filename;
     const displayName = state.currentClass.name || filename;
     const msg = `Grupperne i "${displayName}" er lige blevet ændret i en anden fane.\n\n`
-        + 'Det du ser her, er ikke det nyeste, og flytter du en elev nu, '
-        + 'skriver du den anden fanes grupper væk.';
-    const action = { label: 'Hent de nye grupper', run: () => adoptForeignGroups(filename) };
-    if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg, action);
-    else console.warn(msg);
+        // En fane, der kun kan se klassen (fanelåsen), kan ikke skrive noget
+        // væk, så dér advares der ikke om det (587. gennemsyn).
+        + (isClassReadOnly(filename)
+            ? 'Det du ser her, er ikke det nyeste.'
+            : 'Det du ser her, er ikke det nyeste, og flytter du en elev nu, '
+                + 'skriver du den anden fanes grupper væk.');
+    notifyForeign(filename, msg, { label: 'Hent de nye grupper', run: () => adoptForeignGroups(filename) });
 }
 
 // --- TILBAGE-KNAPPEN (browserens hurtig-cache, "bfcache") ---
@@ -322,8 +364,12 @@ export function adoptForeignGroups(filename) {
     let raw = null;
     try { raw = localStorage.getItem(`${GROUPS_PREFIX}${filename}`); } catch { /* låst lager */ }
     if (!raw || _sameGroupsAsShown(raw)) {
-        notify('notifyInfo', 'Der er ingen nyere grupper at hente: grupperne her er gemt '
-            + 'efter den anden fanes. Den anden fanes grupper står stadig i den anden fane.');
+        // En fane, der kun kan se klassen, har ikke selv gemt noget. Dér er
+        // grupperne ens, fordi den anden fane er gået tilbage til dem.
+        notify('notifyInfo', isClassReadOnly(filename)
+            ? 'Der er ingen nyere grupper at hente: du ser allerede de nyeste.'
+            : 'Der er ingen nyere grupper at hente: grupperne her er gemt '
+                + 'efter den anden fanes. Den anden fanes grupper står stadig i den anden fane.');
         return false;
     }
     const saved = loadGroupsFromStorage();
@@ -439,11 +485,12 @@ function warnRosterChangedElsewhere(filename, name, { restored = false } = {}) {
         ? `"${name || filename}" er gendannet fra en backup i en anden fane.`
         : `Eleverne i "${name || filename}" er ændret i en anden fane, fx en ny elev eller en gendannet backup.`;
     const msg = what + '\n\n'
-        + 'Det du ser her, er en gammel udgave. Genindlæs siden, før du retter noget, '
-        + 'ellers skriver du den anden fanes udgave væk.';
+        + (isClassReadOnly(filename)
+            ? 'Det du ser her, er en gammel udgave. Genindlæs siden for at se den nye.'
+            : 'Det du ser her, er en gammel udgave. Genindlæs siden, før du retter noget, '
+                + 'ellers skriver du den anden fanes udgave væk.');
     const action = { label: 'Genindlæs siden', run: () => { if (typeof location !== 'undefined') location.reload(); } };
-    if (typeof window !== 'undefined' && window.notifyError) window.notifyError(msg, action);
-    else console.warn(msg);
+    notifyForeign(filename, msg, action);
 }
 
 let topicReadWarningKey = null;
@@ -751,12 +798,19 @@ export function loadGroupsFromStorage() {
 }
 
 // --- MISC ---
+// Den åbne klasse huskes to steder. Fanens eget lager (sessionStorage) er det,
+// F5 skal bruge: med 2.a i én fane og 3.b i en anden åbnede F5 før den klasse,
+// der sidst blev valgt i nogen af dem, og så stod fanen skrivebeskyttet i den
+// anden fanes klasse (600. gennemsyn). Browserens fælles lager bruges af en ny fane.
 export function saveLastClassFilename(filename) {
+    storageWrite('sessionStorage', LAST_CLASS_KEY, filename);
     safeSave(LAST_CLASS_KEY, filename);
 }
 
-export function getLastClassFilename() {
-    return localStorage.getItem(LAST_CLASS_KEY) || null;
+/** Filnavnene, der skal prøves: fanens egen klasse først, så browserens. */
+export function lastClassFilenames() {
+    return [storageRead('sessionStorage', LAST_CLASS_KEY), storageRead('localStorage', LAST_CLASS_KEY)]
+        .filter(Boolean);
 }
 
 // Reserve: den sidste klasse som løbenummer i stedet for filnavn.
@@ -1440,9 +1494,9 @@ export function readClassExtras(filename) {
  * fortæller returværdien, hvad der ikke nåede med, så en halv gendannelse
  * ikke kvitteres som en hel.
  *
- * Sessionerne skrives NYESTE FØRST, så det er de nyeste, der kommer med, når
- * pladsen slipper op. Listen i lageret står ældst først og skrives i sin
- * egen rækkefølge.
+ * Sessionerne skrives NYESTE FØRST (writeSessions), så det er de nyeste, der
+ * kommer med, når pladsen slipper op. Gendannes flere klasser, kalder
+ * restoreBackup() selv writeSessions() med dem alle, så de deler pladsen.
  *
  * @returns {{written: string[], failed: string[], prunedSessions: number,
  *   sessionsRestored: number, sessionsMissing: number}}
@@ -1452,14 +1506,8 @@ export function readClassExtras(filename) {
 export function writeClassExtras(filename, extras) {
     const written = [];
     const failed = [];
-    // Hvor mange gemte sessioner udrensningen tog, så kvitteringen kan sige
-    // det. En backup kan bære flere sessioner, end appen selv beholder.
-    let prunedSessions = 0;
-    // Tallene til kvitteringen: "3 af 12 gemte sessioner" kan læreren handle på.
-    let sessionsRestored = 0;
-    let sessionsMissing = 0;
     if (!filename || !extras || typeof extras !== 'object') {
-        return { written, failed, prunedSessions, sessionsRestored, sessionsMissing, storageFull: false };
+        return { written, failed, prunedSessions: 0, sessionsRestored: 0, sessionsMissing: 0, storageFull: false };
     }
 
     // Skrivningerne her er stille (quiet): gendannelsens kvittering siger selv,
@@ -1501,83 +1549,11 @@ export function writeClassExtras(filename, extras) {
         }
     }
 
-    if (extras.history != null && !Array.isArray(extras.history)) failed.push('historik');
-    if (Array.isArray(extras.history) && extras.history.length > 0) {
-        const sessions = isRecord(extras.sessions) ? extras.sessions : {};
-        // Den nye id pr. indgang i listen, kun for de sessioner, der kom ind.
-        const newIds = new Map();
-        let payloadFailures = 0;
-
-        // De samme to lofter (50 sessioner, 90 dage), som saveHistory()
-        // håndhæver, så en gammel eller håndredigeret backup ikke fylder
-        // lageret med sessioner, appen selv ville have luget ud.
-        //
-        // Udrensningen sker FØR payloadene skrives: de tunge objekter skal
-        // slet ikke i lageret.
-        const { kept: historyToWrite, dropped } = pruneHistoryMeta(extras.history);
-        prunedSessions = dropped.length;
-        if (historyToWrite.length + dropped.length !== extras.history.length) failed.push('historik');
-
-        // Nyeste først (se ovenfor). En ulæselig dato tæller som nyest, som i
-        // pruneHistoryMeta(). Ved samme tid vinder den, der står bagerst.
-        const when = (e) => {
-            const t = new Date(e && e.date).getTime();
-            return Number.isNaN(t) ? Infinity : t;
-        };
-        const newestFirst = historyToWrite
-            .map((entry, index) => ({ entry, index }))
-            .sort((a, b) => (when(b.entry) - when(a.entry)) || (b.index - a.index) || 0);
-
-        newestFirst.forEach(({ entry }) => {
-            if (!entry || typeof entry !== 'object') return;
-            const payload = entry.id && Object.hasOwn(sessions, entry.id) ? sessions[entry.id] : null;
-            // Uden payload er sessionen en blindgyde i listen ("Kunne ikke
-            // hente session data!"). Så hellere udelade den helt.
-            if (!isRecord(payload)) {
-                payloadFailures++;
-                return;
-            }
-
-            const newId = newUuid();
-
-            if (write(`${SESSION_PREFIX}${newId}`,
-                JSON.stringify({ ...payload, id: newId })) === false) {
-                payloadFailures++;
-                return;
-            }
-            newIds.set(entry, newId);
-        });
-        // Til sidst listen. Den er lille, men payloadene kan have brugt
-        // pladsen op, og uden listen kan ingen af dem åbnes. Kan den ikke
-        // gemmes, gives den ÆLDSTE gendannede session tilbage, og der prøves
-        // igen: hellere 2 af 12 sessioner end 0. Kommer listen slet ikke ind,
-        // er alle de nye payloads ryddet igen. Andre sessioner røres ikke.
-        const keep = newestFirst.map(({ entry }) => entry).filter(entry => newIds.has(entry));
-        let listSaved = false;
-        while (keep.length > 0) {
-            const kept = new Set(keep);
-            // Listen gemmes i sin egen rækkefølge, ikke nyeste først.
-            const restoredMeta = historyToWrite
-                .filter(entry => kept.has(entry))
-                .map(entry => ({ ...entry, id: newIds.get(entry) }));
-            if (write(`${HISTORY_PREFIX}${filename}`, JSON.stringify(restoredMeta)) !== false) {
-                listSaved = true;
-                break;
-            }
-            // Fjernes direkte, ikke med deleteSessionPayload(): dens værn ser
-            // på den klasse, fanen VISER. Viste fanen en anden klasse, som en
-            // anden fane har låsen til, blev intet fjernet, og listen kom
-            // aldrig ind (538. gennemsyn). Payloaden er vores egen, skrevet
-            // her lige før, og klassen holdes af gendannelsen (claimClassForWrite).
-            try { localStorage.removeItem(`${SESSION_PREFIX}${newIds.get(keep.pop())}`); } catch (e) { console.error(e); }
-            payloadFailures++;
-        }
-        sessionsRestored = keep.length;
-        sessionsMissing = payloadFailures;
-
-        if (listSaved) written.push('historik');
-        if (payloadFailures > 0) failed.push('historik');
-    }
+    // Uden historik skrives intet, og så er alle tal 0.
+    const sessions = writeSessions([{ filename, history: extras.history, sessions: extras.sessions }])[0];
+    written.push(...sessions.written);
+    failed.push(...sessions.failed);
+    storageFull ||= sessions.storageFull;
 
     // Historikken kan have lagt sig i begge lister (nogle sessioner skrevet,
     // andre ikke). Delvist = ikke lykkedes.
@@ -1585,9 +1561,112 @@ export function writeClassExtras(filename, extras) {
     return {
         written: [...new Set(written)].filter(l => !failedParts.includes(l)),
         failed: failedParts,
-        prunedSessions,
-        sessionsRestored,
-        sessionsMissing,
+        prunedSessions: sessions.prunedSessions,
+        sessionsRestored: sessions.sessionsRestored,
+        sessionsMissing: sessions.sessionsMissing,
         storageFull
     };
+}
+
+/**
+ * Skriv de gemte sessioner for én eller flere gendannede klasser.
+ *
+ * Er der ikke plads til alle, deles pladsen: først hver klasses nyeste
+ * session, så hver klasses næstnyeste og så videre. Før fik de første klasser
+ * i filen alle deres sessioner og de sidste ingen (608. gennemsyn). En klasse,
+ * der ikke er brugt i nogle uger, får altså også sine nyeste med.
+ *
+ * Hver session skrives i to skridt: indholdet, og derefter klassens liste med
+ * den nye linje. Kommer linjen ikke ind, fjernes indholdet igen med det samme.
+ * Så passer liste og indhold sammen hele vejen, og andre sessioner røres ikke.
+ *
+ * @param {Array<{filename: string, history: *, sessions: *}>} classes
+ * @returns {Array<{written: string[], failed: string[], prunedSessions: number,
+ *   sessionsRestored: number, sessionsMissing: number, storageFull: boolean}>}
+ *   ét svar pr. klasse, i samme rækkefølge
+ */
+export function writeSessions(classes) {
+    const results = [];
+    const queue = [];
+    // En ulæselig dato tæller som nyest, som i pruneHistoryMeta().
+    const when = (e) => {
+        const t = new Date(e.date).getTime();
+        return Number.isNaN(t) ? Infinity : t;
+    };
+
+    classes.forEach(({ filename, history, sessions }) => {
+        const result = { written: [], failed: [], prunedSessions: 0, sessionsRestored: 0, sessionsMissing: 0, storageFull: false };
+        results.push(result);
+        if (history == null) return;
+        if (!Array.isArray(history)) {
+            result.failed.push('historik');
+            return;
+        }
+        // De samme to lofter (50 sessioner, 90 dage), som saveHistory()
+        // håndhæver, så en gammel eller håndredigeret backup ikke fylder
+        // lageret med sessioner, appen selv ville have luget ud. Det sker FØR
+        // skrivningen: de tunge objekter skal slet ikke i lageret.
+        const { kept, dropped } = pruneHistoryMeta(history);
+        result.prunedSessions = dropped.length;
+        if (kept.length + dropped.length !== history.length) result.failed.push('historik');
+
+        // Den nye id pr. linje i listen, kun for de sessioner, der kom ind.
+        const target = { filename, kept, newIds: new Map(), result,
+            sessions: isRecord(sessions) ? sessions : {} };
+        // Nyeste først. Ved samme tid vinder den, der står bagerst.
+        // Forskellen er NaN for to uden læsbar dato, og så afgør pladsen det.
+        kept.map((entry, index) => ({ entry, index }))
+            .sort((a, b) => (when(b.entry) - when(a.entry)) || (b.index - a.index))
+            .forEach(({ entry }, rank) => queue.push({ target, entry, rank }));
+    });
+
+    // Sorteringen er stabil: inden for samme tur kommer klasserne i filens orden.
+    queue.sort((a, b) => a.rank - b.rank);
+    queue.forEach(({ target, entry }) => {
+        const { filename, kept, newIds, sessions, result } = target;
+        // Stille (quiet): gendannelsens kvittering siger selv, hvad der mangler.
+        const write = (key, value) => {
+            if (safeSave(key, JSON.stringify(value), { quiet: true }) !== false) return true;
+            result.storageFull = true;
+            return false;
+        };
+        const payload = entry.id && Object.hasOwn(sessions, entry.id) ? sessions[entry.id] : null;
+        // Uden indhold er sessionen en blindgyde i listen ("Kunne ikke
+        // hente session data!"). Så hellere udelade den helt.
+        if (!isRecord(payload)) {
+            result.sessionsMissing++;
+            return;
+        }
+        // En anden fane har taget klassen med magt midt i gendannelsen. Så
+        // skrives intet i den, og kvitteringen skal sige, at sessionen mangler.
+        if (writeBlocked(filename)) {
+            result.sessionsMissing++;
+            return;
+        }
+        const newId = newUuid();
+        if (!write(`${SESSION_PREFIX}${newId}`, { ...payload, id: newId })) {
+            result.sessionsMissing++;
+            return;
+        }
+        newIds.set(entry, newId);
+        // Listen gemmes i sin egen rækkefølge, ikke nyeste først.
+        const list = kept.filter(e => newIds.has(e)).map(e => ({ ...e, id: newIds.get(e) }));
+        if (write(`${HISTORY_PREFIX}${filename}`, list)) {
+            result.sessionsRestored++;
+            return;
+        }
+        newIds.delete(entry);
+        result.sessionsMissing++;
+        // Fjernes direkte, ikke med deleteSessionPayload(): dens værn ser på
+        // den klasse, fanen VISER, og sprang over, når en anden fane havde
+        // låsen til den (538. gennemsyn). Indholdet er vores eget, skrevet
+        // lige før, og klassen holdes af gendannelsen (claimClassForWrite).
+        try { localStorage.removeItem(`${SESSION_PREFIX}${newId}`); } catch (e) { console.error(e); }
+    });
+
+    results.forEach(result => {
+        if (result.sessionsRestored > 0) result.written.push('historik');
+        if (result.sessionsMissing > 0) result.failed.push('historik');
+    });
+    return results;
 }

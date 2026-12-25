@@ -5,11 +5,11 @@ import { groupTopic, isTopicPlaceholder } from './groupTopic.js';
 import { nfc } from './cells.js';
 import { ROW_ID, newUuid, memberIdStr, memberDisplayName, buildStudentIndex, teacherColumns } from './students.js';
 import { joinNames } from './nameList.js';
-import { messageName } from './lookups.js';
 import { matrixOrigins } from './matrix.js';
 import { mergeClassTopics, classTopicSpelling } from './topics.js';
 import { pushRun, markClean, markCleanWithInputs } from './runHistory.js';
 import { forgetRunResults } from './setupNotices.js';
+import { reshowHints, UNPLACED_HINT_PREFIX } from './dismissedHints.js';
 import { isRuleShape, giveUsableGroupNames, topicText } from './classShape.js';
 import { autoSave } from './classActions.js';
 
@@ -42,6 +42,11 @@ function readableGroups(groups) {
 
 function membersOf(group) {
     return Array.isArray(group.members) ? group.members : [];
+}
+
+// Eleverne, papirkurven har taget ud af gruppen (se snapshotGroups).
+function absentOf(group) {
+    return Array.isArray(group.absentIds) ? group.absentIds : [];
 }
 
 // Et id eller navn som tekst. Alt andet end tekst og tal er tomt, så et
@@ -122,7 +127,10 @@ function makeSessionResolver(groups, currentStudents) {
     });
 
     const taken = new Set();
-    groups.forEach(g => membersOf(g).forEach(raw => {
+    // Også dem i papirkurven (absentIds). Ellers kunne en slettet elev med samme
+    // navn give sin plads til eleven fra papirkurven, som så både sad i en
+    // gruppe og var husket som taget ud (591. gennemsyn).
+    groups.forEach(g => [...membersOf(g), ...absentOf(g)].forEach(raw => {
         const direct = byId.get(String(savedMemberOf(raw).id));
         if (direct) taken.add(direct);
     }));
@@ -398,11 +406,6 @@ export function restoreSession(sessionId) {
     // makeSessionResolver() øverst i filen.
     const activeIdCol = ROW_ID;
 
-    // De elever sessionen FANDT i klassen, som de hedder NU. Efternølerne
-    // nedenfor tælles på dem, ikke på de gemte id'er. Ved opslag på navnet
-    // er de to forskellige (det gemte id er et navn, eleven har et _rowId).
-    const placedIds = new Set();
-
     // Spøgelser: elever i sessionen, der ikke længere står i klassen (slettet
     // eller udmeldt siden). Ét pr. gemt id, også når eleven er spøgelse i både
     // stam- og matrixgrupperne. De nævnes i beskeden nedenfor.
@@ -415,9 +418,7 @@ export function restoreSession(sessionId) {
         if (studentObj) {
             // Eleven er fundet. Id'et returneres, så GroupCard kan slå eleven
             // op og vise tags.
-            const resolvedId = studentObj[activeIdCol] || studentObj.id || saved.id;
-            placedIds.add(String(resolvedId).trim());
-            return resolvedId;
+            return studentObj[activeIdCol] || studentObj.id || saved.id;
         } else {
             // Spøgelse: eleven står ikke længere i klasselisten.
             const ghostKey = String(saved.id ?? saved.name ?? '').trim();
@@ -446,7 +447,7 @@ export function restoreSession(sessionId) {
         // Bagefter, så de, der sidder i en gruppe, får deres navn først. En
         // fraværende, der ikke står i klassen længere, er der intet at huske om.
         set.forEach((g, i) => {
-            const absent = (Array.isArray(g.absentIds) ? g.absentIds : [])
+            const absent = absentOf(g)
                 .map(raw => resolve(raw).student).filter(Boolean)
                 .map(s => String(s[activeIdCol] || s.id).trim());
             if (absent.length) groups[i].absentIds = absent;
@@ -590,11 +591,14 @@ export function restoreSession(sessionId) {
     // regel på en kolonne, der er væk, med herind, lagde næste "Dan grupper"
     // den i kørselsmenuen, og "Ja, tag alt med" satte den tilbage i
     // opskriften (286. gennemsyn).
+    // Et navn med usynlige tegn er renset i klassen siden (normalizeColumnNames
+    // i columnActions.js), men står, som det var, i sessionen (581. gennemsyn).
     const knownColumns = new Set(teacherColumns(state.currentClass.columns));
+    const columnNow = (name) => (knownColumns.has(name) ? name : nfc(name).trim());
     const sessionRules = Array.isArray(session.activeRules)
         ? session.activeRules.filter(isRuleShape).map(r => ({
             type: r.name || r.type || 'distribute',
-            column: r.attribute || r.column || '',
+            column: columnNow(r.attribute || r.column || ''),
             value: r.values ?? r.value ?? '',
         })).filter(r => knownColumns.has(r.column))
         : null;
@@ -618,30 +622,12 @@ export function restoreSession(sessionId) {
         window.notifyInfo(`Sessionen er hentet frem, men ${parts.join(', og ')}.`);
     }
 
-    // Efternølere: elever i klassen NU, som hverken en stam- eller en
-    // matrixgruppe fandt. Tælles her, EFTER matrixen er slået op, så
-    // placedIds har begge sæt med. Fraværende (_excluded) er ikke efternølere.
-    const latecomers = currentStudents.filter(s => {
-        if (s._excluded) return false;
-        const studentId = s[activeIdCol] || s.id;
-        return !placedIds.has(String(studentId).trim());
-    });
-    // Beskeden NÆVNER eleverne (op til tre) og siger, hvad læreren kan gøre,
-    // så hun ikke selv skal lede kortene igennem. Eleven er ikke nødvendigvis
-    // ny, måske bare fraværende, da sessionen blev gemt. Samme mønster som
-    // matrix-advarslen i generation.js.
-    if (latecomers.length > 0 && window.notifyInfo) {
-        const n = latecomers.length;
-        // Ved ens navne står det, der skiller dem ad (messageName).
-        const names = joinNames(latecomers.slice(0, 3)
-            .map(s => messageName(s[ROW_ID]))
-            .filter(Boolean));
-        window.notifyInfo(
-            `${n} ${n === 1 ? 'elev' : 'elever'} fra klassen står ikke i nogen gruppe i sessionen`
-            + (names ? ` (${names}${n > 3 ? ' m.fl.' : ''})` : '')
-            + `. Sæt ${n === 1 ? 'eleven' : 'dem'} ind med "Tilføj efternøler".`
-        );
-    }
+    // Efternølere: elever i klassen NU, som ikke fik en plads. Dem nævner linjen
+    // over grupperne ved navn, med knappen "Tilføj efternøler" (unplacedHint i
+    // hints.js). Før sagde en boks det samme en gang til, uden knap og oven på
+    // kortene, og så kom sessionens navn aldrig (613. gennemsyn). Har læreren
+    // lukket linjen om de samme elever før, skal den frem igen: grupperne er nye.
+    reshowHints(UNPLACED_HINT_PREFIX);
 
     // Spøgelser: sessionen har elever, der ikke længere står i klassen. De
     // står på kortene med et mærke, men en grøn "hentet frem" alene lignede
@@ -666,8 +652,7 @@ export function restoreSession(sessionId) {
     // alene.
     const nothingSaid = groupsSaved && topicResults.every(r => r !== 'stale')
         && !(topicResults.includes('cleared') && (sessionTopics.length > 0 || matrixSet.groups.some(g => g.topic)))
-        && dropped === 0 && renamed === 0 && latecomers.length === 0
-        && ghostNames.size === 0;
+        && dropped === 0 && renamed === 0 && ghostNames.size === 0;
     if (nothingSaid) {
         const entry = storage.getHistory().find(s => s && s.id === sessionId);
         const name = topicText(entry?.name ?? session.name).trim();

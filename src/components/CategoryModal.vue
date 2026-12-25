@@ -5,7 +5,7 @@ import { reactiveState as state } from '../js/modules/reactiveState.js';
 import { saveAndConfirm } from '../js/modules/classActions.js';
 import { pushUndo, discardLastUndoIfUnchanged, undoAddColumn } from '../js/modules/state.js';
 import { teacherColumns } from '../js/modules/students.js';
-import { canonicalSpellings, ownCell, valueKey } from '../js/modules/cells.js';
+import { canonicalSpellings, nfc, ownCell, valueKey } from '../js/modules/cells.js';
 import { validateColumnName } from '../js/modules/columnActions.js';
 import { setScaleNote } from '../js/modules/columnOrders.js';
 
@@ -27,7 +27,7 @@ const mappings = ref([
 // en kategori, bliver til "Andet". Skrives kildekolonnens eget navn, er
 // originalværdierne væk. Advarslen står mens navnet skrives.
 const willOverwrite = computed(() => {
-    const n = newColName.value.trim();
+    const n = nfc(newColName.value).trim();   // som validateColumnName
     return !!n && !!state.currentClass
         && Array.isArray(state.currentClass.columns)
         && state.currentClass.columns.includes(n);
@@ -107,16 +107,16 @@ function toggleValue(map, index, value) {
 }
 
 const apply = () => {
-    const colName = newColName.value.trim();
     if (!state.currentClass) return;
 
     // Tom liste med vilje. Se willOverwrite: en eksisterende kolonne er et
     // valg her, et tomt eller internt "_"-navn er en fejl.
-    const check = validateColumnName(colName, []);
+    const check = validateColumnName(newColName.value, []);
     if (!check.ok) {
         if (window.notifyInfo) window.notifyInfo(check.error);
         return;
     }
+    const colName = check.name;
 
     if (!sourceCol.value) {
         window.notifyInfo?.('Vælg først den kolonne, du vil kategorisere efter.');

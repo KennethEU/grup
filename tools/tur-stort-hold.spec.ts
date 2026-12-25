@@ -50,6 +50,8 @@ import { createClass, goToGroups, generateGroups, addRecipeRule, setGroupSize, c
 // 29 grupper og "Dan grupper" 0,9 til 1,4 sek. i alle tre. TUR_N=240:
 // 1,6 sek. i Chromium (×4), 2,0 i WebKit og 5,0 i Firefox med de tre
 // browsere på én gang; Firefox alene (--workers 1, tre gange) 1,4 til 1,9 sek.
+// Firefox' 1,4 til 1,9 sek. kunne ikke genskabes 24/12 (630.): 2,4 til 6,3
+// sek. med dagens kode og 2,4 til 4,2 med koden fra 18/12. Det er maskinen.
 // De gamle tal ovenfor er målt med en anden opskrift, så de kan ikke
 // sammenlignes direkte.
 // Matrixen 4 grupper på 30/60. Arket for stamgrupperne (120) valgte 5

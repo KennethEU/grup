@@ -302,3 +302,5 @@ export function poolCountsFor(freeRows, rules) {
  */
 export const LATECOMER_PLACED = 'Tilføjet:\n';
 export const LATECOMER_BROKEN = 'Noget kunne ikke overholdes:\n';
+// "Gruppe 3 er opløst: …" (dissolveGroup.js), af samme grund.
+export const DISSOLVED = 'er opløst:\n';

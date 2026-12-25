@@ -8,6 +8,7 @@ import { isInternalField, migrateRefsToRowIds, columnsOfRows } from '../../js/mo
 import { cellForExcel } from '../../js/modules/cells.js';
 import { groupDisplayName } from '../../js/modules/groups.js';
 import { isTopicPlaceholder } from '../../js/modules/groupTopic.js';
+import { clipLongCells, CLIPPED_REASON } from '../../js/modules/excelLimit.js';
 import { todayStamp, safeFileName } from '../../js/modules/utils.js';
 import { isChunkLoadError, reportPartUnavailable, EXCEL_UNAVAILABLE_MESSAGE } from '../../js/modules/newBuild.js';
 import { retryFailedSave } from '../../js/modules/classActions.js';
@@ -46,12 +47,17 @@ function onForeignClassesChange(e) {
 onMounted(() => {
     loadClassList();
     window.addEventListener('storage', onForeignClassesChange);
+    // Slettet eller omdøbt i klassemenuen i denne fane: browseren sender kun
+    // `storage` til de ANDRE faner. Uden dette stod en slettet klasse tilbage
+    // med sit flueben, og næste backup fejlede (631. gennemsyn).
+    document.addEventListener('classListChanged', loadClassList);
 });
 
 // Sektionen tages af og på ved hvert skift mellem Importér og Eksportér
 // (v-if), så lytteren skal af igen.
 onUnmounted(() => {
     window.removeEventListener('storage', onForeignClassesChange);
+    document.removeEventListener('classListChanged', loadClassList);
 });
 
 async function loadClassList() {
@@ -186,9 +192,12 @@ async function exportSelected(format = 'json') {
     // I en skrivebeskyttet fane (classLock.js) skriver gemmet intet og
     // svarer, at intet venter: dér er det lageret, der er nyest.
     const openFilename = reactiveState.currentClass?.filename;
+    // Navnet læses før ventetiden: skifter læreren klasse imens, skal beskeden
+    // stadig nævne den klasse, der ikke kunne gemmes.
+    const openName = reactiveState.currentClass?.name || openFilename;
     const unsavedName = openFilename && filenames.includes(openFilename)
         && (await retryFailedSave())?.pending
-        ? (reactiveState.currentClass?.name || openFilename)
+        ? openName
         : '';
 
     // Hent de valgte klassers gemte data, også dem der ikke er åbne.
@@ -225,7 +234,10 @@ async function exportSelected(format = 'json') {
             + 'browserens lagerplads er fuld. '
             + (filenames.length > 1 ? 'De andre klasser er med. ' : '')
             + 'Gør plads, fx ved at slette '
-            + 'gamle sessioner i Historik, og tag så filen igen.');
+            + 'gamle sessioner i Historik, og tag så filen igen.'
+            // Backuppen har sessionerne med, så de kan slettes bagefter. Excel-
+            // filerne har dem ikke (585. gennemsyn).
+            + (format === 'zip' ? ' Excel-filerne har ikke sessionerne med, så tag en backup først, hvis du vil beholde dem.' : ''));
         if (lacks.length) {
             if (window.notifyError) window.notifyError(
                 `${message} ${lacks.join(' ')} `
@@ -245,6 +257,7 @@ async function exportSelected(format = 'json') {
             const takenNames = new Set();
             const skipped = [];
             const staleMatrices = [];
+            const clipped = [];
 
             // Én Excel-fil pr. klasse.
             for (const cls of res.data) {
@@ -324,6 +337,9 @@ async function exportSelected(format = 'json') {
                     .filter(c => typeof c === 'string' && !isInternalField(c) && existingCols.has(c));
                 const header = [...new Set(ordered)];
                 const ws = XLSX.utils.json_to_sheet(cleanData, { header });
+                // Én for lang celle må ikke koste læreren hele zip-filen.
+                const clippedColumns = clipLongCells(ws);
+                if (clippedColumns.length > 0) clipped.push(`"${cls.name || cls.filename}" (${clippedColumns.join(', ')})`);
                 const wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, ws, "Elever");
                 
@@ -354,6 +370,7 @@ async function exportSelected(format = 'json') {
             if (staleMatrices.length > 0) notices.push(
                 `Matrixgrupperne for ${staleMatrices.join(', ')} er udeladt, fordi stamgrupperne er ændret. `
                 + 'Dan matrixgrupperne igen, hvis de skal med.');
+            if (clipped.length > 0) notices.push(`En meget lang tekst er klippet af i ${clipped.join(', ')}. ${CLIPPED_REASON}`);
             if (notices.length && window.notifyInfo) window.notifyInfo(`Excel-filer eksporteret. ${notices.join(' ')}`);
             if (notices.length === 0 || warningText || unsavedName) reportExport('Excel-filer eksporteret!');
 

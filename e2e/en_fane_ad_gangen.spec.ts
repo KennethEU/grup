@@ -419,3 +419,43 @@ test('et klik i kø i en fane, der har hængt, gemmes, når ingen anden fane har
     await page.reload();
     await expect(page.locator('tbody tr').nth(2).locator('input.presence-toggle')).not.toBeChecked({ timeout: 30000 });
 });
+
+// 587. gennemsyn, 22/12 2026: fanen, der kun kan se klassen, fik "flytter du
+// en elev nu, skriver du den anden fanes grupper væk" og "Genindlæs siden, før
+// du retter noget". Den kan ingen af delene. Og efter "Arbejd her i stedet"
+// stod den røde besked der stadig, selv om klassen lige var hentet forfra.
+test('beskederne i den skrivebeskyttede fane advarer ikke om at skrive væk og går væk ved "Arbejd her i stedet"', async ({ context }) => {
+    const a = await context.newPage();
+    await createClass(a, 'Besked laas');
+    const b = await openSecondTab(context, 'Besked laas');
+    await expect(banner(b)).toBeVisible();
+
+    await a.bringToFront();
+    // De samme to skrivninger, som en ny dannelse og en ny elev giver.
+    await a.evaluate(() => {
+        const cls = (window as any).appDebug.state.currentClass;
+        localStorage.setItem(`grupdk_groups_${cls.filename}`, JSON.stringify({
+            standard: [{ name: 'Group 1', members: cls.data.map((r: any) => r._rowId) }], matrix: null,
+        }));
+    });
+    const groups = b.locator('.toast').filter({ hasText: 'Grupperne i "Besked laas" er lige blevet ændret' });
+    await expect(groups).toContainText('Det du ser her, er ikke det nyeste.');
+    await expect(groups).not.toContainText('væk');
+    await expect(groups.getByRole('button', { name: 'Hent de nye grupper' })).toBeVisible();
+
+    await a.evaluate(() => {
+        const list = JSON.parse(localStorage.getItem('grupdk_classes') || '[]');
+        list[0].content.data.push({ ...list[0].content.data[0], _rowId: 'ny-elev-587', Navn: 'Ny Elev' });
+        localStorage.setItem('grupdk_classes', JSON.stringify(list));
+    });
+    const roster = b.locator('.toast').filter({ hasText: 'Eleverne i "Besked laas" er ændret' });
+    await expect(roster).toContainText('Genindlæs siden for at se den nye.');
+    await expect(roster).not.toContainText('væk');
+
+    // Fane A har intet eget nyt, så dens gem skriver ingenting oven i.
+    await b.getByRole('button', { name: 'Arbejd her i stedet' }).click();
+    await expect(banner(b)).toHaveCount(0, { timeout: 10000 });
+    await expect.poll(() => b.evaluate(() => (window as any).appDebug.state.currentClass.data.at(-1).Navn)).toBe('Ny Elev');
+    await expect(groups).toHaveCount(0);
+    await expect(roster).toHaveCount(0);
+});

@@ -16,6 +16,15 @@ export function dismiss(id) {
     dismissedIds.value = new Set([...dismissedIds.value, id]);
 }
 
+/** Linjen om elever uden gruppe (unplacedHint i hints.js). Eleverne står efter. */
+export const UNPLACED_HINT_PREFIX = 'hint:unplaced:';
+
+/** Vis de lukkede advarsler, hvis id begynder sådan, igen. */
+export function reshowHints(prefix) {
+    const kept = [...dismissedIds.value].filter(id => !id.startsWith(prefix));
+    if (kept.length !== dismissedIds.value.size) dismissedIds.value = new Set(kept);
+}
+
 export function clearDismissedHints() {
     if (dismissedIds.value.size) dismissedIds.value = new Set();
 }

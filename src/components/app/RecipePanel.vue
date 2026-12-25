@@ -25,6 +25,7 @@ import { topicsFollowSplit } from '../../js/modules/topics.js';
 import RecipeToken from './RecipeToken.vue';
 import RecipeRules from './RecipeRules.vue';
 import RecipeLayout from './RecipeLayout.vue';
+import RecipeCount from './RecipeCount.vue';
 import HintsStack from '../HintsStack.vue';
 import './recipe.css';
 import RuleMark from './RuleMark.vue';
@@ -102,7 +103,6 @@ const targetHints = computed(() => hintsFor(ANCHOR_TARGET));
 // ─── Eleverne ───────────────────────────────────────────────────────────────
 const rows = computed(() => state.currentClass?.data || []);
 const presentCount = computed(() => rows.value.filter(r => !r._excluded).length);
-const absentCount = computed(() => rows.value.length - presentCount.value);
 
 /** Ca. hvor mange grupper giver størrelsen? Kun som hjælp i menuen. */
 const estimate = computed(() => {
@@ -136,8 +136,6 @@ const estimate = computed(() => {
     const groups = Math.max(1, fresh + locked.length);
     return `ca. ${groups} ${groups === 1 ? 'gruppe' : 'grupper'} af ${n} ${n === 1 ? 'elev' : 'elever'}`;
 });
-
-function goToStudents() { state.classViewTab = 'students'; }
 
 // ─── Regler ─────────────────────────────────────────────────────────────────
 const rules = computed(() => {
@@ -190,14 +188,13 @@ const agreementStatus = computed(() => {
 function openBrokenAgreements() {
     window.dispatchEvent(new CustomEvent('recipe-dialog:request', { detail: { open: false } }));
     const a = agreementStatus.value;
-    // Er alle de brudte Gerne med én af eller alle Skal sammen, åbnes den
-    // fane. Ellers Undgå hinanden. (Før åbnede en brudt Skal sammen fanen
-    // Undgå hinanden, hvor den ikke står; 491. gennemsyn.)
-    const tab = !a || !a.broken ? 'separate'
-        : a.brokenPrefer === a.broken ? 'prefer'
-        : a.brokenTogether === a.broken ? 'together'
+    // Den første fane, hvor noget faktisk er brudt, så der altid står en
+    // markeret aftale (491. og 622. gennemsyn).
+    const tab = a?.brokenAvoidKeys?.length ? 'separate'
+        : a?.brokenTogether ? 'together'
+        : a?.brokenPrefer ? 'prefer'
         : 'separate';
-    modalActions.openAgreements(tab, a?.brokenIds || [], true);
+    modalActions.openAgreements(tab, [...(a?.brokenTogetherIds || []), ...(a?.brokenAvoidKeys || []), ...(a?.brokenPreferKeys || [])], true);
 }
 
 // ─── Emner ──────────────────────────────────────────────────────────────────
@@ -233,11 +230,7 @@ const recipeWarnings = computed(() => bannerHints.value.filter(countsAsWarning).
 <template>
     <RecipeLayout :warnings="recipeWarnings" kicker="Gruppeopskrift" :summary="summary" :auto-open="!hasGroups">
         <template #actions>
-            <span class="recipe__count">
-                {{ presentCount }} {{ presentCount === 1 ? 'elev' : 'elever' }}<template v-if="absentCount"> ·
-                    <button type="button" class="recipe__textbtn recipe__textbtn--inline" @click="goToStudents">{{ absentCount }} er væk i dag</button>
-                </template>
-            </span>
+            <RecipeCount />
             <button v-if="hasGroups" type="button" class="recipe__soft" @click="emit('switchView', 'matrix')" title="Bland grupperne til en matrix-runde">
                 <Shuffle :size="14" aria-hidden="true" /> Matrix-runde
             </button>

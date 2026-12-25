@@ -31,7 +31,7 @@ export function buildTask(input) {
 
   const columnOrders = input.columnOrders || {};
   const rules = (input.rules || []).map((rule, index) =>
-    prepareRule(rule, index, ids, students, columnOrders),
+    prepareRule(rule, index, ids, students, columnOrders, Object.entries(input.lockedCells || {}).find(([name]) => name === rule.column)?.[1]),
   );
 
   // Puljer: kombinationen af alle Opdel-værdier (spec. 3.5).
@@ -61,6 +61,8 @@ export function buildTask(input) {
     name: group.name ?? null,
     members: group.members || [],
     topic: group.topic ?? null,
+    // De låstes fælles værdi pr. Opdel-regel (592., kontraktens lockedGroups).
+    splitValues: (group.splitValues || []).map(normalizeText),
   }));
   const lockedIds = new Set(locked.flatMap((group) => group.members));
 
@@ -92,7 +94,7 @@ export function buildTask(input) {
   return task;
 }
 
-function prepareRule(rule, index, ids, students, columnOrders) {
+function prepareRule(rule, index, ids, students, columnOrders, lockedCells) {
   const column = rule.column;
   const cells = ids.map((id) => students.get(id)?.[column] ?? '');
   const prepared = {
@@ -135,14 +137,30 @@ function prepareRule(rule, index, ids, students, columnOrders) {
     }
     const numbers = [...prepared.numberOf.values()].filter((v) => v !== null);
     prepared.hasNumbers = numbers.length > 0;
-    // Spændet regnes over alle frie elever i opgaven, også med Opdel (spec. 6.7).
-    prepared.span = numbers.length ? Math.max(...numbers) - Math.min(...numbers) : 0;
+    // Spændet regnes over alle til stede, også med Opdel (spec. 6.7), og også
+    // over de låste elever (586., 22/12 2026). Snittene er kun de frie.
+    const present = numbers.concat(lockedNumbers(prepared.ranked ? order : null, lockedCells));
+    prepared.span = numbers.length ? Math.max(...present) - Math.min(...present) : 0;
+    // Trin: en rangering, eller lutter hele tal, der højst er 4 fra hinanden
+    // (584., 22/12 2026). Så er "ensartet nok" højst ét trin (similarEnough).
+    prepared.stepped = numbers.length > 0 && (prepared.ranked || (present.every(Number.isInteger) && prepared.span <= 4));
     if (rule.type === 'group_sort') {
       // Saml: med tal eller rangering en blød Ensartede, ellers værditælling (spec. 6.9).
       prepared.mode = prepared.ranked || prepared.hasNumbers ? 'numeric' : 'text';
     }
   }
   return prepared;
+}
+
+// De låste elevers tal i en kolonne (kontraktens lockedCells): rangens plads
+// i rækkefølgen, eller cellen læst som tal. Tekst og tomme celler tæller ikke.
+function lockedNumbers(order, cells = []) {
+  if (!order) return cells.map(parseNumber).filter((v) => v !== null);
+  const steps = order.map(normalizeText);
+  return cells
+    .map(normalizeText)
+    .filter((key) => key !== null && steps.includes(key))
+    .map((key) => steps.indexOf(key) + 1);
 }
 
 // Kilderne til "én fra hver" i matrix (spec. 9.2).

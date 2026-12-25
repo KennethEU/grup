@@ -3,6 +3,10 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { createClass, goToGroups, generateGroups } from './helpers';
 
+// Dannelsen kan tage tid, når alle tests kører samtidig. generateGroups venter
+// op til 90 sekunder, så testens eget loft på 30 er for lavt.
+test.describe.configure({ timeout: 120000 });
+
 // 413. (Kenneths ja 15/12 2026): Opdel på Emne, og emnelisten hedder det
 // samme som værdierne. Hver gruppe får sine elevers emne (før fik 4 af 6
 // grupper et andet), og beskeden om "lige mange grupper pr. emne" tier.

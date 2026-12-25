@@ -81,6 +81,10 @@ describe('"Dine klasser er gemt", når de ikke er det', () => {
         for (const m of [NEW_BUILD_MESSAGE, EXCEL_UNAVAILABLE_MESSAGE]) {
             expect(honestAboutSaving(m)).not.toContain('Dine klasser er gemt');
             expect(honestAboutSaving(m)).toContain('ikke gemt');
+            // En backup læser lageret og mangler netop det ugemte, så den må
+            // ikke stå som et alternativ til at gøre plads (585. gennemsyn).
+            expect(honestAboutSaving(m)).not.toMatch(/backup, eller/i);
+            expect(honestAboutSaving(m)).toContain('En backup har det ikke med');
         }
         setUnsavedCheck(() => false);
         expect(honestAboutSaving(NEW_BUILD_MESSAGE)).toBe(NEW_BUILD_MESSAGE);

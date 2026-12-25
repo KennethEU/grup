@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitName, shortNames, fillShortNames, pickShortNameSource, pickShortNameInput, shortNameInputFrom, previewShortNames } from './shortNames.js';
+import { splitName, shortNames, fillShortNames, pickShortNameSource, pickShortNameInput, shortNameInputFrom, previewShortNames, nameTypedAsShort } from './shortNames.js';
 
 describe('splitName', () => {
     it('første og sidste ord', () => {
@@ -145,5 +145,57 @@ describe('forfra', () => {
         expect(rows.map(r => r.K)).toEqual(['Emil', 'Sara']);
         const prev = previewShortNames([{ Navn: 'Bo Berg', K: 'x' }], shortNameInputFrom(['Navn'], 'Navn', ''), 'K', 6, { overwrite: true });
         expect(prev).toEqual([{ full: 'Bo Berg', short: 'Bo', kept: false }]);
+    });
+});
+
+// 624. gennemsyn: skrevet ind med "+ Elev", mens "Vis:" stod på "Kort navn",
+// har eleven kun sit navn dér. "Lav dem forfra" tømte cellen, og navnet var væk.
+describe('en elev, der kun har et kort navn', () => {
+    it('overwrite sletter ikke elevens eneste navn', () => {
+        const rows = [{ Navn: 'Emil Hansen', K: 'E' }, { Navn: '', K: 'Theo Sen' }];
+        expect(fillShortNames(rows, 'Navn', 'K', { overwrite: true })).toBe(1);
+        expect(rows.map(r => r.K)).toEqual(['Emil', 'Theo Sen']);
+    });
+
+    // 626. gennemsyn: en celle med kun et nul-bredt tegn ligner et navn, men er
+    // det ikke, og "Lav dem forfra" tømte det korte navn.
+    it('overwrite sletter ikke navnet, når Navn kun har et usynligt tegn', () => {
+        const rows = [{ Navn: '\u200B', K: 'Theo' }, { Navn: 'Ida Lund', K: '' }];
+        expect(fillShortNames(rows, 'Navn', 'K', { overwrite: true })).toBe(1);
+        expect(rows.map(r => r.K)).toEqual(['Theo', 'Ida']);
+    });
+
+    // 625. gennemsyn: før fik begge "Emil", og kortene kunne ikke skilles ad.
+    it('tæller med, når en anden med samme fornavn får et kort navn', () => {
+        const rows = [{ Navn: '', K: 'Emil' }, { Navn: 'Emil Hansen', K: '' }, { Navn: 'Ida Lund', K: '' }];
+        const prev = previewShortNames(rows, shortNameInputFrom(['Navn'], 'Navn', ''), 'K');
+        expect(prev.map(p => p.short)).toEqual(['Emil H.', 'Ida']);
+        expect(fillShortNames(rows, 'Navn', 'K')).toBe(2);
+        expect(rows.map(r => r.K)).toEqual(['Emil', 'Emil H.', 'Ida']);
+    });
+});
+
+// 624. (Kenneths ja 25/12 2026): et helt navn skrevet i "Kort navn" på en ny elev.
+describe('nameTypedAsShort', () => {
+    const COLS = ['Navn', 'Kort navn', 'Køn'];
+    const klass = (name = '') => [{ Navn: name, 'Kort navn': '' }, { Navn: 'Emil Hansen', 'Kort navn': 'Emil' }, { Navn: 'Bo Berg', 'Kort navn': 'Bo' }];
+    const typed = (text, rows = klass(), cols = COLS) => nameTypedAsShort(rows[0], text, rows, cols);
+
+    it('hele navnet til Navn og et kort navn regnet for hele klassen', () => {
+        expect(typed(' Theo  Sen ')).toEqual({ column: 'Navn', full: 'Theo Sen', short: 'Theo' });
+        expect(typed('Emil Juul').short).toBe('Emil J.');
+        expect(typed('Sen, Theo')).toEqual({ column: 'Navn', full: 'Sen, Theo', short: 'Theo' });
+    });
+    it('rører intet, når det kan være et rigtigt kort navn, eller navnet står der', () => {
+        expect(typed('Theo')).toBeNull();
+        expect(typed('Theo 2')).toBeNull();
+        expect(typed('')).toBeNull();
+        expect(typed('Theo Sen', klass('Theo Bak'))).toBeNull();
+    });
+    it('rører ikke Fornavn og Efternavn, og gætter ikke på en anden kolonne', () => {
+        const split = [{ Fornavn: '', Efternavn: '', 'Kort navn': '' }, { Fornavn: 'Emil', Efternavn: 'Hansen', 'Kort navn': 'Emil' }];
+        expect(typed('Theo Sen', split, ['Fornavn', 'Efternavn', 'Kort navn'])).toBeNull();
+        const contact = [{ Kontaktlærer: '', 'Kort navn': '' }, { Kontaktlærer: 'Ulla Bak', 'Kort navn': 'Emil' }];
+        expect(typed('Theo Sen', contact, ['Kontaktlærer', 'Kort navn'])).toBeNull();
     });
 });

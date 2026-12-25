@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { buildEngineInput, appBudget, judgedAgreements, ruleSources } from './engineInput.js';
 import { ruleMarks } from './ruleMarks.js';
-import { contractProblem, fillMessageText, coveredByRecipeHint, issueKey, severityOf, dedupeAnswerMessages, attemptsText, resultSlot, replacedByResult, noteKeys } from './engineAnswer.js';
+import { contractProblem, fillMessageText, coveredByRecipeHint, issueKey, issueKeyParts, severityOf, dedupeAnswerMessages, attemptsText, resultSlot, replacedByResult, noteKeys } from './engineAnswer.js';
 import { runEngine, tryEngine, abortEngine, stopEngine, freeNumbers, playbackToRecording, runStatusFor, shownLastNotes, dropIdleEngineWorker } from './engineRun.js';
 import { seatingAt, frameCount } from './replay.js';
 import { state } from './state.js';
@@ -111,7 +111,7 @@ describe('buildEngineInput — kontraktens input', () => {
         const answer = { status: 'ok', groups: [{ members: ['r1', 'r3'] }, { members: ['r2', 'r4'] }], rules: [], messages: [] };
         const { agreements } = ruleMarks(input, answer, ruleSources.get(input), severityOf, judgedAgreements.get(input));
         expect(agreements.broken).toBe(1);
-        expect(agreements.brokenIds).toEqual(['r1', 'r2']);
+        expect(agreements.brokenTogetherIds).toEqual(['r1', 'r2']);
         expect(agreements.mark.label).not.toBe('Alle aftaler holdt');
     });
 
@@ -188,6 +188,27 @@ describe('buildEngineInput — kontraktens input', () => {
         expect(topicOf('MIGRATION')).toBe('Migration');
         expect(topicOf('Energi')).toBe('Energi');
         expect(topicOf('')).toBeNull();
+    });
+
+    it('en låst gruppe uden et emne fra listen får sin fælles Opdel-værdi med (592.)', () => {
+        const split = [{ type: 'aggregate', column: 'Niveau' }];
+        const send = ({ topic = null, members = [{ id: 'r5' }], ...cls } = {}) => buildEngineInput({
+            cls: makeClass({ rules: split, ...cls }), isMatrix: false, groupMode: 'size',
+            viewGroups: [{ ...locked[0], topic, members }],
+        }).lockedGroups[0].splitValues;
+        expect(send()).toEqual(['Høj']);
+        expect(send({ topic: 'Energi' })).toEqual(['Høj']);          // emnet er ikke på listen
+        expect(send({ topic: ' klima ' })).toBeUndefined();           // gruppen beholder sit emne
+        expect(send({ topics: [] })).toBeUndefined();
+        expect(send({ rules: [{ type: 'cluster', column: 'Niveau' }] })).toBeUndefined();
+        // r6 (Lav) er fraværende og tæller ikke; r2 (Lav) er her, så værdierne er ikke ens.
+        expect(send({ members: [{ id: 'r5' }, { id: 'r6' }] })).toEqual(['Høj']);
+        expect(send({ members: [{ id: 'r5' }, { id: 'r2' }] })).toEqual([null]);
+        // Tomme celler er ingen værdi, og store og små bogstaver er ens.
+        expect(send({ rules: [{ type: 'aggregate', column: 'Karakter' }], members: [{ id: 'r3' }] })).toEqual([null]);
+        expect(send({ rules: [{ type: 'aggregate', column: 'Køn' }], members: [{ id: 'r5' }, { id: 'r3' }] })).toEqual(['Pige']);
+        // Ingen navne og ingen andre kolonner i det, motoren får.
+        expect(JSON.stringify(send())).not.toContain('Kim');
     });
 
     it('en låst gruppe med "Århus" som a + ring beholder klassens "Århus" hele vejen gennem motoren', async () => {
@@ -702,6 +723,15 @@ describe('samme sag og farve (kontrakt v3)', () => {
         expect(issueKey(avoid(['r9', 'r1', 'r2']))).toBe(issueKey(avoid(['r1', 'r2', 'r9'])));
     });
 
+    // hints.js læser regel og elever ud af nøglen for ikke at gentage noten (617.).
+    it('nøglen kan læses igen: regelnummeret og eleverne', () => {
+        const key = issueKey({ code: 'rule-not-met', rule: 2, pool: '2.a ~ b', values: ['a,b'], students: ['r9', 'r1'] });
+        expect(issueKeyParts(key)).toEqual({ rule: 2, students: ['r1', 'r9'] });
+        expect(issueKeyParts(issueKey({ code: 'rule-not-met', rule: 0, students: [] }))).toEqual({ rule: 0, students: [] });
+        expect(issueKeyParts(issueKey({ code: 'rule-not-met', rule: null, students: ['r1'] })).rule).toBe(-1);
+        expect(issueKeyParts('noget andet')).toEqual({ rule: -1, students: [] });
+    });
+
     it('en advarsel før kørslen og resultatet efter deler plads — pr. regel og pulje, pr. aftale', () => {
         const warn = { code: 'separate-unavoidable', rule: 0, pool: '2.a', values: ['18'], students: ['e2', 'e5'] };
         const result = { code: 'rule-not-met', rule: 0, pool: '2.a', values: [], students: [] };
@@ -713,6 +743,17 @@ describe('samme sag og farve (kontrakt v3)', () => {
         const avoidRes = (students) => ({ code: 'rule-not-met', rule: null, pool: null, values: [], students });
         expect(replacedByResult(avoidWarn, new Set(noteKeys(avoidRes(['r1', 'r2']))))).toBe(true);
         expect(replacedByResult(avoidWarn, new Set(noteKeys(avoidRes(['r1', 'r2', 'r3']))))).toBe(false);
+        // Gerne med én af: tre venner, der ønsker hinanden, er tre aftaler med de
+        // samme elever, og en Undgå hinanden med dem er en fjerde (616.).
+        const wishWarn = (students) => ({ code: 'prefer-unavoidable', agreement: 'prefer', rule: null, pool: null, values: [], students });
+        const wishRes = (students) => ({ ...avoidRes(students), agreement: 'prefer' });
+        expect(replacedByResult(wishWarn(['r1', 'r2', 'r3']), new Set(noteKeys(wishRes(['r1', 'r3', 'r2']))))).toBe(true);
+        expect(replacedByResult(wishWarn(['r1', 'r2', 'r3']), new Set(noteKeys(wishRes(['r2', 'r1', 'r3']))))).toBe(false);
+        expect(replacedByResult(wishWarn(['r1', 'r2', 'r3']), new Set(noteKeys(avoidRes(['r1', 'r2', 'r3']))))).toBe(false);
+        const four = [wishRes(['r1', 'r2', 'r3']), wishRes(['r2', 'r1', 'r3']), wishRes(['r3', 'r1', 'r2']), avoidRes(['r1', 'r2', 'r3'])];
+        expect(dedupeAnswerMessages(four)).toHaveLength(4);
+        // To elever, der ønsker hinanden: de to ønsker siger det samme.
+        expect(dedupeAnswerMessages([wishRes(['r1', 'r2']), wishRes(['r2', 'r1'])])).toHaveLength(1);
         // Fordels "kan ikke gå helt lige op" før kørslen afløses af resultatet
         // for samme regel og pulje, også når resultatet nævner en Skal
         // sammen-blok og derfor har en anden nøgle (506. gennemsyn).
@@ -853,14 +894,25 @@ describe('runStatusFor — mærkerne hører kun til sidste kørsel', () => {
         expect(marks()).not.toBeNull();
 
         // En elev flyttet i hånden: grupperne er ikke kørslens længere.
+        // Noten om resultatet ("x") følger mærkerne; noten om opsætningen
+        // (Klyng uden kolonne) bliver (580., Kenneths ja 22/12 2026).
+        const notes = () => shownLastNotes(false).map(n => n.text);
+        const skipped = 'Klyng mangler en kolonne og er sprunget over. Vælg en kolonne, eller fjern reglen.';
+        expect(notes()).toEqual(['x', skipped]);
         const groups = state.storedStandardGroups;
         const moved = groups[1].members.pop();
         groups[0].members.push(moved);
         expect(marks()).toBeNull();
+        expect(notes()).toEqual([skipped]);
         groups[0].members.pop();
         groups[1].members.push(moved);
         expect(marks()).not.toBeNull();
+        expect(notes()).toEqual(['x', skipped]);
 
+        // En ny rækkefølge i samme kort er de samme grupper.
+        groups[1].members.reverse();
+        expect(marks()).not.toBeNull();
+        expect(notes()).toEqual(['x', skipped]);
     });
 
     // 543. (Kenneths ja 21/12 2026): en regel uden kolonne sendes ikke til

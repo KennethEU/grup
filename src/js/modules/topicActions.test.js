@@ -7,7 +7,7 @@ vi.mock('./storage.js', () => ({ clearTopics: vi.fn(), saveTopic: vi.fn(() => tr
 
 import { toRaw } from 'vue';
 import { reactiveState } from './reactiveState.js';
-import { addClassTopic, tidyClassTopics } from './topicActions.js';
+import { addClassTopic, removeClassTopic, tidyClassTopics } from './topicActions.js';
 import { saveTopic, saveGroupsToStorage } from './storage.js';
 
 describe('addClassTopic', () => {
@@ -31,6 +31,62 @@ describe('addClassTopic', () => {
         expect(reactiveState.currentClass.topics).toEqual(['\u00c5rhus']);
         reactiveState.currentClass.topics = ['\u00c5rhus'];
         expect(addClassTopic('a\u030arhus')).toBe(false);
+    });
+});
+
+// Et kort med "EU" fra det frie felt, og så "eu" i opskriften (628. gennemsyn,
+// 24/12 2026): kortet beholdt "EU", til klassen blev åbnet igen.
+describe('addClassTopic retter kortenes stavemåde', () => {
+    beforeEach(() => {
+        saveTopic.mockClear(); saveGroupsToStorage.mockClear();
+        saveTopic.mockImplementation(() => true);
+        reactiveState.currentClass = { data: [], topics: [] };
+        reactiveState.storedStandardGroups = [{ name: 'Group 1', topic: 'EU' }, { name: 'Group 2', topic: 'Energi' }];
+    });
+
+    it('giver kortet listens stavemåde og rører ikke andre emner', () => {
+        expect(addClassTopic('eu')).toBe(true);
+        expect(reactiveState.storedStandardGroups.map(g => g.topic)).toEqual(['eu', 'Energi']);
+        expect(saveTopic).toHaveBeenCalledTimes(1);
+        expect(saveTopic).toHaveBeenCalledWith('Group 1', 'eu', 'S_');
+        expect(saveGroupsToStorage).toHaveBeenCalledTimes(1);
+    });
+
+    it('lader kortet stå, når lageret siger nej, og skriver intet, når intet passer', () => {
+        saveTopic.mockImplementation(() => false);
+        expect(addClassTopic('eu')).toBe(true);
+        expect(reactiveState.storedStandardGroups[0].topic).toBe('EU');
+        expect(saveGroupsToStorage).not.toHaveBeenCalled();
+        saveTopic.mockClear();
+        addClassTopic('Klima');
+        expect(saveTopic).not.toHaveBeenCalledWith('Group 2', expect.anything(), 'S_');
+    });
+});
+
+// Et emne fjernet fra listen er også væk fra de grupper, der har det (628.).
+describe('removeClassTopic', () => {
+    beforeEach(() => {
+        saveTopic.mockClear(); saveGroupsToStorage.mockClear();
+        saveTopic.mockImplementation(() => true);
+        reactiveState.currentClass = { data: [], topics: ['Klima', 'EU'] };
+        reactiveState.storedStandardGroups = [
+            { name: 'Group 1', topic: 'Klima' }, { name: 'Group 2', topic: 'EU' }, { name: 'Group 3', topic: 'Energi' }];
+    });
+
+    it('rydder kun det fjernede emne, ikke et andet eller et skrevet på kortet', () => {
+        removeClassTopic(0);
+        expect(reactiveState.currentClass.topics).toEqual(['EU']);
+        expect(reactiveState.storedStandardGroups.map(g => g.topic)).toEqual([null, 'EU', 'Energi']);
+        expect(saveTopic).toHaveBeenCalledTimes(1);
+        expect(saveTopic).toHaveBeenCalledWith('Group 1', null, 'S_');
+        expect(saveGroupsToStorage).toHaveBeenCalledTimes(1);
+    });
+
+    it('lader gruppen stå, når lageret siger nej', () => {
+        saveTopic.mockImplementation(() => false);
+        removeClassTopic(0);
+        expect(reactiveState.storedStandardGroups[0].topic).toBe('Klima');
+        expect(saveGroupsToStorage).not.toHaveBeenCalled();
     });
 });
 

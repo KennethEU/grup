@@ -176,3 +176,9 @@ describe('noten over grupperne (hints.js)', () => {
         expect(note()).toBeUndefined();
     });
 });
+
+describe('sameNameGroupsText med et kort navn', () => {
+    it('to punktummer bliver til ét', () => {
+        expect(sameNameGroupsText([{ shown: 'Emil H.', count: 2 }])).toMatch(/^To elever hedder Emil H\. Ret det ene navn/);
+    });
+});

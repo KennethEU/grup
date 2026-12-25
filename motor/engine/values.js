@@ -24,6 +24,22 @@ export function parseNumber(cell) {
   return Number.isFinite(value) ? value : null;
 }
 
+// Er tallene trin på en lille skala? Kun hele tal og højst 4 fra det laveste
+// til det højeste, fx niveau 1 til 3 eller 1 til 5 (584., Kenneths ja 22/12
+// 2026). Så er "ensartet nok" højst 1 mellem to i samme gruppe, som på en
+// rangeret kolonne. Appens tjek før kørslen (hints.js) bruger samme funktion.
+export const STEP_SPAN = 4;
+export function isStepScale(numbers) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of numbers) {
+    if (!Number.isInteger(v)) return false;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return max >= min && max - min <= STEP_SPAN;
+}
+
 // Den hyppigste stavemåde af hver værdi (til beskeder og puljenavne).
 // Ved lighed vinder den, der kom først.
 export function mostFrequentSpellings(cells) {

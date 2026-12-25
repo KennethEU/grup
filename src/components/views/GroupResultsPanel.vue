@@ -974,9 +974,10 @@ function onTrashDrop(e) {
 
 /* ── Arket: gitteret med gruppekortene ──────────────────────────────────────
    Kortenes eget udseende står i GroupCard.vue. Antallet af kolonner måles i
-   GroupsTab (--group-cols), så sidste række ikke står med én gruppe alene,
-   og så grupperne bruger hele bredden. Ingen kolonne bliver bredere end
-   640 px: to grupper på en stor skærm skal ikke være to enorme søjler.
+   GroupsTab (--group-cols, reglen i gridColumns.js), så siden bliver kort,
+   og sidste række så vidt muligt ikke står med én gruppe alene. Ingen
+   kolonne bliver bredere end 640 px: to grupper på en stor skærm skal ikke
+   være to enorme søjler.
    Foroven: luft mellem bjælkens streg og gruppernes overskrifter (og den blå
    streg, et kort får under et træk). Forneden: plads til bundlinjen. */
 .group-grid {
@@ -987,7 +988,7 @@ function onTrashDrop(e) {
     row-gap: 28px;
     padding-block: 12px 100px;
 }
-/* Uden grupper er der én kolonne (pickColumns i GroupsTab), og den er højst
+/* Uden grupper er der én kolonne (pickColumns i gridColumns.js), og den er højst
    640 px. Så stod "Ingen grupper endnu" i venstre side af en bred skærm.
    Den tomme tilstand får hele bredden og står midt på siden. */
 .group-grid.is-empty {

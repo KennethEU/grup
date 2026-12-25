@@ -184,9 +184,10 @@ onMounted(() => nextTick(() => requestAnimationFrame(updateIndicator)));
 }
 
 /* ── Indholdet ── */
+/* Ingen overflow her: siden ruller i .main-content, og en rulleramme imellem
+   ville holde "Opret klasse" fra at stå fast nederst (ImportSection.vue, 645.). */
 .tab-content-wrapper {
     flex: 1;
-    overflow-y: auto;
     padding: 24px;
     background: transparent;
 }

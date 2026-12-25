@@ -92,12 +92,18 @@ test('Slet de valgte: flere sessioner med én bekræftelse, og resten står', as
 
     const pick = (name: string) => page.getByRole('checkbox', { name: `Vælg ${name}`, exact: true });
     const bulk = page.getByRole('button', { name: /Slet de valgte/ });
-    // Uden valg: ingen bjælke.
+    // Uden valg: ingen bjælke, men linjen om grænserne på dens plads (605.).
     await expect(bulk).toHaveCount(0);
+    const limits = page.getByText('sletter dem efter 90 dage');
+    await expect(limits).toBeVisible();
+    const top = (await page.locator('.history-item-row').first().boundingBox())!.y;
 
     // Flere end tre valgt: tre navne i listens rækkefølge og "og 2 til".
     const dialog = page.locator('.modal-overlay[role="dialog"]').filter({ hasText: 'Slet sessioner' });
     await page.getByRole('checkbox', { name: 'Vælg alle sessioner' }).check();
+    // Bjælken afløser linjen, uden at listen rykker sig.
+    await expect(limits).toHaveCount(0);
+    expect((await page.locator('.history-item-row').first().boundingBox())!.y).toBeCloseTo(top, 0);
     await bulk.click();
     await expect(dialog).toContainText('Vil du slette 5 sessioner permanent ("Mandag", "Tirsdag", "Onsdag" og 2 til)?');
     await dialog.getByRole('button', { name: /Annuller|Fortryd/ }).click();

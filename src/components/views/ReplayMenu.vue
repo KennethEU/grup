@@ -24,6 +24,7 @@ import { useBarPopover } from '../../composables/useBarPopover.js';
 import { useBarMenuDismiss } from '../../composables/useBarMenuDismiss.js';
 import { UI_NAMES } from '../../js/modules/page.js';
 import * as replay from '../../js/modules/replay.js';
+import { groupDisplayName } from '../../js/modules/groups.js';
 import { Play, Pause, SkipForward, RotateCcw, Clapperboard } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -48,6 +49,12 @@ const currentRun = computed(() => {
     return r ? r.recording.runs[r.runIndex] : null;
 });
 
+// Gruppens navn, som det står på kortet. Motoren tæller kun de grupper, den
+// selv danner: er Gruppe 1 låst, er dens første gruppe Gruppe 2 på skærmen.
+function cardName(index) {
+    return groupDisplayName(rp.value.groupNames[index] || `Group ${index + 1}`);
+}
+
 const status = computed(() => {
     const r = rp.value;
     if (!r) return '';
@@ -59,7 +66,7 @@ const status = computed(() => {
     // Uddelingen først: motoren lægger eleverne ud én ad gangen (`deal` i
     // motorens afspilning, motor/engine/playback.js).
     if (e.kind === replay.KIND_DEAL) {
-        return `Deler ud · elev ${r.frameIndex} af ${r.dealCount} → gruppe ${e.groupIndex + 1}`;
+        return `Deler ud · elev ${r.frameIndex} af ${r.dealCount} → ${cardName(e.groupIndex)}`;
     }
 
     const parts = [`Bytte ${r.frameIndex - r.dealCount} af ${r.total - r.dealCount}`];
@@ -68,7 +75,7 @@ const status = computed(() => {
     // bedre, har en regel.
     if (e.rule) parts.push(`hjælper ${e.rule}`);
     // Motoren kan flytte én elev uden en makker.
-    if (e.isMove) parts.push(`flytter til gruppe ${e.groupIndex + 1}`);
+    if (e.isMove) parts.push(`flytter til ${cardName(e.groupIndex)}`);
     // Et blok-bytte: en Skal sammen-aftale flytter samlet, så den ikke
     // splittes. Uden linjen ville det ligne et almindeligt bytte, der
     // tilfældigvis flyttede fire elever på én gang.

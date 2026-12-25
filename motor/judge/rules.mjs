@@ -388,13 +388,14 @@ export function similarityLimit(span) {
   return Math.max(1, 0.1 * (span / 2) * (span / 2));
 }
 
-// Er en gruppe "ensartet nok" (Ensartede og Saml med tal)? På en rangeret
-// kolonne: ingen er mere end ét trin fra hinanden (Lav og Middel ja, Lav og
-// Høj nej). Med tal: variansen er under grænsen ovenfor. Før gjaldt grænsen
+// Er en gruppe "ensartet nok" (Ensartede og Saml med tal)? Med trin (stepped i
+// task.mjs: en rangering eller små hele tal): ingen er mere end ét trin fra
+// hinanden (Lav og Middel ja, Lav og Høj nej; 1 og 2 ja, 1 og 3 nej). Ellers er
+// variansen under grænsen ovenfor. Før gjaldt grænsen
 // også rangeringer, men med tre trin er den størst mulige varians netop 1,
 // så enhver gruppe var "ensartet nok" (426. gennemsyn, Kenneths ja 17/12 2026).
 export function similarEnough(rule, values, v) {
-  if (rule.ranked) {
+  if (rule.stepped) {
     let min = Infinity;
     let max = -Infinity;
     for (const x of values) {
@@ -469,9 +470,9 @@ export function measureGroupSort(ctx, rule) {
     return {
       value,
       best: 0,
-      // Opfyldt, når tallet er 0, eller når hver gruppe kun har én værdi
-      // (519., Kenneth 20/12): tallet regner alle grupper som den største.
-      met: value === 0 || perGroup.every((g) => g.met !== false),
+      // Opfyldt, når hver gruppe kun har én værdi (519. og 588., Kenneth
+      // 20/12 og 22/12). Tallet kan være 0 med en blandet gruppe og 1 uden.
+      met: perGroup.every((g) => g.met !== false),
       groups: perGroup,
       parts: { variance: 0, valueCount: value },
       today: todayShare(perGroup),

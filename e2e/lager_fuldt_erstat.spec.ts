@@ -49,5 +49,5 @@ test('Erstat elevlisten med fuldt lager: én rød besked, og den nye liste står
     // Lageret har den gamle liste, som beskeden siger.
     expect(await storedNames(page)).toEqual(['Emil Hansen', 'Anna Berg', 'Bo Dahl']);
     // Den korte tekst står ikke længere ved knappen på Import.
-    await expect(page.getByText('Lagerplads fuld! Slet nogle klasser.')).toHaveCount(0);
+    await expect(page.getByText(/^Browserens lagerplads er fuld\. Slet gamle sessioner/)).toHaveCount(0);
 });

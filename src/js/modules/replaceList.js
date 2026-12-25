@@ -23,12 +23,24 @@
 // blev Emil Hansen stående, og Emil Berg kom aldrig med, uden at udsnittet
 // sagde noget (458. gennemsyn).
 //
+// Er det omvendt, står klassens navne hele i én kolonne, og listen har dem i
+// Fornavn og Efternavn, eller den ene skriver "Hansen, Emil" og den anden
+// "Emil Hansen", sammenlignes de hele navne med fornavnet først (wholeNames).
+// Før blev ingen genkendt, og alle stod som både nye og forsvundne
+// (621. gennemsyn).
+//
 // Et navn, der står i BÅDE klassen og listen og mindst ét af stederne mere
 // end én gang, parres ikke. Vi ville gætte på, hvilken "Emil Hansen" der er
 // hvem, og et forkert gæt flytter aftaler og celler over på den anden. Så
 // siges det, og listen kan ikke bruges, før navnene er skilt ad
 // (`ambiguous`). Står et navn to gange på kun den ene side, er der intet at
 // gætte: to ens nye elever kommer begge til, to ens udmeldte forsvinder begge.
+//
+// Én undtagelse (607., Kenneths ja 25/12 2026): har både klassen og listen en
+// kolonne, der hedder Hold eller Klasse, og skiller den dem sikkert ad, kendes
+// de på den (pairByHold). Så kan en ny liste til to samlede hold bruges, selv
+// om en Emil Hansen går på hvert af dem. Udsnittet viser, hvem det gælder, for
+// har de to byttet hold, bytter de også grupper og aftaler.
 //
 // Står "Vis:" på "Kort navn" (shortNames.js), parres der på kolonnen, de
 // korte navne er lavet ud fra (fx Navn), ikke på "Emil". Før blev ingen
@@ -40,9 +52,12 @@
 // Planen er ren: den ændrer intet. `applyReplacePlan` bygger den nye liste.
 
 import { sameNameKey, sameNameShown } from './cells.js';
+import { numbersAreMarks, stripBulletSpace, stripListNumber } from './csv.js';
 import { teacherColumns } from './students.js';
-import { nameParts } from './headerWords.js';
-import { SHORT_NAME_COLUMN, pickShortNameInput, shortNames, splitIntoParts, givenFirst } from './shortNames.js';
+import {
+    headerKey, nameParts, FULL_NAME_HEADERS, FIRST_NAME_HEADERS, MIDDLE_NAME_HEADERS, LAST_NAME_HEADERS,
+} from './headerWords.js';
+import { SHORT_NAME_COLUMN, pickShortNameInput, shortNames, namesForShort, splitIntoParts, givenFirst } from './shortNames.js';
 
 /**
  * Hvad sker der, hvis klassens elevliste erstattes af den indsatte?
@@ -57,7 +72,9 @@ import { SHORT_NAME_COLUMN, pickShortNameInput, shortNames, splitIntoParts, give
  *   kept: object[],        klassens rækker, der bliver (i listens rækkefølge)
  *   added: object[],       listens rækker for de nye elever
  *   removed: object[],     klassens rækker, der forsvinder
+ *   sureAdded: object[], sureRemoved: object[],  de samme uden navnene i `ambiguous` (udsnittet)
  *   ambiguous: string[],   navne, der står mere end én gang (stavet som første gang)
+ *   byHold: Array<{ name: string, hold: string, column: string }>,  elever, der blev kendt på holdet (pairByHold)
  *   blank: number,         linjer i listen uden navn (springes over)
  *   order: Array<{ kept?: object, added?: object }>,  den nye liste i listens rækkefølge
  *   sharedColumns: string[],  listens kolonner, klassen også har (udfylder de nye elever)
@@ -72,29 +89,107 @@ export function planReplaceList(classRows, classColumns, read, displayColumn) {
     // Er listen selv korte navne ("Emil", "Ida"), genkendes flere på "Kort
     // navn", og så bruges den udgave, som før 459.
     const shortName = shortNameSource(visible, rows, nameColumn);
+    // Et navn, der står to gange, er også genkendt: så skal læreren se det.
+    const found = (p) => p.kept.length + p.ambiguous.length;
     let best;
     if (!shortName) best = planOn(rows, classColumns, visible, read, nameColumn, null);
     else {
         const full = planOn(rows, classColumns, visible, read, shortName.first, shortName);
         const short = planOn(rows, classColumns, visible, read, nameColumn, null);
-        best = (full.error || (!short.error && short.kept.length > full.kept.length)) ? short : full;
+        best = (full.error || (!short.error && short.kept.length > found(full))) ? short : full;
     }
     // Fornavn og Efternavn i klassen, fulde navne i listen (fx fra Lectio):
     // par på det samlede navn, når det genkender flere (460. gennemsyn).
     const joined = joinedNameColumns(visible, read?.headers);
-    if (!joined) return best;
-    const alt = planOn(rows, classColumns, visible, read, nameColumn === SHORT_NAME_COLUMN ? joined.first : nameColumn,
-        shortName, joined);
-    // Et navn, der står to gange, er også genkendt: så skal læreren se det.
-    const found = (p) => p.kept.length + p.ambiguous.length;
+    // Hele navne i klassen, men skrevet anderledes i listen (621. gennemsyn).
+    const whole = joined ? null : wholeNames(rows, visible, read?.headers, shortName ? shortName.first : nameColumn);
+    if (!joined && !whole) return best;
+    const alt = whole
+        ? planOn(rows, classColumns, visible, read, whole.column, shortName, null, whole)
+        : planOn(rows, classColumns, visible, read, nameColumn === SHORT_NAME_COLUMN ? joined.first : nameColumn,
+            shortName, joined);
     if (alt.error || (!best.error && found(alt) <= found(best))) return best;
     return alt;
 }
 
+/**
+ * Planen, der genkender flest elever, når listen ingen kolonnenavne har.
+ *
+ * Fra 601. gennemsyn hedder kolonnen med navnene Navn, også når klassen står
+ * først ("2a  Anna Holm"). En klasse oprettet FØR det har "2a" i Navn og
+ * navnene i "Info 1". Med de nye navne på listens kolonner blev ingen
+ * genkendt, og alle grupper og aftaler var gået tabt. Derfor prøves også de
+ * gamle navne (read.firstColumnHeaders), og så passer de nyes celler også.
+ *
+ * `listColumnNumber`: listens kolonne, der parres på (1 er den første).
+ */
+export function bestReplacePlan(classRows, classColumns, read, displayColumn) {
+    const planFor = (r) => {
+        const plan = planReplaceList(classRows, classColumns, r, displayColumn);
+        return plan.error ? plan : { ...plan, listColumnNumber: r.headers.indexOf(plan.listName) + 1 };
+    };
+    const plan = planFor(read);
+    if (!read?.firstColumnHeaders) return plan;
+    const old = read.firstColumnHeaders;
+    const alt = planFor({
+        ...read,
+        headers: old,
+        data: read.data.map(row => Object.fromEntries(read.headers.map((h, i) => [old[i], row[h]]))),
+    });
+    const found = (p) => (p.error ? -1 : p.kept.length + p.ambiguous.length);
+    if (found(alt) !== found(plan)) return found(alt) > found(plan) ? alt : plan;
+    // Lige mange: den, der har flest kolonner fælles med klassen, så de nye
+    // elever får deres celler (fx nummeret) med.
+    return (alt.sharedColumns?.length || 0) > (plan.sharedColumns?.length || 0) ? alt : plan;
+}
+
+// Kolonner, der må skille to elever med samme navn ad (607.). Kun disse to:
+// Køn eller Karakter kan være rettet siden, og så byttede eleverne plads.
+const HOLD_HEADERS = ['hold', 'klasse'];
+
+/**
+ * Klassens og listens Hold- og Klasse-kolonner, parvis.
+ * @returns {Array<{ inClass: string, inList: string }>}
+ */
+function holdColumns(visible, listHeaders) {
+    const find = (cols, word) => (cols || []).find(c => c && headerKey(c) === word);
+    return HOLD_HEADERS
+        .map(word => ({ inClass: find(visible, word), inList: find(listHeaders, word) }))
+        .filter(p => p.inClass && p.inList);
+}
+
+/**
+ * Elever med samme navn, parret på holdet: klassens Emil Hansen på 2a er
+ * listens Emil Hansen på 2a. Null, når der er den mindste tvivl:
+ *   - navnet står ikke lige mange gange begge steder;
+ *   - en af dem mangler sit hold, eller to af dem går på det samme;
+ *   - holdene er ikke de samme begge steder (en af dem har skiftet hold);
+ *   - der er både en Hold- og en Klasse-kolonne, og de siger hver sit.
+ *
+ * @returns {{ pairs: Map<object, object>, column: string }|null}  listens række til klassens
+ */
+function pairByHold(classRows, listRows, columns) {
+    if (classRows.length !== listRows.length) return null;
+    for (const { inClass, inList } of columns) {
+        const byHold = new Map(classRows.map(r => [sameNameKey(r[inClass] ?? ''), r]));
+        if (byHold.has('') || byHold.size !== classRows.length) continue;
+        const pairs = new Map(listRows.map(r => [r, byHold.get(sameNameKey(r[inList] ?? ''))]));
+        const found = new Set(pairs.values());
+        if (found.has(undefined) || found.size !== classRows.length) continue;
+        const agree = [...pairs].every(([row, student]) => columns.every(c => {
+            const [a, b] = [sameNameKey(student[c.inClass] ?? ''), sameNameKey(row[c.inList] ?? '')];
+            return !a || !b || a === b;
+        }));
+        return agree ? { pairs, column: inClass } : null;
+    }
+    return null;
+}
+
 // Planen med `nameColumn` som klassens navnekolonne (se planReplaceList).
 // `joined` (joinedNameColumns): klassens navnedele samles til ét navn og
-// parres med listens fulde navn.
-function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined = null) {
+// parres med listens fulde navn. `whole` (wholeNames): klassens hele navn
+// parres med listens, begge med fornavnet først.
+function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined = null, whole = null) {
     const listName = listNameColumn(read?.headers, joined ? '' : nameColumn);
     if (!listName) return { error: 'Listen har ingen navne.' };
 
@@ -103,13 +198,27 @@ function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined
     // Kolonnerne, der parres på: navnekolonnen og de navnedele, begge sider har.
     const { classKeys, listKeys } = joined
         ? { classKeys: joined.parts, listKeys: [listName] }
-        : nameKeyColumns(visible, nameColumn, read?.headers, listName);
-    const classKey = joined
-        ? (row) => sameNameKey(rowName(row, classKeys))
-        : (row) => rowNameKey(row, classKeys);
-    const listKey = joined
-        ? (row) => sameNameKey(givenFirst(row?.[listName]))
-        : (row) => rowNameKey(row, listKeys);
+        : whole ? { classKeys: [nameColumn], listKeys: whole.listParts ? whole.listParts.parts : [listName] }
+            : nameKeyColumns(visible, nameColumn, read?.headers, listName);
+    // Ét helt navn med fornavnet først, uanset om det står i én eller flere kolonner.
+    const wholeKey = (keys) => (row) => sameNameKey(keys.length > 1 ? rowName(row, keys) : givenFirst(row?.[keys[0]]));
+    // Listetegn tæller ikke med i navnet. Importen fjerner dem ("1. Anna Holm",
+    // "• Anna Holm"), men en klasse fra før kan have dem stadig. Uden det her
+    // stod alle både som nye og forsvundne, og grupper og aftaler gik tabt.
+    const className = withoutListMarks(rows, classKeys[0]);
+    const listRowName = withoutListMarks(listRows, listKeys[0]);
+    const baseKey = joined || whole ? (row) => wholeKey(classKeys)(className(row))
+        : (row) => rowNameKey(className(row), classKeys);
+    const listKey = joined || whole ? (row) => wholeKey(listKeys)(listRowName(row))
+        : (row) => rowNameKey(listRowName(row), listKeys);
+    // En elev, der er skrevet ind, mens "Vis:" stod på "Kort navn", har kun
+    // sit navn dér. Er navnekolonnen tom, findes eleven på det navn i stedet
+    // (624. gennemsyn). Før stod "Theo Sen" både under Nye og Forsvinder.
+    const listKeyByName = new Map(listRows.map(row => [sameNameKey(rowName(row, listKeys)), listKey(row)]));
+    const classKey = (row) => {
+        const short = visible.includes(SHORT_NAME_COLUMN) ? sameNameKey(row[SHORT_NAME_COLUMN] ?? '') : '';
+        return baseKey(row) || listKeyByName.get(short) || short;
+    };
 
     // Navnene på hver side, talt op.
     const classByKey = new Map();
@@ -133,10 +242,24 @@ function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined
     for (const [key, list] of classByKey) {
         if (listCount.has(key) && (list.length > 1 || listCount.get(key) > 1)) ambiguousKeys.add(key);
     }
+    // Kan holdet skille dem ad, er de ikke i tvivl (607.).
+    const columns = holdColumns(visible, read?.headers);
+    const pairedByHold = new Map();   // listens række til klassens
+    const byHold = [];
+    for (const key of columns.length ? [...ambiguousKeys] : []) {
+        const students = classByKey.get(key);
+        const found = pairByHold(students, listRows.filter(r => listKey(r) === key), columns);
+        if (!found) continue;
+        ambiguousKeys.delete(key);
+        found.pairs.forEach((student, row) => pairedByHold.set(row, student));
+        students.forEach(s => byHold.push({
+            name: sameNameShown(studentRowName(s, classKeys)), hold: sameNameShown(s[found.column]), column: found.column,
+        }));
+    }
     const ambiguous = [];
     const shownFor = (key) => {
         const fromClass = classByKey.get(key)?.[0];
-        if (fromClass) return sameNameShown(rowName(fromClass, classKeys));
+        if (fromClass) return sameNameShown(studentRowName(fromClass, classKeys));
         const fromList = listRows.find(r => listKey(r) === key);
         return sameNameShown(rowName(fromList, listKeys));
     };
@@ -150,10 +273,11 @@ function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined
         const key = listKey(row);
         if (!key) continue;
         const match = classByKey.get(key);
-        if (match && match.length === 1 && !ambiguousKeys.has(key)) {
-            kept.push(match[0]);
-            used.add(match[0]);
-            order.push({ kept: match[0] });
+        const student = pairedByHold.get(row) || (match?.length === 1 && !ambiguousKeys.has(key) ? match[0] : null);
+        if (student) {
+            kept.push(student);
+            used.add(student);
+            order.push({ kept: student });
         } else {
             added.push(row);
             order.push({ added: row });
@@ -162,11 +286,19 @@ function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined
     // En elev uden navn i klassen kan ikke findes i listen og forsvinder.
     const removed = rows.filter(r => !used.has(r));
 
+    // Til udsnittet: et navn i tvivl er hverken nyt eller væk. Før stod de samme
+    // navne under både Nye og Forsvinder ("8 nye · 7 forsvinder", hvor kun én
+    // var ny, 607. gennemsyn). Listen kan ikke bruges, så længe der er tvivl.
+    const sureAdded = added.filter(r => !ambiguousKeys.has(listKey(r)));
+    const sureRemoved = removed.filter(r => !ambiguousKeys.has(classKey(r)));
+
     const teacherCols = new Set(teacherColumns(classColumns));
     // Alle listens kolonner undtagen dem, der parres på (den står ikke altid
     // først). En navnedel som "efternavn" mod klassens "Efternavn" er parret
     // uden forskel på store og små bogstaver og kommer med (applyReplacePlan).
-    const listCols = (read.headers || []).filter(c => c && !listKeys.includes(c));
+    // Har klassen hele navne OG fx en Fornavn-kolonne, fyldes den også.
+    const listCols = (read.headers || []).filter(c => c && (!listKeys.includes(c)
+        || (whole?.listParts && c !== nameColumn && teacherCols.has(c))));
     const sharedColumns = listCols.filter(c => teacherCols.has(c));
     // Listens kolonner, klassen ikke har (fx "køn" mod klassens "Køn"). De
     // bruges ikke, og det skal læreren kunne se, før hun trykker.
@@ -177,8 +309,19 @@ function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined
     const emptyColumns = [...teacherCols].filter(c => !classKeys.includes(c) && !sharedColumns.includes(c)
         && c !== shortNameColumn);
 
-    return { nameColumn, listName, classKeys, listKeys, kept, added, removed, ambiguous, blank, order, sharedColumns, unusedColumns, emptyColumns,
-        shortNameColumn, shortNameInput: shortNameColumn ? shortName : null, splitName: joined };
+    return { nameColumn, listName, classKeys, listKeys, kept, added, removed, sureAdded, sureRemoved, ambiguous, byHold, blank, order, sharedColumns, unusedColumns, emptyColumns,
+        shortNameColumn, shortNameInput: shortNameColumn ? shortName : null, splitName: joined, wholeName: whole };
+}
+
+// Rækken, som den skal læses, når der parres: navnet uden listens nummer eller
+// punkttegn. Rækken selv ændres ikke. Er tallet det, der skiller eleverne ad,
+// bliver det.
+function withoutListMarks(rows, column) {
+    const numbered = numbersAreMarks(rows.map(r => r?.[column]));
+    return (row) => {
+        const name = stripBulletSpace(row?.[column]);
+        return { ...row, [column]: numbered ? stripListNumber(name) : name };
+    };
 }
 
 // Klassens kolonner med Fornavn, Mellemnavn og Efternavn, når listen ingen
@@ -188,10 +331,46 @@ function planOn(rows, classColumns, visible, read, nameColumn, shortName, joined
 export function joinedNameColumns(classVisible, listHeaders) {
     const parts = nameParts(classVisible || []);
     if (!parts) return null;
-    const key = (c) => String(c ?? '').trim().toLowerCase();
-    const list = (Array.isArray(listHeaders) ? listHeaders : []).map(key);
+    const list = (Array.isArray(listHeaders) ? listHeaders : []).map(headerKey);
     if (list.some(h => NAME_PART_WORDS.has(h))) return null;
     return parts;
+}
+
+/**
+ * Klassen har hele navne i én kolonne. Kan listens navne stå på en anden måde:
+ * delt i Fornavn og Efternavn, eller med efternavnet først ("Hansen, Emil")?
+ * Null, når klassen selv har navnet delt, for så er det nameKeyColumns eller
+ * joinedNameColumns.
+ *
+ * @returns {{ column: string, listParts: object|null, surnameFirst: boolean }|null}
+ *   `listParts`: listens navnekolonner (nameParts). Null, når listen også har
+ *   navnet i én kolonne. `surnameFirst`: klassen skriver "Hansen, Emil", så de
+ *   nye skal også stå sådan.
+ */
+function wholeNames(rows, visible, listHeaders, column) {
+    if (!column || nameParts(visible)) return null;
+    const filled = rows.map(r => String(r?.[column] ?? '').trim()).filter(Boolean);
+    const withComma = filled.filter(n => n.indexOf(',') > 0).length;
+    // Har listen også en kolonne med klassens navn på den, bruges den.
+    const headers = Array.isArray(listHeaders) ? listHeaders.filter(Boolean) : [];
+    const hasWhole = headers.some(h => headerKey(h) === headerKey(column) || NAME_WORDS.has(headerKey(h)));
+    return { column, listParts: hasWhole ? null : nameParts(headers), surnameFirst: withComma * 2 > filled.length };
+}
+
+// En ny elevs navn, skrevet som klassens (wholeNames).
+function wholeNameFor(src, plan) {
+    const { listParts, surnameFirst } = plan.wholeName;
+    if (!listParts) {
+        const text = String(src[plan.listName] ?? '').trim();
+        if (!surnameFirst) return givenFirst(text);
+        if (text.indexOf(',') > 0) return text;
+        const { given, last } = splitIntoParts(text, { first: 'given', last: 'last' });
+        return last ? `${last}, ${given}` : text;
+    }
+    if (!surnameFirst) return rowName(src, listParts.parts);
+    const last = rowName(src, [listParts.last]);
+    const given = rowName(src, listParts.parts.filter(c => c !== listParts.last));
+    return last && given ? `${last}, ${given}` : last || given;
 }
 
 /**
@@ -210,11 +389,7 @@ function shortNameSource(visible, rows, nameColumn) {
 
 // Kolonnenavne, der er en DEL af navnet. Små bogstaver. Fornavn er med, for
 // Vis-kolonnen kan være Efternavn.
-const NAME_PART_WORDS = new Set([
-    'fornavn', 'fornavne', 'mellemnavn', 'mellemnavne', 'efternavn', 'efternavne',
-    'first name', 'firstname', 'given name', 'middle name', 'last name', 'lastname',
-    'surname', 'family name',
-]);
+const NAME_PART_WORDS = new Set([...FIRST_NAME_HEADERS, ...MIDDLE_NAME_HEADERS, ...LAST_NAME_HEADERS]);
 
 /**
  * Hvilke kolonner udgør navnet, når eleverne parres? Altid navnekolonnen
@@ -226,13 +401,12 @@ const NAME_PART_WORDS = new Set([
  * @returns {{ classKeys: string[], listKeys: string[] }} lige lange, parvis
  */
 export function nameKeyColumns(classVisible, nameColumn, listHeaders, listName) {
-    const key = (c) => String(c ?? '').trim().toLowerCase();
     const listCols = Array.isArray(listHeaders) ? listHeaders.filter(Boolean) : [];
     const classKeys = [nameColumn];
     const listKeys = [listName];
     for (const c of classVisible || []) {
-        if (c === nameColumn || !NAME_PART_WORDS.has(key(c))) continue;
-        const inList = listCols.find(h => h !== listName && key(h) === key(c));
+        if (c === nameColumn || !NAME_PART_WORDS.has(headerKey(c))) continue;
+        const inList = listCols.find(h => h !== listName && headerKey(h) === headerKey(c));
         if (!inList) continue;
         classKeys.push(c);
         listKeys.push(inList);
@@ -246,6 +420,12 @@ export function rowName(row, columns) {
     return (columns || []).map(c => String(row?.[c] ?? '').trim()).filter(Boolean).join(' ');
 }
 
+// Det samme for en elev i klassen. Er navnekolonnerne tomme, står navnet måske
+// kun i "Kort navn" (624. gennemsyn).
+export function studentRowName(row, columns) {
+    return rowName(row, columns) || rowName(row, [SHORT_NAME_COLUMN]);
+}
+
 // Nøglen, der parres på. Tom, når navnekolonnen (den første) er tom: så har
 // rækken intet navn, også selv om efternavnet står der.
 function rowNameKey(row, columns) {
@@ -253,11 +433,8 @@ function rowNameKey(row, columns) {
     return columns.map(c => sameNameKey(row?.[c] ?? '')).join('\u0001');
 }
 
-// Kolonnenavne, der betyder elevens navn. Små bogstaver.
-const NAME_WORDS = new Set([
-    'navn', 'navne', 'fulde navn', 'elevnavn', 'elevens navn', 'elev', 'elever',
-    'name', 'full name', 'student', 'student name',
-]);
+// Kolonnenavne, der betyder elevens navn (headerWords.js).
+const NAME_WORDS = FULL_NAME_HEADERS;
 
 /**
  * Hvilken af listens kolonner skal parres med klassens navnekolonne? (2.9 i
@@ -276,10 +453,9 @@ const NAME_WORDS = new Set([
  */
 export function listNameColumn(headers, nameColumn) {
     const cols = Array.isArray(headers) ? headers.filter(Boolean) : [];
-    const key = (c) => String(c ?? '').trim().toLowerCase();
-    const wanted = key(nameColumn);
-    return (wanted && cols.find(c => key(c) === wanted))
-        || cols.find(c => NAME_WORDS.has(key(c)))
+    const wanted = headerKey(nameColumn);
+    return (wanted && cols.find(c => headerKey(c) === wanted))
+        || cols.find(c => NAME_WORDS.has(headerKey(c)))
         || cols[0];
 }
 
@@ -288,6 +464,24 @@ function columnsText(cols) {
     const quoted = cols.map(c => `"${c}"`);
     if (quoted.length <= 1) return quoted[0] || '';
     return `${quoted.slice(0, -1).join(', ')} og ${quoted[quoted.length - 1]}`;
+}
+
+/**
+ * Hvem blev kendt på holdet (607.)? Linjen i udsnittet, eller null. Den står
+ * der altid, når det er brugt: kun læreren ved, om to af dem har byttet hold.
+ *
+ * @returns {{ label: string, names: string, note: string }|null}
+ */
+export function byHoldNote(plan) {
+    const list = plan?.byHold || [];
+    if (!list.length) return null;
+    const columns = [...new Set(list.map(s => s.column))];
+    return {
+        label: `Kendt på ${columnsText(columns)}:`,
+        names: list.map(s => `${s.name} (${s.hold})`).join(', '),
+        note: 'De har samme navn som en anden i klassen. Har to af dem byttet hold, siden klassen blev lavet, '
+            + 'bytter de også grupper, aftaler og celler.',
+    };
 }
 
 /**
@@ -310,13 +504,15 @@ export function replaceCellsNote(plan) {
             ? 'De, der bliver, beholder deres egne celler, grupper og aftaler, også hvor listen siger noget andet.'
             : 'De, der bliver, beholder deres celler, grupper og aftaler.');
     }
-    if (plan.added?.length) {
+    // Kun de sikre: er alle navnene i tvivl, er der ingen nye (608. gennemsyn).
+    if (plan.sureAdded?.length) {
         // Får de nye et kort navn, og har klassen ingen andre kolonner, er
         // der ingen tomme celler at nævne.
         // Listens fulde navn deles (460. gennemsyn): det skal læreren kunne
         // tjekke, før hun trykker, fx ved et dobbelt efternavn.
         if (plan.splitName) out.push(`Nye elever får det sidste ord i navnet i "${plan.splitName.last}" og resten i "${plan.splitName.first}"`
             + `${plan.splitName.middle ? ` og "${plan.splitName.middle}"` : ''}.`);
+        if (plan.wholeName) out.push(`Nye elever får hele navnet i "${plan.nameColumn}", skrevet som "${wholeNameFor(plan.sureAdded[0], plan)}".`);
         if (plan.shortNameColumn) out.push(`Nye elever får et kort navn i "${plan.shortNameColumn}" ud fra navnet.`);
         if (!shared.length) {
             if (empty.length || !plan.shortNameColumn) out.push('Nye elever får tomme celler.');
@@ -352,7 +548,7 @@ export function applyReplacePlan(plan, classColumns) {
             for (const c of plan.sharedColumns) row[c] = src[c] ?? '';
             return row;
         }
-        row[plan.nameColumn] = String(src[plan.listName] ?? '').trim();
+        row[plan.nameColumn] = plan.wholeName ? wholeNameFor(src, plan) : String(src[plan.listName] ?? '').trim();
         // De andre navnedele (fx Efternavn), parret uden forskel på store og små bogstaver.
         const classKeys = plan.classKeys || [];
         const listKeys = plan.listKeys || [];
@@ -372,7 +568,7 @@ function fillNewShortNames(plan, data) {
     const input = plan.shortNameInput;
     if (!target || !input) return;
     const fullName = typeof input.source === 'function' ? input.source : (r => r[input.source]);
-    const shorts = shortNames(data.map(r => String(fullName(r) ?? '')));
+    const shorts = shortNames(namesForShort(data, fullName, target));
     const kept = new Set(plan.kept);
     data.forEach((r, i) => {
         if (kept.has(r) || String(r[target] ?? '').trim()) return;

@@ -17,6 +17,96 @@
 // er det nyttigt?"
 export const NEWS = [
     {
+        date: '2026-12-25',
+        title: 'Importér flere ark fra samme Excel-fil på én gang',
+        type: 'feature',
+        body: 'Har filen et ark til hver klasse, kan du nu sætte flueben ved flere af dem. Hvert ark bliver til sin egen klasse med arkets navn, fx 2a, 2b og 2c. Før skulle du vælge filen forfra for hver klasse.\nNår du sætter en liste ind, bliver knappen "Opret klasse" nu stående nederst på skærmen, så du ikke skal rulle ned til den.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'Klassen kommer med, når du sætter en hel årgang ind',
+        type: 'feature',
+        body: 'Står eleverne under hinanden med "2a", "2b" og "2c" som overskrifter, laver Grupper nu en kolonne, der hedder Klasse. Så kan du fx bruge Fordel til at blande klasserne eller Opdel til at holde dem hver for sig.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'Erstat elevlisten kan kende to elever med samme navn',
+        type: 'feature',
+        body: 'Hedder to elever det samme, bruger "Erstat elevlisten" nu holdet til at skille dem ad. Det kræver, at både klassen og den nye liste har en kolonne, der hedder Hold eller Klasse. Du kan se, hvem der blev kendt på holdet, før du trykker.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'Gruppeopskriften siger det, når kun få elever har et tal',
+        type: 'feature',
+        body: 'Har kun 9 af 27 elever en karakter, ser Ensartede, Balancér og Saml hurtigt ud til at være opfyldt. Nu står der "Kun 9 af 27 elever har et tal i Karakter. Resten placeres frit." Så opdager du en halvt udfyldt kolonne, før grupperne står på tavlen.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'Se, hvem aftalen gælder, før du laver den',
+        type: 'feature',
+        body: 'Trykker du på "Lav aftale" i elevlisten, står navnene på de markerede elever nu øverst i menuen. Så ser du også et glemt flueben længere oppe i listen.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'En ny elev kommer ikke til at sidde alene',
+        type: 'feature',
+        body: 'Er alle i en gruppe væk i dag, sætter "Tilføj efternøler" ikke længere en ny elev alene i den gruppe. Er der flere nye, kan de sidde der sammen. En elev, der kommer tilbage til sin egen gruppe, bliver i den.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'En låst gruppe får også emne, når emnerne følger Opdel',
+        type: 'feature',
+        body: 'Får grupperne deres emner fra Opdel, får en låst gruppe uden emne nu også sit, næste gang du danner grupper. Har den låste gruppe allerede et emne, beholder den det.'
+    },
+    {
+        date: '2026-12-25',
+        title: 'Et klik på en klasse åbner klassen',
+        type: 'feature',
+        body: 'Læser du i Om programmet, Pædagogisk guide eller Privatliv, og vælger du en klasse øverst, kommer du nu direkte til klassen. Før skiftede kun navnet.\nTilføjer du en elev, mens Vis står på Kort navn, og skriver du hele navnet, kommer det nu i Navn, og det korte navn bliver regnet ud.'
+    },
+    {
+        date: '2026-12-22',
+        title: 'Opløs en gruppe, når flere er væk',
+        type: 'feature',
+        body: 'Er flere fra samme gruppe væk, så der kun er en eller to tilbage, står der nu "Opløs gruppen" nederst på kortet. Knappen fordeler dem på de andre grupper med de samme regler som "Tilføj efternøler". Du får besked om, hvor de kom hen, og kan trykke "Fortryd".\nDe andre grupper beholder deres numre. De fraværende står uden gruppe, til du sætter dem ind med "Tilføj efternøler".'
+    },
+    {
+        date: '2026-12-22',
+        title: 'Se tallene ved Fordel i gruppeopskriften',
+        type: 'feature',
+        body: 'Når grupperne er dannet, står der nu fx "Dreng pr. gruppe: 1, 1, 1, 1, 1, 1" under Fordel i gruppeopskriften. Så ser du med det samme, om det er jævnt, uden at tælle på kortene. Tallene følger med, når du flytter en elev.'
+    },
+    {
+        date: '2026-12-22',
+        title: 'En elev, der har været væk, kommer tilbage til sin egen gruppe, også med emner',
+        type: 'feature',
+        body: 'Har grupperne emner, kunne "Tilføj efternøler" før flytte en elev til et nyt emne, fordi andre stadig var væk. Nu kommer eleven altid tilbage til sin egen gruppe, medmindre en aftale, Opdel eller Adskil siger andet.\nUndgå hinanden og Adskil går nu også forud for emnerne, når du sætter en ny elev ind.'
+    },
+    {
+        date: '2026-12-22',
+        title: 'Ensartede og Saml er kun opfyldt, når grupperne virkelig er ens',
+        type: 'feature',
+        body: 'Skriver du niveauet som 1, 2 og 3, er en gruppe nu kun ensartet, når ingen er mere end 1 fra hinanden, ligesom med Lav, Middel og Høj. Før talte 1 og 3 sammen som ensartet. Det gælder hele tal med højst 4 fra det laveste til det højeste.\nSaml på en kolonne med ord er kun opfyldt, når hver gruppe har én værdi. Kan det ikke lade sig gøre, siger gruppeopskriften det.'
+    },
+    {
+        date: '2026-12-22',
+        title: 'Fordel giver grupperne lige mange, også når de ikke er lige store',
+        type: 'feature',
+        body: 'Går klassen ikke op i grupper, er nogle af grupperne én elev større end andre. Fordel deler nu jævnt alligevel: 27 elever med 6 drenge i 6 grupper bliver til 1 dreng i hver gruppe. Før kunne de store grupper få 2 og de små ingen.\nGår antallet ikke op, fx 8 drenge i 6 grupper, er der højst én til forskel. Aftaler og regler, der vejer tungere, går stadig forud, og så siger gruppeopskriften, hvis det ikke kunne gå op.'
+    },
+    {
+        date: '2026-12-22',
+        title: 'Den øverste af Fordel, Balancér og Ensartede går forud',
+        type: 'feature',
+        body: 'Har du flere af de tre regler i gruppeopskriften, og kan de ikke alle gå op, kommer den øverste nu først, så den næste, og så videre. Før blev de vejet sammen, så den øverste kunne gå tabt, for at de andre blev lidt pænere.\nEr det vigtigst, at kønnene er jævnt fordelt, så træk Fordel på køn øverst, eller brug pilene. En regel, som klassen eller aftalerne gør umulig, kan stadig ikke gå op, og så siger gruppeopskriften det.'
+    },
+    {
+        date: '2026-12-21',
+        title: 'Gruppeopskriften siger det, når en regel mangler en kolonne',
+        type: 'feature',
+        body: 'Har du tilføjet en regel uden at vælge en kolonne, springer Grupper den over. Nu står der en note om det i gruppeopskriften, når grupperne er dannet. Før blev de dannet uden reglen, og intet sagde det.'
+    },
+    {
         date: '2026-12-17',
         title: 'Ranger foreslår den rigtige rækkefølge',
         type: 'feature',

@@ -7,6 +7,7 @@ import { nfc, normalizeCellText, valueKey } from './cells.js';
 import { readClassText } from './importData.js';
 import { planReplaceList } from './replaceList.js';
 import { normalizeName, parseGroupsText } from './restoreGroups.js';
+import { normalizeColumnNames, validateColumnName } from './columnActions.js';
 
 const MARKS = [['nulbredde-mellemrum', '\u200B'], ['blød bindestreg', '\u00AD'], ['BOM', '\uFEFF']];
 
@@ -71,5 +72,80 @@ describe('Historik i en klasse fra før', () => {
         open('nyt-id', 'Asta Prøve');
         restoreSession(saved.id);
         expect(state.storedStandardGroups[0].members).toEqual(['nyt-id']);
+    });
+
+    // Sessionen har reglen med kolonnens gamle navn. Uden rensningen blev den
+    // regnet for en regel på en slettet kolonne og sprunget over (581.).
+    it('sessionens regel følger med, når kolonnenavnet er renset', () => {
+        const open = (sex) => {
+            state.currentClass = { filename: 'gammel.csv', name: 'Gammel', columns: ['Navn', sex], id_column: 'Navn',
+                data: [{ _rowId: 'r0', Navn: 'Asta Prøve', [sex]: 'Pige' }], rules: [{ type: 'Fordel', column: sex, value: '' }],
+                matrixRules: [], topics: [], separations: [], togetherGroups: [], preferGroups: [], hiddenColumns: [], settings: {} };
+            state.displayColumn = 'Navn';
+            state.activeView = 'standard';
+            state.storedMatrixGroups = null;
+        };
+        open('Køn\u200B');
+        state.storedStandardGroups = [{ name: 'Group 1', topic: '', members: ['r0'], locked: false }];
+        const saved = saveCurrentSession('Uge 2', false);
+        open('Køn');
+        restoreSession(saved.id);
+        expect(state._lastRunInputs.rules.map(r => r.column)).toEqual(['Køn']);
+    });
+});
+
+// 581. gennemsyn: cellerne blev renset, men kolonnenavnene ikke. "Erstat
+// elevlisten" sagde så, at kolonnen "Køn" ikke fandtes i klassen, selv om den
+// stod på skærmen, og de nye elever fik tomme celler.
+describe.each(MARKS)('en klasse fra før med %s i kolonnenavnene', (_, mark) => {
+    const NAME = `${mark}Navn`;
+    const SEX = `Køn${mark}`;
+    const old = () => ({
+        filename: 'gammel.csv', columns: [NAME, SEX, 'Niveau'], id_column: NAME,
+        data: [{ _rowId: 'r0', [NAME]: 'Asta Prøve', [SEX]: 'Pige', Niveau: '7' }],
+        rules: [{ type: 'Fordel', column: SEX }], matrixRules: [{ type: 'Klyng', column: SEX }],
+        columnOrders: { [SEX]: ['Pige', 'Dreng'] }, scaleNotes: { [SEX]: { categories: ['Pige'] } },
+        hiddenColumns: [SEX],
+    });
+
+    it('navnene renses med alt, der peger på dem, og kun én gang', () => {
+        const cls = old();
+        expect(normalizeColumnNames(cls)).toBe(2);
+        expect(cls).toEqual({
+            filename: 'gammel.csv', columns: ['Navn', 'Køn', 'Niveau'], id_column: 'Navn',
+            data: [{ _rowId: 'r0', Navn: 'Asta Prøve', Køn: 'Pige', Niveau: '7' }],
+            rules: [{ type: 'Fordel', column: 'Køn' }], matrixRules: [{ type: 'Klyng', column: 'Køn' }],
+            columnOrders: { Køn: ['Pige', 'Dreng'] }, scaleNotes: { Køn: { categories: ['Pige'] } },
+            hiddenColumns: ['Køn'],
+        });
+        // Rækkefølgen gemmes ud fra rækkens nøgler (columnsOfRows).
+        expect(Object.keys(cls.data[0])).toEqual(['_rowId', 'Navn', 'Køn', 'Niveau']);
+        expect(normalizeColumnNames(cls)).toBe(0);
+    });
+
+    it('Erstat elevlisten giver de nye elever cellerne', () => {
+        const cls = old();
+        normalizeColumnNames(cls);
+        const read = readClassText('Navn\tKøn\nAsta Prøve\tPige\nBo Test\tDreng', 'auto', 300);
+        const plan = planReplaceList(cls.data, cls.columns, read, cls.id_column);
+        expect(plan.sharedColumns).toEqual(['Køn']);
+        expect(plan.unusedColumns).toEqual([]);
+    });
+
+    it('findes det rensede navn i forvejen, røres ingen af de to kolonner', () => {
+        const cls = { columns: ['Køn', SEX], id_column: SEX, data: [{ Køn: 'a', [SEX]: 'b' }] };
+        const before = JSON.parse(JSON.stringify(cls));
+        expect(normalizeColumnNames(cls)).toBe(0);
+        expect(cls).toEqual(before);
+        // Også når navnet kun står på en række og ikke i kolonnelisten.
+        const loose = { columns: [SEX], data: [{ Køn: 'a', [SEX]: 'b' }] };
+        expect(normalizeColumnNames(loose)).toBe(0);
+        expect(loose.data).toEqual([{ Køn: 'a', [SEX]: 'b' }]);
+    });
+
+    it('et navn, der sættes ind i + Kolonne eller Omdøb, renses og kan ikke ligne et andet', () => {
+        expect(validateColumnName(`Hold${mark}`, ['Køn'])).toEqual({ ok: true, name: 'Hold' });
+        expect(validateColumnName(SEX, ['Køn']).ok).toBe(false);
+        expect(validateColumnName(mark, []).ok).toBe(false);
     });
 });

@@ -58,6 +58,9 @@ let pressedOnBackdrop = false;
 function onBackdropMousedown(e) {
     pressedOnBackdrop = e.target === dialogRef.value;
 }
+function onBackdropMouseup(e) {
+    if (e.target !== dialogRef.value) pressedOnBackdrop = false;
+}
 function onBackdropClick(e) {
     if (e.target === dialogRef.value && pressedOnBackdrop) close();
 }
@@ -84,7 +87,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
 
 <template>
     <dialog ref="dialogRef" class="news-dialog" aria-labelledby="dlg-news" @close="onDialogClose"
-            @mousedown="onBackdropMousedown" @click="onBackdropClick">
+            @mousedown="onBackdropMousedown" @mouseup="onBackdropMouseup" @click="onBackdropClick">
         <div class="news-content" @click.stop>
             <header class="news-header">
                 <h2 id="dlg-news">Nyheder</h2>

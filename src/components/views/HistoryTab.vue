@@ -274,6 +274,21 @@ function onRestore(sessionId) {
     showRestoreConfirm.value = true;
 }
 
+// Sessionen nævnes ved navn, som i Slet: vinduet dækker listen, og sessioner
+// fra samme dag ligner hinanden ("1. oktober" og "1. oktober (2)").
+const restoreMessage = computed(() => {
+    const session = sortedHistoryReactive.value.find(s => s.id === restoreTarget.value);
+    const question = session ? `Vil du gendanne "${sessionLabel(session)}"? ` : '';
+    // Uden grupper på skærmen er der intet at overskrive og intet at hente
+    // tilbage (pushRun i runHistory.js lægger så heller intet i menuen).
+    const hasGroups = !!(reactiveState.storedStandardGroups?.length || reactiveState.storedMatrixGroups?.length);
+    if (!hasGroups) return `${question}Grupperne kommer frem på Grupper-fanen. Din elevliste bliver ikke ændret.`;
+    return question
+        + 'Det vil overskrive dine nuværende grupper (men ikke din elevliste). '
+        + `Den fordeling, du står med nu, bliver lagt øverst i menuen "${UI_NAMES.runHistory}" `
+        + 'nederst på Grupper-fanen, så du kan hente den tilbage.';
+});
+
 function confirmRestore() {
     const id = restoreTarget.value;
     showRestoreConfirm.value = false;
@@ -365,17 +380,24 @@ async function confirmDelete() {
                  flueben, og lærerens næste klik ramte rækken over den, hun
                  sigtede på (195. gennemsyn). Skjult med visibility kan
                  bjælken hverken ses, fokuseres eller læses op. -->
-            <div v-if="sortedHistoryReactive.length"
-                 class="history-bulk"
-                 :class="{ 'is-idle': !selectedSessions.length }"
-                 role="group"
-                 aria-label="De valgte sessioner">
-                <span class="history-bulk__count">{{ selectedSessions.length }} valgt</span>
-                <button type="button" class="history-bulk__clear" @click="clearSelection">Fravælg</button>
-                <button ref="bulkButton" type="button" class="history-bulk__delete" @click="showBulkConfirm = true">
-                    <Trash2 :size="14" />
-                    Slet de valgte ({{ selectedSessions.length }})
-                </button>
+            <div v-if="sortedHistoryReactive.length" class="history-top">
+                <!-- Uden valg står grænserne på bjælkens plads. Sessionerne
+                     slettes af sig selv, og før stod det kun på Privatliv, så
+                     en lærer kunne tro, at de lå her hele skoleåret (605.). -->
+                <p v-if="!selectedSessions.length" class="history-limits">
+                    Historik gemmer højst 50 sessioner pr. klasse og sletter dem efter 90 dage.
+                </p>
+                <div class="history-bulk"
+                     :class="{ 'is-idle': !selectedSessions.length }"
+                     role="group"
+                     aria-label="De valgte sessioner">
+                    <span class="history-bulk__count">{{ selectedSessions.length }} valgt</span>
+                    <button type="button" class="history-bulk__clear" @click="clearSelection">Fravælg</button>
+                    <button ref="bulkButton" type="button" class="history-bulk__delete" @click="showBulkConfirm = true">
+                        <Trash2 :size="14" />
+                        Slet de valgte ({{ selectedSessions.length }})
+                    </button>
+                </div>
             </div>
             <!-- Tabellen er bygget af div'er (flex-kolonner), så rollerne skal
                  sættes i hånden. Ellers læser en skærmlæser først seks
@@ -391,7 +413,7 @@ async function confirmDelete() {
                 <div v-if="sortedHistoryReactive.length === 0" class="empty-state">
                     <FolderOpen :size="48" />
                     <strong>Ingen gemte sessioner</strong>
-                    <span>Når du har dannet grupper, kan du arkivere dem ved at klikke på <strong>Gem</strong> nederst på Grupper-fanen.</span>
+                    <span>Når du har dannet grupper, kan du gemme dem her ved at klikke på <strong>Gem</strong> nederst på Grupper-fanen. De slettes af sig selv efter 90 dage.</span>
                 </div>
                 <template v-else>
                     <div class="history-header" role="row">
@@ -453,7 +475,7 @@ async function confirmDelete() {
     <ConfirmModal
       v-if="showRestoreConfirm"
       title="Gendan session"
-      :message="`Det vil overskrive dine nuværende grupper (men ikke din elevliste). Den fordeling du står med nu, bliver lagt øverst i menuen &quot;${UI_NAMES.runHistory}&quot; nederst på Grupper-fanen, så du kan hente den tilbage.`"
+      :message="restoreMessage"
       confirm-text="Gendan"
       @confirm="confirmRestore"
       @cancel="showRestoreConfirm = false"
@@ -512,6 +534,10 @@ async function confirmDelete() {
     text-transform: uppercase;
 }
 
+/* Bjælken og linjen om grænserne ligger i samme felt, oven i hinanden, så
+   listen ikke rykker sig, når den ene afløser den anden. */
+.history-top { display: grid; }
+.history-top > * { grid-area: 1 / 1; }
 /* Bjælken holder sin plads uden valg (se skabelonen) */
 .history-bulk.is-idle { visibility: hidden; }
 
@@ -662,6 +688,13 @@ async function confirmDelete() {
     border: 1px solid var(--rule-2);
     border-radius: 8px;
     background: var(--paper-2);
+}
+.history-wrapper .history-limits {
+    align-self: center;
+    margin: 0;
+    padding-inline: 12px;
+    color: var(--ink-3);
+    font-size: 13px;
 }
 .history-wrapper .history-bulk__count {
     color: var(--ink-2);

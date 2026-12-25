@@ -66,6 +66,9 @@ const _rawState = {
     // Elever (_rowId) hvis aftale(r) skal markeres, når vinduet åbnes fra en
     // advarsel ("Vis aftalen"). Tom = ingen markering.
     agreementHighlight: [],
+    // Læreren har lige lavet en aftale: vinduet ruller den frem (den står
+    // nederst i listen). AvoidTab bruger flaget én gang og nulstiller det.
+    agreementShowNewest: false,
     importViewTab: 'import', // 'import', 'export'
     // Hvilken importform Import & backup skal åbne på ('drop' | 'paste'), når
     // læreren kommer fra en "Indsæt fra Excel"-genvej. ImportSection bruger den
@@ -216,6 +219,7 @@ export function pushUndo() {
     // toRaw() pakker proxyen ud, så structuredClone ikke går gennem hver
     // getter. Hurtigere og uden bivirkninger.
     const snapshot = deepClone(toRaw(state.currentClass.data));
+    rememberColumns(snapshot);
     state._undoStack.push(snapshot);
 
     if (state._undoStack.length > MAX_UNDO_STEPS) {
@@ -231,39 +235,39 @@ export function pushUndo() {
     state.undoVersion++;
 }
 
-/**
- * Lad `columns` følge nøglerækkefølgen i de rækker vi lige har lagt tilbage.
- *
- * `columns` er en afledt kopi: den rækkefølge der GEMMES, udledes af
- * rækkernes nøgler i `updateClass()` (`columnsOfRows`, første række bestemmer).
- * Et fortryd bytter hele `data`-arrayet ud. Har handlingen flyttet kolonnerne
- * om (`reorderColumns`), skal `columns` følge med tilbage, ellers viser
- * tabellen én rækkefølge og gemmer en anden.
- *
- * Der sorteres kun, ingen kolonner tilføjes eller fjernes. En kolonne, der
- * mangler i række 0 (huller i et regneark), bliver i listen.
- */
-function syncColumnOrderFromData(cls) {
-    if (!cls || !Array.isArray(cls.columns) || !Array.isArray(cls.data)) return;
-    const firstRow = cls.data[0];
-    if (!firstRow) return;
+// Kolonnernes rækkefølge, da billedet blev taget. Nøglen er billedet på
+// stakken, som i _stepHooks.
+//
+// Rækkefølgen kan ikke læses af elevrækkerne. "Kort navn" sættes ind lige efter
+// navnet i `columns`, men står bagest på rækkerne, og en kolonne med et tal som
+// navn ("2025") står altid forrest på dem. Før blev kolonnerne sorteret efter
+// rækkerne, og så flyttede ethvert Ctrl+Z "Kort navn" bagest (623. gennemsyn).
+const _columnsOfImage = new WeakMap();
 
-    const rank = new Map(Object.keys(firstRow).map((k, i) => [k, i]));
-    // Kolonner, der ikke står i række 0, får et stort tal, så de lander bagest
-    // uden at bytte plads indbyrdes.
-    const LAST = Number.MAX_SAFE_INTEGER;
-    // En kolonne med et heltal som navn ("2025") står altid forrest blandt
-    // nøglerne, uanset hvor den er flyttet hen (kritisk gennemgang 2.10).
-    // Nøglerne siger altså intet om dens plads, så den bliver på sin plads i
-    // listen, og kun de andre sorteres i de pladser, de har.
-    const isIndexKey = (k) => /^(0|[1-9]\d*)$/.test(k) && Number(k) < 4294967295;
-    const slots = [];
-    const sortable = [];
-    cls.columns.forEach((c, i) => { if (!isIndexKey(c)) { slots.push(i); sortable.push(c); } });
-    sortable.sort((a, b) =>
-        (rank.has(a) ? rank.get(a) : LAST) - (rank.has(b) ? rank.get(b) : LAST));
-    const next = [...cls.columns];
-    slots.forEach((at, j) => { next[at] = sortable[j]; });
+function rememberColumns(image) {
+    const columns = state.currentClass?.columns;
+    if (Array.isArray(columns)) _columnsOfImage.set(image, [...columns]);
+}
+
+/**
+ * Sæt kolonnerne i den rækkefølge, de havde, da billedet blev taget, så en
+ * flytning (Flyt kolonner) kan fortrydes og gentages.
+ *
+ * Der sorteres kun, ingen kolonner tilføjes eller fjernes. En kolonne, der er
+ * kommet til siden billedet, bliver bagest, hvis den stod bagest, ellers lige
+ * efter den kolonne, den står efter nu.
+ */
+function restoreColumnOrder(cls, image) {
+    const saved = _columnsOfImage.get(image);
+    if (!saved || !cls || !Array.isArray(cls.columns)) return;
+    const current = cls.columns;
+    const next = saved.filter(c => current.includes(c));
+    current.forEach((c, i) => {
+        if (next.includes(c)) return;
+        const last = current.slice(i).every(other => !saved.includes(other));
+        const at = last ? next.length : (i === 0 ? 0 : next.indexOf(current[i - 1]) + 1);
+        next.splice(at, 0, c);
+    });
     cls.columns = next;
 }
 
@@ -297,10 +301,11 @@ export function undo() {
 
     _lastPush = null;
     const redoImage = deepClone(toRaw(state.currentClass.data));
+    rememberColumns(redoImage);
     state._redoStack.push(redoImage);
     const popped = state._undoStack.pop();
     state.currentClass.data = popped;
-    syncColumnOrderFromData(state.currentClass);
+    restoreColumnOrder(state.currentClass, popped);
     pruneSelection();
     const hook = _stepHooks.get(popped);
     if (hook) {
@@ -343,8 +348,9 @@ export function discardLastUndo() {
  * næste Ctrl+Z ingenting, og Gentag var tømt uden grund (557. gennemsyn,
  * samme fejl som efternøleren i 554.).
  *
- * Billedet sammenlignes med klassens data som JSON. Nøglernes rækkefølge
- * tæller med: den er kolonnernes rækkefølge, så en flytning er en ændring.
+ * Billedet sammenlignes med klassens data som JSON, altså kun elevrækkerne.
+ * Kaldes derfor ikke efter en flytning af kolonner: rækkefølgen i `columns`
+ * kan ikke altid ses på rækkerne (`_columnsOfImage`, 623. gennemsyn).
  * Kun det billede, det seneste pushUndo lagde, smides væk. Et trin med en
  * hook (papirkurven) må ikke komme her: hooken ændrer mere end elevrækkerne.
  *
@@ -374,10 +380,11 @@ export function redo() {
 
     _lastPush = null;
     const undoImage = deepClone(toRaw(state.currentClass.data));
+    rememberColumns(undoImage);
     state._undoStack.push(undoImage);
     const popped = state._redoStack.pop();
     state.currentClass.data = popped;
-    syncColumnOrderFromData(state.currentClass);
+    restoreColumnOrder(state.currentClass, popped);
     pruneSelection();
     const hook = _stepHooks.get(popped);
     if (hook) {
@@ -409,6 +416,11 @@ export function undoShortcut(e) {
     return null;
 }
 
+/** Alle billeder, der kan blive lagt tilbage, også den gentag-stak, der lige blev tømt. */
+function undoImages() {
+    return [...state._undoStack, ...state._redoStack, ...(_lastPush ? _lastPush.redo : [])];
+}
+
 /**
  * Tilpas alle øjebliksbilleder på fortryd- og gentag-stakken til en ændring
  * af kolonnerne (kritisk gennemgang 12/12 2026, fund 2.11).
@@ -423,8 +435,7 @@ export function undoShortcut(e) {
  * @param {(row: object) => void} fn  retter én række i et billede
  */
 function adaptUndoRows(fn) {
-    const snaps = [...state._undoStack, ...state._redoStack, ...(_lastPush ? _lastPush.redo : [])];
-    for (const snap of snaps) {
+    for (const snap of undoImages()) {
         if (!Array.isArray(snap)) continue;
         for (const row of snap) if (row && typeof row === 'object') fn(row);
     }
@@ -446,8 +457,12 @@ export function undoAddColumn(name, rows) {
     });
 }
 
-/** Et omdøb: nøglen skifter navn på samme plads i hver række. */
+/** Et omdøb: nøglen skifter navn på samme plads i hver række og i den huskede rækkefølge. */
 export function undoRenameColumn(oldName, newName) {
+    for (const image of undoImages()) {
+        const saved = _columnsOfImage.get(image);
+        if (saved) _columnsOfImage.set(image, saved.map(c => (c === oldName ? newName : c)));
+    }
     adaptUndoRows(row => {
         const keys = Object.keys(row);
         const at = keys.indexOf(oldName);
@@ -458,8 +473,15 @@ export function undoRenameColumn(oldName, newName) {
     });
 }
 
-/** En slettet kolonne: den forsvinder også fra billederne. */
+/**
+ * En slettet kolonne: den forsvinder også fra billederne og fra den huskede
+ * rækkefølge, så en ny kolonne med samme navn ikke arver dens plads.
+ */
 export function undoDropColumn(name) {
+    for (const image of undoImages()) {
+        const saved = _columnsOfImage.get(image);
+        if (saved) _columnsOfImage.set(image, saved.filter(c => c !== name));
+    }
     adaptUndoRows(row => { delete row[name]; });
 }
 

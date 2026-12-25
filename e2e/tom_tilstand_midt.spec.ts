@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createClass, goToGroups, closeRecipe, generateGroups, goToMatrix } from './helpers';
 
 // "Ingen grupper endnu" stod i venstre side af en bred skærm: uden grupper har
-// gitteret én kolonne på højst 640 px (pickColumns i GroupsTab.vue). Nu får
+// gitteret én kolonne på højst 640 px (pickColumns i gridColumns.js). Nu får
 // den tomme tilstand hele bredden og står midt i gitteret (308. gennemsyn).
 
 test.use({ viewport: { width: 1366, height: 768 } });

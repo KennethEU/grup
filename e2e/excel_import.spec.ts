@@ -110,7 +110,7 @@ test('Regneark med forside først: læreren vælger arket — og får klassen, i
     const dialog = page.getByText('Hvilket ark indeholder klassen?');
     await expect(dialog).toBeVisible({ timeout: 30000 });
 
-    await page.getByRole('radio', { name: 'Elever' }).check();
+    await page.getByRole('checkbox', { name: 'Elever' }).check();
     await page.getByRole('button', { name: 'Importér dette ark' }).click();
 
     // Eleverne fra ark 2 — ikke forsidens "Vejledning".
@@ -297,7 +297,7 @@ test('Et karakterark med titel, Gennemsnit og Antal elever nederst: kun eleverne
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
     await expect(page.getByText('Hvilket ark indeholder klassen?')).toBeVisible({ timeout: 30000 });
-    await page.getByRole('radio', { name: '2x' }).check();
+    await page.getByRole('checkbox', { name: '2x' }).check();
     await page.getByRole('button', { name: 'Importér dette ark' }).click();
 
     await expect(page.getByText('("Gennemsnit" og "Antal elever")', { exact: false })).toBeVisible({ timeout: 30000 });

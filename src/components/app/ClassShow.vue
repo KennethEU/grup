@@ -120,14 +120,37 @@ const FIT_STEPS = [];
 for (let f = 100; f >= 55; f -= 5) FIT_STEPS.push(f / 100);   // 1, 0.95 … 0.55
 const MIN_COLUMN_WIDTH = 160;
 
+// Få, store grupper (fx en matrix med 3 grupper på 27): navnene stod i én lang
+// spalte pr. gruppe, så skriften blev skruet helt ned til 12 px, mens det
+// meste af arket stod tomt (598. gennemsyn, 23/12 2026). En gruppe med mindst
+// LARGE_GROUP navne må derfor stå i flere spalter under sit gruppenavn. Det
+// sker kun, når skriften bliver mindst NAME_COLUMN_GAIN trin større (eller
+// arket ellers ville rulle), så små og mellemstore grupper ser ud som før.
+// En spalte er mindst MIN_NAME_WIDTH gange skriften bred, så almindelige
+// navne kan stå på én linje.
+const LARGE_GROUP = 10;
+const MAX_NAME_COLUMNS = 4;
+const NAME_COLUMN_GAIN = 2;
+const MIN_NAME_WIDTH = 10;
+
 function fitToScreen() {
     const el = sheet.value;
     const grid = el?.querySelector('.show__grid');
     if (!el || !grid) return;
     const fits = (fit) => {
         el.style.setProperty('--fit', String(fit));
-        return el.scrollHeight <= el.clientHeight + 1;
+        return el.scrollHeight <= el.clientHeight + 1 && namesHaveRoom();
     };
+    // Navnespalterne inde i de store grupper (se LARGE_GROUP). 1 er som altid.
+    const largeList = el.querySelector('.show__names--large');
+    let nameColumns = 1;
+    const setNameColumns = (k) => {
+        nameColumns = k;
+        el.style.setProperty('--name-columns', k > 1 ? String(k) : 'auto');
+    };
+    const namesHaveRoom = () => nameColumns === 1
+        || largeList.clientWidth / nameColumns >= MIN_NAME_WIDTH * parseFloat(getComputedStyle(largeList).fontSize);
+    setNameColumns(1);
     // Kolonnerne sættes direkte under målingen og gemmes bagefter i
     // shownColumns, så Vue tegner det samme, næste gang arket opdateres.
     const setColumns = (c) => { grid.style.gridTemplateColumns = `repeat(${c}, minmax(0, 1fr))`; };
@@ -184,6 +207,21 @@ function fitToScreen() {
             cols = lowest.columns;
             setColumns(cols);
         }
+    }
+    // Store grupper: prøv flere navnespalter med de almindelige kolonner.
+    // Det første antal, der giver den største skrift, vinder.
+    if (largeList && (step < 0 || step >= NAME_COLUMN_GAIN)) {
+        const limit = step < 0 ? FIT_STEPS.length - 1 : step - NAME_COLUMN_GAIN;
+        let best = null;
+        for (let k = 2; k <= MAX_NAME_COLUMNS; k++) {
+            setNameColumns(k);
+            const s = bestStep(base);
+            if (s >= 0 && s <= limit && (!best || s < best.step)) best = { k, step: s };
+            if (s === 0) break;
+        }
+        setNameColumns(best ? best.k : 1);
+        if (best) { cols = base; step = best.step; }
+        setColumns(cols);
     }
     el.style.setProperty('--fit', String(FIT_STEPS[step < 0 ? FIT_STEPS.length - 1 : step]));
     shownColumns.value = cols === base ? 0 : cols;
@@ -285,8 +323,11 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
                     </h2>
                     <!-- role="list": Safari (VoiceOver) regner en liste med
                          list-style: none for ikke at være en liste (som udskriften) -->
-                    <ul class="show__names" role="list">
-                        <li v-for="(n, i) in g.names" :key="i">{{ n.text }}<span v-if="n.origin" class="show__origin">{{ n.origin }}</span></li>
+                    <ul class="show__names" :class="{ 'show__names--large': g.names.length >= LARGE_GROUP }" role="list">
+                        <!-- Mellemrummet foran mærket er et sted, linjen må brydes. Uden
+                             det hang "Hansen" og mærket sammen, så "Emil Hansen" blev til
+                             to linjer, og et langt emne løb ind i nabokolonnen (648.). -->
+                        <li v-for="(n, i) in g.names" :key="i">{{ n.text }}<template v-if="n.origin">{{ ' ' }}<span class="show__origin">{{ n.origin }}</span></template></li>
                     </ul>
                 </section>
             </div>
@@ -392,15 +433,26 @@ useModalFocus(sheet, { onEscape: () => emit('close') });
     font-size: calc(clamp(16px, min(1.75vw, 3.3vh), 32px) * var(--fit, 1));
     line-height: 1.45;
 }
-.show__names li { overflow-wrap: anywhere; }
+/* Linje to af et langt navn er rykket ind, så "Anne-Sofie / Østergaard" ikke
+   ligner to elever. */
+.show__names li { overflow-wrap: anywhere; padding-inline-start: 0.8em; text-indent: -0.8em; }
+/* En stor gruppe kan stå i flere spalter; fitToScreen() sætter antallet. */
+.show__names--large {
+    column-count: var(--name-columns, auto);
+    column-gap: 1em;
+}
+.show__names--large li { break-inside: avoid; }
 /* Stamgruppen ved et navn, to elever har (forslag 239): lille og grå, så
-   navnet stadig er det, man ser. */
+   navnet stadig er det, man ser. Er der ikke plads ved siden af navnet, går
+   hele mærket ned på næste linje og må selv brydes dér. */
 .show__origin {
-    margin-inline-start: 0.5em;
+    display: inline-block;
+    text-indent: 0;
+    margin-inline-start: 0.2em;
+    line-height: 1.3;
     font-size: 0.6em;
     font-weight: 500;
     color: var(--ink-3);
-    white-space: nowrap;
 }
 .show__foot {
     display: flex;
